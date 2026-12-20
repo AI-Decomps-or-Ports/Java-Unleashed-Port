@@ -2464,7 +2464,7 @@ public class Actor extends Entity {
           }
           label571: {
               if ((super.drawFlags & DRAW_FLIP_X) == 0) {
-                  if (this.xFixed > Game.updateRect[2]) {
+                  if (this.xFixed > Game.logicViewRect[2]) {
                       super.drawFlags ^= DRAW_FLIP_X;
                   } else {
                       // The do/while (false) makes javac emit its own goto here, as the original has.
@@ -2472,7 +2472,7 @@ public class Actor extends Entity {
                           break label571;
                       } while (false);
                   }
-              } else if (this.xFixed < Game.updateRect[0]) {
+              } else if (this.xFixed < Game.logicViewRect[0]) {
                   super.drawFlags ^= DRAW_FLIP_X;
                   break label571;
               }
@@ -2491,12 +2491,13 @@ public class Actor extends Entity {
       if (!Game.taskRunning) {
          // The arena's left and right edges (params[21], params[22]) follow the scrolling camera.
          Game.mapHeightTiles = 11;
-         if (Game.cameraX * Game.mapHeightTiles / Game.mapWidthTiles > (Game.mapHeightTiles << 4) - Game.viewWidth) {
-            this.params[21] = 170 - ((Game.mapHeightTiles << 4) - Game.viewWidth) + Game.cameraX << 8;
-            this.params[22] = 261 - ((Game.mapHeightTiles << 4) - Game.viewWidth) + Game.cameraX << 8;
+         // Widescreen: worked out from the original's camera and 176-pixel view (see Game.logicCameraX).
+         if (Game.logicCameraX * Game.mapHeightTiles / Game.mapWidthTiles > (Game.mapHeightTiles << 4) - (Game.viewWidth - Game.wideExtra())) {
+            this.params[21] = 170 - ((Game.mapHeightTiles << 4) - (Game.viewWidth - Game.wideExtra())) + Game.logicCameraX << 8;
+            this.params[22] = 261 - ((Game.mapHeightTiles << 4) - (Game.viewWidth - Game.wideExtra())) + Game.logicCameraX << 8;
          } else {
-            this.params[21] = 170 - Game.cameraX * Game.mapHeightTiles / Game.mapWidthTiles + Game.cameraX << 8;
-            this.params[22] = 261 - Game.cameraX * Game.mapHeightTiles / Game.mapWidthTiles + Game.cameraX << 8;
+            this.params[21] = 170 - Game.logicCameraX * Game.mapHeightTiles / Game.mapWidthTiles + Game.logicCameraX << 8;
+            this.params[22] = 261 - Game.logicCameraX * Game.mapHeightTiles / Game.mapWidthTiles + Game.logicCameraX << 8;
          }
 
          switch(this.state) {
@@ -2522,8 +2523,8 @@ public class Actor extends Entity {
               }
               this.yFixed += this.velY;
               this.xFixed += this.velX;
-              if (this.xFixed < Game.updateRect[0]) {
-                  this.xFixed = Game.updateRect[0];
+              if (this.xFixed < Game.logicViewRect[0]) {
+                  this.xFixed = Game.logicViewRect[0];
               }
               if (this.getClampedAFrame() == 4) {
                   Game.startCameraShake(3, 3, 3);
@@ -2556,8 +2557,8 @@ public class Actor extends Entity {
                   hazard.tileCollisionFlags = TILE_TEST_VERTICAL | TILE_STOP_AT_FLOOR | TILE_SNAP_TO_FLOOR;
               }
               this.params[24] += 1638;
-              if (player.velX == 0 && this.params[24] < Game.updateRect[0]) {
-                  this.params[24] = Game.updateRect[0];
+              if (player.velX == 0 && this.params[24] < Game.logicViewRect[0]) {
+                  this.params[24] = Game.logicViewRect[0];
               }
               if (Game.activeCameraRegionActor != null) {
                   this.state = BOSS_STATE_GOTO_PENDING;
@@ -2630,7 +2631,7 @@ public class Actor extends Entity {
       case 17:
          // Remember where the player was every 8 frames (3 targets), then drop hazards there.
          if (this.params[15] <= 24) {
-            this.params[16] = player.xFixed - (Game.cameraX << 8) - (player.velX << 1) >> 8;
+            this.params[16] = player.xFixed - (Game.logicCameraX << 8) - (player.velX << 1) >> 8;
             this.params[17] = player.yFixed - 6400 >> 8;
             if (this.params[15] % 8 == 0 && this.params[15] != 0) {
                bossEffectData[(this.params[15] / 8 - 1) * 3] = player.xFixed;
@@ -3023,15 +3024,17 @@ public class Actor extends Entity {
          }
       }
 
+      // Widescreen: params[8] and params[12] are x positions on the 176-pixel screen; centered.
+      int boardX = this.params[8] + Game.wideCenter();
       if (super.sprite != null) {
-         super.sprite.paintAFrame(GameLib.graphics, 2, 0, this.params[8], this.params[9], 0, 0, 0);
+         super.sprite.paintAFrame(GameLib.graphics, 2, 0, boardX, this.params[9], 0, 0, 0);
       }
 
       int ones = this.params[7] % 10;
       int tens = this.params[7] / 10;
       if (Game.sprites[22] != null) {
-         Game.sprites[22].paintAFrame(GameLib.graphics, ones + 12, 0, this.params[8] + 9, this.params[9] + 13, 0, 0, 0);
-         Game.sprites[22].paintAFrame(GameLib.graphics, tens + 12, 0, this.params[8] - 9, this.params[9] + 13, 0, 0, 0);
+         Game.sprites[22].paintAFrame(GameLib.graphics, ones + 12, 0, boardX + 9, this.params[9] + 13, 0, 0, 0);
+         Game.sprites[22].paintAFrame(GameLib.graphics, tens + 12, 0, boardX - 9, this.params[9] + 13, 0, 0, 0);
       }
 
       if (this.params[15] == 1) {
@@ -3047,10 +3050,10 @@ public class Actor extends Entity {
 
          int followOffset = 0;
          if (this.params[13] >= 100) {
-            followOffset = player.posX - this.params[12] >> 2;
+            followOffset = player.posX - (this.params[12] + Game.wideCenter()) >> 2;
          }
 
-         super.sprite.paintAFrame(GameLib.graphics, 3, frame, this.params[12] + followOffset, this.params[13], 0, 0, 0);
+         super.sprite.paintAFrame(GameLib.graphics, 3, frame, this.params[12] + Game.wideCenter() + followOffset, this.params[13], 0, 0, 0);
          this.params[14]++;
          if (this.params[14] >= 6) {
             this.params[14] = 0;
@@ -5264,7 +5267,7 @@ public class Actor extends Entity {
          case 27:
             if (this.params[25] == 0 && this.params[1] == 1) {
                this.state = 28;
-               this.params[24] = Game.cameraX << 8;
+               this.params[24] = Game.logicCameraX << 8;
                Game.removeActorPermanently(Game.activeCameraRegionActor);
                this.setAnim(3, 0);
                bossAuxiliaryActor.state = 1;
@@ -5332,7 +5335,7 @@ public class Actor extends Entity {
               this.xFixed = (this.params[21] + this.params[22]) / 2;
               if (this.getAnim() != secondPrepAnim) {
                   this.params[7] -= 12;
-                  if (this.params[7] < (Game.updateRect[0] >> 8) - 30) {
+                  if (this.params[7] < (Game.logicViewRect[0] >> 8) - 30) {
                       this.setAnim(secondPrepAnim, ANIM_ONCE);
                   }
               }
@@ -5354,10 +5357,10 @@ public class Actor extends Entity {
               } else {
                   this.params[7] += 12;
               }
-              if (this.params[7] < (Game.updateRect[0] >> 8) - 30 || this.params[7] > (Game.updateRect[2] >> 8) + 30) {
+              if (this.params[7] < (Game.logicViewRect[0] >> 8) - 30 || this.params[7] > (Game.logicViewRect[2] >> 8) + 30) {
               this.state = 23;
               this.setAnim(10, 0);
-              this.xFixed = Game.updateRect[0] - 7680;
+              this.xFixed = Game.logicViewRect[0] - 7680;
               this.yFixed = this.params[1] > 1 ? 29696 : 25600;
               this.velX = 3481;
               this.params[9] = 0;
@@ -5368,7 +5371,7 @@ public class Actor extends Entity {
                   companionAnim = 38;
               }
               bossAuxiliaryActor.setAnim(companionAnim, 0);
-              bossAuxiliaryActor.xFixed = Game.updateRect[0] - 30720;
+              bossAuxiliaryActor.xFixed = Game.logicViewRect[0] - 30720;
               // Both arms are the same value in the original.
               bossAuxiliaryActor.yFixed = this.params[1] > 1 ? 30720 : 30720;
               bossAuxiliaryActor.velX = 1280;
@@ -5478,9 +5481,9 @@ public class Actor extends Entity {
               }
               boolean stillOnScreen = false;
               if (this.params[1] == 1 && this.params[25] == 0) {
-                  stillOnScreen = actorOverlapsRect(bossAuxiliaryActor, Game.updateRect);
+                  stillOnScreen = actorOverlapsRect(bossAuxiliaryActor, Game.logicViewRect);
               } else {
-                  stillOnScreen = actorOverlapsRect(this, Game.updateRect);
+                  stillOnScreen = actorOverlapsRect(this, Game.logicViewRect);
               }
               if (!stillOnScreen) {
                   this.state = BOSS_STATE_GOTO_PENDING;
@@ -5539,7 +5542,7 @@ public class Actor extends Entity {
                   this.velX = 2560;
                   this.velY = 0;
               }
-              if (!actorOverlapsRect(this, Game.updateRect)) {
+              if (!actorOverlapsRect(this, Game.logicViewRect)) {
                   this.state = BOSS_STATE_GOTO_PENDING;
                   this.params[10] = 27;
                   this.setAnim(35, 0);

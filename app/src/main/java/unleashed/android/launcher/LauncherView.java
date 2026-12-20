@@ -545,11 +545,11 @@ final class LauncherView extends View {
         if (softKeys(null, "BACK") == 2) screen = S_HOME;
     }
 
-    /** The game width that fills this phone at 220 lines high (even, between 176 and 489). */
+    /** The game width that fills this phone at 220 lines high (even, between 176 and 528). */
     int widescreenWidth() {
         float aspect = getWidth() / (float) Math.max(1, getHeight());
         int w = Math.round(220 * aspect) & ~1;
-        return Math.max(176, Math.min(489, w));
+        return Math.max(176, Math.min(528, w));
     }
 
     void screenControls() {

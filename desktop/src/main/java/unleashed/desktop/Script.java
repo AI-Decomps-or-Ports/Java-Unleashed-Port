@@ -45,6 +45,8 @@ final class Script {
                 String cmd = p[1];
                 switch (cmd) {
                     case "key":
+                    case "down":
+                    case "up":
                     case "shot":
                         steps.add(new Step(t, cmd, p[2], 0));
                         break;
@@ -59,7 +61,7 @@ final class Script {
                     default:
                         throw new IllegalArgumentException("unknown command " + cmd);
                 }
-                if (cmd.equals("key") || cmd.equals("hold")) {
+                if (cmd.equals("key") || cmd.equals("hold") || cmd.equals("down") || cmd.equals("up")) {
                     Keys.code(p[2]); // check the name now
                 }
             } catch (RuntimeException e) {

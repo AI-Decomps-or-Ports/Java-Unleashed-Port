@@ -581,6 +581,18 @@ public final class Game extends GameLib implements Constants {
    static Actor activeCameraRegionActor;
    static int[] updateRect = new int[4];
    static int[] nearRect = new int[4];
+   /**
+    * Widescreen: the camera the original game would have (for its 176-pixel view). The camera
+    * code and the boss logic use it; cameraX is the camera of the (wider) picture, made from it
+    * by updateWideCamera. The same as cameraX on the original screen.
+    */
+   static int logicCameraX;
+   /**
+    * Widescreen: the original's 176-pixel view (logicCameraX, cameraY, 176 x viewHeight, 8.8
+    * fixed point), for the boss and arena logic that keeps things on screen; updateRect is the
+    * whole (wider) view. The same as updateRect on the original screen.
+    */
+   static int[] logicViewRect = new int[4];
    /** CAMERA_FOLLOW or CAMERA_TASK. */
    private static int cameraMode;
    public static int levelIndex = -1;
@@ -1300,9 +1312,9 @@ public final class Game extends GameLib implements Constants {
 
       if (phase == PHASE_DRAW) {
          if (titleBackgroundSprite != null && !dialogVisible) {
-            titleBackgroundSprite.paintAFrame(GameLib.graphics, 0, 0, 88, 110, 0, 0, 0);
+            drawTitleArt(0);
          } else {
-            titleBackgroundSprite.paintAFrame(GameLib.graphics, 1, 0, 88, 110, 0, 0, 0);
+            drawTitleArt(1);
          }
 
          if (!dialogVisible && (System.currentTimeMillis() & 512L) != 0L) {
@@ -1455,15 +1467,15 @@ public final class Game extends GameLib implements Constants {
 
             if (menuSprites == null) {
                GameLib.setColor(16777215);
-               GameLib.drawRect(21, 192, 134, 16);
+               GameLib.drawRect(wideCenter() + 21, 192, 134, 16);
                GameLib.setColor(9437184);
-               GameLib.fillRect(22, 193, barWidth - 2, 14);
+               GameLib.fillRect(wideCenter() + 22, 193, barWidth - 2, 14);
             } else {
                if (requestedLoadKind == LOAD_LEVEL && (loadingScreenDirty || GameLib.justResumed) && activeLoadKind != LOAD_MENU) {
                   setRgbColor(COLOR_PANEL);
                   fillClippedRect(0, 18, GameLib.getScreenWidth(), 165);
-                  menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) - 40, 0, 0, 0);
-                  menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) - 10, 0, 0, 0);
+                  paintMenuBar(GameLib.graphics, 2, (GameLib.getScreenHeight() >> 1) - 40);
+                  paintMenuBar(GameLib.graphics, 3, (GameLib.getScreenHeight() >> 1) - 10);
                   fontSprites[0].setPalette(4);
                   Sprite font = fontSprites[0];
                   font.drawString(GameLib.graphics, GameLib.getText(TEXT_SONIC_CONTROLS).toUpperCase(), GameLib.getScreenWidth() >> 1, 25, 3);
@@ -1476,7 +1488,7 @@ public final class Game extends GameLib implements Constants {
                      GameLib.setColor(0);
                   }
 
-                  GameLib.fillRect(118, 172, 15, 8);
+                  GameLib.fillRect(wideCenter() + 118, 172, 15, 8);
                   fontSprites[0].setPalette(1);
                   Sprite font2 = fontSprites[0];
                   font2.drawString(GameLib.graphics, GameLib.getText(TEXT_LOADING).toUpperCase(), (GameLib.getScreenWidth() >> 1) - 10, 176, 3);
@@ -1493,7 +1505,7 @@ public final class Game extends GameLib implements Constants {
                   loadingScreenDirty = false;
                }
 
-               GameLib.setClip(21, 184, barWidth, 16);
+               GameLib.setClip(wideCenter() + 21, 184, barWidth, 16);
                menuSprites.paintAFrame(GameLib.graphics, 14, 0, GameLib.getScreenWidth() >> 1, 192, 0, 0, 0);
                GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
             }
@@ -1631,12 +1643,12 @@ public final class Game extends GameLib implements Constants {
          } else if (screenDirty || GameLib.justResumed) {
             drawMenuBackground();
             if (!dialogVisible) {
-               menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+               paintMenuBar(GameLib.graphics, 0, 0);
                fontSprites[0].setPalette(0);
                Sprite font = fontSprites[0];
                font.drawString(GameLib.graphics, GameLib.getText(TEXT_MAIN_MENU).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
                drawMenuItems(GameLib.graphics, 114);
-               menuSprites.paintAFrame(GameLib.graphics, 1, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight(), 0, 0, 0);
+               paintMenuBar(GameLib.graphics, 1, GameLib.getScreenHeight());
                GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
             }
 
@@ -1903,7 +1915,7 @@ public final class Game extends GameLib implements Constants {
                GameLib.graphics.setColor(0);
                GameLib.fillRect(0, 0, GameLib.getScreenWidth(), 16);
                GameLib.fillRect(0, GameLib.getScreenHeight() - 16, GameLib.getScreenWidth(), 16);
-               menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+               paintMenuBar(GameLib.graphics, 0, 0);
                fontSprites[0].setPalette(0);
                Sprite font = fontSprites[0];
                font.drawString(GameLib.graphics, GameLib.getText(TEXT_PAUSED).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
@@ -1961,7 +1973,7 @@ public final class Game extends GameLib implements Constants {
 
       switch (cameraMode) {
          case CAMERA_TASK:
-            cameraX = taskCameraXFixed8 >> 8;
+            logicCameraX = taskCameraXFixed8 >> 8;
             cameraY = cameraY + getSmoothedCameraDelta((taskCameraYFixed8 >> 8) - cameraY);
             break;
          case CAMERA_FOLLOW:
@@ -1969,20 +1981,21 @@ public final class Game extends GameLib implements Constants {
       }
 
       if (!isWerehogStage(levelIndex) && !isBossStage(levelIndex)) {
-         cameraX = clampInt(cameraX, cameraMinX, cameraMaxX);
+         logicCameraX = clampInt(logicCameraX, cameraMinX, cameraMaxX + wideExtra());
       }
 
       cameraY = clampInt(cameraY, cameraMinY, cameraMaxY);
+      updateWideCamera();
       Entity.setLayerScroll(0, cameraX, cameraY);
       Entity.setLayerScroll(1, cameraX, cameraY);
       updateRect[0] = cameraX << 8;
       updateRect[1] = cameraY << 8;
       updateRect[2] = cameraX + viewWidth << 8;
       updateRect[3] = cameraY + viewHeight << 8;
-      nearRect[0] = cameraX - viewWidth * 70 / 100 << 8;
-      nearRect[1] = cameraY - viewWidth * 70 / 100 << 8;
-      nearRect[2] = cameraX + viewWidth + viewWidth * 70 / 100 << 8;
-      nearRect[3] = cameraY + viewHeight + viewWidth * 70 / 100 << 8;
+      nearRect[0] = cameraX - BASE_WIDTH * 70 / 100 << 8;
+      nearRect[1] = cameraY - BASE_WIDTH * 70 / 100 << 8;
+      nearRect[2] = cameraX + viewWidth + BASE_WIDTH * 70 / 100 << 8;
+      nearRect[3] = cameraY + viewHeight + BASE_WIDTH * 70 / 100 << 8;
       updateActorListsAndActors();
       int scanPhase;
       if ((scanPhase = GameLib.frameCount % actorScanFrameInterval) == 0) {
@@ -2043,7 +2056,7 @@ public final class Game extends GameLib implements Constants {
 
       if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
          drawMenuBackground();
-         menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+         paintMenuBar(GameLib.graphics, 0, 0);
          fontSprites[0].setPalette(0);
          Sprite font = fontSprites[0];
          font.drawString(GameLib.graphics, GameLib.getText(TEXT_HELP).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
@@ -2155,19 +2168,19 @@ public final class Game extends GameLib implements Constants {
             GameLib.fillRect(0, 0, GameLib.getScreenWidth(), 16);
             GameLib.fillRect(0, GameLib.getScreenHeight() - 16, GameLib.getScreenWidth(), 16);
             setRgbColor(COLOR_PANEL);
-            fillClippedRect(0, 62, 176, 96);
-            menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
-            menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) - 20, 0, 0, 0);
+            fillClippedRect(0, 62, GameLib.getScreenWidth(), 96);
+            paintMenuBar(GameLib.graphics, 2, GameLib.getScreenHeight() >> 1);
+            paintMenuBar(GameLib.graphics, 3, (GameLib.getScreenHeight() >> 1) - 20);
             Sprite font = fontSprites[0];
             font.drawMultilineString(GameLib.graphics, GameLib.getText(TEXT_DEBRIEFING).toUpperCase(), GameLib.getScreenWidth() >> 1, 64, 3);
             font = fontSprites[0];
-            font.drawString(GameLib.graphics, GameLib.getText(TEXT_TIME_BONUS).toUpperCase(), 10, 90, 4);
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_TIME_BONUS).toUpperCase(), wideCenter() + 10, 90, 4);
             font = fontSprites[0];
-            font.drawString(GameLib.graphics, GameLib.getText(TEXT_TRICK_BONUS).toUpperCase(), 10, 106, 4);
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_TRICK_BONUS).toUpperCase(), wideCenter() + 10, 106, 4);
             font = fontSprites[0];
-            font.drawString(GameLib.graphics, GameLib.getText(TEXT_RING_BONUS).toUpperCase(), 10, 122, 4);
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_RING_BONUS).toUpperCase(), wideCenter() + 10, 122, 4);
             font = fontSprites[0];
-            font.drawString(GameLib.graphics, GameLib.getText(TEXT_RANK).toUpperCase(), 10, 138, 4);
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_RANK).toUpperCase(), wideCenter() + 10, 138, 4);
             fontSprites[0].drawString(GameLib.graphics, "" + elapsedTimeScore, (GameLib.getScreenWidth() >> 1) + 20, 90, 4);
             fontSprites[0].drawString(GameLib.graphics, "" + actorInteractionScore, (GameLib.getScreenWidth() >> 1) + 20, 106, 4);
             fontSprites[0].drawString(GameLib.graphics, "" + collectedItemScore, (GameLib.getScreenWidth() >> 1) + 20, 122, 4);
@@ -2291,7 +2304,7 @@ public final class Game extends GameLib implements Constants {
          drawMenuBackground();
          if (!dialogVisible) {
             drawMenuBackground();
-            menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+            paintMenuBar(GameLib.graphics, 0, 0);
             short titleTextId = TEXT_TIME_ATTACK_SUCCESS;
             if (timeTrialFailed) {
                titleTextId = TEXT_TIME_ATTACK_FAILED;
@@ -2372,7 +2385,7 @@ public final class Game extends GameLib implements Constants {
             this.drawCenteredText(0, 0, GameLib.getText(TEXT_PRESS_5).toUpperCase(), GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() - 18, 3);
          }
 
-         menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+         paintMenuBar(GameLib.graphics, 0, 0);
          int titleTextId;
          fontSprites[0]
             .drawString(GameLib.graphics, GameLib.getText(titleTextId = levelTitleTextIds[levelIndex]).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
@@ -2401,7 +2414,7 @@ public final class Game extends GameLib implements Constants {
       if (phase == PHASE_DRAW) {
          GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
          if (titleBackgroundSprite != null) {
-            titleBackgroundSprite.paintAFrame(GameLib.graphics, 1, 0, 88, 110, 0, 0, 0);
+            drawTitleArt(1);
          }
 
          Sprite font = fontSprites[0];
@@ -2850,13 +2863,13 @@ public final class Game extends GameLib implements Constants {
 
       for (int group = 0; group <= lastGroup; group++) {
          if (group != selectedStageGroup) {
-            drawStageGroupTab(group * 40, 38, group);
+            drawStageGroupTab(wideCenter() + group * 40, 38, group);
          }
       }
 
-      drawStageGroupTab(selectedStageGroup * 40, 36, selectedStageGroup);
-      menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
-      menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+      drawStageGroupTab(wideCenter() + selectedStageGroup * 40, 36, selectedStageGroup);
+      paintMenuBar(GameLib.graphics, 2, GameLib.getScreenHeight() >> 1);
+      paintMenuBar(GameLib.graphics, 3, GameLib.getScreenHeight() >> 1);
       fontSprites[0].setPalette(0);
       int zoneTextId;
       fontSprites[0]
@@ -3093,6 +3106,10 @@ public final class Game extends GameLib implements Constants {
             Entity.drawLayer(GameLib.graphics, 0, 16, 1);
          }
 
+         if (wideExtra() > 0) {
+            blankOutsideMap();
+         }
+
          if (isDebugFlagSet(DEBUG_SHOW_COLLISION)) {
             drawCollisionOverlay(cameraX, cameraY);
          }
@@ -3105,15 +3122,15 @@ public final class Game extends GameLib implements Constants {
       GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
       // HUD (only redrawn where a value changed, unless hudValuesDirty).
       if (!taskDialogVisible && gameState == STATE_LEVEL) {
-         hudSprites.paintAFrame(GameLib.graphics, 14, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+         paintHud(GameLib.graphics, 14);
          if (hudBackgroundDirty) {
             GameLib.setColor(0);
             GameLib.fillRect(0, 0, GameLib.getScreenWidth(), viewOffsetY);
             GameLib.fillRect(0, viewOffsetY + viewHeight, GameLib.getScreenWidth(), GameLib.getScreenHeight() - viewOffsetY - viewHeight);
             if (Actor.bossActor != null) {
-               hudSprites.paintAFrame(GameLib.graphics, 5, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               paintHud(GameLib.graphics, 5);
             } else {
-               hudSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               paintHud(GameLib.graphics, 0);
             }
 
             hudBackgroundDirty = false;
@@ -3130,8 +3147,8 @@ public final class Game extends GameLib implements Constants {
          // Timer (capped at 9:59) and lives.
          levelTimerText = formatElapsedTime(levelElapsedMs);
          GameLib.setColor(5524879);
-         GameLib.fillRect(70, 7, 45, 8);
-         fontSprites[0].drawString(GameLib.graphics, levelTimerText, 70, 7, 0);
+         GameLib.fillRect((wideExtra() >> 1) + 70, 7, 45, 8);
+         fontSprites[0].drawString(GameLib.graphics, levelTimerText, (wideExtra() >> 1) + 70, 7, 0);
          if (lastHudLives != Actor.player.params[14] || hudValuesDirty == true) {
             GameLib.setColor(5524879);
             GameLib.fillRect(30, 5, 5, 8);
@@ -3145,16 +3162,16 @@ public final class Game extends GameLib implements Constants {
          int speedSquared = speedX * speedX + speedY * speedY;
          int speedBarWidth;
          if (Actor.bossActor == null) {
-            if ((speedBarWidth = speedSquared * 125 / 484) != lastSpeedMeterWidth || hudValuesDirty == true) {
-               hudSprites.paintAFrame(GameLib.graphics, 10, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            if ((speedBarWidth = speedSquared * (125 + wideExtra()) / 484) != lastSpeedMeterWidth || hudValuesDirty == true) {
+               paintHud(GameLib.graphics, 10);
                GameLib.graphics.setClip(38, 213, speedBarWidth, 5);
-               hudSprites.paintAFrame(GameLib.graphics, 1, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               paintHud(GameLib.graphics, 1);
                lastSpeedMeterWidth = speedBarWidth;
             }
-         } else if ((hudBarWidthScratch = speedSquared * 80 / 484) != lastSpeedMeterWidth || hudValuesDirty == true) {
-            hudSprites.paintAFrame(GameLib.graphics, 13, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+         } else if ((hudBarWidthScratch = speedSquared * (80 + wideExtra()) / 484) != lastSpeedMeterWidth || hudValuesDirty == true) {
+            paintHud(GameLib.graphics, 13);
             GameLib.graphics.setClip(38, 213, hudBarWidthScratch, 5);
-            hudSprites.paintAFrame(GameLib.graphics, 8, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            paintHud(GameLib.graphics, 8);
             lastSpeedMeterWidth = hudBarWidthScratch;
          }
 
@@ -3170,7 +3187,7 @@ public final class Game extends GameLib implements Constants {
          String ringText = "" + ringDigits[2] + ringDigits[1] + ringDigits[0];
          if (!lastHudCounterText.equals(ringText) || hudValuesDirty == true) {
             GameLib.graphics.setClip(17, GameLib.getScreenHeight() - 9, 25, 8);
-            hudSprites.paintAFrame(GameLib.graphics, 11, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            paintHud(GameLib.graphics, 11);
             fontSprites[0].setPalette(0);
             fontSprites[0].drawString(GameLib.graphics, ringText, 21, 212, 0);
             lastHudCounterText = ringText;
@@ -3178,32 +3195,32 @@ public final class Game extends GameLib implements Constants {
 
          // Boss fight: boss health and player boost meters; otherwise the long boost meter (params[15]).
          if (Actor.bossActor != null) {
-            hudBarWidthScratch = 37 * Actor.bossActor.params[1] / 8;
+            hudBarWidthScratch = (37 + wideExtra() - (wideExtra() >> 1)) * Actor.bossActor.params[1] / 8;
             if (levelIndex == LAST_LEVEL_INDEX && isBossStage(levelIndex)) {
-               hudBarWidthScratch = 37 * Actor.bossActor.params[1] / 6;
+               hudBarWidthScratch = (37 + wideExtra() - (wideExtra() >> 1)) * Actor.bossActor.params[1] / 6;
             }
 
             if (hudBarWidthScratch != lastOtherActorMeterWidth || hudValuesDirty == true) {
-               GameLib.graphics.setClip(90, 207, 45, 5);
-               hudSprites.paintAFrame(GameLib.graphics, 5, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
-               GameLib.graphics.setClip(90 + (37 - hudBarWidthScratch), 207, 47, 5);
-               hudSprites.paintAFrame(GameLib.graphics, 6, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               GameLib.graphics.setClip(90 + (wideExtra() >> 1), 207, 45 + wideExtra() - (wideExtra() >> 1), 5);
+               paintHud(GameLib.graphics, 5);
+               GameLib.graphics.setClip(90 + wideExtra() + (37 - hudBarWidthScratch), 207, 47 + wideExtra() - (wideExtra() >> 1), 5);
+               paintHud(GameLib.graphics, 6);
                lastOtherActorMeterWidth = hudBarWidthScratch;
             }
 
-            if ((hudBarWidthScratch = 37 * Actor.player.params[15] / 100) != lastPlayerNarrowMeterWidth || hudValuesDirty == true) {
-               GameLib.graphics.setClip(42, 207, 45, 5);
-               hudSprites.paintAFrame(GameLib.graphics, 5, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            if ((hudBarWidthScratch = (37 + (wideExtra() >> 1)) * Actor.player.params[15] / 100) != lastPlayerNarrowMeterWidth || hudValuesDirty == true) {
+               GameLib.graphics.setClip(42, 207, 45 + (wideExtra() >> 1), 5);
+               paintHud(GameLib.graphics, 5);
                GameLib.graphics.setClip(42, 207, hudBarWidthScratch, 5);
-               hudSprites.paintAFrame(GameLib.graphics, 7, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               paintHud(GameLib.graphics, 7);
                lastPlayerNarrowMeterWidth = hudBarWidthScratch;
                hudValuesDirty = false;
             }
-         } else if ((hudBarWidthScratch = 122 * Actor.player.params[15] / 100) != lastPlayerMeterWidth || hudValuesDirty == true) {
-            GameLib.graphics.setClip(42, GameLib.getScreenHeight() - 13, 125, 5);
-            hudSprites.paintAFrame(GameLib.graphics, 12, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+         } else if ((hudBarWidthScratch = (122 + wideExtra()) * Actor.player.params[15] / 100) != lastPlayerMeterWidth || hudValuesDirty == true) {
+            GameLib.graphics.setClip(42, GameLib.getScreenHeight() - 13, 125 + wideExtra(), 5);
+            paintHud(GameLib.graphics, 12);
             GameLib.graphics.setClip(42, GameLib.getScreenHeight() - 13, hudBarWidthScratch, 5);
-            hudSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            paintHud(GameLib.graphics, 2);
             lastPlayerMeterWidth = hudBarWidthScratch;
             hudValuesDirty = false;
          }
@@ -3212,9 +3229,9 @@ public final class Game extends GameLib implements Constants {
          int countdownBarWidth = 53 * Actor.player.params[20] / 20000;
          if (Actor.player.params[20] < 20000) {
             GameLib.graphics.setClip(0, 18, 55, 31);
-            hudSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            paintHud(GameLib.graphics, 3);
             GameLib.graphics.setClip(0, 18, countdownBarWidth, 31);
-            hudSprites.paintAFrame(GameLib.graphics, 4, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            paintHud(GameLib.graphics, 4);
          }
       }
 
@@ -3278,12 +3295,12 @@ public final class Game extends GameLib implements Constants {
             if (taskDialogX > 0 && taskDialogY > 0 && taskDialogPage == 0) {
                taskDialogX = taskDialogX + taskDialogStepX;
                taskDialogY = taskDialogY + taskDialogStepY;
-               taskDialogWidth += 18;
+               taskDialogWidth += (GameLib.getScreenWidth() - 48) / 7;
                taskDialogHeight += 4;
             } else {
                taskDialogX = 0;
                taskDialogY = 0;
-               taskDialogWidth = 176;
+               taskDialogWidth = GameLib.getScreenWidth();
                taskDialogHeight = 41;
             }
          } else if (taskDialogActor != null) {
@@ -3316,7 +3333,7 @@ public final class Game extends GameLib implements Constants {
             return;
          }
 
-         hudSprites.paintAFrame(GameLib.graphics, 14, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+         paintHud(GameLib.graphics, 14);
       }
    }
 
@@ -3433,7 +3450,7 @@ public final class Game extends GameLib implements Constants {
     * opened from the pause menu, the reset line.
     */
    private static void drawSettingsMenu() {
-      menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+      paintMenuBar(GameLib.graphics, 0, 0);
       fontSprites[0].setPalette(0);
       fontSprites[0].drawString(GameLib.graphics, GameLib.getText(TEXT_OPTIONS).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
       fontSprites[0].setPalette(4);
@@ -3807,7 +3824,7 @@ public final class Game extends GameLib implements Constants {
 
       if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
          drawMenuBackground();
-         menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+         paintMenuBar(GameLib.graphics, 0, 0);
          int titleTextId;
          fontSprites[0]
             .drawString(GameLib.graphics, GameLib.getText(titleTextId = levelTitleTextIds[timeTrialLevelIndex]).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
@@ -3955,7 +3972,7 @@ public final class Game extends GameLib implements Constants {
                         rewardDisplayActor.setAnim(rewardRevealAnimationId, 0);
                         rewardDisplayState = REWARD_TO_SLOT;
                         for (slot = 0; slot < rewardSlotAnimationIds.length; slot++) {
-                            rewardSlotX = 28 + slot * 20;
+                            rewardSlotX = wideCenter() + 28 + slot * 20;
                             if (rewardSlotAnimationIds[slot] == rewardRevealAnimationId) {
                                 break;
                             }
@@ -3988,13 +4005,13 @@ public final class Game extends GameLib implements Constants {
             drawMenuBackground();
             setRgbColor(COLOR_PANEL);
             fillClippedRect(0, 58, GameLib.getScreenWidth(), 125);
-            menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
-            menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            paintMenuBar(GameLib.graphics, 2, GameLib.getScreenHeight() >> 1);
+            paintMenuBar(GameLib.graphics, 3, GameLib.getScreenHeight() >> 1);
             fontSprites[0].setPalette(4);
             fontSprites[0].drawString(GameLib.graphics, GameLib.getText(TEXT_GOT_EMERALD).toUpperCase(), GameLib.getScreenWidth() >> 1, 65, 3);
             if (rewardDisplayState != REWARD_UNLOCK_MESSAGE) {
                for (int slot2 = 0; slot2 < rewardSlotAnimationIds.length; slot2++) {
-                  int slotX = 28 + slot2 * 20;
+                  int slotX = wideCenter() + 28 + slot2 * 20;
                   if ((unlockedRewardBits >> slot2 & 1) == 0) {
                      rewardDisplayActor.sprite.paintAFrame(GameLib.graphics, 31, 0, slotX, 146, 0, 0, 0);
                   } else {
@@ -4193,18 +4210,18 @@ public final class Game extends GameLib implements Constants {
                int panelHeight = dialogTextHeight + 32;
                if (dialogKind == 0) {
                   setRgbColor(COLOR_PANEL);
-                  fillClippedRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
+                  fillClippedRect(0, 110 - (panelHeight >> 1), GameLib.getScreenWidth(), panelHeight);
                   GameLib.setColor(COLOR_PANEL);
-                  GameLib.drawRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
+                  GameLib.drawRect(0, 110 - (panelHeight >> 1), GameLib.getScreenWidth(), panelHeight);
                   fontSprites[0].drawMultilineString(g, currentWrappedText, GameLib.getScreenWidth() >> 1, 110, 3);
                } else if (dialogKind == 1) {
                   panelHeight += 92;
                   setRgbColor(COLOR_PANEL);
-                  fillClippedRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
+                  fillClippedRect(0, 110 - (panelHeight >> 1), GameLib.getScreenWidth(), panelHeight);
                   GameLib.setColor(COLOR_PANEL);
-                  GameLib.drawRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
-                  menuSprites.paintAFrame(g, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenWidth() + 12 >> 1, 0, 0, 0);
-                  menuSprites.paintAFrame(g, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenWidth() + 12 >> 1, 0, 0, 0);
+                  GameLib.drawRect(0, 110 - (panelHeight >> 1), GameLib.getScreenWidth(), panelHeight);
+                  paintMenuBar(g, 2, BASE_WIDTH + 12 >> 1);
+                  paintMenuBar(g, 3, BASE_WIDTH + 12 >> 1);
                   fontSprites[0].setPalette(4);
                   int textY = 110 - (panelHeight >> 1) + 16 + (dialogTextHeight >> 1);
                   fontSprites[0].drawMultilineString(g, currentWrappedText, GameLib.getScreenWidth() >> 1, textY + 10, 17);
@@ -4355,7 +4372,7 @@ public final class Game extends GameLib implements Constants {
    /** Draws the title background, or black when it is not loaded or a menu load is running. */
    private static void drawMenuBackground() {
       if (titleBackgroundSprite != null && requestedLoadKind != LOAD_MENU) {
-         titleBackgroundSprite.paintAFrame(GameLib.graphics, 1, 0, 88, 110, 0, 0, 0);
+         drawTitleArt(1);
          return;
       } else {
          GameLib.setColor(0);
@@ -4712,7 +4729,7 @@ public final class Game extends GameLib implements Constants {
 
    /** Adds an actor to the level actor list (at most 40). */
    static void addLevelActor(Actor actor) {
-      if (levelActorCount < 40) {
+      if (levelActorCount < actorPool.length) {
          levelActors[levelActorCount] = actor;
          usedActorSlot[actor.poolIndex] = (byte)levelActorCount;
          levelActorCount++;
@@ -4724,7 +4741,7 @@ public final class Game extends GameLib implements Constants {
 
    /** Adds an actor to this frame's update list (at most 29). */
    private static void addActiveActor(Actor actor) {
-      if (activeActorCount < 29) {
+      if (activeActorCount < activeActors.length - 1) {
          activeActors[activeActorCount] = actor;
          activeActorCount++;
          return;
@@ -4874,12 +4891,15 @@ public final class Game extends GameLib implements Constants {
     */
    private static void parseLevelActorData(byte[] data) {
       try {
-         levelActors = new Actor[50];
-         actorPool = new Actor[40];
-         usedActorSlot = new byte[40];
+         // Widescreen: the actor lists grow with the view (more actors are in it at once).
+         levelActors = new Actor[scaleToWidth(50)];
+         actorPool = new Actor[scaleToWidth(40)];
+         usedActorSlot = new byte[scaleToWidth(40)];
+         activeActors = new Actor[scaleToWidth(30)];
+         actorDrawList = new Actor[scaleToWidth(25)];
          regionActorParams = new short[10][];
 
-         for (int i = 0; i < 40; i++) {
+         for (int i = 0; i < actorPool.length; i++) {
             if (i == 0) {
                actorPool[i] = new Player();
             } else {
@@ -5339,7 +5359,7 @@ public final class Game extends GameLib implements Constants {
 
    /** Inserts an actor into this frame's draw list, ordered by layer, then by x (at most 24). */
    private static void insertActorInDrawOrder(Actor actor) {
-      if (actorDrawCount >= 24) {
+      if (actorDrawCount >= actorDrawList.length - 1) {
          System.out.println("out of index: s_actorDrawList!");
          return;
       } else {
@@ -5762,7 +5782,7 @@ public final class Game extends GameLib implements Constants {
          cameraCatchupXFixed8 = 0;
          if (Actor.playerLinkActor != null
             && Actor.playerLinkActor.state != 0
-            && GameLib.abs(Actor.player.xFixed - Actor.playerLinkActor.xFixed) > GameLib.getScreenWidth() / 5 << 8) {
+            && GameLib.abs(Actor.player.xFixed - Actor.playerLinkActor.xFixed) > BASE_WIDTH / 5 << 8) {
             targetXFixed = Actor.player.xFixed / 5 + (Actor.playerLinkActor.xFixed << 2) / 5;
             targetYFixed = (Actor.player.yFixed >> 1) + (Actor.playerLinkActor.yFixed >> 1);
          } else {
@@ -5819,7 +5839,7 @@ public final class Game extends GameLib implements Constants {
          }
       }
 
-      int wantedX = (targetXFixed >> 8) - (viewWidth >> 1) + cameraLeadX + cameraShakeOffsetX;
+      int wantedX = (targetXFixed >> 8) - (BASE_WIDTH >> 1) + cameraLeadX + cameraShakeOffsetX;
       int wantedY = (targetYFixed >> 8) - (viewHeight << 1) / 3 + cameraShakeOffsetY;
       if (isWerehogStage(levelIndex) && (Actor.player.getAnim() == 239 || Actor.player.getAnim() == 240)) {
          wantedY += Actor.player.bbox[3] - Actor.player.bbox[1] >> 8;
@@ -5837,30 +5857,32 @@ public final class Game extends GameLib implements Constants {
                || Actor.cameraSmoothingCountdown-- > 0
          )
          && !snap) {
-         int clampedX = clampInt(wantedX, cameraMinX, cameraMaxX);
-         cameraX = cameraX + getSmoothedCameraDelta(clampedX - cameraX);
+         int clampedX = clampInt(wantedX, cameraMinX, cameraMaxX + wideExtra());
+         logicCameraX = logicCameraX + getSmoothedCameraDelta(clampedX - logicCameraX);
          int clampedY = clampInt(wantedY, cameraMinY, cameraMaxY);
          cameraY = cameraY + getSmoothedCameraDelta(clampedY - cameraY);
       } else {
-         cameraX = wantedX;
+         logicCameraX = wantedX;
          cameraY = wantedY;
       }
 
-      if (cameraX > cameraMaxX) {
-         cameraX = cameraMaxX;
+      if (logicCameraX > cameraMaxX + wideExtra()) {
+         logicCameraX = cameraMaxX + wideExtra();
       }
 
       if (cameraY > cameraMaxY) {
          cameraY = cameraMaxY;
       }
 
-      if (cameraX < cameraMinX) {
-         cameraX = cameraMinX;
+      if (logicCameraX < cameraMinX) {
+         logicCameraX = cameraMinX;
       }
 
       if (cameraY < cameraMinY) {
          cameraY = cameraMinY;
       }
+
+      updateWideCamera();
    }
 
    /** Starts a camera shake of the given amplitude in pixels for a number of frames. */
@@ -6239,7 +6261,7 @@ public final class Game extends GameLib implements Constants {
 
       savedCameraState = null;
       (savedCameraState = new int[9])[0] = cameraMode;
-      savedCameraState[1] = cameraX;
+      savedCameraState[1] = logicCameraX;
       savedCameraState[2] = cameraY;
       savedCameraState[3] = checkpointCameraSlot3Value;
       savedCameraState[4] = checkpointCameraSlot4Value;
@@ -6266,9 +6288,9 @@ public final class Game extends GameLib implements Constants {
 
    /** Drops the level's actor lists, records and pool. */
    private static void clearActorTables() {
-      activeActors = new Actor[30];
+      activeActors = new Actor[scaleToWidth(30)];
       activeActorCount = 0;
-      actorDrawList = new Actor[25];
+      actorDrawList = new Actor[scaleToWidth(25)];
       actorDrawCount = 0;
       levelActors = null;
       levelActorCount = 0;
@@ -6363,7 +6385,7 @@ public final class Game extends GameLib implements Constants {
                System.out.println("error _savedParam = null");
             } else {
                cameraMode = savedCameraState[0];
-               cameraX = savedCameraState[1];
+               logicCameraX = savedCameraState[1];
                cameraY = savedCameraState[2];
                checkpointCameraSlot3Value = savedCameraState[3];
                checkpointCameraSlot4Value = savedCameraState[4];
@@ -6425,7 +6447,7 @@ public final class Game extends GameLib implements Constants {
          taskCameraMoveFrames = 0;
          taskActors = new Actor[40];
          taskAnimationBases = new int[32];
-         taskCameraXFixed8 = cameraX << 8;
+         taskCameraXFixed8 = logicCameraX << 8;
          taskCameraYFixed8 = cameraY << 8;
          taskSkipEnabled = false;
          return true;
@@ -6882,7 +6904,7 @@ public final class Game extends GameLib implements Constants {
       if (dialogSpeakerSlot < 3 && taskActors[dialogSpeakerSlot] != null) {
          taskDialogX = (taskActors[dialogSpeakerSlot].xFixed >> 8) - Entity.getScrollX(1);
          taskDialogY = (taskActors[dialogSpeakerSlot].yFixed >> 8) - (Entity.getScrollY(1) - viewOffsetY) - 7;
-         if (taskDialogX > 88) {
+         if (taskDialogX > GameLib.getScreenWidth() >> 1) {
             taskDialogX -= 48;
          }
       } else if (dialogSpeakerSlot == 3) {
@@ -6899,7 +6921,7 @@ public final class Game extends GameLib implements Constants {
 
          taskDialogX = (taskDialogActor.xFixed >> 8) - Entity.getScrollX(1);
          taskDialogY = (taskDialogActor.yFixed >> 8) - (Entity.getScrollY(1) - viewOffsetY) - 7;
-         if (taskDialogX > 88) {
+         if (taskDialogX > GameLib.getScreenWidth() >> 1) {
             taskDialogX -= 48;
          }
       }
@@ -7099,6 +7121,254 @@ public final class Game extends GameLib implements Constants {
          releasePrimarySound(CHANNEL_MUSIC);
          playGameSound(CHANNEL_MUSIC, SOUND_LEVEL_FAILED, false);
          requestGameState(STATE_LEVEL_FAILED);
+      }
+   }
+
+   // ---------------------------------------------------------------------------------------
+   // Widescreen (port addition, not original code). The original screen is 176 x 220; the port
+   // runs at a wider screen (GameLib.chooseScreenWidth) with the same height. Everything below is
+   // a no-op on a 176-pixel screen, so the original picture is unchanged there.
+   // ---------------------------------------------------------------------------------------
+
+   /** Widescreen: the original screen width; layouts made for it are centered or spread. */
+   private static final int BASE_WIDTH = 176;
+   /** Widescreen: the alpha (0-255) of the black laid over the mirrored art next to the picture. */
+   private static final int WIDE_SIDE_DIM_ALPHA = 0x90;
+   /** Widescreen: the alpha the black over the mirrored art reaches further out. */
+   private static final int WIDE_SIDE_DIM_MAX_ALPHA = 0xF0;
+   /** Widescreen: how many pixels out from the picture the black reaches WIDE_SIDE_DIM_MAX_ALPHA. */
+   private static final int WIDE_SIDE_DIM_RAMP = 110;
+   /** Widescreen: a strip of translucent black for dimming the sides (made on first use). */
+   private static javax.microedition.lcdui.Image wideDimImage;
+
+   /** Widescreen: the clip saved by paintSpread and by drawTitleArt (x, y, width, height). */
+   private static int[] wideSpreadClip = new int[4];
+   private static int[] wideTitleClip = new int[4];
+
+   /** Widescreen: stores the clip of {@code g} in {@code clip} (x, y, width, height) and returns it. */
+   private static int[] saveClip(Graphics g, int[] clip) {
+      clip[0] = g.getClipX();
+      clip[1] = g.getClipY();
+      clip[2] = g.getClipWidth();
+      clip[3] = g.getClipHeight();
+      return clip;
+   }
+
+   /** Widescreen: how many pixels the screen is wider than the original 176 (0 on the original). */
+   static int wideExtra() {
+      return GameLib.getScreenWidth() - BASE_WIDTH;
+   }
+
+   /** Widescreen: the x offset that centers a layout made for the 176-pixel screen. */
+   static int wideCenter() {
+      return GameLib.getScreenWidth() - BASE_WIDTH >> 1;
+   }
+
+   /**
+    * Widescreen: {@code base} scaled by the screen width over 176 (rounded down), for sizes that
+    * should grow with the view (actor list sizes); {@code base} on the original screen.
+    */
+   static int scaleToWidth(int base) {
+      return base * GameLib.getScreenWidth() / BASE_WIDTH;
+   }
+
+   /**
+    * Widescreen: makes the picture's camera (cameraX) from the original's camera (logicCameraX)
+    * and fills logicViewRect. The wider view is centered on the original one and moved further
+    * in the running direction, in proportion to the original look-ahead (cameraLeadX), so the
+    * player stays at the same part of the screen as in the original. It is kept within the
+    * camera bounds (when the original camera is) and the map; a camera region narrower than
+    * the screen is centered. On the original screen cameraX is logicCameraX.
+    */
+   static void updateWideCamera() {
+      int extra = wideExtra();
+      cameraX = logicCameraX;
+      if (extra > 0) {
+         int x = logicCameraX - (extra >> 1) + cameraLeadX * extra / BASE_WIDTH;
+         if (cameraMaxX < cameraMinX) {
+            x = cameraMinX + cameraMaxX >> 1;
+         } else if (logicCameraX >= cameraMinX && logicCameraX <= cameraMaxX + extra) {
+            x = clampInt(x, cameraMinX, cameraMaxX);
+         }
+         int mapMaxX = (mapWidthTiles << 4) - viewWidth;
+         cameraX = mapMaxX < 0 ? mapMaxX >> 1 : clampInt(x, 0, mapMaxX);
+      }
+      logicViewRect[0] = logicCameraX << 8;
+      logicViewRect[1] = cameraY << 8;
+      logicViewRect[2] = logicCameraX + BASE_WIDTH << 8;
+      logicViewRect[3] = cameraY + viewHeight << 8;
+   }
+
+   /**
+    * Widescreen: blacks out the columns of the level view left and right of the map, for a map
+    * narrower than the screen (none of the retail levels is).
+    */
+   static void blankOutsideMap() {
+      int mapRight = (mapWidthTiles << 4) - cameraX;
+      GameLib.setColor(0);
+      if (cameraX < 0) {
+         GameLib.fillRect(0, viewOffsetY, -cameraX, viewHeight);
+      }
+      if (mapRight < viewWidth) {
+         GameLib.fillRect(mapRight, viewOffsetY, viewWidth - mapRight, viewHeight);
+      }
+   }
+
+   /**
+    * Widescreen: paints {@code anim} of {@code sprite} at ({@code x}, {@code y}) clipped to the
+    * rectangle x0..x1-1, y0..y1-1 intersected with the clip ({@code clip}: x, y, width, height).
+    */
+   private static void paintClippedPiece(Graphics g, Sprite sprite, int anim, int x, int y, int x0, int x1, int y0, int y1, int[] clip) {
+      int left = Math.max(x0, clip[0]);
+      int top = Math.max(y0, clip[1]);
+      int right = Math.min(x1, clip[0] + clip[2]);
+      int bottom = Math.min(y1, clip[1] + clip[3]);
+      if (left < right && top < bottom) {
+         g.setClip(left, top, right - left, bottom - top);
+         sprite.paintAFrame(g, anim, 0, x, y, 0, 0, 0);
+      }
+   }
+
+   /**
+    * Widescreen: fills screen columns {@code from}..{@code to}-1 of a spread paint by repeating
+    * the {@code period} layout columns left of {@code cut} (which the part ending at the cut
+    * shows with offset {@code offset}), continuing the pattern to the right.
+    */
+   private static void paintRepeatedColumns(Graphics g, Sprite sprite, int anim, int x, int y, int cut, int offset, int period, int from, int to, int y0, int y1, int[] clip) {
+      for (int shift = offset + period; cut - period + shift < to; shift += period) {
+         int stripLeft = Math.max(cut - period + shift, from);
+         int stripRight = Math.min(cut + shift, to);
+         paintClippedPiece(g, sprite, anim, x + shift, y, stripLeft, stripRight, y0, y1, clip);
+      }
+   }
+
+   /**
+    * Widescreen: paints screen rows {@code y0}..{@code y1}-1 of {@code anim} of {@code sprite},
+    * a picture laid out for the 176-pixel screen with its anchor at ({@code x}, {@code y}) in
+    * that layout, across the whole wide screen without stretching any pixel: layout columns
+    * left of {@code cut1} stay at the left edge, columns from {@code cut2} on go to the right
+    * edge, and columns between them (if {@code cut1 < cut2}) go to the middle. The gaps that
+    * opens are filled by repeating the {@code period} layout columns left of each cut, so the
+    * caller picks cuts where those columns are the same (or repeat with that period). Paints
+    * within the current clip, which it restores. On the original screen this is a plain paint.
+    */
+   static void paintSpread(Graphics g, Sprite sprite, int anim, int x, int y, int y0, int y1, int cut1, int cut2, int period) {
+      int extra = wideExtra();
+      if (extra == 0) {
+         sprite.paintAFrame(g, anim, 0, x, y, 0, 0, 0);
+         return;
+      }
+      int[] clip = saveClip(g, wideSpreadClip);
+      int middle = cut1 < cut2 ? extra >> 1 : extra;
+      paintClippedPiece(g, sprite, anim, x, y, -1000, cut1, y0, y1, clip);
+      paintRepeatedColumns(g, sprite, anim, x, y, cut1, 0, period, cut1, cut1 + middle, y0, y1, clip);
+      if (cut1 < cut2) {
+         paintClippedPiece(g, sprite, anim, x + middle, y, cut1 + middle, cut2 + middle, y0, y1, clip);
+         paintRepeatedColumns(g, sprite, anim, x, y, cut2, middle, period, cut2 + middle, cut2 + extra, y0, y1, clip);
+      }
+      paintClippedPiece(g, sprite, anim, x + extra, y, cut2 + extra, 1000 + extra, y0, y1, clip);
+      g.setClip(clip[0], clip[1], clip[2], clip[3]);
+   }
+
+   /**
+    * Widescreen: paints menu bar {@code anim} of menuSprites (0 and 2: title bars, 1 and 3:
+    * bottom bars, 18: the time attack title bar), drawn centered at height {@code y}, across the
+    * screen width: these bars are the same from layout column 28 to 146, so the columns from 100
+    * on move to the right edge and the gap repeats columns 84 to 99.
+    */
+   static void paintMenuBar(Graphics g, int anim, int y) {
+      paintSpread(g, menuSprites, anim, BASE_WIDTH >> 1, y, -1000, 1000, 100, 100, 16);
+   }
+
+   /**
+    * Widescreen: paints HUD anim {@code anim} (hudSprites, laid out for the 176 x 220 screen with
+    * its anchor at the center) pinned to the wide screen's edges: in the top bar the lives stay
+    * left, the timer frame goes to the middle and the end cap right; in the bottom bar the ring
+    * counter stays left, the end goes right and the meters get longer (normal HUD: from column
+    * 64; boss HUD: from columns 64 and 112, so both short meters grow by half). Things in the
+    * level view (the countdown gauge) stay at the left.
+    */
+   static void paintHud(Graphics g, int anim) {
+      int height = GameLib.getScreenHeight();
+      if (wideExtra() == 0) {
+         hudSprites.paintAFrame(g, anim, 0, GameLib.getScreenWidth() >> 1, height >> 1, 0, 0, 0);
+         return;
+      }
+      int x = BASE_WIDTH >> 1;
+      int y = height >> 1;
+      paintSpread(g, hudSprites, anim, x, y, -1000, 18, 40, 136, 8);
+      paintSpread(g, hudSprites, anim, x, y, 18, height - 34, 1000, 1000, 8);
+      if (Actor.bossActor != null) {
+         paintSpread(g, hudSprites, anim, x, y, height - 34, 1000, 64, 112, 16);
+      } else {
+         paintSpread(g, hudSprites, anim, x, y, height - 34, 1000, 64, 64, 16);
+      }
+   }
+
+   /**
+    * Widescreen: on the original screen, paints title background {@code anim} at (88, 110).
+    * On a wider screen it is centered, and the sides show the art without the logo (anim 1)
+    * mirrored, so it continues from the picture's edges, and dimmed.
+    */
+   static void drawTitleArt(int anim) {
+      Graphics g = GameLib.graphics;
+      int center = wideCenter();
+      if (wideExtra() == 0) {
+         titleBackgroundSprite.paintAFrame(g, anim, 0, 88, 110, 0, 0, 0);
+         return;
+      }
+      int width = GameLib.getScreenWidth();
+      int height = GameLib.getScreenHeight();
+      int[] clip = saveClip(g, wideTitleClip);
+      paintClippedPiece(g, titleBackgroundSprite, anim, center + 88, 110, center, center + BASE_WIDTH, 0, height, clip);
+      // Mirrored copies (flip X) end at the picture's left edge and start at its right edge.
+      paintFlippedPiece(g, center - 88, 0, center, clip);
+      paintFlippedPiece(g, center + BASE_WIDTH + 88, center + BASE_WIDTH, width, clip);
+      dimWideSides(g, 0, center, clip, true);
+      dimWideSides(g, center + BASE_WIDTH, width, clip, false);
+      g.setClip(clip[0], clip[1], clip[2], clip[3]);
+   }
+
+   /** Widescreen: paints title anim 1 mirrored at x (y 110), clipped to columns x0..x1-1. */
+   private static void paintFlippedPiece(Graphics g, int x, int x0, int x1, int[] clip) {
+      int left = Math.max(x0, clip[0]);
+      int right = Math.min(x1, clip[0] + clip[2]);
+      if (left < right) {
+         g.setClip(left, clip[1], right - left, clip[3]);
+         titleBackgroundSprite.paintAFrame(g, 1, 0, x, 110, 1, 0, 0);
+      }
+   }
+
+   /**
+    * Widescreen: lays translucent black over screen columns x0..x1-1 (within the clip), darker
+    * further from the picture: {@code fromRight} when the picture is right of the columns.
+    */
+   private static void dimWideSides(Graphics g, int x0, int x1, int[] clip, boolean fromRight) {
+      int left = Math.max(x0, clip[0]);
+      int right = Math.min(x1, clip[0] + clip[2]);
+      if (left >= right) {
+         return;
+      }
+      if (wideDimImage == null) {
+         // One 20-row strip, BASE_WIDTH wide, for the right side (darker to the right).
+         int[] pixels = new int[BASE_WIDTH * 20];
+         for (int x = 0; x < BASE_WIDTH; x++) {
+            int alpha = Math.min(WIDE_SIDE_DIM_MAX_ALPHA, WIDE_SIDE_DIM_ALPHA + x * (WIDE_SIDE_DIM_MAX_ALPHA - WIDE_SIDE_DIM_ALPHA) / WIDE_SIDE_DIM_RAMP);
+            for (int y = 0; y < 20; y++) {
+               pixels[y * BASE_WIDTH + x] = alpha << 24;
+            }
+         }
+         wideDimImage = javax.microedition.lcdui.Image.createRGBImage(pixels, BASE_WIDTH, 20, true);
+      }
+      g.setClip(left, clip[1], right - left, clip[3]);
+      int height = GameLib.getScreenHeight();
+      for (int y = 0; y < height; y += 20) {
+         if (fromRight) {
+            // Mirrored strip (transform 2 = TRANS_MIRROR), ending at x1.
+            g.drawRegion(wideDimImage, 0, 0, BASE_WIDTH, 20, 2, x1 - BASE_WIDTH, y, 20);
+         } else {
+            g.drawImage(wideDimImage, x0, y, 20);
+         }
       }
    }
 }

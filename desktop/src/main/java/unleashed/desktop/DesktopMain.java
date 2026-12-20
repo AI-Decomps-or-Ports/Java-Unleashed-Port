@@ -105,6 +105,12 @@ public final class DesktopMain {
                     Thread.sleep((long) (step.seconds * 1000));
                     Port.keyReleased(Keys.code(step.arg));
                     break;
+                case "down": // press and keep holding (for two keys at once)
+                    Port.keyPressed(Keys.code(step.arg));
+                    break;
+                case "up":
+                    Port.keyReleased(Keys.code(step.arg));
+                    break;
                 case "shot":
                     host.saveLatest(new File(outDir, step.arg + ".png"));
                     break;
