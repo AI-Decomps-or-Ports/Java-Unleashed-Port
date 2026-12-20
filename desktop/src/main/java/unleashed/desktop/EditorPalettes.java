@@ -1,0 +1,224 @@
+package unleashed.desktop;
+
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import javax.microedition.lcdui.Image;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.ImageIcon;
+import javax.swing.JComponent;
+import javax.swing.JList;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
+import unleashed.advance.stage.CollisionMap;
+import unleashed.editor.Art;
+import unleashed.editor.DocObject;
+import unleashed.editor.Palettes;
+import unleashed.editor.Shapes;
+
+/** The PC editor's palettes: tiles (with their ground), collision shapes, and objects with their sprites. */
+final class EditorPalettes {
+    private EditorPalettes() {}
+
+    static final Color NAVY = new Color(0x020662), AZURE = new Color(0x03A1FB), PALE = new Color(0xB4EDFF), YELLOW = new Color(0xF8EA04),
+            INK = new Color(0x181858), AZURE_DK = new Color(0x1878D8);
+
+    /** Draws with the shim into an ARGB image (transparent where nothing is drawn). */
+    interface Painter {
+        void paint(javax.microedition.lcdui.Graphics g);
+    }
+
+    static BufferedImage draw(int w, int h, Painter p) {
+        Image a = Image.createImage(w, h), b = Image.createImage(w, h);
+        javax.microedition.lcdui.Graphics ga = a.getGraphics(), gb = b.getGraphics();
+        ga.setColor(0x000000);
+        ga.fillRect(0, 0, w, h);
+        gb.setColor(0xFF00FF);
+        gb.fillRect(0, 0, w, h);
+        p.paint(ga);
+        p.paint(gb);
+        int[] pa = new int[w * h], pb = new int[w * h];
+        a.getRGB(pa, 0, w, 0, 0, w, h);
+        b.getRGB(pb, 0, w, 0, 0, w, h);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < pa.length; i++) pa[i] = (pa[i] & 0xFFFFFF) == (pb[i] & 0xFFFFFF) ? 0xFF000000 | pa[i] : 0;
+        out.setRGB(0, 0, w, h, pa, 0, w);
+        return out;
+    }
+
+    /** A grid of tiles; click picks one. Each tile has a corner mark for the ground it brings. */
+    static final class TileGrid extends JComponent implements Scrollable {
+        static final int CELL = 36, COLS = 8;
+        private List<Palettes.TileEntry> tiles = java.util.Collections.emptyList();
+        private int tileset = -1, layer = 1;
+        private final Map<Integer, BufferedImage> thumbs = new HashMap<>();
+        int selected = -1;
+        java.util.function.IntConsumer onPick = t -> {};
+
+        TileGrid(int layer) {
+            this.layer = layer;
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    int i = e.getY() / CELL * COLS + e.getX() / CELL;
+                    if (e.getX() / CELL < COLS && i >= 0 && i < tiles.size()) {
+                        selected = tiles.get(i).tile;
+                        onPick.accept(selected);
+                        repaint();
+                    }
+                }
+            });
+            setToolTipText("");
+        }
+
+        void setTileset(int ts) {
+            if (ts == tileset) return;
+            tileset = ts;
+            tiles = Palettes.tiles(ts, layer);
+            thumbs.clear();
+            revalidate();
+            repaint();
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            int i = e.getY() / CELL * COLS + e.getX() / CELL;
+            if (i < 0 || i >= tiles.size()) return null;
+            Palettes.TileEntry t = tiles.get(i);
+            return "TILE " + t.tile + (layer == 1 ? "  GROUND: " + Shapes.NAMES[t.shape] : "") + "  USED " + t.uses + "x";
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(COLS * CELL, Math.max(1, (tiles.size() + COLS - 1) / COLS) * CELL);
+        }
+
+        private BufferedImage thumb(int tile) {
+            BufferedImage b = thumbs.get(tile);
+            if (b == null) {
+                final int t = tile;
+                b = draw(16, 16, g -> Art.paintTile(g, tileset, layer, t, 0, 0, 0));
+                thumbs.put(tile, b);
+            }
+            return b;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0;
+            g.setColor(NAVY);
+            g.fillRect(0, 0, getWidth(), getHeight());
+            for (int i = 0; i < tiles.size(); i++) {
+                Palettes.TileEntry t = tiles.get(i);
+                int x = i % COLS * CELL, y = i / COLS * CELL;
+                g.setColor(new Color(0x0E1A40));
+                g.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
+                g.drawImage(thumb(t.tile), x + 2, y + 2, 32, 32, null);
+                if (layer == 1 && t.shape != Shapes.EMPTY) {
+                    g.setColor(t.shape == Shapes.DEADLY ? new Color(0xF030F0) : t.shape == Shapes.SOLID ? new Color(0xE03030) : new Color(0x30E0FF));
+                    g.fillRect(x + CELL - 8, y + 2, 6, 6);
+                }
+                if (t.tile == selected) {
+                    g.setColor(YELLOW);
+                    g.drawRect(x, y, CELL - 1, CELL - 1);
+                    g.drawRect(x + 1, y + 1, CELL - 3, CELL - 3);
+                }
+            }
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return new Dimension(COLS * CELL, 8 * CELL); }
+        @Override public int getScrollableUnitIncrement(java.awt.Rectangle r, int o, int d) { return CELL; }
+        @Override public int getScrollableBlockIncrement(java.awt.Rectangle r, int o, int d) { return CELL * 4; }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
+    /** A picture of a collision shape (for the shapes list). */
+    static ImageIcon shapeIcon(int shape) {
+        BufferedImage b = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        for (int py = 0; py < 16; py++) {
+            for (int px = 0; px < 16; px++) {
+                int a = Shapes.pixel(shape, px, py, 0, 0), c = Shapes.pixel(shape, px, py, 1, 0);
+                int col = shape == Shapes.TILE ? (px + py) % 4 == 0 ? 0xFF30E0FF : 0 : colour(a, c);
+                if (shape == Shapes.DEADLY) col = 0xFFF030F0;
+                for (int k = 0; k < 4; k++) if (col != 0) b.setRGB(px * 2 + (k & 1), py * 2 + (k >> 1), col | 0xFF000000);
+            }
+        }
+        return new ImageIcon(b);
+    }
+
+    private static int colour(int a, int b) {
+        if (a == CollisionMap.EMPTY && b == CollisionMap.EMPTY) return 0;
+        if (a == b) return a == CollisionMap.SOLID ? 0xFFE03030 : 0xFFF8E030;
+        return b == CollisionMap.EMPTY ? 0xFFFF8C00 : 0xFF28FF28;
+    }
+
+    static final class ShapeRenderer extends DefaultListCellRenderer {
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel, boolean focus) {
+            super.getListCellRendererComponent(list, value, index, sel, focus);
+            int shape = (Integer) value;
+            setText(Shapes.NAMES[shape] + (shape == Shapes.TILE ? " (THE TILE'S OWN)" : ""));
+            setIcon(shapeIcon(shape));
+            style(this, sel);
+            return this;
+        }
+    }
+
+    static void style(javax.swing.JLabel l, boolean sel) {
+        l.setBackground(sel ? AZURE : NAVY);
+        l.setForeground(sel ? YELLOW : Color.WHITE);
+        l.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 4, 2, 4));
+    }
+
+    /** Object list rows: the sprite (or a marker) and the name. */
+    static final class ObjectRenderer extends DefaultListCellRenderer {
+        private final Map<String, ImageIcon> icons = new HashMap<>();
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel, boolean focus) {
+            super.getListCellRendererComponent(list, value, index, sel, focus);
+            Palettes.ObjectEntry e = (Palettes.ObjectEntry) value;
+            setText(e.name);
+            setIcon(icons.computeIfAbsent(e.name, k -> icon(e.template)));
+            setHorizontalTextPosition(SwingConstants.RIGHT);
+            style(this, sel);
+            return this;
+        }
+    }
+
+    /** A 40 x 40 icon of an object's sprite, scaled down to fit. */
+    static ImageIcon icon(DocObject o) {
+        int[] b = Art.bounds(o);
+        int w = Math.max(1, b[2] - b[0] + 1), h = Math.max(1, b[3] - b[1] + 1);
+        BufferedImage pic;
+        if (Art.look(o) != null && w <= 300 && h <= 300) {
+            pic = draw(w, h, g -> Art.paintObject(g, o, -b[0], -b[1]));
+        } else {
+            pic = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = pic.createGraphics();
+            g.setColor(new Color(0xFF60A0));
+            g.drawRect(1, 1, 13, 13);
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+            g.drawString(o.kind.name().substring(0, 1), 4, 12);
+            g.dispose();
+            w = h = 16;
+        }
+        double s = Math.min(2.0, Math.min(40.0 / w, 40.0 / h));
+        BufferedImage out = new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        int dw = (int) Math.max(1, w * s), dh = (int) Math.max(1, h * s);
+        g.drawImage(pic, (40 - dw) / 2, (40 - dh) / 2, dw, dh, null);
+        g.dispose();
+        return new ImageIcon(out);
+    }
+}

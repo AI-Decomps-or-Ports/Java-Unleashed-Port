@@ -26,7 +26,10 @@ import unleashed.advance.stage.StagePath;
  *
  * <pre>
  * desktop sa2-export --jar game.jar --level n --out dir
+ * desktop sa2-export --jar game.jar --doc stage.stage.json --out dir
  * </pre>
+ * With {@code --doc} it exports a stage made in the stage editor (docs/EDITOR.md) instead of an
+ * original level; the {@code stage} line's level is then the document's source level.
  * Writes into {@code dir} (a git-ignored build folder or /tmp; the files are the player's own game
  * data, made at build time, and must never be committed):
  * <ul>
@@ -45,6 +48,7 @@ public final class Sa2Export {
         System.setProperty("java.awt.headless", "true");
         String jar = null;
         String out = null;
+        String docFile = null;
         int level = 0;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -52,6 +56,7 @@ public final class Sa2Export {
                 case "--data": jar = args[++i]; break;
                 case "--level": level = Integer.parseInt(args[++i]); break;
                 case "--out": out = args[++i]; break;
+                case "--doc": docFile = args[++i]; break;
                 default: throw new IllegalArgumentException("unknown option " + args[i]);
             }
         }
@@ -61,7 +66,15 @@ public final class Sa2Export {
         File outDir = new File(out);
         outDir.mkdirs();
         GameData.installPath(new File(jar));
-        Stage stage = StageLoader.load(level);
+        Stage stage;
+        if (docFile != null) {
+            try (java.io.InputStream in = new java.io.FileInputStream(docFile)) {
+                stage = unleashed.editor.DocBuilder.build(unleashed.editor.DocFormat.readAny(in));
+            }
+            level = stage.levelIndex();
+        } else {
+            stage = StageLoader.load(level);
+        }
         int w = stage.width(), h = stage.height();
         ImageIO.write(renderLayer(stage, 1, w, h), "png", new File(outDir, "fg.png"));
         int bgw = backgroundRepeatWidth(stage, h);

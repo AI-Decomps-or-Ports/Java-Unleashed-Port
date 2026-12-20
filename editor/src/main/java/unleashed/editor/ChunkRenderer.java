@@ -20,7 +20,6 @@ public final class ChunkRenderer {
     /** Colour of the space outside every section. */
     public static final int OUTSIDE = 0xFF1A1A22;
     private static final int SKY = 0xFF0E1A40;
-    private static final int MAX = 160;
 
     private final Image scratch = Image.createImage(SIZE, SIZE);
     private final int[] buf = new int[SIZE * SIZE];
@@ -30,12 +29,19 @@ public final class ChunkRenderer {
         int[] px;
     }
 
-    private final Map<Long, Entry> cache = new LinkedHashMap<Long, Entry>(MAX * 2, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, Entry> e) {
-            return size() > MAX;
-        }
-    };
+    private final int max;
+    private final Map<Long, Entry> cache;
+
+    /** Keeps up to {@code maxPieces} pieces (64 KB each). */
+    public ChunkRenderer(int maxPieces) {
+        this.max = Math.max(16, maxPieces);
+        cache = new LinkedHashMap<Long, Entry>(max * 2, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<Long, Entry> e) {
+                return size() > max;
+            }
+        };
+    }
 
     public static final int PICTURE = 0, COLLISION = 1, LAYERS = 2;
 

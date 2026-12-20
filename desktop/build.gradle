@@ -2,7 +2,9 @@
 // with scripted keys and frame dumps, so it can be compared with the original in FreeJ2ME.
 plugins { id 'application' }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-dependencies { implementation project(':game'); implementation project(':advance') }
+dependencies { implementation project(':game'); implementation project(':advance'); implementation project(':editor') }
+// the launcher's pixel font (SIL OFL, app/src/main/assets/fonts) for the PC stage editor
+sourceSets { main { resources { srcDir '../app/src/main/assets'; include 'fonts/**', 'licenses/**' } } }
 application { mainClass = 'unleashed.desktop.DesktopMain' }
 
 // Classic regression test (src/test: ClassicRegressionTest). Needs the player's game jar

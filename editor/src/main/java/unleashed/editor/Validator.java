@@ -132,7 +132,7 @@ public final class Validator {
                         w.closestX, w.closestY), null));
             }
         }
-        r.tiles8 = countTiles(stage);
+        r.tiles8 = countTiles(stage, doc);
         r.shapes8 = countShapes(stage.collision());
         if (r.tiles8 > MAX_TILES) {
             r.issues.add(new Issue(false, String.format(Locale.ROOT, "About %d different 8x8 tiles: an SA2 act holds %d (reuse tiles more).", r.tiles8, MAX_TILES), null));
@@ -143,8 +143,11 @@ public final class Validator {
         return r;
     }
 
-    /** Different 8 x 8 cells of the drawn stage layer, counting X/Y flips as the same (an estimate of the SA2 tiles). */
-    static int countTiles(Stage stage) {
+    /**
+     * Different 8 x 8 cells of the drawn stage layer with the decorations and checkpoint posts the
+     * converter bakes into it (sa2-export), counting X/Y flips as the same: an estimate of the SA2 tiles.
+     */
+    static int countTiles(Stage stage, StageDoc doc) {
         final int c = 128;
         Image img = Image.createImage(c, c);
         Graphics g = img.getGraphics();
@@ -156,6 +159,14 @@ public final class Validator {
                 g.setColor(0xFF00FF);
                 g.fillRect(0, 0, c, c);
                 stage.drawLayer(g, 1, cx, cy, c, c);
+                for (Section s : doc.sections) {
+                    for (DocObject o : s.objects) {
+                        if (o.kind != Kind.DECORATION && o.kind != Kind.CHECKPOINT) continue;
+                        int x = s.px() + o.x - cx, y = s.py() + o.y - cy;
+                        if (x < -300 || y < -300 || x > c + 300 || y > c + 300) continue;
+                        Art.paintObject(g, o, x, y);
+                    }
+                }
                 img.getRGB(px, 0, c, 0, 0, c, c);
                 for (int ty = 0; ty < c; ty += 8) {
                     for (int tx = 0; tx < c; tx += 8) {

@@ -158,7 +158,7 @@ public final class Palettes {
         switch (o.kind) {
             case RING: return "RING";
             case ITEM_BOX: return "ITEM " + reward(o.param(0, 0));
-            case SPRING: return "SPRING " + o.anim + flip;
+            case SPRING: return (o.sprite == 37 ? "BOUNCE PAD " : "SPRING ") + o.anim + flip;
             case DASH_PANEL: return "DASH PANEL " + o.anim + flip;
             case BOOST_RING: return "BOOST RING " + o.anim + flip;
             case ENEMY: return (o.sprite == 38 ? "FISH" : o.sprite == 4 ? "ENEMY 4" : "ROBOT") + " " + o.param(1, 0);
@@ -180,6 +180,7 @@ public final class Palettes {
                     case StageObject.BEHAVIOR_WATER: return "WATER";
                     case StageObject.BEHAVIOR_RING_REWARD: return "BIG RING";
                     case StageObject.BEHAVIOR_CAMERA_REGION: return "CAMERA AREA";
+                    case StageObject.BEHAVIOR_TRIGGER: return o.param(1, 0) == 103 ? "STORY TRIGGER" : "TRIGGER " + o.param(1, 0);
                     default: return "OTHER " + o.param(0, -1);
                 }
             default: return o.kind.name().replace('_', ' ');
