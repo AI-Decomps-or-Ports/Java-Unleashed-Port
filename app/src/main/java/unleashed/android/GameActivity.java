@@ -342,6 +342,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         if (Build.VERSION.SDK_INT >= 30) {
             w.setDecorFitsSystemWindows(false);
         }
+        w.getDecorView(); // makes the decor, which getInsetsController() needs (else it throws)
         hideSystemBars();
     }
 
