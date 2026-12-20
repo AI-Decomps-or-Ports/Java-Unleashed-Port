@@ -321,6 +321,7 @@ public final class Validator {
         int n = 0;
         for (Trajectory.Flight f : Trajectory.all(stage)) {
             if (f.end != Trajectory.End.OUT_OF_STAGE && f.end != Trajectory.End.FELL) continue;
+            if (f.kind == Kind.DASH_PANEL) continue; // a dash panel only speeds Sonic up: the player steers and jumps after it
             if (n++ >= 20) break;
             String what = f.kind == Kind.SPRING ? "A spring" : f.kind == Kind.BOOST_RING ? "A boost ring" : "A dash panel";
             r.issues.add(new Issue(false, what + " at " + f.fromX + "," + f.fromY + (f.end == Trajectory.End.FELL ? " throws Sonic into a pit." : " throws Sonic out of the stage."), null)

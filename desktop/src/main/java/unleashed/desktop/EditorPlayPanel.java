@@ -14,16 +14,21 @@ import javax.microedition.lcdui.Image;
 import javax.swing.JPanel;
 import javax.swing.Timer;
 import unleashed.advance.game.AdvanceSession;
+import unleashed.editor.TestPlay;
 import unleashed.port.Gameplay;
 
 /**
  * Test-play inside the PC editor: the Advance runner on the edited stage, 60 updates a second,
  * drawn at the game's 220 lines (as wide as the panel's shape allows, 176 to 528) and scaled up
  * with sharp pixels. Keys as the desktop runner's (arrows, Enter boost, W pause) plus Space /
- * X jump and Shift / C boost. Esc (or the session ending) goes back to the editor.
+ * X jump and Shift / C boost, R restarts at once, F1 shows / hides the speed and state overlay.
+ * Dying sends Sonic back to the last checkpoint (99 lives). Esc (or clearing the stage) goes back
+ * to the editor, which then draws the run's trail.
  */
 final class EditorPlayPanel extends JPanel {
     private AdvanceSession session;
+    TestPlay.Run run;
+    boolean showOverlay = true;
     private Image frame;
     private BufferedImage shown;
     private int[] px;
@@ -46,6 +51,16 @@ final class EditorPlayPanel extends JPanel {
                     stop();
                     return;
                 }
+                if (e.getKeyCode() == KeyEvent.VK_R && run != null) {
+                    run.restart();
+                    session = run.session;
+                    return;
+                }
+                if (e.getKeyCode() == KeyEvent.VK_F1 || e.getKeyCode() == KeyEvent.VK_TAB) {
+                    showOverlay = !showOverlay;
+                    repaint();
+                    return;
+                }
                 int code = code(e.getKeyCode());
                 if (code != 0 && session != null && down.add(code)) session.keyEvent(code, true);
             }
@@ -65,6 +80,11 @@ final class EditorPlayPanel extends JPanel {
             case KeyEvent.VK_P: return -7;
             default: return Keys.fromAwt(vk);
         }
+    }
+
+    void start(TestPlay.Run r, String label) {
+        run = r;
+        start(r.session, label);
     }
 
     void start(AdvanceSession s, String label) {
@@ -93,6 +113,16 @@ final class EditorPlayPanel extends JPanel {
         long due = (System.nanoTime() - startNs) * 60 / 1_000_000_000L;
         if (due - updates > 10) updates = (int) due - 1; // after a stall: don't catch up
         while (updates < due) {
+            if (run != null) {
+                boolean on = run.tick();
+                session = run.session;
+                updates++;
+                if (!on) {
+                    stop();
+                    return;
+                }
+                continue;
+            }
             session.tick();
             updates++;
             if (session.status() != Gameplay.RUNNING) {
@@ -105,7 +135,14 @@ final class EditorPlayPanel extends JPanel {
 
     /** One update without the clock (for tools and shots). */
     void step(int n) {
-        for (int i = 0; i < n && session != null; i++) session.tick();
+        for (int i = 0; i < n && session != null; i++) {
+            if (run != null) {
+                run.tick();
+                session = run.session;
+            } else {
+                session.tick();
+            }
+        }
     }
 
     int gameWidth() {
@@ -138,6 +175,13 @@ final class EditorPlayPanel extends JPanel {
         g.drawImage(img, (getWidth() - w) / 2, (getHeight() - h) / 2, w, h, null);
         g.setFont(getFont().deriveFont(Font.BOLD, 12f));
         g.setColor(new Color(0xFDF24C));
-        g.drawString("TEST PLAY " + label + "   ESC: BACK TO THE EDITOR   ARROWS RUN, SPACE JUMP, SHIFT BOOST, P PAUSE", 10, getHeight() - 10);
+        g.drawString("TEST PLAY " + label + "   ESC: EDITOR   R: RESTART   F1: NUMBERS   ARROWS RUN, SPACE JUMP, SHIFT BOOST, P PAUSE", 10, getHeight() - 10);
+        if (showOverlay && run != null) {
+            String[] lines = run.overlay();
+            g.setColor(new Color(2, 6, 98, 200));
+            g.fillRect(8, 8, 470, 18 * lines.length + 10);
+            g.setColor(new Color(0xFDF24C));
+            for (int i = 0; i < lines.length; i++) g.drawString(lines[i], 16, 26 + i * 18);
+        }
     }
 }

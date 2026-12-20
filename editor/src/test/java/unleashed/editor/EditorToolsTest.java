@@ -349,12 +349,9 @@ public class EditorToolsTest {
                 assertTrue("goes right: " + f.last()[0], f.last()[0] > 450);
             }
         }
-        // in a low stage a strong spring sends Sonic out of the top
-        Editor out = new Editor(StageDoc.blank(5, 30, 12));
-        out.layer = Editor.Layer.COLLISION;
-        out.collisionShape = Shapes.SOLID;
-        for (int x = 0; x < 30; x++) out.paint(x, 10);
-        out.place(entry("SPRING UP"), 200, 160);
+        // a side spring near the end sends Sonic out of the stage
+        Editor out = flat(30);
+        out.place(entry("SPRING RIGHT"), 400, FLOOR + 1);
         boolean outside = false;
         String ends = "";
         for (Trajectory.Flight f : Trajectory.all(DocBuilder.build(out.doc()))) {
@@ -423,18 +420,20 @@ public class EditorToolsTest {
         big.place(entry("SPRING UP-RIGHT"), 28 * 16, FLOOR + 1);
         Validator.Report helped = Validator.deep(big.doc());
         assertNull(find(helped, "no jump crosses"));
-        // a spring that throws Sonic out of the top of a low stage
-        Editor low = new Editor(StageDoc.blank(5, 40, 12));
-        low.layer = Editor.Layer.COLLISION;
-        low.collisionShape = Shapes.SOLID;
-        for (int x = 0; x < 40; x++) low.paint(x, 10);
-        low.layer = Editor.Layer.STAGE;
-        low.place(entry("PLAYER START"), 48, 160);
-        low.place(entry("GOAL"), 560, 160);
-        low.place(entry("SPRING UP"), 300, 160);
+        // a spring that throws Sonic out of the stage's end
+        Editor low = flat(40);
+        low.place(entry("PLAYER START"), 48, FLOOR + 1);
+        low.place(entry("GOAL"), 300, FLOOR + 1);
+        low.place(entry("SPRING RIGHT"), 560, FLOOR + 1);
         Validator.Issue sp = find(Validator.deep(low.doc()), "out of the stage");
         assertNotNull(sp);
-        assertEquals(300, sp.x, 8);
+        assertEquals(560, sp.x, 8);
+        // the original stages have none of these
+        for (int level : unleashed.advance.stage.StageLoader.DAY_STAGES) {
+            Validator.Report o = Validator.deep(StageDoc.fromOriginal(level));
+            assertNull("level " + level + " " + o.issues, find(o, "out of the stage"));
+            assertNull("level " + level + " " + o.issues, find(o, "no jump crosses"));
+        }
     }
 
     // ------------------------------------------------------------------ safety, navigation, test-play

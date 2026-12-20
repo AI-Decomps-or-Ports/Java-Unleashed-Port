@@ -302,7 +302,7 @@ public final class Palettes {
     }
 
     /** One line about what an object does. */
-    static String help(DocObject o) {
+    public static String help(DocObject o) {
         switch (o.type()) {
             case PLAYER_START: return "Where Sonic starts. One per stage; FLIP makes him face left.";
             case RING: return "A ring. Use the RING tool for lines, arcs and circles.";

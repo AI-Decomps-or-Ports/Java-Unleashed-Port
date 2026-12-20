@@ -9,6 +9,9 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.KeyboardFocusManager;
+import java.awt.datatransfer.StringSelection;
+import java.awt.datatransfer.Transferable;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -16,12 +19,11 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javax.imageio.ImageIO;
-import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -32,72 +34,106 @@ import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.JToggleButton;
+import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.TransferHandler;
 import javax.swing.UIManager;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.text.JTextComponent;
-import unleashed.advance.game.AdvanceSession;
 import unleashed.advance.stage.GameData;
 import unleashed.advance.stage.StageLoader;
 import unleashed.advance.stage.StageObject.Kind;
 import unleashed.editor.DocFormat;
 import unleashed.editor.DocObject;
 import unleashed.editor.Editor;
+import unleashed.editor.Navigator;
 import unleashed.editor.Palettes;
+import unleashed.editor.RingTool;
 import unleashed.editor.Section;
 import unleashed.editor.Sections;
 import unleashed.editor.Shapes;
+import unleashed.editor.Stamp;
+import unleashed.editor.Stamps;
 import unleashed.editor.StageDoc;
 import unleashed.editor.TestPlay;
 import unleashed.editor.Validator;
+import unleashed.editor.Versions;
 
 /**
  * The PC stage editor (docs/EDITOR.md):
  * <pre>
- * desktop editor --jar game.jar [--level n | --open file.stage.json] [--shots /tmp/editor]
+ * desktop editor --jar game.jar [--level n | --open file.stage.json] [--shots /tmp/editor2]
  * </pre>
  * Tiles and sprites are read from the game jar; files hold ids and positions only. {@code --shots}
- * runs a scripted tour and saves screenshots (game art: under /tmp only), then quits.
+ * runs a scripted tour and saves screenshots (game art: under /tmp only), then quits. The editor's
+ * own things (autosaved versions, stamps, the recent files) are kept in {@code ~/.unleashed-editor}.
  */
 final class EditorApp {
     private final Editor editor;
     private final JFrame frame = new JFrame("Unleashed stage editor");
     private final EditorCanvas canvas;
+    private final EditorMinimap minimap;
     private final EditorPlayPanel play = new EditorPlayPanel();
     private final CardLayout cards = new CardLayout();
     private final JPanel centre = new JPanel(cards);
     private final JLabel status = new JLabel(" ");
+    private final JLabel where = new JLabel(" ");
     private final DefaultListModel<Section> sectionModel = new DefaultListModel<>();
     private final JList<Section> sectionList = new JList<>(sectionModel);
     private final EditorPalettes.TileGrid tileGrid = new EditorPalettes.TileGrid(1), bgGrid = new EditorPalettes.TileGrid(0);
     private final JList<Integer> shapeList;
-    private final JList<Palettes.ObjectEntry> objectList;
+    private final DefaultListModel<Palettes.ObjectEntry> objectModel = new DefaultListModel<>();
+    private final JList<Palettes.ObjectEntry> objectList = new JList<>(objectModel);
+    private final JTextField objectSearch = new JTextField();
+    private final JComboBox<String> objectGroup;
+    private final DefaultListModel<Stamp> stampModel = new DefaultListModel<>();
+    private final JList<Stamp> stampList = new JList<>(stampModel);
+    private final DefaultListModel<Validator.Issue> problemModel = new DefaultListModel<>();
+    private final JList<Validator.Issue> problemList = new JList<>(problemModel);
+    private final JTextArea problemSummary = new JTextArea();
+    private final DefaultListModel<Navigator.Target> gotoModel = new DefaultListModel<>();
+    private final JList<Navigator.Target> gotoList = new JList<>(gotoModel);
     private final JTabbedPane tabs = new JTabbedPane();
-    private final JTextArea checkText = new JTextArea();
     private final JPanel inspector = new JPanel(new BorderLayout());
     private final JLabel inspectorTitle = new JLabel(" ");
     private final ParamModel params = new ParamModel();
     private final JTable paramTable = new JTable(params);
     private final JCheckBox flipBox = new JCheckBox("FLIP / FACE LEFT");
+    private final JPanel manyBar = new JPanel(new GridLayout(0, 4, 3, 3));
     private final JComboBox<String> addMode = new JComboBox<>(new String[] {"RUNWAY", "BLANK", "COPY"});
     private final JSpinner addWidth = new JSpinner(new SpinnerNumberModel(40, 4, 1000, 4));
     private final JToggleButton[] toolButtons = new JToggleButton[EditorCanvas.Tool.values().length];
     private final JComboBox<String> layerBox = new JComboBox<>(new String[] {"STAGE TILES", "BACKGROUND", "COLLISION ONLY"});
+    private final JLabel toolHelp = new JLabel(" ");
     private File file;
     private Font font = new Font(Font.MONOSPACED, Font.PLAIN, 12);
-    private int savedVersion;
+    private int savedVersion, autosavedVersion;
+    private Validator.Report lastReport;
+    private int checkpointTurn;
+    final File home;
+    private final Versions versions;
+
+    static final int TAB_TILES = 0, TAB_BG = 1, TAB_SHAPES = 2, TAB_OBJECTS = 3, TAB_STAMPS = 4, TAB_PROBLEMS = 5, TAB_GOTO = 6;
 
     static void main(String[] args) throws Exception {
         String jar = null, open = null, shots = null;
@@ -121,32 +157,48 @@ final class EditorApp {
         } else {
             doc = StageDoc.fromOriginal(level);
         }
-        final StageDoc d = doc;
-        final String o = open, sh = shots;
-        EditorApp[] app = new EditorApp[1];
-        SwingUtilities.invokeAndWait(() -> {
-            app[0] = new EditorApp(d);
-            if (o != null) app[0].file = new File(o);
-            app[0].show(sh != null);
-        });
+        File home = new File(System.getProperty("user.home"), ".unleashed-editor");
         if (shots != null) {
             File dir = new File(shots).getCanonicalFile();
             if (!dir.getPath().startsWith("/tmp/")) throw new IllegalArgumentException("screenshots contain game art: --shots must be under /tmp");
             dir.mkdirs();
-            app[0].tour(dir);
+            home = new File(dir, "home");
+        }
+        final StageDoc d = doc;
+        final String o = open, sh = shots;
+        final File h = home;
+        EditorApp[] app = new EditorApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            app[0] = new EditorApp(d, h);
+            if (o != null) {
+                app[0].file = new File(o);
+                app[0].addRecent(app[0].file);
+            }
+            app[0].show(sh != null);
+        });
+        if (shots != null) {
+            app[0].tour(new File(shots).getCanonicalFile());
             System.exit(0);
         }
     }
 
-    EditorApp(StageDoc doc) {
+    EditorApp(StageDoc doc, File home) {
+        this.home = home;
+        versions = new Versions(new File(home, "versions"));
         editor = new Editor(doc);
         canvas = new EditorCanvas(editor);
+        minimap = new EditorMinimap(editor, canvas);
         loadFont();
         styleUi();
         shapeList = new JList<>(shapeValues());
-        objectList = new JList<>(Palettes.objects().toArray(new Palettes.ObjectEntry[0]));
+        String[] groups = new String[Palettes.Category.values().length + 1];
+        groups[0] = "ALL GROUPS";
+        for (Palettes.Category c : Palettes.Category.values()) groups[c.ordinal() + 1] = c.title;
+        objectGroup = new JComboBox<>(groups);
         build();
         refreshAll();
+        refreshObjects();
+        refreshStamps();
     }
 
     private static Integer[] shapeValues() {
@@ -166,13 +218,16 @@ final class EditorApp {
     private void styleUi() {
         Color navy = EditorPalettes.NAVY, azure = EditorPalettes.AZURE;
         for (String k : new String[] {"Panel.background", "TabbedPane.background", "List.background", "Viewport.background",
-                "ScrollPane.background", "CheckBox.background", "SplitPane.background", "OptionPane.background", "ToolBar.background"}) {
+                "ScrollPane.background", "CheckBox.background", "SplitPane.background", "OptionPane.background", "ToolBar.background",
+                "Slider.background", "MenuBar.background", "Menu.background", "MenuItem.background", "PopupMenu.background"}) {
             UIManager.put(k, navy);
         }
         for (String k : new String[] {"Label.foreground", "List.foreground", "CheckBox.foreground", "TabbedPane.foreground",
-                "OptionPane.messageForeground", "TitledBorder.titleColor"}) {
+                "OptionPane.messageForeground", "TitledBorder.titleColor", "Menu.foreground", "MenuItem.foreground", "MenuItem.acceleratorForeground"}) {
             UIManager.put(k, Color.WHITE);
         }
+        UIManager.put("Menu.selectionBackground", azure);
+        UIManager.put("MenuItem.selectionBackground", azure);
         UIManager.put("Button.background", azure);
         UIManager.put("Button.foreground", Color.WHITE);
         UIManager.put("ToggleButton.background", EditorPalettes.AZURE_DK);
@@ -183,6 +238,8 @@ final class EditorApp {
         UIManager.put("Table.foreground", EditorPalettes.INK);
         UIManager.put("TextArea.background", EditorPalettes.PALE);
         UIManager.put("TextArea.foreground", EditorPalettes.INK);
+        UIManager.put("TextField.background", EditorPalettes.PALE);
+        UIManager.put("TextField.foreground", EditorPalettes.INK);
     }
 
     private JButton button(String label, Runnable r) {
@@ -198,7 +255,7 @@ final class EditorApp {
         JToggleButton b = new JToggleButton(label, on);
         b.setFont(font);
         b.setFocusable(false);
-        b.setMargin(new java.awt.Insets(3, 6, 3, 6));
+        b.setMargin(new java.awt.Insets(3, 5, 3, 5));
         b.addActionListener(e -> r.accept(b.isSelected()));
         // selected: the game's yellow with navy letters
         b.setForeground(on ? EditorPalettes.NAVY : Color.WHITE);
@@ -214,47 +271,202 @@ final class EditorApp {
         return l;
     }
 
+    private JLabel label(String s) {
+        JLabel l = new JLabel(s);
+        l.setFont(font);
+        return l;
+    }
+
+    private JSpinner spinner(int value, int min, int max, int step, java.util.function.IntConsumer on) {
+        JSpinner sp = new JSpinner(new SpinnerNumberModel(value, min, max, step));
+        sp.setFont(font);
+        sp.addChangeListener(e -> on.accept((Integer) sp.getValue()));
+        ((JSpinner.DefaultEditor) sp.getEditor()).getTextField().setColumns(3);
+        return sp;
+    }
+
+    // ------------------------------------------------------------------ the shortcuts (menus and the list)
+
+    /** Every shortcut, for the menus' accelerators and the KEYS list (F1). */
+    static final String[][] SHORTCUTS = {
+        {"B / E / G", "brush, erase, fill"},
+        {"S / O", "select (Shift+click picks several objects), object"},
+        {"R", "rings: drag a line, an arc or a circle (shape and spacing on the tool bar)"},
+        {"L / C", "slope line / curve: drag from one end to the other (ground, solid side below)"},
+        {"K", "loop: click above flat ground (the loader adds its layer switches)"},
+        {"V", "edit points: drag a point, Ctrl+click (or double-click) a line adds one, Delete removes it"},
+        {"T", "stamp: click to drop the chosen stamp"},
+        {"right mouse", "pick the tile / shape under the pointer; select an object"},
+        {"middle drag, Space + drag", "pan"},
+        {"wheel, + / -", "zoom around the pointer"},
+        {"arrows", "pan"},
+        {"Z", "zoom to fit the whole stage"},
+        {"Home / End", "go to the start / the goal"},
+        {"N / F8", "next checkpoint / next problem"},
+        {"F", "flip the selected object (the start: which way it faces), or the brush"},
+        {"H", "mirror the selection left to right"},
+        {"Delete", "delete the selection, the objects or the point"},
+        {"Ctrl+C / X / V", "copy, cut, paste at the pointer"},
+        {"Ctrl+Shift+T", "save the selection as a stamp"},
+        {"Ctrl+Z, Ctrl+Y", "undo, redo"},
+        {"Ctrl+N / O / S / Shift+S", "new from an original, open, save, save as"},
+        {"Ctrl+D", "duplicate the stage (a copy to save under a new name)"},
+        {"P / Shift+P / Ctrl+P", "test-play from the pointer / the next checkpoint / the start"},
+        {"in test-play", "R restart, F1 numbers, Esc back (the trail stays drawn)"},
+        {"Ctrl+K", "check the stage"},
+        {"F1", "this list"},
+        {"Esc", "clear the selection"},
+    };
+
+    private JMenuItem item(JMenu m, String label, KeyStroke key, Runnable r) {
+        JMenuItem i = new JMenuItem(label);
+        i.setFont(font);
+        if (key != null) i.setAccelerator(key);
+        i.addActionListener(e -> r.run());
+        m.add(i);
+        return i;
+    }
+
+    private JMenu menu(String label) {
+        JMenu m = new JMenu(label);
+        m.setFont(font);
+        return m;
+    }
+
+    private static KeyStroke ctrl(int k) {
+        return KeyStroke.getKeyStroke(k, InputEvent.CTRL_DOWN_MASK);
+    }
+
+    private static KeyStroke ctrlShift(int k) {
+        return KeyStroke.getKeyStroke(k, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+    }
+
+    private JMenu recentMenu;
+
+    private JMenuBar menus() {
+        JMenuBar bar = new JMenuBar();
+        JMenu f = menu("FILE");
+        item(f, "NEW FROM AN ORIGINAL...", ctrl(KeyEvent.VK_N), this::openOriginal);
+        item(f, "OPEN...", ctrl(KeyEvent.VK_O), this::openFile);
+        recentMenu = menu("OPEN RECENT");
+        f.add(recentMenu);
+        refreshRecent();
+        f.addSeparator();
+        item(f, "SAVE", ctrl(KeyEvent.VK_S), () -> save(false));
+        item(f, "SAVE AS...", ctrlShift(KeyEvent.VK_S), () -> save(true));
+        item(f, "DUPLICATE STAGE", ctrl(KeyEvent.VK_D), this::duplicate);
+        item(f, "VERSIONS (AUTOSAVES)...", null, this::versionsDialog);
+        f.addSeparator();
+        item(f, "QUIT", ctrl(KeyEvent.VK_Q), this::quit);
+        bar.add(f);
+        JMenu e = menu("EDIT");
+        item(e, "UNDO", ctrl(KeyEvent.VK_Z), this::undo);
+        item(e, "REDO", ctrl(KeyEvent.VK_Y), this::redo);
+        e.addSeparator();
+        item(e, "COPY", ctrl(KeyEvent.VK_C), this::copy);
+        item(e, "CUT", ctrl(KeyEvent.VK_X), this::cut);
+        item(e, "PASTE AT THE POINTER", ctrl(KeyEvent.VK_V), this::paste);
+        item(e, "DELETE   (DEL)", null, this::deleteSelected);
+        item(e, "MIRROR THE SELECTION   (H)", null, this::flipSelection);
+        item(e, "SAVE THE SELECTION AS A STAMP...", ctrlShift(KeyEvent.VK_T), this::saveStamp);
+        bar.add(e);
+        JMenu v = menu("VIEW");
+        item(v, "ZOOM TO FIT   (Z)", null, () -> canvas.fitAll());
+        item(v, "FIT THE HEIGHT", null, () -> canvas.fitHeight());
+        item(v, "GO TO THE START   (HOME)", null, () -> go(Navigator.Kind.START, false));
+        item(v, "GO TO THE GOAL   (END)", null, () -> go(Navigator.Kind.GOAL, false));
+        item(v, "NEXT CHECKPOINT   (N)", null, () -> go(Navigator.Kind.CHECKPOINT, true));
+        item(v, "NEXT PROBLEM   (F8)", null, () -> go(Navigator.Kind.PROBLEM, true));
+        item(v, "GO TO...", ctrl(KeyEvent.VK_G), () -> { refreshGoto(); tabs.setSelectedIndex(TAB_GOTO); });
+        bar.add(v);
+        JMenu p = menu("PLAY");
+        item(p, "FROM THE POINTER   (P)", null, this::playFromPointer);
+        item(p, "FROM THE NEXT CHECKPOINT   (SHIFT+P)", null, this::playFromCheckpoint);
+        item(p, "FROM THE START", ctrl(KeyEvent.VK_P), () -> playFrom(-1, -1));
+        item(p, "CLEAR THE TRAIL", null, () -> { canvas.trail.clear(); canvas.deaths.clear(); canvas.repaint(); });
+        p.addSeparator();
+        item(p, "CHECK THE STAGE", ctrl(KeyEvent.VK_K), this::check);
+        bar.add(p);
+        JMenu h = menu("HELP");
+        item(h, "KEYS AND MOUSE...   (F1)", null, this::shortcutsDialog);
+        item(h, "HOW TO MAKE A STAGE LONGER", null, this::longerHelp);
+        bar.add(h);
+        return bar;
+    }
+
     private void build() {
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 4));
+        // ---- tool bar: tools, layer, what to show, check and play
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 3));
         bar.setBackground(EditorPalettes.NAVY);
-        bar.add(button("OPEN", this::openFile));
-        bar.add(button("ORIGINAL...", this::openOriginal));
-        bar.add(button("SAVE", () -> save(false)));
-        bar.add(button("SAVE AS", () -> save(true)));
-        bar.add(button("UNDO", this::undo));
-        bar.add(button("REDO", this::redo));
-        bar.add(new JLabel("  "));
         ButtonGroup tg = new ButtonGroup();
-        String[] tn = {"BRUSH (B)", "ERASE (E)", "FILL (G)", "SELECT (S)", "OBJECT (O)"};
         for (EditorCanvas.Tool t : EditorCanvas.Tool.values()) {
-            JToggleButton b = toggle(tn[t.ordinal()], t == canvas.tool, on -> setTool(t));
+            JToggleButton b = toggle(t.label + " " + t.key, t == canvas.tool, on -> setTool(t));
+            b.setToolTipText(toolText(t));
             tg.add(b);
             toolButtons[t.ordinal()] = b;
             bar.add(b);
         }
+        JPanel bar2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 2));
+        bar2.setBackground(EditorPalettes.NAVY);
         layerBox.setFont(font);
         layerBox.setFocusable(false);
         layerBox.addActionListener(e -> setLayer(layerBox.getSelectedIndex()));
-        bar.add(layerBox);
-        bar.add(new JLabel("  SHOW"));
-        bar.add(toggle("BG", true, on -> { canvas.renderer.showBackground = on; canvas.repaint(); }));
-        bar.add(toggle("TILES", true, on -> { canvas.renderer.showStage = on; canvas.repaint(); }));
-        bar.add(toggle("OBJECTS", true, on -> { canvas.renderer.showObjects = on; canvas.showRegions = on; canvas.repaint(); }));
-        bar.add(toggle("COLLISION", false, on -> { canvas.showCollision = on; canvas.repaint(); }));
-        bar.add(toggle("LAYERS", false, on -> { canvas.showLayers = on; canvas.repaint(); }));
-        bar.add(toggle("GRID", true, on -> { canvas.showGrid = on; canvas.repaint(); }));
-        bar.add(toggle("SNAP 8", true, on -> { editor.snap = on ? 8 : 1; showStatus(on ? "OBJECTS SNAP TO 8 PX (THE SA2 BUILD'S GRID)" : "OBJECTS MOVE BY THE PIXEL"); }));
-        bar.add(new JLabel("  "));
-        bar.add(button("CHECK", this::check));
-        bar.add(button("PLAY (P: FROM MOUSE)", () -> playFrom(-1, -1)));
+        bar2.add(layerBox);
+        bar2.add(label(" SHOW"));
+        bar2.add(toggle("BG", true, on -> { canvas.renderer.showBackground = on; canvas.repaint(); }));
+        bar2.add(toggle("TILES", true, on -> { canvas.renderer.showStage = on; canvas.repaint(); }));
+        bar2.add(toggle("OBJECTS", true, on -> { canvas.renderer.showObjects = on; canvas.showRegions = on; canvas.repaint(); }));
+        JToggleButton beh = toggle("WHAT THEY DO", true, on -> { canvas.showBehaviour = on; canvas.repaint(); });
+        beh.setToolTipText("Enemy boxes and patrols, platform travel, spring and boost arcs, layer switches");
+        bar2.add(beh);
+        bar2.add(toggle("COLLISION", false, on -> { canvas.showCollision = on; canvas.repaint(); }));
+        bar2.add(toggle("LAYERS", false, on -> { canvas.showLayers = on; canvas.repaint(); }));
+        JSlider alpha = new JSlider(10, 100, 80);
+        alpha.setPreferredSize(new Dimension(80, 20));
+        alpha.setFocusable(false);
+        alpha.setToolTipText("How strong the collision and layer colours are");
+        alpha.addChangeListener(e -> { canvas.overlayAlpha = alpha.getValue() / 100f; canvas.repaint(); });
+        bar2.add(alpha);
+        bar2.add(toggle("GRID", true, on -> { canvas.showGrid = on; canvas.repaint(); }));
+        bar2.add(toggle("RULER", true, on -> { canvas.showRuler = on; canvas.repaint(); }));
+        bar2.add(toggle("TRAIL", true, on -> { canvas.showTrail = on; canvas.repaint(); }));
+        bar2.add(toggle("SNAP 8", true, on -> { editor.snap = on ? 8 : 1; showStatus(on ? "OBJECTS SNAP TO 8 PX (THE SA2 BUILD'S GRID)" : "OBJECTS MOVE BY THE PIXEL"); }));
+        bar2.add(label("  "));
+        bar2.add(button("FIT", () -> canvas.fitAll()));
+        bar2.add(button("CHECK", this::check));
+        bar2.add(button("PLAY", () -> playFrom(-1, -1)));
+        bar2.add(button("KEYS", this::shortcutsDialog));
+        // ---- tool options: rings, lines, loops
+        JPanel opts = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        opts.setBackground(EditorPalettes.AZURE_DK);
+        JComboBox<RingTool.Shape> shape = new JComboBox<>(RingTool.Shape.values());
+        shape.setFont(font);
+        shape.setFocusable(false);
+        shape.addActionListener(e -> canvas.ringShape = (RingTool.Shape) shape.getSelectedItem());
+        opts.add(label("RINGS"));
+        opts.add(shape);
+        opts.add(label("APART"));
+        opts.add(spinner(canvas.ringSpacing, 8, 128, 4, v -> canvas.ringSpacing = v));
+        opts.add(label("  ARC / CURVE BOW"));
+        opts.add(spinner(canvas.bow, -400, 400, 8, v -> canvas.bow = v));
+        opts.add(label("  LOOP RADIUS"));
+        opts.add(spinner(canvas.loopRadius, 40, 128, 4, v -> canvas.loopRadius = v));
+        toolHelp.setFont(font);
+        toolHelp.setForeground(new Color(0xFDF24C));
+        opts.add(label("   "));
+        opts.add(toolHelp);
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(bar, BorderLayout.NORTH);
+        top.add(bar2, BorderLayout.CENTER);
+        top.add(opts, BorderLayout.SOUTH);
 
-        // left: sections
+        // ---- left: sections, extend, minimap
         JPanel left = new JPanel(new BorderLayout());
         left.add(heading("SECTIONS"), BorderLayout.NORTH);
         sectionList.setFont(font);
         sectionList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         sectionList.setCellRenderer((list, s, index, sel, focus) -> {
-            JLabel l = new JLabel(String.format(Locale.ROOT, "%d  %s   %dx%d @ %d,%d", index + 1, s.name, s.cols, s.rows, s.ox, s.oy));
+            JLabel l = new JLabel(String.format(Locale.ROOT, "%d  %s   %dx%d @ %d,%d%s", index + 1, s.name, s.cols, s.rows, s.ox, s.oy, s.imported != null ? " (ORIGINAL)" : ""));
             l.setFont(font);
             l.setOpaque(true);
             EditorPalettes.style(l, sel);
@@ -273,15 +485,25 @@ final class EditorApp {
         addMode.setFont(font);
         sb.add(addMode);
         addWidth.setFont(font);
+        addWidth.setToolTipText("Tiles to add (also for LONGER / SHORTER)");
         sb.add(addWidth);
+        sb.add(button("< LONGER", () -> extend(true, 1)));
+        sb.add(button("LONGER >", () -> extend(false, 1)));
+        sb.add(button("< SHORTER", () -> extend(true, -1)));
+        sb.add(button("SHORTER >", () -> extend(false, -1)));
         sb.add(button("UP", () -> nudge(-1)));
         sb.add(button("DOWN", () -> nudge(1)));
         sb.add(button("RENAME", this::renameSection));
         sb.add(button("REMOVE", this::removeSection));
-        left.add(sb, BorderLayout.SOUTH);
-        left.setPreferredSize(new Dimension(300, 200));
+        JPanel leftBottom = new JPanel(new BorderLayout());
+        leftBottom.add(sb, BorderLayout.NORTH);
+        leftBottom.add(heading("MAP"), BorderLayout.CENTER);
+        minimap.setPreferredSize(new Dimension(300, 110));
+        leftBottom.add(minimap, BorderLayout.SOUTH);
+        left.add(leftBottom, BorderLayout.SOUTH);
+        left.setPreferredSize(new Dimension(310, 200));
 
-        // right: palettes and the inspector
+        // ---- right: palettes, stamps, problems, go to; the inspector
         tileGrid.onPick = t -> { editor.brushTile = t; if (canvas.tool != EditorCanvas.Tool.BRUSH && canvas.tool != EditorCanvas.Tool.FILL) setTool(EditorCanvas.Tool.BRUSH); setLayerQuiet(0); showStatus("TILE " + t + " (GROUND: " + Shapes.name(editor.shapeFor(t)) + ")"); };
         bgGrid.onPick = t -> { editor.brushTile = t; if (canvas.tool != EditorCanvas.Tool.BRUSH && canvas.tool != EditorCanvas.Tool.FILL) setTool(EditorCanvas.Tool.BRUSH); setLayerQuiet(1); showStatus("BACKGROUND TILE " + t); };
         shapeList.setCellRenderer(new EditorPalettes.ShapeRenderer());
@@ -296,21 +518,114 @@ final class EditorApp {
         objectList.setCellRenderer(new EditorPalettes.ObjectRenderer());
         objectList.setFont(font);
         objectList.addListSelectionListener(e -> {
-            if (e.getValueIsAdjusting() || objectList.getSelectedValue() == null) return;
+            if (e.getValueIsAdjusting() || objectList.getSelectedValue() == null || refreshing) return;
             canvas.objectBrush = objectList.getSelectedValue();
-            setTool(EditorCanvas.Tool.OBJECT);
-            showStatus("PLACE " + canvas.objectBrush.name + ": CLICK THE STAGE");
+            if (canvas.tool != EditorCanvas.Tool.RINGS || canvas.objectBrush.template.kind != 6) setTool(EditorCanvas.Tool.OBJECT);
+            showStatus("PLACE " + canvas.objectBrush.name + ": CLICK THE STAGE (OR DRAG IT THERE). " + canvas.objectBrush.help);
         });
-        checkText.setFont(font);
-        checkText.setEditable(false);
-        checkText.setLineWrap(true);
-        checkText.setWrapStyleWord(true);
+        // drag from the palette onto the stage
+        objectList.setDragEnabled(true);
+        objectList.setTransferHandler(new TransferHandler() {
+            @Override public int getSourceActions(JComponent c) { return COPY; }
+            @Override protected Transferable createTransferable(JComponent c) {
+                Palettes.ObjectEntry e = objectList.getSelectedValue();
+                return e == null ? null : new StringSelection(e.name);
+            }
+        });
+        objectSearch.setFont(font);
+        objectSearch.setToolTipText("Search: a name, a group or what it does (\"enemy\", \"spring up\", \"lift\")");
+        objectSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { refreshObjects(); }
+            @Override public void removeUpdate(DocumentEvent e) { refreshObjects(); }
+            @Override public void changedUpdate(DocumentEvent e) { refreshObjects(); }
+        });
+        objectGroup.setFont(font);
+        objectGroup.setFocusable(false);
+        objectGroup.addActionListener(e -> refreshObjects());
+        JPanel objTab = new JPanel(new BorderLayout());
+        JPanel objTop = new JPanel(new GridLayout(2, 1, 2, 2));
+        JPanel searchRow = new JPanel(new BorderLayout(4, 0));
+        searchRow.add(label(" FIND"), BorderLayout.WEST);
+        searchRow.add(objectSearch, BorderLayout.CENTER);
+        objTop.add(searchRow);
+        objTop.add(objectGroup);
+        objTab.add(objTop, BorderLayout.NORTH);
+        objTab.add(new JScrollPane(objectList), BorderLayout.CENTER);
+
+        stampList.setFont(font);
+        stampList.setCellRenderer((list, s, index, sel, focus) -> {
+            JLabel l = new JLabel((s.builtIn ? "" : "MINE: ") + s.name + "   " + s.cols() + "x" + s.rows() + (s.hasTiles() ? " TILES" : "") + " " + s.objectCount() + " OBJ"
+                    + (s.pathCount() > 0 ? " " + s.pathCount() + " LINE" : ""));
+            l.setFont(font);
+            l.setOpaque(true);
+            EditorPalettes.style(l, sel);
+            return l;
+        });
+        stampList.addListSelectionListener(e -> {
+            if (e.getValueIsAdjusting() || stampList.getSelectedValue() == null) return;
+            canvas.stampBrush = stampList.getSelectedValue();
+            setTool(EditorCanvas.Tool.STAMP);
+            showStatus("STAMP " + canvas.stampBrush.name + ": CLICK WHERE ITS BOTTOM MIDDLE GOES");
+        });
+        JPanel stampTab = new JPanel(new BorderLayout());
+        stampTab.add(new JScrollPane(stampList), BorderLayout.CENTER);
+        JPanel stampButtons = new JPanel(new GridLayout(1, 2, 3, 3));
+        stampButtons.add(button("SAVE SELECTION AS STAMP", this::saveStamp));
+        stampButtons.add(button("DELETE MY STAMP", this::deleteStamp));
+        stampTab.add(stampButtons, BorderLayout.SOUTH);
+
+        problemList.setFont(font);
+        problemList.setCellRenderer((list, i, index, sel, focus) -> {
+            JLabel l = new JLabel("<html><b>" + (i.error ? "ERROR " : "NOTE ") + "</b>" + esc(i.text) + (i.hint.isEmpty() ? "" : "<br><font color='#FDF24C'>FIX: " + esc(i.hint) + "</font>")
+                    + (i.hasPlace() ? "" : "") + "</html>");
+            l.setFont(font);
+            l.setOpaque(true);
+            EditorPalettes.style(l, sel);
+            l.setForeground(sel ? EditorPalettes.YELLOW : i.error ? new Color(0xFF8080) : Color.WHITE);
+            return l;
+        });
+        problemList.addListSelectionListener(e -> {
+            Validator.Issue i = problemList.getSelectedValue();
+            if (e.getValueIsAdjusting() || i == null) return;
+            if (i.hasPlace()) {
+                canvas.centreOn(i.x, i.y);
+                showStatus("AT " + i.x + "," + i.y + ": " + i.hint);
+            } else {
+                showStatus(i.hint);
+            }
+        });
+        problemSummary.setFont(font);
+        problemSummary.setEditable(false);
+        problemSummary.setLineWrap(true);
+        problemSummary.setWrapStyleWord(true);
+        problemSummary.setRows(6);
+        JPanel probTab = new JPanel(new BorderLayout());
+        probTab.add(new JScrollPane(problemSummary), BorderLayout.NORTH);
+        probTab.add(new JScrollPane(problemList), BorderLayout.CENTER);
+        probTab.add(button("CHECK AGAIN", this::check), BorderLayout.SOUTH);
+
+        gotoList.setFont(font);
+        gotoList.setCellRenderer((list, t, index, sel, focus) -> {
+            JLabel l = new JLabel(t.label + "   (" + t.x + "," + t.y + ")");
+            l.setFont(font);
+            l.setOpaque(true);
+            EditorPalettes.style(l, sel);
+            return l;
+        });
+        gotoList.addListSelectionListener(e -> {
+            Navigator.Target t = gotoList.getSelectedValue();
+            if (!e.getValueIsAdjusting() && t != null) canvas.centreOn(t.x, t.y);
+        });
+
         tabs.setFont(font);
         tabs.addTab("TILES", new JScrollPane(tileGrid));
         tabs.addTab("BG", new JScrollPane(bgGrid));
         tabs.addTab("SHAPES", new JScrollPane(shapeList));
-        tabs.addTab("OBJECTS", new JScrollPane(objectList));
-        tabs.addTab("CHECK", new JScrollPane(checkText));
+        tabs.addTab("OBJECTS", objTab);
+        tabs.addTab("STAMPS", stampTab);
+        tabs.addTab("PROBLEMS", probTab);
+        tabs.addTab("GO TO", new JScrollPane(gotoList));
+        tabs.addChangeListener(e -> { if (tabs.getSelectedIndex() == TAB_GOTO) refreshGoto(); });
 
         inspector.setBackground(EditorPalettes.NAVY);
         inspector.setOpaque(true);
@@ -323,43 +638,64 @@ final class EditorApp {
         paramTable.setFont(font);
         paramTable.setRowHeight(20);
         inspector.add(new JScrollPane(paramTable), BorderLayout.CENTER);
-        JPanel ib = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        JPanel ib = new JPanel(new BorderLayout());
+        JPanel one = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         flipBox.setFont(font);
         flipBox.setFocusable(false);
         flipBox.addActionListener(e -> { if (editor.selectedObject != null && !refreshing) { editor.toggleFlip(editor.selectedObject); changed(); } });
-        ib.add(flipBox);
-        ib.add(button("DELETE", () -> { if (editor.selectedObject != null) { editor.delete(editor.selectedObject); changed(); } }));
-        ib.add(button("PLAY HERE", () -> {
+        one.add(flipBox);
+        one.add(button("DELETE", this::deleteSelected));
+        one.add(button("PLAY HERE", () -> {
             DocObject o = editor.selectedObject;
             Section s = o == null ? null : editor.sectionOf(o);
             if (s != null) playFrom(s.px() + o.x, s.py() + o.y);
         }));
+        ib.add(one, BorderLayout.NORTH);
+        manyBar.add(button("ALIGN LEFT", () -> align(Editor.Align.LEFT)));
+        manyBar.add(button("CENTRE", () -> align(Editor.Align.CENTRE)));
+        manyBar.add(button("RIGHT", () -> align(Editor.Align.RIGHT)));
+        manyBar.add(button("SPREAD X", () -> spread(true)));
+        manyBar.add(button("ALIGN TOP", () -> align(Editor.Align.TOP)));
+        manyBar.add(button("MIDDLE", () -> align(Editor.Align.MIDDLE)));
+        manyBar.add(button("BOTTOM", () -> align(Editor.Align.BOTTOM)));
+        manyBar.add(button("SPREAD Y", () -> spread(false)));
+        manyBar.add(button("MIRROR SEL", this::flipSelection));
+        manyBar.add(button("AS STAMP", this::saveStamp));
+        manyBar.add(button("COPY", this::copy));
+        manyBar.add(button("DELETE ALL", this::deleteSelected));
+        ib.add(manyBar, BorderLayout.SOUTH);
         inspector.add(ib, BorderLayout.SOUTH);
-        inspector.setPreferredSize(new Dimension(330, 260));
+        inspector.setPreferredSize(new Dimension(340, 300));
         JSplitPane right = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tabs, inspector);
-        right.setResizeWeight(0.62);
-        right.setPreferredSize(new Dimension(330, 400));
+        right.setResizeWeight(0.6);
+        right.setPreferredSize(new Dimension(340, 400));
 
         centre.add(canvas, "edit");
         centre.add(play, "play");
-        play.onExit = () -> { cards.show(centre, "edit"); canvas.requestFocusInWindow(); showStatus("BACK IN THE EDITOR"); };
+        play.onExit = this::playEnded;
 
         JPanel root = new JPanel(new BorderLayout());
-        root.add(bar, BorderLayout.NORTH);
+        root.add(top, BorderLayout.NORTH);
         JSplitPane mid = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, centre, right));
         ((JSplitPane) mid.getRightComponent()).setResizeWeight(1);
         mid.setResizeWeight(0);
         root.add(mid, BorderLayout.CENTER);
-        status.setFont(font);
-        status.setOpaque(true);
-        status.setBackground(EditorPalettes.AZURE_DK);
-        status.setForeground(Color.WHITE);
-        status.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-        root.add(status, BorderLayout.SOUTH);
+        JPanel foot = new JPanel(new BorderLayout());
+        for (JLabel l : new JLabel[] {status, where}) {
+            l.setFont(font);
+            l.setOpaque(true);
+            l.setBackground(EditorPalettes.AZURE_DK);
+            l.setForeground(Color.WHITE);
+            l.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        }
+        foot.add(status, BorderLayout.CENTER);
+        foot.add(where, BorderLayout.EAST);
+        root.add(foot, BorderLayout.SOUTH);
+        frame.setJMenuBar(menus());
         frame.setContentPane(root);
-        frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new java.awt.event.WindowAdapter() {
-            @Override public void windowClosed(java.awt.event.WindowEvent e) { System.exit(0); }
+            @Override public void windowClosing(java.awt.event.WindowEvent e) { quit(); }
         });
 
         canvas.onChange = this::changed;
@@ -367,17 +703,46 @@ final class EditorApp {
         canvas.status = this::showStatus;
         canvas.setFont(font);
         play.setFont(font);
+        canvas.addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
+            @Override public void mouseMoved(java.awt.event.MouseEvent e) { showWhere(); minimap.repaint(); }
+            @Override public void mouseDragged(java.awt.event.MouseEvent e) { showWhere(); minimap.repaint(); }
+        });
+        canvas.addMouseWheelListener(e -> minimap.repaint());
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this::dispatchKey);
+        // autosave a version every 60 s when something changed
+        new Timer(60_000, e -> autosave()).start();
+        setTool(EditorCanvas.Tool.BRUSH);
+    }
+
+    static String esc(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    static String toolText(EditorCanvas.Tool t) {
+        switch (t) {
+            case BRUSH: return "PAINT THE CHOSEN TILE (WITH ITS GROUND)";
+            case ERASE: return "CLEAR TILES";
+            case FILL: return "FILL AN AREA OF THE SAME TILE";
+            case SELECT: return "DRAG A BOX; DRAG IT TO MOVE; SHIFT+CLICK PICKS OBJECTS";
+            case OBJECT: return "CLICK TO PLACE THE CHOSEN OBJECT; DRAG ONE TO MOVE IT";
+            case RINGS: return "DRAG TO LAY RINGS IN A LINE, ARC OR CIRCLE";
+            case LINE: return "DRAG A STRAIGHT GROUND LINE (A SLOPE OR A FLOOR)";
+            case CURVE: return "DRAG A CURVED GROUND LINE (BOW SETS THE CURVE)";
+            case LOOP: return "CLICK ABOVE FLAT GROUND: A LOOP WITH ITS LAYER SWITCHES";
+            case POINTS: return "DRAG LINE POINTS; CTRL+CLICK ADDS ONE; DELETE REMOVES";
+            case STAMP: return "CLICK TO DROP THE CHOSEN STAMP";
+            default: return "";
+        }
     }
 
     void show(boolean forShots) {
-        frame.setSize(1600, 900);
+        frame.setSize(1700, 960);
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
         SwingUtilities.invokeLater(() -> { canvas.fitHeight(); canvas.requestFocusInWindow(); });
     }
 
-    // ------------------------------------------------------------------ actions
+    // ------------------------------------------------------------------ refreshing
 
     private boolean refreshing;
 
@@ -395,37 +760,82 @@ final class EditorApp {
         }
         refreshInspector();
         updateTitle();
+        minimap.repaint();
+    }
+
+    private void refreshObjects() {
+        refreshing = true;
+        try {
+            int g = objectGroup.getSelectedIndex();
+            Palettes.ObjectEntry keep = objectList.getSelectedValue();
+            objectModel.clear();
+            for (Palettes.ObjectEntry e : Palettes.filter(objectSearch.getText())) {
+                if (g <= 0 || e.category.ordinal() == g - 1) objectModel.addElement(e);
+            }
+            if (keep != null && objectModel.contains(keep)) objectList.setSelectedValue(keep, false);
+        } finally {
+            refreshing = false;
+        }
+    }
+
+    private File stampsDir() {
+        return new File(home, "stamps");
+    }
+
+    private void refreshStamps() {
+        stampModel.clear();
+        for (Stamp s : Stamps.builtIns(editor.doc().tileset)) stampModel.addElement(s);
+        for (Stamp s : Stamps.load(stampsDir())) stampModel.addElement(s);
+    }
+
+    private void refreshGoto() {
+        gotoModel.clear();
+        for (Navigator.Target t : Navigator.targets(editor.doc(), lastReport)) gotoModel.addElement(t);
     }
 
     private void updateTitle() {
         frame.setTitle("Unleashed stage editor - " + editor.doc().name + (file != null ? " - " + file.getName() : "")
-                + (editor.version() != savedVersion ? " *" : ""));
+                + (dirty() ? " *" : ""));
+    }
+
+    private boolean dirty() {
+        return editor.version() != savedVersion;
     }
 
     private void changed() {
         canvas.repaint();
         sectionList.repaint();
+        minimap.repaint();
         if (sectionModel.size() != editor.doc().sections.size()) refreshAll();
         refreshInspector();
         updateTitle();
     }
 
+    private void showWhere() {
+        if (canvas.mouseX == Integer.MIN_VALUE) return;
+        Section s = editor.doc().sectionAt(Math.floorDiv(canvas.mouseX, 16), Math.floorDiv(canvas.mouseY, 16));
+        where.setText(String.format(Locale.ROOT, "X %d  Y %d   TILE %d,%d   %s   %d%%", canvas.mouseX, canvas.mouseY, Math.floorDiv(canvas.mouseX, 16),
+                Math.floorDiv(canvas.mouseY, 16), s == null ? "OUTSIDE" : s.name, (int) (canvas.zoom() * 100)));
+    }
+
     private void refreshInspector() {
         refreshing = true;
         try {
+            List<DocObject> many = editor.selectedObjects();
+            manyBar.setVisible(many.size() >= 2 || editor.selection() != null);
             DocObject o = editor.selectedObject;
             Section s = o == null ? null : editor.sectionOf(o);
-            if (s == null) {
+            if (s == null || many.size() >= 2) {
                 int[] r = editor.selection();
-                inspectorTitle.setText(r != null ? String.format(Locale.ROOT, "SELECTION %dx%d TILES (CTRL+C / X / V, DEL)", r[2] - r[0] + 1, r[3] - r[1] + 1)
-                        : "NOTHING SELECTED");
+                inspectorTitle.setText(many.size() >= 2 ? many.size() + " OBJECTS: ALIGN, SPREAD, DELETE"
+                        : r != null ? String.format(Locale.ROOT, "SELECTION %dx%d TILES (H MIRRORS IT)", r[2] - r[0] + 1, r[3] - r[1] + 1) : "NOTHING SELECTED");
                 params.set(null, null);
                 flipBox.setEnabled(false);
                 return;
             }
-            inspectorTitle.setText(Palettes.name(o) + "  AT " + (s.px() + o.x) + "," + (s.py() + o.y) + "  (" + s.name + ")");
+            inspectorTitle.setText("<html>" + esc(Palettes.name(o)) + "  AT " + (s.px() + o.x) + "," + (s.py() + o.y) + "<br><font size=2 color='#B4EDFF'>"
+                    + esc(Palettes.category(o).title + ". " + Palettes.help(o)) + "</font></html>");
             params.set(o, s);
-            flipBox.setEnabled(true);
             flipBox.setSelected(o.flipped());
             flipBox.setEnabled(o.canFlip());
         } finally {
@@ -477,9 +887,14 @@ final class EditorApp {
         }
     }
 
+    // ------------------------------------------------------------------ actions
+
     private void setTool(EditorCanvas.Tool t) {
         canvas.tool = t;
         toolButtons[t.ordinal()].setSelected(true);
+        toolHelp.setText(t.label + ": " + toolText(t));
+        if (t == EditorCanvas.Tool.STAMP) tabs.setSelectedIndex(TAB_STAMPS);
+        if (t == EditorCanvas.Tool.OBJECT && canvas.objectBrush == null) tabs.setSelectedIndex(TAB_OBJECTS);
         canvas.repaint();
     }
 
@@ -500,14 +915,103 @@ final class EditorApp {
     private void undo() {
         String l = editor.history.undoLabel();
         if (editor.history.undo()) showStatus("UNDID " + l.toUpperCase(Locale.ROOT));
-        if (editor.selectedObject != null && editor.sectionOf(editor.selectedObject) == null) editor.selectedObject = null;
+        fixSelection();
         changed();
     }
 
     private void redo() {
         String l = editor.history.redoLabel();
         if (editor.history.redo()) showStatus("REDID " + l.toUpperCase(Locale.ROOT));
+        fixSelection();
         changed();
+    }
+
+    private void fixSelection() {
+        if (editor.selectedObject != null && editor.sectionOf(editor.selectedObject) == null) editor.selectedObject = null;
+        editor.picked.removeIf(o -> editor.sectionOf(o) == null);
+        if (canvas.pickedVertex != null && !canvas.pickedVertex.section.paths.contains(canvas.pickedVertex.path)) canvas.pickedVertex = null;
+    }
+
+    private void copy() {
+        if (editor.copy()) showStatus("COPIED (CTRL+V PASTES AT THE POINTER)");
+        else showStatus("SELECT A BOX FIRST (S)");
+    }
+
+    private void cut() {
+        if (editor.cutSelection()) {
+            showStatus("CUT");
+            changed();
+        }
+    }
+
+    private void paste() {
+        if (canvas.mouseX != Integer.MIN_VALUE && editor.paste(Math.floorDiv(canvas.mouseX, 16), Math.floorDiv(canvas.mouseY, 16))) {
+            showStatus("PASTED");
+            setTool(EditorCanvas.Tool.SELECT);
+            changed();
+        }
+    }
+
+    private void deleteSelected() {
+        if (canvas.tool == EditorCanvas.Tool.POINTS && canvas.pickedVertex != null) {
+            Editor.PathHit h = canvas.pickedVertex;
+            editor.deleteVertex(h.section, h.path, h.vertex);
+            canvas.pickedVertex = null;
+            showStatus("DELETED THE POINT");
+        } else {
+            List<DocObject> many = editor.selectedObjects();
+            if (editor.selection() != null) editor.deleteSelection();
+            else if (!many.isEmpty()) editor.deleteAll(many);
+        }
+        fixSelection();
+        changed();
+    }
+
+    private void flipSelection() {
+        if (editor.flipSelection()) {
+            showStatus("MIRRORED THE SELECTION (TILES, GROUND, OBJECTS, LINES)");
+            changed();
+        } else {
+            showStatus("SELECT A BOX FIRST (S), THEN H");
+        }
+    }
+
+    private void align(Editor.Align a) {
+        List<DocObject> many = editor.selectedObjects();
+        if (many.size() < 2) { showStatus("PICK TWO OR MORE OBJECTS (SHIFT+CLICK, OR A BOX)"); return; }
+        editor.align(many, a);
+        showStatus("LINED UP " + many.size() + " OBJECTS");
+        changed();
+    }
+
+    private void spread(boolean x) {
+        List<DocObject> many = editor.selectedObjects();
+        if (many.size() < 3) { showStatus("PICK THREE OR MORE OBJECTS"); return; }
+        editor.distribute(many, x);
+        showStatus("SPREAD " + many.size() + " OBJECTS EVENLY");
+        changed();
+    }
+
+    private void saveStamp() {
+        if (editor.selection() == null) { showStatus("SELECT A BOX FIRST (S), THEN SAVE IT AS A STAMP"); return; }
+        String n = JOptionPane.showInputDialog(frame, "Name of the stamp", "MY STAMP");
+        if (n == null || n.trim().isEmpty()) return;
+        try {
+            Stamps.save(stampsDir(), editor.stampFromSelection(n.trim().toUpperCase(Locale.ROOT)));
+            refreshStamps();
+            tabs.setSelectedIndex(TAB_STAMPS);
+            showStatus("SAVED THE STAMP " + n.trim().toUpperCase(Locale.ROOT));
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't save the stamp", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void deleteStamp() {
+        Stamp s = stampList.getSelectedValue();
+        if (s == null || s.builtIn) { showStatus("CHOOSE ONE OF YOUR OWN STAMPS (THE BUILT-IN ONES STAY)"); return; }
+        if (JOptionPane.showConfirmDialog(frame, "Delete the stamp " + s.name + "?", "Delete stamp", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        Stamps.delete(stampsDir(), s);
+        refreshStamps();
     }
 
     private int selectedSectionIndex() {
@@ -526,6 +1030,14 @@ final class EditorApp {
         refreshAll();
         sectionList.setSelectedValue(s, true);
         showStatus("ADDED " + s.name + " (" + mode + ") " + (after ? "AFTER" : "BEFORE") + " " + editor.doc().sections.get(after ? i : i + 1).name);
+        changed();
+    }
+
+    private void extend(boolean leftSide, int sign) {
+        Section s = editor.doc().sections.get(selectedSectionIndex());
+        int n = (Integer) addWidth.getValue() * sign;
+        showStatus(editor.extendSection(s, leftSide ? n : 0, leftSide ? 0 : n));
+        refreshAll();
         changed();
     }
 
@@ -553,110 +1065,265 @@ final class EditorApp {
         changed();
     }
 
+    private void go(Navigator.Kind k, boolean next) {
+        List<Navigator.Target> ts = Navigator.targets(editor.doc(), lastReport);
+        int fromX = (int) (canvas.viewX + canvas.getWidth() / canvas.zoom() / 2);
+        Navigator.Target t = next ? Navigator.next(ts, k, fromX) : Navigator.first(ts, k);
+        if (t == null) {
+            showStatus(k == Navigator.Kind.PROBLEM ? "NO PROBLEMS WITH A PLACE (CHECK FIRST: CTRL+K)" : "NO " + k + " IN THIS STAGE");
+            return;
+        }
+        canvas.centreOn(t.x, t.y);
+        showStatus(t.label);
+        minimap.repaint();
+    }
+
+    // ------------------------------------------------------------------ files and safety
+
     private JFileChooser chooser() {
         JFileChooser fc = new JFileChooser(file != null ? file.getParentFile() : new File(System.getProperty("user.home")));
         fc.setFileFilter(new FileNameExtensionFilter("Unleashed stages (.stage.json)", "json"));
         return fc;
     }
 
+    /** Asks what to do with unsaved changes; false = cancel. */
+    private boolean keepWork() {
+        if (!dirty()) return true;
+        int c = JOptionPane.showConfirmDialog(frame, "Save the changes to " + editor.doc().name + " first?", "Unsaved changes", JOptionPane.YES_NO_CANCEL_OPTION);
+        if (c == JOptionPane.CANCEL_OPTION || c == JOptionPane.CLOSED_OPTION) return false;
+        if (c == JOptionPane.YES_OPTION) return save(false);
+        autosave(); // a version stays, just in case
+        return true;
+    }
+
+    private void opened(StageDoc d, File f, String what) {
+        editor.open(d);
+        file = f;
+        savedVersion = autosavedVersion = editor.version();
+        canvas.renderer.clear();
+        canvas.trail.clear();
+        canvas.deaths.clear();
+        lastReport = null;
+        problemModel.clear();
+        refreshAll();
+        refreshStamps();
+        canvas.fitHeight();
+        if (f != null) addRecent(f);
+        showStatus(what);
+    }
+
     private void openFile() {
+        if (!keepWork()) return;
         JFileChooser fc = chooser();
         if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-        try (InputStream in = new FileInputStream(fc.getSelectedFile())) {
-            editor.open(DocFormat.read(in));
-            file = fc.getSelectedFile();
-            savedVersion = editor.version();
-            canvas.renderer.clear();
-            refreshAll();
-            canvas.fitHeight();
-            showStatus("OPENED " + file.getName());
+        openPath(fc.getSelectedFile());
+    }
+
+    private void openPath(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            opened(DocFormat.read(in), f, "OPENED " + f.getName());
         } catch (Exception e) {
             JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't open", JOptionPane.ERROR_MESSAGE);
         }
     }
 
     private void openOriginal() {
+        if (!keepWork()) return;
         String[] names = new String[StageLoader.DAY_STAGES.length];
         for (int i = 0; i < names.length; i++) names[i] = StageLoader.DAY_STAGES[i] + ": " + StageLoader.load(StageLoader.DAY_STAGES[i]).name();
         Object c = JOptionPane.showInputDialog(frame, "Open an original day stage (it becomes section 1)", "Original stage",
                 JOptionPane.PLAIN_MESSAGE, null, names, names[0]);
         if (c == null) return;
         int level = Integer.parseInt(c.toString().substring(0, c.toString().indexOf(':')));
-        editor.open(StageDoc.fromOriginal(level));
-        file = null;
-        savedVersion = editor.version();
-        canvas.renderer.clear();
-        refreshAll();
-        canvas.fitHeight();
-        showStatus("OPENED THE ORIGINAL " + editor.doc().name.toUpperCase(Locale.ROOT));
+        opened(StageDoc.fromOriginal(level), null, "OPENED THE ORIGINAL " + StageLoader.load(level).name().toUpperCase(Locale.ROOT));
     }
 
-    private void save(boolean as) {
+    private void duplicate() {
+        try {
+            StageDoc d = Versions.duplicate(editor.doc());
+            opened(d, null, "A COPY: SAVE IT UNDER A NEW NAME (THE ORIGINAL FILE IS UNCHANGED)");
+            savedVersion = -1;
+            updateTitle();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't duplicate", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private boolean save(boolean as) {
         if (file == null || as) {
             JFileChooser fc = chooser();
             fc.setSelectedFile(new File(editor.doc().name.replaceAll("[^A-Za-z0-9]+", "-").toLowerCase(Locale.ROOT) + ".stage.json"));
-            if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return false;
             file = fc.getSelectedFile();
             if (!file.getName().endsWith(".json")) file = new File(file.getPath() + ".stage.json");
         }
-        saveTo(file);
+        return saveTo(file);
     }
 
-    void saveTo(File f) {
+    boolean saveTo(File f) {
         try (OutputStream out = new FileOutputStream(f)) {
             DocFormat.write(editor.doc(), out);
             savedVersion = editor.version();
             updateTitle();
+            addRecent(f);
             showStatus("SAVED " + f.getName() + " (" + DocFormat.NAME + ")");
+            return true;
         } catch (Exception e) {
             JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't save", JOptionPane.ERROR_MESSAGE);
+            return false;
         }
     }
 
+    private String versionKey() {
+        return file != null ? file.getName() : editor.doc().name;
+    }
+
+    /** Saves a version if anything changed since the last one (kept: the newest 20 per stage). */
+    void autosave() {
+        if (editor.version() == autosavedVersion) return;
+        try {
+            versions.save(versionKey(), editor.doc());
+            autosavedVersion = editor.version();
+        } catch (Exception e) {
+            showStatus("AUTOSAVE FAILED: " + e.getMessage());
+        }
+    }
+
+    private void versionsDialog() {
+        autosave();
+        List<Versions.Version> vs = versions.list(versionKey());
+        if (vs.isEmpty()) { showStatus("NO VERSIONS YET (ONE IS KEPT EVERY MINUTE WHILE YOU WORK)"); return; }
+        String[] labels = new String[vs.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = (i + 1) + ".  " + vs.get(i).label();
+        Object c = JOptionPane.showInputDialog(frame, "Restore a version of " + versionKey() + " (the newest " + Versions.KEEP + " are kept).\n"
+                + "It opens as unsaved changes: SAVE keeps it, UNDO isn't needed.", "Versions", JOptionPane.PLAIN_MESSAGE, null, labels, labels[0]);
+        if (c == null) return;
+        Versions.Version v = vs.get(java.util.Arrays.asList(labels).indexOf(c));
+        try {
+            StageDoc d = Versions.restore(v);
+            File f = file;
+            opened(d, f, "RESTORED THE VERSION OF " + v.label() + " (SAVE TO KEEP IT)");
+            savedVersion = -1;
+            updateTitle();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't restore", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private File recentFile() {
+        return new File(home, "recent.txt");
+    }
+
+    void addRecent(File f) {
+        try {
+            Versions.addRecent(recentFile(), f.getCanonicalPath());
+        } catch (java.io.IOException e) {
+            Versions.addRecent(recentFile(), f.getAbsolutePath());
+        }
+        refreshRecent();
+    }
+
+    private void refreshRecent() {
+        if (recentMenu == null) return;
+        recentMenu.removeAll();
+        List<String> r = Versions.recent(recentFile());
+        if (r.isEmpty()) {
+            JMenuItem none = new JMenuItem("(NOTHING YET)");
+            none.setEnabled(false);
+            recentMenu.add(none);
+        }
+        for (String p : r) item(recentMenu, new File(p).getName(), null, () -> { if (keepWork()) openPath(new File(p)); });
+    }
+
+    private void quit() {
+        if (!keepWork()) return;
+        frame.dispose();
+        System.exit(0);
+    }
+
+    // ------------------------------------------------------------------ checks and test-play
+
     private void check() {
-        tabs.setSelectedIndex(4);
-        checkText.setText("CHECKING (THE WALKER EXPLORES THE STAGE)...");
+        tabs.setSelectedIndex(TAB_PROBLEMS);
+        problemSummary.setText("CHECKING (THE WALKER EXPLORES THE STAGE, THE ARCS AND GAPS ARE TRIED WITH THE REAL PHYSICS)...");
+        problemModel.clear();
         new Thread(() -> {
             Validator.Report r;
             try {
                 r = Validator.deep(editor.doc());
             } catch (RuntimeException e) {
-                SwingUtilities.invokeLater(() -> checkText.setText("CHECK FAILED: " + e));
+                SwingUtilities.invokeLater(() -> problemSummary.setText("CHECK FAILED: " + e));
                 return;
             }
-            String text = report(r);
-            SwingUtilities.invokeLater(() -> { checkText.setText(text); checkText.setCaretPosition(0); showStatus(r.ok() ? "CHECK: OK" : "CHECK: " + r.errors() + " ERROR(S)"); });
+            SwingUtilities.invokeLater(() -> showReport(r));
         }, "check").start();
     }
 
-    static String report(Validator.Report r) {
+    void showReport(Validator.Report r) {
+        lastReport = r;
+        problemSummary.setText(summary(r));
+        problemSummary.setCaretPosition(0);
+        problemModel.clear();
+        for (Validator.Issue i : r.issues) problemModel.addElement(i);
+        showStatus(r.ok() ? "CHECK: OK, " + r.issues.size() + " NOTE(S). CLICK ONE TO GO THERE" : "CHECK: " + r.errors() + " ERROR(S). CLICK ONE TO GO THERE");
+    }
+
+    static String summary(Validator.Report r) {
         StringBuilder b = new StringBuilder();
-        b.append(r.ok() ? "READY TO PLAY" : "FIX THESE FIRST").append("\n\n");
+        b.append(r.ok() ? "READY TO PLAY" : "FIX THE ERRORS FIRST").append('\n');
         b.append(String.format(Locale.ROOT, "SIZE %d x %d PX (REDUX MAX %d; LARGEST SA2 ACT %d x %d)%n", r.widthPx, r.heightPx, Validator.MAX_PX, Validator.KNOWN_W, Validator.KNOWN_H));
-        if (r.tiles8 >= 0) b.append(String.format(Locale.ROOT, "8x8 TILES ABOUT %d OF %d%n8x8 COLLISION SHAPES ABOUT %d OF %d%n", r.tiles8, Validator.MAX_TILES, r.shapes8, Validator.MAX_SHAPES));
+        if (r.tiles8 >= 0) b.append(String.format(Locale.ROOT, "8x8 TILES ABOUT %d OF %d, COLLISION SHAPES ABOUT %d OF %d%n", r.tiles8, Validator.MAX_TILES, r.shapes8, Validator.MAX_SHAPES));
         if (r.colours >= 0) b.append(String.format(Locale.ROOT, "COLOURS ABOUT %d (STAGE + BACKGROUND; %d WITH THE SPRITES)%n", r.colours, Validator.MAX_COLOURS));
         if (r.walk != null) b.append("WALKER: ").append(r.goalReached ? "REACHES THE GOAL" : "DOESN'T REACH THE GOAL").append('\n');
-        b.append('\n');
         if (r.issues.isEmpty()) b.append("NO PROBLEMS FOUND.\n");
-        for (Validator.Issue i : r.issues) b.append(i.error ? "ERROR: " : "NOTE: ").append(i.text).append('\n');
         return b.toString();
+    }
+
+    static String report(Validator.Report r) {
+        StringBuilder b = new StringBuilder(summary(r));
+        for (Validator.Issue i : r.issues) b.append(i.error ? "ERROR: " : "NOTE: ").append(i.text).append(i.hint.isEmpty() ? "" : "  FIX: " + i.hint).append('\n');
+        return b.toString();
+    }
+
+    private void playFromPointer() {
+        if (canvas.mouseX != Integer.MIN_VALUE) playFrom(canvas.mouseX, canvas.mouseY);
+        else playFrom(-1, -1);
+    }
+
+    private void playFromCheckpoint() {
+        int[] p = TestPlay.checkpointFoot(editor.doc(), checkpointTurn++);
+        if (p == null) { showStatus("NO CHECKPOINTS: PLAYING FROM THE START"); playFrom(-1, -1); return; }
+        playFrom(p[0], p[1] - 2);
     }
 
     /** Test-play from stage pixel (x, y), or the stage's start if x &lt; 0. */
     private void playFrom(int x, int y) {
-        Validator.Report q = Validator.quick(editor.doc());
-        if (!q.ok() && editor.doc().starts().isEmpty() && x < 0) {
-            showStatus("NO PLAYER START: PRESS P OVER THE STAGE TO PLAY FROM THE MOUSE");
+        if (editor.doc().starts().isEmpty() && x < 0) {
+            showStatus("NO PLAYER START: PRESS P OVER THE STAGE TO PLAY FROM THE POINTER");
             return;
         }
         try {
-            AdvanceSession s = TestPlay.start(editor.doc(), x, y, false);
+            TestPlay.Run run = new TestPlay.Run(editor.doc(), x, y, false);
             cards.show(centre, "play");
-            play.start(s, x < 0 ? "FROM THE START" : "FROM " + x + "," + y);
+            play.start(run, x < 0 ? "FROM THE START" : "FROM " + x + "," + y);
         } catch (Exception e) {
             JOptionPane.showMessageDialog(frame, String.valueOf(e), "Couldn't start the test", JOptionPane.ERROR_MESSAGE);
         }
     }
+
+    private void playEnded() {
+        TestPlay.Run r = play.run;
+        if (r != null) {
+            canvas.trail = new ArrayList<>(r.trail);
+            canvas.deaths = new ArrayList<>(r.deathsAt);
+        }
+        cards.show(centre, "edit");
+        canvas.requestFocusInWindow();
+        showStatus(r == null ? "BACK IN THE EDITOR" : "BACK IN THE EDITOR" + (r.cleared ? ": CLEARED!" : "") + " (THE CYAN LINE IS WHERE SONIC WENT" + (r.deaths > 0 ? ", X WHERE HE DIED" : "") + ")");
+        canvas.repaint();
+    }
+
+    // ------------------------------------------------------------------ keys
 
     private boolean dispatchKey(KeyEvent e) {
         if (!frame.isActive() && !frame.isVisible()) return false;
@@ -671,57 +1338,73 @@ final class EditorApp {
             return true;
         }
         if (e.getID() != KeyEvent.KEY_PRESSED) return false;
-        boolean ctrl = e.isControlDown() || e.isMetaDown();
+        if (e.isControlDown() || e.isMetaDown() || e.isAltDown()) return false; // the menus' accelerators
         int k = e.getKeyCode();
-        if (ctrl) {
-            switch (k) {
-                case KeyEvent.VK_Z: if (e.isShiftDown()) redo(); else undo(); return true;
-                case KeyEvent.VK_Y: redo(); return true;
-                case KeyEvent.VK_S: save(e.isShiftDown()); return true;
-                case KeyEvent.VK_O: openFile(); return true;
-                case KeyEvent.VK_C: if (editor.copy()) showStatus("COPIED"); return true;
-                case KeyEvent.VK_X: if (editor.cutSelection()) { showStatus("CUT"); changed(); } return true;
-                case KeyEvent.VK_V:
-                    if (canvas.mouseX != Integer.MIN_VALUE && editor.paste(Math.floorDiv(canvas.mouseX, 16), Math.floorDiv(canvas.mouseY, 16))) {
-                        showStatus("PASTED");
-                        setTool(EditorCanvas.Tool.SELECT);
-                        changed();
-                    }
-                    return true;
-                default: return false;
+        switch (k) {
+            case KeyEvent.VK_P: if (e.isShiftDown()) playFromCheckpoint(); else playFromPointer(); return true;
+            case KeyEvent.VK_N: go(Navigator.Kind.CHECKPOINT, true); return true;
+            case KeyEvent.VK_Z: canvas.fitAll(); minimap.repaint(); return true;
+            case KeyEvent.VK_H: flipSelection(); return true;
+            case KeyEvent.VK_HOME: go(Navigator.Kind.START, false); return true;
+            case KeyEvent.VK_END: go(Navigator.Kind.GOAL, false); return true;
+            case KeyEvent.VK_F8: go(Navigator.Kind.PROBLEM, true); return true;
+            case KeyEvent.VK_F1: shortcutsDialog(); return true;
+            case KeyEvent.VK_DELETE: deleteSelected(); return true;
+            default: break;
+        }
+        for (EditorCanvas.Tool t : EditorCanvas.Tool.values()) {
+            if (k == KeyEvent.getExtendedKeyCodeForChar(Character.toLowerCase(t.key)) && !e.isShiftDown()) {
+                setTool(t);
+                return true;
             }
         }
         switch (k) {
-            case KeyEvent.VK_B: setTool(EditorCanvas.Tool.BRUSH); return true;
-            case KeyEvent.VK_E: setTool(EditorCanvas.Tool.ERASE); return true;
-            case KeyEvent.VK_G: setTool(EditorCanvas.Tool.FILL); return true;
-            case KeyEvent.VK_S: setTool(EditorCanvas.Tool.SELECT); return true;
-            case KeyEvent.VK_O: setTool(EditorCanvas.Tool.OBJECT); return true;
             case KeyEvent.VK_F:
                 if (editor.selectedObject != null) { editor.toggleFlip(editor.selectedObject); changed(); }
                 else { editor.brushFlip ^= 1; showStatus("BRUSH FLIP " + (editor.brushFlip & 1)); }
                 return true;
-            case KeyEvent.VK_DELETE:
-            case KeyEvent.VK_BACK_SPACE:
-                if (editor.selectedObject != null) editor.delete(editor.selectedObject);
-                else editor.deleteSelection();
+            case KeyEvent.VK_BACK_SPACE: deleteSelected(); return true;
+            case KeyEvent.VK_ESCAPE:
+                editor.clearSelection();
+                editor.selectedObject = null;
+                editor.picked.clear();
+                canvas.pickedVertex = null;
                 changed();
-                return true;
-            case KeyEvent.VK_ESCAPE: editor.clearSelection(); editor.selectedObject = null; changed(); return true;
-            case KeyEvent.VK_P:
-                if (canvas.mouseX != Integer.MIN_VALUE) playFrom(canvas.mouseX, canvas.mouseY);
-                else playFrom(-1, -1);
                 return true;
             default:
                 return canvas.key(e);
         }
     }
 
+    private void shortcutsDialog() {
+        StringBuilder b = new StringBuilder("<html><table>");
+        for (String[] s : SHORTCUTS) b.append("<tr><td><b><font color='#FDF24C'>").append(esc(s[0])).append("</font></b></td><td>").append(esc(s[1])).append("</td></tr>");
+        b.append("</table></html>");
+        JLabel l = new JLabel(b.toString());
+        l.setFont(font);
+        JOptionPane.showMessageDialog(frame, l, "Keys and mouse", JOptionPane.PLAIN_MESSAGE);
+    }
+
+    static final String LONGER = "1. FILE > NEW FROM AN ORIGINAL: the stage becomes section 1.\n"
+            + "2. In SECTIONS choose it, pick RUNWAY and a width, press + AFTER (or LONGER >). The floor carries on.\n"
+            + "3. Fill the runway: STAMPS (a loop, a spring chain, a boost ring run, a checkpoint area), RINGS (R),\n"
+            + "   enemies from OBJECTS > ENEMIES, slopes with SLOPE LINE (L) or CURVE (C), a LOOP (K).\n"
+            + "4. Move the GOAL to the new end (the old one moves when you place a new one).\n"
+            + "5. CHECK (Ctrl+K): click each problem to go there. Then PLAY from the pointer (P) or a checkpoint (Shift+P).\n"
+            + "6. The cyan trail shows where Sonic went. SAVE: the file holds only ids, positions and params.";
+
+    private void longerHelp() {
+        JTextArea t = new JTextArea(LONGER);
+        t.setFont(font);
+        t.setEditable(false);
+        JOptionPane.showMessageDialog(frame, t, "How to make a stage longer", JOptionPane.PLAIN_MESSAGE);
+    }
+
     // ------------------------------------------------------------------ the screenshot tour
 
     private void shot(File dir, String name) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            JComponent c = (JComponent) frame.getContentPane();
+            JComponent c = (JComponent) frame.getRootPane();
             BufferedImage img = new BufferedImage(c.getWidth(), c.getHeight(), BufferedImage.TYPE_INT_RGB);
             c.paint(img.getGraphics());
             try {
@@ -739,123 +1422,175 @@ final class EditorApp {
         SwingUtilities.invokeAndWait(() -> {});
     }
 
+    private Palettes.ObjectEntry entry(String name) {
+        for (Palettes.ObjectEntry e : Palettes.objects()) if (e.name.equals(name)) return e;
+        return Palettes.objects().get(0);
+    }
+
     /** A scripted tour of the editor for screenshots (and a smoke test of every part). */
     void tour(File dir) throws Exception {
         Thread.sleep(800);
         onUi(() -> canvas.fitHeight());
-        shot(dir, "pc-1-overview");
-        // zoom in on the start with the collision view
+        shot(dir, "pc-01-overview");
+        // the enemies group with what they do drawn
         onUi(() -> {
-            canvas.zoomIndex = 4;
-            List<Object[]> st = editor.doc().starts();
-            Section s = (Section) st.get(0)[0];
-            DocObject o = (DocObject) st.get(0)[1];
-            canvas.centreOn(s.px() + o.x - 120, s.py() + o.y - 40);
-            canvas.showCollision = true;
-            tabs.setSelectedIndex(2);
+            tabs.setSelectedIndex(TAB_OBJECTS);
+            objectGroup.setSelectedIndex(Palettes.Category.ENEMIES.ordinal() + 1);
+            canvas.builtNow();
+            canvas.zoomIndex = 5;
+            for (Section s : editor.doc().sections) for (DocObject o : s.objects) if (o.type() == Kind.ENEMY && editor.selectedObject == null) {
+                editor.selectedObject = o;
+                canvas.centreOn(s.px() + o.x, s.py() + o.y - 30);
+            }
+            refreshInspector();
+            setTool(EditorCanvas.Tool.OBJECT);
         });
-        shot(dir, "pc-2-collision");
-        // the layer view on the first loop's switches
+        shot(dir, "pc-02-enemies-and-what-they-do");
+        // springs: their arcs, and a search
         onUi(() -> {
-            canvas.showCollision = false;
+            objectGroup.setSelectedIndex(0);
+            objectSearch.setText("spring up");
+            editor.selectedObject = null;
+            for (Section s : editor.doc().sections) for (DocObject o : s.objects) if (o.type() == Kind.SPRING && editor.selectedObject == null && o.param(1, 0) == 18) {
+                editor.selectedObject = o;
+                canvas.zoomIndex = 4;
+                canvas.centreOn(s.px() + o.x, s.py() + o.y - 120);
+            }
+            refreshInspector();
+        });
+        shot(dir, "pc-03-spring-arcs-search");
+        onUi(() -> objectSearch.setText(""));
+        // the layer view on a loop's switches
+        onUi(() -> {
             canvas.showLayers = true;
-            canvas.zoomIndex = 3;
-            unleashed.advance.stage.Stage b = canvas.built.get(editor);
+            canvas.zoomIndex = 4;
+            unleashed.advance.stage.Stage b = canvas.builtNow();
             for (unleashed.advance.stage.StageObject so : b.objects()) {
                 if (so.kind == Kind.LAYER_SWITCH && so.param(4, 0) == 1) { canvas.centreOn(so.x, so.y - 40); break; }
             }
         });
-        shot(dir, "pc-3-layers");
-        // select a spring: the inspector
+        shot(dir, "pc-04-layers-loop-switches");
+        // a long runway after the stage
+        final Section[] run = new Section[1];
         onUi(() -> {
             canvas.showLayers = false;
-            for (Section s : editor.doc().sections) for (DocObject o : s.objects) if (o.type() == Kind.SPRING && editor.selectedObject == null) {
-                editor.selectedObject = o;
-                canvas.centreOn(s.px() + o.x, s.py() + o.y - 30);
-            }
-            canvas.zoomIndex = 4;
-            DocObject o = editor.selectedObject;
-            Section s = editor.sectionOf(o);
-            canvas.centreOn(s.px() + o.x, s.py() + o.y - 30);
-            tabs.setSelectedIndex(3);
-            objectList.ensureIndexIsVisible(0);
-            refreshInspector();
-            setTool(EditorCanvas.Tool.OBJECT);
-        });
-        shot(dir, "pc-4-object-inspector");
-        // a runway after the stage's last section, a copy after that; paint on the runway
-        onUi(() -> {
-            sectionList.clearSelection();
-            int last = editor.doc().sections.size() - 1;
-            sectionList.setSelectedIndex(last);
-            addMode.setSelectedIndex(0);
-            addWidth.setValue(48);
-            addSection(true);
-            Section run = editor.doc().sections.get(editor.doc().sections.size() - 1);
-            // a few platforms of the stage's own ground tiles, and rings over them
-            int ground = -1;
-            for (Palettes.TileEntry t : Palettes.tiles(editor.doc().tileset, 1)) if (ground < 0 && t.shape == Shapes.SOLID && t.uses > 20) ground = t.tile;
-            editor.layer = Editor.Layer.STAGE;
-            editor.brushTile = ground;
-            int floorRow = Sections.floorY(editor.doc(), run, false) / 16;
-            editor.history.begin("platforms");
-            for (int k = 0; k < 3; k++) for (int x = 0; x < 6; x++) editor.paint(run.ox + 10 + k * 12 + x, run.oy + floorRow - 4 - k * 2);
-            editor.history.end();
-            Palettes.ObjectEntry ring = null;
-            for (Palettes.ObjectEntry e : Palettes.objects()) if (e.template.type() == Kind.RING) ring = e;
-            for (int k = 0; k < 5; k++) editor.place(ring, run.px() + 10 * 16 + k * 24, run.py() + (floorRow - 5) * 16);
             editor.selectedObject = null;
-            canvas.zoomIndex = 2;
-            canvas.centreOn(run.px() + 200, run.py() + run.heightPx() / 2);
-            tabs.setSelectedIndex(0);
+            sectionList.clearSelection();
+            sectionList.setSelectedIndex(editor.doc().sections.size() - 1);
+            addMode.setSelectedIndex(0);
+            addWidth.setValue(120);
+            addSection(true);
+            run[0] = editor.doc().sections.get(editor.doc().sections.size() - 1);
+        });
+        // stamps: a loop and a spring chain on the runway; rings in an arc; a slope line; an enemy
+        onUi(() -> {
+            Section r = run[0];
+            int floor = Sections.floorY(editor.doc(), r, false);
+            Stamp loop = null, chain = null;
+            for (Stamp s : Stamps.builtIns(editor.doc().tileset)) {
+                if (loop == null && s.name.startsWith("LOOP") && s.paths().get(0).ys[0] == s.paths().get(0).ys[s.paths().get(0).points() - 1]) loop = s;
+                if (s.name.equals("SPRING CHAIN") || s.name.equals("BOOST RING RUN")) chain = s;
+            }
+            if (loop != null) editor.pasteStamp(loop, r.ox + 12, r.oy + Math.floorDiv(floor - 1 - loop.paths().get(0).ys[0], 16));
+            if (chain != null) editor.pasteStamp(chain, r.ox + 60, r.oy + floor / 16 - chain.rows());
+            editor.clearSelection();
+            canvas.ringShape = RingTool.Shape.ARC;
+            editor.placeAll(entry("RING"), RingTool.arc(r.px() + 40 * 16, r.py() + floor - 24, r.px() + 52 * 16, r.py() + floor - 24, -64, 24));
+            editor.addPath(unleashed.editor.PathTools.slope(r.px() + 90 * 16, r.py() + floor - 1, r.px() + 100 * 16, r.py() + floor - 81));
+            editor.place(entry("EGG FIGHTER"), r.px() + 30 * 16, r.py() + floor);
+            canvas.builtNow();
+            canvas.zoomIndex = 3;
+            canvas.showCollision = true;
+            canvas.centreOn(r.px() + 40 * 16, r.py() + floor - 80);
+            tabs.setSelectedIndex(TAB_STAMPS);
+            stampList.setSelectedIndex(0);
+            setTool(EditorCanvas.Tool.RINGS);
             changed();
         });
-        shot(dir, "pc-5-runway-section");
+        shot(dir, "pc-05-runway-stamps-rings-line");
+        // edit points on the slope line
         onUi(() -> {
-            sectionList.setSelectedIndex(editor.doc().sections.size() - 1);
-            addMode.setSelectedIndex(2);
-            addSection(true);
-            canvas.fitHeight();
-            canvas.viewX = Math.max(0, editor.doc().widthTiles() * 16 - canvas.getWidth() / canvas.zoom());
-            canvas.repaint();
+            Section r = run[0];
+            unleashed.editor.DocPath p = r.paths.get(r.paths.size() - 1);
+            editor.insertVertex(r, p, 0, r.px() + (p.xs[0] + p.xs[1]) / 2, r.py() + (p.ys[0] + p.ys[1]) / 2 - 30);
+            canvas.pickedVertex = editor.pathAt(r.px() + (p.xs[0] + p.xs[2]) / 2, r.py() + (p.ys[0] + p.ys[2]) / 2 - 30, 4);
+            setTool(EditorCanvas.Tool.POINTS);
+            canvas.zoomIndex = 5;
+            canvas.centreOn(r.px() + p.xs[1], r.py() + p.ys[1]);
+            changed();
         });
-        shot(dir, "pc-6-sections");
-        // a selection being copied
+        shot(dir, "pc-06-edit-points");
+        // several objects picked: align
         onUi(() -> {
-            Section run = editor.doc().sections.get(editor.doc().sections.size() - 2);
-            editor.select(run.ox + 8, run.oy + 4, run.ox + 30, run.oy + run.rows - 2);
+            canvas.showCollision = false;
+            Section r = run[0];
+            editor.picked.clear();
+            for (DocObject o : r.objects) if (o.kind == 6 && editor.picked.size() < 5) editor.picked.add(o);
+            editor.selectedObject = editor.picked.get(0);
             setTool(EditorCanvas.Tool.SELECT);
-            canvas.zoomIndex = 2;
-            canvas.centreOn(run.px() + 300, run.py() + run.heightPx() / 2);
+            canvas.zoomIndex = 5;
+            int[] p = editor.stagePos(editor.picked.get(2));
+            canvas.centreOn(p[0], p[1] - 30);
             refreshInspector();
         });
-        shot(dir, "pc-7-selection");
-        // check
+        shot(dir, "pc-07-many-objects-align");
+        onUi(() -> { editor.align(editor.selectedObjects(), Editor.Align.TOP); editor.picked.clear(); editor.selectedObject = null; changed(); });
+        // a selection mirrored
+        onUi(() -> {
+            Section r = run[0];
+            editor.select(r.ox + 8, r.oy + 2, r.ox + 40, r.oy + r.rows - 1);
+            editor.flipSelection();
+            canvas.zoomIndex = 2;
+            canvas.centreOn(r.px() + 24 * 16, r.py() + r.heightPx() / 2);
+            refreshInspector();
+        });
+        shot(dir, "pc-08-mirrored-selection");
+        // check: the problem list
         onUi(() -> editor.clearSelection());
-        Validator.Report r = Validator.deep(editor.doc());
-        onUi(() -> { tabs.setSelectedIndex(4); checkText.setText(report(r)); });
-        shot(dir, "pc-8-check");
-        System.out.println(report(r));
-        // test-play from a point on the runway, holding right
+        Validator.Report rep = Validator.deep(editor.doc());
+        onUi(() -> {
+            showReport(rep);
+            if (!problemModel.isEmpty()) problemList.setSelectedIndex(0);
+            refreshGoto();
+        });
+        shot(dir, "pc-09-problems");
+        System.out.println(report(rep));
+        onUi(() -> { tabs.setSelectedIndex(TAB_GOTO); canvas.fitAll(); });
+        shot(dir, "pc-10-goto-fit-minimap");
+        // test-play on the runway, holding right; then the trail
         final int[] at = new int[2];
         onUi(() -> {
-            Section run = editor.doc().sections.get(editor.doc().sections.size() - 2);
-            at[0] = run.px() + 40;
-            at[1] = run.py() + Sections.floorY(editor.doc(), run, false) - 40;
+            Section r = run[0];
+            at[0] = r.px() + 40;
+            at[1] = r.py() + Sections.floorY(editor.doc(), r, false) - 40;
             try {
-                AdvanceSession s = TestPlay.start(editor.doc(), at[0], at[1], false);
+                TestPlay.Run tr = new TestPlay.Run(editor.doc(), at[0], at[1], false);
                 cards.show(centre, "play");
-                play.start(s, "FROM " + at[0] + "," + at[1]);
-                play.onExit = () -> {};
-                s.keyEvent(54, true);
-                play.step(90);
+                play.start(tr, "FROM " + at[0] + "," + at[1]);
+                tr.session.keyEvent(54, true);
+                play.step(150);
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
         });
-        shot(dir, "pc-9-test-play");
+        shot(dir, "pc-11-test-play-numbers");
+        onUi(() -> {
+            play.step(150);
+            play.stop();
+            canvas.zoomIndex = 3;
+            canvas.centreOn(at[0] + 300, at[1]);
+        });
+        shot(dir, "pc-12-trail-after-play");
+        onUi(this::autosave);
         File saved = new File(dir, "tour.stage.json");
         onUi(() -> saveTo(saved));
-        System.out.println("  saved " + saved + " (" + saved.length() + " bytes)");
+        System.out.println("  saved " + saved + " (" + saved.length() + " bytes), versions " + versions.list(versionKey()).size());
+        onUi(() -> {
+            JLabel l = new JLabel();
+            StringBuilder b = new StringBuilder();
+            for (String[] s : SHORTCUTS) b.append(s[0]).append(" : ").append(s[1]).append('\n');
+            System.out.println(b.length() > 0 ? SHORTCUTS.length + " shortcuts listed" : "");
+            l.setText("");
+        });
     }
 }
