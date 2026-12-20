@@ -2,28 +2,131 @@ package unleashed.android.launcher;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.widget.Button;
-import android.widget.FrameLayout;
-
-import unleashed.android.GameActivity;
-import unleashed.android.R;
+import android.provider.OpenableColumns;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import java.io.File;
+import java.io.InputStream;
 
 /**
- * PLACEHOLDER so the app builds and the game screen can be opened. TODO(Claude): replaced by the
- * real launcher (choose the game file, extract it to files/game/, options, credits).
+ * The launcher: choose your own copy of the Java game once, unpack its data into private storage,
+ * then play. Styled like the Sonic Advance PC launcher.
  */
-public final class LauncherActivity extends Activity {
+public final class LauncherActivity extends Activity implements LauncherView.Actions {
+    private static final int PICK_GAME = 1;
+    private LauncherView view;
+
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        FrameLayout root = new FrameLayout(this);
-        Button play = new Button(this);
-        play.setText(R.string.launcher_placeholder_play);
-        play.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)));
-        root.addView(play, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        setContentView(root);
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        String version = "?";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+            // shown as "?"
+        }
+        view = new LauncherView(this, this, new File(getFilesDir(), "game"), version);
+        setContentView(view);
+        view.requestFocus();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemBars();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        // the launcher view handles Back itself (dialogs, screens); this only runs if it didn't
+        view.ui.back = true;
+        view.invalidate();
+    }
+
+    // ---- LauncherView.Actions ----
+
+    @Override
+    public void chooseGameFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*"); // .jar files often have no proper type
+        try {
+            startActivityForResult(i, PICK_GAME);
+        } catch (RuntimeException e) {
+            view.error("NO FILE PICKER", "This phone has no app for choosing files.");
+        }
+    }
+
+    @Override
+    public void play() {
+        try {
+            startActivity(new Intent().setClassName(this, "unleashed.android.GameActivity"));
+        } catch (RuntimeException e) {
+            view.error("COULDN'T START THE GAME", String.valueOf(e.getMessage()));
+        }
+    }
+
+    @Override
+    public void quit() {
+        finish();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_GAME || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri uri = data.getData();
+        final String name = displayName(uri);
+        new Thread(() -> {
+            GameFile.Check c;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                c = in == null ? GameFile.check(new java.io.ByteArrayInputStream(new byte[0])) : GameFile.check(in);
+            } catch (Exception e) {
+                c = GameFile.check(new java.io.ByteArrayInputStream(new byte[0]));
+            }
+            final GameFile.Check checked = c;
+            runOnUiThread(() -> view.fileChosen(name, checked));
+        }, "check").start();
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (RuntimeException ignored) {
+            // fall back to the last part of the address
+        }
+        String s = uri.getLastPathSegment();
+        return s == null ? "game.jar" : s;
     }
 }

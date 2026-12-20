@@ -37,6 +37,9 @@ android {
 
     testOptions {
         unitTests.returnDefaultValues = true
+        // ShotTest renders the launcher's screens with Robolectric's native graphics
+        unitTests.includeAndroidResources = true
+        unitTests.all { systemProperty 'robolectric.graphicsMode', 'NATIVE' }
     }
 }
 
@@ -47,4 +50,5 @@ dependencies {
         implementation project(':shim')
     }
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }
