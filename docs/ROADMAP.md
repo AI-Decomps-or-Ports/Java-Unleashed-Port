@@ -23,6 +23,9 @@ decomp's README "Verified and works" section can link to it and drop "real-devic
 ## 3. The stage editor, then publish
 - [ ] Make sure it works with the main port
 - [ ] Bug fixes, a few extra quality-of-life features (more planned)
+- [ ] Later: community-made levels and sections. Players share and download stages or single sections
+      made in the editor. Stage files hold only ids, positions and params (no game data), so they can be
+      shared freely; needs a place to host them, a browser in the editor, and checks on what's uploaded.
 - [ ] Auto update for the editor
 - [ ] Publish
 
