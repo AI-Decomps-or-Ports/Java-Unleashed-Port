@@ -95,7 +95,8 @@ public final class Trajectory {
             p.update(0, map);
             int x = p.x(), y = p.y();
             f.points.add(new int[] {x, y});
-            if (x < 0 || x >= w || y < 0) {
+            // past an edge (the stage's walls and ceiling stop the physics there: the head is ~30 px above the feet)
+            if (x < 8 || x >= w - 8 || y < 34) {
                 f.end = End.OUT_OF_STAGE;
                 return f;
             }

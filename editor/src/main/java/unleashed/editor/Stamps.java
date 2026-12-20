@@ -93,23 +93,19 @@ public final class Stamps {
         int a = firstInv, b = lastInv;
         while (a > 0 && !flat(p, a - 1)) a--;
         while (b + 2 < n && !flat(p, b + 1)) b++;
-        // loop points a .. b + 1; lead-in from point a - 1, lead-out to point b + 2 (both on flat floor)
-        if (a < 1 || b + 2 >= n) return null;
+        // the loop is points a .. e; a flat lead-in from point a - 1 and lead-out to e + 1 if there are any
+        int e = Math.min(b + 1, n - 1);
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
-        for (int i = a; i <= b + 1; i++) {
+        for (int i = a; i <= e; i++) {
             minX = Math.min(minX, p.xs[i]);
             maxX = Math.max(maxX, p.xs[i]);
             minY = Math.min(minY, p.ys[i]);
             maxY = Math.max(maxY, p.ys[i]);
         }
-        int floor = p.ys[a];
-        if (floor != p.ys[b + 1] || maxY - minY < 64) return null;
-        int c0 = Math.floorDiv(minX - 48, 16), c1 = Math.floorDiv(maxX + 48, 16);
-        int r0 = Math.floorDiv(minY - 32, 16), r1 = Math.floorDiv(floor + 48, 16);
-        c0 = Math.max(0, c0);
-        r0 = Math.max(0, r0);
-        c1 = Math.min(s.cols - 1, c1);
-        r1 = Math.min(s.rows - 1, r1);
+        if (maxY - minY < 64) return null;
+        boolean lead = a >= 1, tail = e + 1 < n;
+        int c0 = Math.max(0, Math.floorDiv(minX - (lead ? 48 : 16), 16)), c1 = Math.min(s.cols - 1, Math.floorDiv(maxX + (tail ? 48 : 16), 16));
+        int r0 = Math.max(0, Math.floorDiv(minY - 32, 16)), r1 = Math.min(s.rows - 1, Math.floorDiv(maxY + 48, 16));
         Editor.Clip c = new Editor.Clip(c1 - c0 + 1, r1 - r0 + 1);
         for (int y = 0; y < c.rows; y++) {
             for (int x = 0; x < c.cols; x++) {
@@ -120,18 +116,17 @@ public final class Stamps {
             }
         }
         int left = c0 * 16, top = r0 * 16, right = (c1 + 1) * 16;
-        int m = b + 1 - a + 1 + 2;
+        List<int[]> pts = new ArrayList<int[]>(); // {x, y, flags of the segment from it}
+        if (lead) pts.add(new int[] {Math.max(left, Math.min(p.xs[a - 1], minX - 40)) - left, p.ys[a] - top, p.segFlags[a - 1]});
+        for (int i = a; i <= e; i++) pts.add(new int[] {p.xs[i] - left, p.ys[i] - top, i < p.segFlags.length ? p.segFlags[i] : 0});
+        if (tail) pts.add(new int[] {Math.min(right - 1, Math.max(p.xs[e + 1], maxX + 40)) - left, p.ys[e] - top, 0});
+        int m = pts.size();
         int[] xs = new int[m], ys = new int[m], f = new int[m - 1];
-        xs[0] = Math.max(left, Math.min(p.xs[a - 1], minX - 40)) - left;
-        ys[0] = floor - top;
-        f[0] = p.segFlags[a - 1];
-        for (int i = a; i <= b + 1; i++) {
-            xs[1 + i - a] = p.xs[i] - left;
-            ys[1 + i - a] = p.ys[i] - top;
-            if (1 + i - a < f.length) f[1 + i - a] = i < p.segFlags.length ? p.segFlags[i] : 0;
+        for (int i = 0; i < m; i++) {
+            xs[i] = pts.get(i)[0];
+            ys[i] = pts.get(i)[1];
+            if (i < m - 1) f[i] = pts.get(i)[2];
         }
-        xs[m - 1] = Math.min(right - 1, Math.max(p.xs[b + 2], maxX + 40)) - left;
-        ys[m - 1] = floor - top;
         c.paths.add(new DocPath(1, p.flags, xs, ys, f));
         for (DocObject o : s.objects) {
             if (o.isStart() || o.isGoal() || o.kind == DocObject.SWITCH || o.kind >= 100) continue;

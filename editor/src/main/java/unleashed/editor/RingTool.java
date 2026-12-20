@@ -39,7 +39,7 @@ public final class RingTool {
         double mx = (x0 + x1) / 2.0, my = (y0 + y1) / 2.0;
         double dx = x1 - x0, dy = y1 - y0, len = Math.max(1, Math.hypot(dx, dy));
         double nx = -dy / len, ny = dx / len; // left-hand normal (up for a left-to-right chord)
-        double px = mx - nx * bow * 2, py = my - ny * bow * 2; // control point: the curve's middle is half way to it
+        double px = mx + nx * bow * 2, py = my + ny * bow * 2; // control point: the curve's middle is half way to it
         int samples = 200;
         double[] cum = new double[samples + 1];
         double[][] pt = new double[samples + 1][];

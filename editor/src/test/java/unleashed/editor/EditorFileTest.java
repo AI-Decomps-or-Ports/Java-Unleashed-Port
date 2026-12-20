@@ -30,7 +30,7 @@ public class EditorFileTest {
 
     static final Set<String> KEYS = new HashSet<String>(Arrays.asList(
             "format", "version", "name", "music", "tileset", "background", "cols", "rows", "tiles", "sections", "id", "at", "import", "level",
-            "collision", "paths", "objects", "layerSwitches", "tileEdits", "collisionEdits", "removeObjects", "removePaths",
+            "collision", "paths", "objects", "layerSwitches", "tileEdits", "collisionEdits", "removeObjects", "removePaths", "addObjects", "addPaths",
             "kind", "x", "y", "activation", "params", "flags", "points", "note", "editorShapes", "w", "h", "right", "left", "grounded"));
     static final Set<String> TEXT_KEYS = new HashSet<String>(Arrays.asList("format", "name", "id", "note"));
 
