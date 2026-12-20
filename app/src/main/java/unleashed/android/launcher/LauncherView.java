@@ -29,6 +29,9 @@ final class LauncherView extends View {
 
         void quit();
 
+        /** Opens the touch controls' layout editor. */
+        void editTouchLayout();
+
         /** Launcher music should start or stop (setting changed, game data installed or removed). */
         void musicChanged();
     }
@@ -513,8 +516,10 @@ final class LauncherView extends View {
         heading(rx, ry, "TOUCH CONTROLS");
         ry += 28;
         String touch = input.getString("touch", "auto");
-        String tl = "on".equals(touch) ? "ALWAYS" : "off".equals(touch) ? "NEVER" : "NO CONTROLLER";
-        if (choice(rx, ry, rw, "SHOW", tl)) {
+        String tl = "on".equals(touch) ? "ALWAYS" : "off".equals(touch) ? "NEVER" : "AUTO";
+        float halfW = (rw - 20) / 2;
+        if (choice(rx + halfW + 20, ry, halfW, "LAYOUT", "EDIT")) actions.editTouchLayout();
+        if (choice(rx, ry, halfW, "SHOW", tl)) {
             input.edit().putString("touch", "auto".equals(touch) ? "on" : "on".equals(touch) ? "off" : "auto").commit();
         }
         ry += 46;
@@ -523,6 +528,7 @@ final class LauncherView extends View {
         float half = (rw - 20) / 2;
         if (choice(rx, ry, half, "OPACITY", op + "%")) input.edit().putInt("touch_opacity", op >= 100 ? 30 : op + 10).commit();
         if (choice(rx + half + 20, ry, half, "VIBRATE", vib ? "ON" : "OFF")) input.edit().putBoolean("vibrate", !vib).commit();
+
         ry += 52;
         heading(rx, ry, "LAUNCHER");
         ry += 28;

@@ -35,5 +35,14 @@
             android:process=":game"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.Unleashed.Game" />
+
+        <!-- Touch layout editor: opened from the game (hold PAUSE) and from the launcher's Options.
+             Main process, so it saves the "input" preferences through the launcher's own cache. -->
+        <activity
+            android:name="unleashed.android.touch.TouchLayoutEditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Unleashed.Game" />
     </application>
 </manifest>
