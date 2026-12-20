@@ -242,3 +242,34 @@ which change progress the way playing would, are listed as such.
 | `Game.java` | new `extrasSoundEnabled`, `extrasTimeAttack`, `extrasBestTime`, `extrasFormatTime`, `extrasLevelTimeMs` | Read-only accessors for ExtrasHooks (the fields are private). | |
 | `ExtrasHooks.java` (new) | whole class | The extras' code: stage order, event detection, silhouettes (Sonic's frame drawn into a scratch image over two key colors, tinted, cached per frame), the ghost's recording, store and playback. | |
 | `game/build.gradle` | | JUnit for `game/src/test` (the stage order and the event detection). | |
+
+## Advance mode
+
+The day stages (levels 0, 2, 3 and 5) can run on the Advance engine (module `advance`, docs/ADVANCE.md)
+instead of the original code. The switch is `unleashed.port.Gameplay.advance` (shim; default on), which the
+platform sets before the game starts (Android: the launcher's GAMEPLAY soft key on the OPTIONS screen, prefs
+file `gameplay` key `mode`; desktop: `--gameplay advance|classic|debug` or `-Dunleashed.gameplay=...`). With
+it off, and always for night stages and bosses, every hook below does nothing and the game is unchanged.
+
+The original still loads the level as usual, so its music, HUD sprites, results, saves, emerald rewards, story
+order and Time Attack records stay in charge. Only level play is replaced: while an Advance stage runs, the
+original's level update is skipped, the frames are drawn by the Advance stage, and its time, rings, lives and
+position are copied into the original's player after each update (results, second screen, saves). The code
+behind the hooks is `AdvanceHooks.java` (new) and new `advance...` methods at the end of `Game`; the game only
+knows the shim interface `Gameplay.DayStage`, found by name (`unleashed.advance.game.AdvanceFactory`), so a
+build without the advance module plays Classic.
+
+| File | Method | What |
+| --- | --- | --- |
+| `Game.java` | `runLevelPhase` (enter) | `AdvanceHooks.onLevelEnter`: a day stage in Advance mode starts the Advance stage (with the player's lives and the sound choice). In the original pacing (16 fps) the loop is put in smooth mode at 60 fps while it runs (the Advance engine updates 60 times a second); put back when the level is left. |
+| `Game.java` | `runLevelPhase` (update) | `AdvanceHooks.levelUpdate`: when it handles level play, `updateLevelFrame` and `ExtrasHooks.afterLevelUpdate` are skipped (the music keeps playing through `ensureLevelMusic`). It copies the Advance numbers into the game (`advanceMirror`), opens the Advance pause overlay after a resume (`GameLib.justResumed`), and on the Advance result calls the original's `onLevelCompleted` (after `advanceScore`: enemies and item boxes for the trick bonus), `onLevelFailed`, or the main menu (`advanceQuitToMenu`, as the pause menu's quit). |
+| `Game.java` | `drawLevelAndHud` (start) | `AdvanceHooks.drawLevel`: the Advance stage is drawn instead of the level (behind the results and the failed dialog too); in level play in smooth mode nothing, as the in-between frame follows at once. |
+| `Game.java` | `drawsInBetween`, `drawInBetween` | While the Advance stage plays, every display frame is one of its frames (`AdvanceHooks.drawInBetween`, then the soft key labels), timed by the display rate. |
+| `Game.java` | `keyPressed`, `keyReleased` | `AdvanceHooks.key`: the Advance stage reads the MIDP key codes itself (docs/ADVANCE.md, "Runner", keys). |
+| `Game.java` | `unloadLevelStep` | `AdvanceHooks.release`: the level is left; the Advance stage ends and the frame rate is put back. |
+| `Game.java` | new `advanceInLevelPlay`, `advanceMirror`, `advanceScore`, `advanceQuitToMenu` | Accessors for AdvanceHooks (the fields are private). |
+| `AdvanceHooks.java` (new) | whole class | The hooks' code. |
+
+Not used while an Advance stage plays (they read the original's level update): the tutorial dialogs (level
+tasks), the Time Attack ghost and best-time banner, and the extras' sound detection (the Advance stage reports
+its own sound effects to `Extras.sfx` instead).

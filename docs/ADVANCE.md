@@ -320,3 +320,108 @@ standing on it in the physics engine (feet = top solid row) is at vertex y + 1.
 - The bot (`PhysicsRunCheck.run`: hold a direction, jump at walls and gaps on flat ground, boost
   below 5 px/frame, spin dash / boost / run-up / turn when stuck) is a poor player; the walker
   is optimistic (it runs any ground path end to end). Read both as rough bounds.
+
+## Runner (`unleashed.advance.game`)
+`AdvanceStage` plays one `Stage`: one `step(buttons)` per 60 Hz update, `draw(g, w, h, alpha)` at any
+width from 176 to 528 x 220, with the Classic port's bands (level view y 16 to 204, HUD bars above and
+below). `AdvanceSession` wraps it for the game (`unleashed.port.Gameplay.DayStage`): keys, the pause
+overlay and the timing. `AdvanceFactory` is what the game's hooks find by name (docs/GAME-CHANGES.md,
+"Advance mode").
+
+**Switch.** `unleashed.port.Gameplay.advance` (default true). Android: prefs file `gameplay`, key
+`mode` = `advance` | `classic` (`GameplaySettings`), set with the left soft key of the launcher's
+OPTIONS screen ("GAMEPLAY: ADVANCE"). Desktop: `--gameplay advance|classic|debug`
+(`-Dunleashed.gameplay=...`); `debug` draws the engine's state, speed, angle, layer, energy and
+hitbox over the stage.
+
+**Keys** (MIDP codes, so touch, controllers and keys work unchanged): Up / 2 jump (homing attack in
+the air), 1 / 3 jump left / right, 4 / 6 / d-pad run, 8 down (7 / 9 down-left / down-right: crouch,
+roll, spin dash with jump), 5 / fire boost, * look up, right soft key pause (RESUME, RESTART, QUIT;
+up / down and 5 or the left soft key choose). A tap shorter than one update still counts once.
+
+**Timing.** At a 60 Hz display each frame is one update. At 120 Hz every second frame runs an update
+and each frame is drawn half an update behind (camera, Sonic and moving objects interpolated), so
+motion stays even. Other rates: updates follow the clock, frames interpolated. In the original
+16 fps pacing the game is switched to 60 fps for the stage. The stage clock is logic time
+(updates / 60).
+
+**Sonic** is drawn with the original frames (`SonicSkin`, `OriginalSonicSkin`): the decomp's
+animation numbers (Player.java ANIM_*), the original frame times, running animations faster with the
+speed. On slopes and loops the original's own pre-rotated frames are used (walk 17-24, run 26-33,
+dash 35-42: 8 rotations 40 degrees apart, picked from the surface angle like the original's
+slopeStep, mirrored for facing left), so no rotation code is needed. Hints without original frames:
+FALL keeps the run frames, LOOKUP uses anim 1, ROLL / JUMP / HOMING the spin ball 6, SPINDASH 7,
+SKID 12 / 13, BOOST 68 (the boost frames with the streak), springs the launcher's pose (52-59,
+boost rings 60-66), rails the grind ball 69, lifts 160, swings 81. `SonicSkin` is the interface for
+an optional sprite pack (not implemented: waiting for the authors' permission).
+
+**Camera** (SA2 / Rush style): look-ahead eased toward 16 x the speed (at most a quarter of the
+view), vertical lag (6 px per frame on the ground or the fall speed, a 32 px band in the air),
+look up / crouch pan after 0.75 s, inside the stage and inside a CAMERA_REGION while in it.
+
+**HUD**: the original's (pack /5 entry 2, font pack /2), laid out like Game.drawLevelAndHud: lives,
+timer, ring counter, speed meter (full at the boost speed), boost gauge, air countdown under water;
+spread on wide screens like the Classic port.
+
+**Objects.**
+- Rings: collected by touch, +10 energy each. Hurt with rings: up to 32 scatter (16 at 4 px/frame,
+  the rest at 2), bounce, can be collected after 64 frames, gone after 256 (blinking from 192). Hurt
+  without rings: shield used, else death. Big ring (RING_REWARD): scatters 10.
+- Springs / dash panels / boost rings: the original's per-tick speeds through
+  `PhysicsRunCheck.toAdvance`; springs `bounce` (ground springs 16 / 20 set the ground speed), dash
+  panels and boost rings `launch`; all drag-free until landing (`Tuning.launchWithoutDrag`). The
+  launcher plays its own fired animation (variant + 8).
+- Item boxes (monitors): broken while attacking (rolling, jumping, boosting, homing, invincible);
+  the original's rewards (5 rings, +300 energy, shield, invincibility 744 frames, 1-up).
+- Enemies: patrol their box (the robot slowly, the crab faster); the fish leaps; destroyed by an
+  attack (bounce up when falling), hurt the player otherwise; homing targets with item boxes.
+- Checkpoints: respawn there with the clock at the checkpoint's time, rings 0, energy 300.
+  Lives: as the original (dying with 0 left fails the stage).
+- Goal region: the clock stops, Sonic runs on for 100 frames, then CLEARED.
+- LAYER_SWITCH exactly as documented above; HAZARD deadly floor / pit: `kill()` (not while riding a
+  path over it); touch hazard: `hurt()` with the frame's own collision rect.
+- PLATFORM moving: waits, travels, waits, comes back (times and speeds converted by real time),
+  TOP_ONLY box in a collision overlay, carries a standing player. Lift (air bubble): carries the
+  player up (the original's 8 px per update) until its time runs out or jump; pops and comes back.
+  Crusher: SOLID box bouncing in its rectangle; crushes a player caught inside.
+- Scripted paths: grind rails (snap when landing within 8 px, slope gravity, a little friction,
+  boost speeds up, jump off, leave at the ends); corkscrews (carried end to end at the entry speed);
+  water runs (a TOP_ONLY surface while running faster than the original's 13.5 px per update,
+  converted); BEHAVIOR_ATTACH (snapped to the ground path, carried up until it is runnable).
+- Swings: a pendulum (segments x 9 px, +-50 degrees, 1.5 s period), grabbed in the air near its
+  end, jump to let go with the swing's speed.
+- Water regions: air countdown (20 s, the original's), refilled by lifts and by leaving the water.
+- Triggers (tutorial texts) are not shown.
+
+**Sound effects** go to `Extras.sfx` (played only with the SOUND EFFECTS extra on and the game's sound
+on): jump, ring, ring loss, boost, spring (all launchers), homing, homing hit, enemy, item (boxes,
+checkpoints, lifts), hurt (shield), spin dash, death. The music is the original's (the level's MIDI,
+started by the game's own level music code, so it follows the sound choice and the music volume).
+
+**Second screen** (Duo): the Advance numbers are copied into the original's player and clock every
+update, so `StatusReport` / `unleashed.port.StageStatus` report them like the Classic ones.
+
+### Tuning for these stages (`Tuning.unleashed()`, the Advance mode default)
+| Value | SA2 (`advance()`) | `unleashed()` | Why |
+| --- | --- | --- | --- |
+| ringAcceleration | 8, 12, 14, 16, 18 /256 | 16, 18, 20, 22, 24 /256 | Level 5's first loop is 260 px from the start: 5 px/frame is reached in 80 frames / 230 px (SA2: 160 frames / 650 px). Unleashed's own run reaches top speed in about 1.8 s. |
+| launchWithoutDrag | false | true | Level 0's flat spring before the goal must clear a 250 px spike pit, as in the original. |
+| boostDrain | 5 | 3 | A full gauge (1000) lasts 5.6 s, like the original's meter (100 updates of 62 ms). |
+| boostStartMin | 50 | 20 | Short boosts with a nearly empty gauge, like the original. |
+| boostKickSpeed | 6.0 | 7.0 | The boost is the move for starting fast and for loops. |
+| gauge at start / per ring / boost item | | 300 / 10 / 300 | The original's meter x 10 (30, 1, 30 of 100). |
+Everything else (gravity, jump, slopes, rolling, spin dash, boost mode, homing) is unchanged SA2 /
+our Unleashed moves. Tests: `UnleashedTuningTest`.
+
+### Testing
+- `desktop advance --jar game.jar --level n [--bot | --bot-route | --script file] [--frames n]
+  [--shot-every n | --shots a,b] [--sheet] [--size WxH] [--debug] [--log] [--start x,y] --out /tmp/...`:
+  plays one stage update by update without the rest of the game (deterministic), writes shots, a
+  contact sheet, `trail.png` (the run over the whole stage) and, with `--log`, the launchers, rides,
+  checkpoints and deaths. Scripts use play.sh's commands with times in game seconds.
+- `desktop sprite-sheet --jar game.jar --pack /7 --entry 0 --out /tmp/x.png`: every animation of an
+  original sprite (for finding animation numbers).
+- In the whole game: `-Dunleashed.advance.test=goal|fail|bot` (desktop only) jumps to the goal after
+  2 s, loses every life, or lets the bot play, to check the hand-off to results and the story.
+- `AdvanceStageTest` (object logic on synthetic stages with the original art; skipped without the
+  jar), `SessionTest` (keys).
