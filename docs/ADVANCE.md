@@ -425,3 +425,18 @@ our Unleashed moves. Tests: `UnleashedTuningTest`.
   2 s, loses every life, or lets the bot play, to check the hand-off to results and the story.
 - `AdvanceStageTest` (object logic on synthetic stages with the original art; skipped without the
   jar), `SessionTest` (keys).
+
+### Status after the first runner pass (desktop, bot)
+- The whole hand-off works on desktop: menu, story, a day stage in Advance, the results (time, trick and
+  ring bonus from the Advance numbers), the next stage (night, Classic); the failed screen and its
+  restart; Time Attack (result and record); Quit from the Advance pause overlay.
+- Level 0 (Chun-Nan 1): from the last two checkpoints the bot reaches the goal (the spring at x 454 clears
+  the spike pit). From the start it runs the rails, the first loop, the drums and the right edge, then
+  circles the bottom-right loop: a spring there needs steering onto a ledge, which the bot does not do.
+- Levels 2, 3 and 5: the bot passes the first loop of level 5 from a standing start without boosting,
+  and the start of each stage, but gets stuck where the way on needs a choice (a dash panel or spring
+  pointing back, wall-spring shafts, platform hops over spikes). The walker says every stage can be
+  finished; a human play-test is the real check.
+- Not done: tutorial texts (level tasks), water physics (only the air countdown), the Time Attack ghost
+  and best-time banner in Advance stages, music in the stand-alone desktop runner, the optional sprite
+  pack loader (interface only).

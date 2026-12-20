@@ -1305,6 +1305,8 @@ public final class AdvanceStage {
     public int frames() { return frames; }
     boolean reachedGoal() { return goalFrames >= 0; }
     int ride() { return ride; }
+    /** Speed along the ridden path, px per frame (signed). */
+    double rideSpeed() { return rideSpeed; }
     boolean hasShield() { return shield; }
     int cameraX() { return camera.x; }
     int cameraY() { return camera.y; }

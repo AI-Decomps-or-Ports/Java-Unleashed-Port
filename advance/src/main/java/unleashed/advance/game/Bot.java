@@ -70,7 +70,7 @@ public final class Bot {
         // in the air, falling, with nothing under: try the homing attack / air dash once
         if (!p.isOnGround() && p.velY() > 256 && !jumpWas && s.ride() == 0 && frame % 30 == 0) b |= Buttons.JUMP;
         // grinding a rail that dips: jump off now and then (the speed swings back and forth otherwise)
-        if (s.ride() == 1 && frame % 70 == 0) b |= Buttons.JUMP;
+        if (s.ride() == 1 && Math.abs(s.rideSpeed()) < 1.0 && frame % 20 == 0) b |= Buttons.JUMP;
         jumpWas = (b & Buttons.JUMP) != 0;
         // look ahead: jump at walls and gaps on flat ground
         CollisionMap map = s.collision();
