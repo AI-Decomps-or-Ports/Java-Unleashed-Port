@@ -45,7 +45,7 @@ final class AdvanceRun {
                 case "--jar": case "--data": jar = args[++i]; break;
                 case "--level": level = Integer.parseInt(args[++i]); break;
                 case "--script": script = args[++i]; break;
-                case "--bot": case "--log": break;
+                case "--bot": case "--log": case "--left": break;
                 case "--bot-route": route = true; break;
                 case "--out": out = args[++i]; break;
                 case "--frames": maxFrames = Integer.parseInt(args[++i]); break;
@@ -74,6 +74,7 @@ final class AdvanceRun {
         AdvanceStage stage = session.stage();
         if (hasArg(args, "--log")) stage.eventLog = new ArrayList<>();
         if (startX >= 0) teleport(stage, startX, startY);
+        if (hasArg(args, "--left")) stage.player().setFacingLeft(true);
         Bot bot = null;
         List<Script.Step> steps = null;
         if (script != null) {

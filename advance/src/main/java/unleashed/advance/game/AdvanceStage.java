@@ -898,8 +898,10 @@ public final class AdvanceStage {
                 StageObject o = t.o;
                 if (o.kind != Kind.OTHER || o.param(0, -1) != StageObject.BEHAVIOR_ATTACH || t.cooldown > 0) continue;
                 int dx = o.param(3, 0), dy = o.param(4, 0);
-                if (Math.abs(fx - o.x) <= 14 && Math.abs(fy - o.y) <= 20
-                        && (long) player.velX() * dx + (long) player.velY() * dy > 0) {
+                // flying into the path's end, not straight away from it (the original snaps anything that crosses it)
+                double vlen = Math.hypot(player.velX(), player.velY()), dlen = Math.max(1, Math.hypot(dx, dy));
+                double dot = (player.velX() * (double) dx + player.velY() * (double) dy) / dlen;
+                if (Math.abs(fx - o.x) <= 14 && Math.abs(fy - o.y) <= 20 && vlen > 2 * 256 && dot > -0.3 * vlen) {
                     int gi = o.param(1, -1);
                     if (gi >= 0 && gi < stage.groundPaths().size()) {
                         ride = RIDE_ATTACH;
