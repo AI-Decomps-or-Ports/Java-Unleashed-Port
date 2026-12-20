@@ -48,7 +48,8 @@ permission. So:
 - never commit it, never bundle it in the APK;
 - support it only as an optional pack that the player adds themselves (like the game jar), loaded at
   run time, with a clean fallback to the original frames;
-- credit the authors in the launcher credits whenever it is loaded.
+- credit the authors in the launcher credits whenever it is loaded (the row is ready:
+  `unleashed.android.launcher.Credits.spritePackLoaded`, false until a pack loader sets it).
 The owner will ask the authors for permission. Until then this stays a design note.
 
 ## Physics API

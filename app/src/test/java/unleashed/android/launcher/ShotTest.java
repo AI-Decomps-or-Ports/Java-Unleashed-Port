@@ -53,6 +53,10 @@ public class ShotTest {
         v.screen = LauncherView.S_OPTIONS; shot(v, "6-options", w, h);
         v.screen = LauncherView.S_CONTROLS; shot(v, "7-controls", w, h);
         v.screen = LauncherView.S_CREDITS; shot(v, "8-credits", w, h);
+        Credits.spritePackLoaded = true; // the row a loaded sprite pack adds (no pack loader yet)
+        shot(v, "8b-credits-sprite-pack", w, h);
+        shot(v, "8c-credits-sprite-pack-16x9", 1920, 1080);
+        Credits.spritePackLoaded = false;
         v.screen = LauncherView.S_HOME; v.modal = LauncherView.M_FORGET; shot(v, "9-forget", w, h);
         v.modal = 0; v.screen = LauncherView.S_HOME; shot(v, "10-home-16x9", 1920, 1080);
     }

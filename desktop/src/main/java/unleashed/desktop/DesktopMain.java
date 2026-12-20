@@ -16,7 +16,7 @@ import unleashed.port.Port;
  * DesktopMain --jar game.jar | --data folder
  *             [--script file] [--out folder] [--offset seconds] [--size WxH]
  *             [--frames folder] [--storage folder] [--end seconds] [--window [--scale n]]
- *             [--status]
+ *             [--status] [--fixed-clock] [--hashes file]
  * </pre>
  *
  * Script lines (the format of the FreeJ2ME playtest script, play.sh), times in seconds from the
@@ -27,6 +27,10 @@ import unleashed.port.Port;
  * &lt;t&gt; shot &lt;name&gt;           save the latest frame as &lt;out&gt;/&lt;name&gt;.png
  * &lt;t&gt; pause | resume | stop    Port.pause() / resume() / stop() (not in play.sh)
  * </pre>
+ * {@code --fixed-clock} runs on a virtual clock ({@link FixedClock}) that moves by exactly the frame
+ * period per frame: as fast as the machine allows, and the same script gives the same frames,
+ * byte for byte, every run. {@code --hashes file} writes the SHA-1 of every presented frame
+ * ({@link FrameHashes}).
  * {@code --status} prints what the game reports for a second screen ({@link StatusLog}).
  * Key names as FreeJ2ME maps them by default (see {@link Keys}). {@code --offset} (default 3.5)
  * is how long after the game starts the script's time 0 is: play.sh launches FreeJ2ME 4 seconds
@@ -67,6 +71,8 @@ public final class DesktopMain {
         int height = 220;
         boolean window = false;
         boolean status = false;
+        boolean fixedClock = false;
+        String hashes = null;
         int scale = 2;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
@@ -82,6 +88,8 @@ public final class DesktopMain {
                 case "--window": window = true; break;
                 case "--gameplay": unleashed.port.Gameplay.configure(args[++i]); break; // advance | classic | debug
                 case "--status": status = true; break;
+                case "--fixed-clock": fixedClock = true; break;
+                case "--hashes": hashes = args[++i]; break;
                 case "--scale": scale = Integer.parseInt(args[++i]); break;
                 case "--size": {
                     String[] wh = args[++i].toLowerCase(Locale.ROOT).split("x");
@@ -96,6 +104,9 @@ public final class DesktopMain {
         if ((jar == null) == (data == null)) {
             usage("give --jar or --data");
         }
+        if (fixedClock && window) {
+            usage("--fixed-clock runs as fast as it can; it does not go with --window");
+        }
         File storageDir = storage != null ? new File(storage) : Files.createTempDirectory("unleashed-rms").toFile();
         File outDir = new File(out);
         outDir.mkdirs();
@@ -105,8 +116,15 @@ public final class DesktopMain {
         GameFiles files = jar != null ? GameFiles.fromJar(new File(jar)) : GameFiles.fromFolder(new File(data));
         DesktopHost host = new DesktopHost(files, width, height, storageDir,
                 frames != null ? new File(frames) : null);
+        if (hashes != null) {
+            host.recordHashes(new File(hashes));
+        }
 
         List<Script.Step> steps = script != null ? Script.parse(new File(script)) : new ArrayList<Script.Step>();
+        if (fixedClock) {
+            runFixed(host, steps, offset, end, outDir);
+            return;
+        }
         long startNanos = System.nanoTime();
         host.setStartNanos(startNanos);
         Port.start(host);
@@ -129,45 +147,8 @@ public final class DesktopMain {
                     Thread.sleep((long) (step.seconds * 1000));
                     Port.keyReleased(Keys.code(step.arg));
                     break;
-                case "down": // press and keep holding (for two keys at once)
-                    Port.keyPressed(Keys.code(step.arg));
-                    break;
-                case "up":
-                    Port.keyReleased(Keys.code(step.arg));
-                    break;
-                case "shot":
-                    host.saveLatest(new File(outDir, step.arg + ".png"));
-                    break;
-                case "teleport": { // Classic: move the original's player (Actor.player) to x,y
-                    String[] xy = step.arg.split(",");
-                    Class<?> actor = Class.forName("Actor");
-                    java.lang.reflect.Field pf = actor.getDeclaredField("player");
-                    pf.setAccessible(true);
-                    Object pl = pf.get(null);
-                    for (String[] fv : new String[][] {{"xFixed", xy[0]}, {"yFixed", xy[1]}}) {
-                        java.lang.reflect.Field f = null;
-                        for (Class<?> c = pl.getClass(); c != null && f == null; c = c.getSuperclass()) {
-                            try { f = c.getDeclaredField(fv[0]); } catch (NoSuchFieldException e) { f = null; }
-                        }
-                        f.setAccessible(true);
-                        f.setInt(pl, Integer.parseInt(fv[1]) << 8);
-                    }
-                    break;
-                }
-                case "extras": // switch on extras while the game runs (unleashed.port.Extras.configure)
-                    unleashed.port.Extras.configure(step.arg);
-                    break;
-                case "pause":
-                    Port.pause();
-                    break;
-                case "resume":
-                    Port.resume();
-                    break;
-                case "stop":
-                    Port.stop();
-                    break;
                 default:
-                    throw new IllegalStateException(step.command);
+                    perform(host, step.command, step.arg, outDir);
             }
         }
         if (end >= 0) {
@@ -181,6 +162,108 @@ public final class DesktopMain {
                 host.frameCount(), (System.nanoTime() - startNanos) / 1e9, host.soundCount(), host.hasExited());
         host.finishFrameDumps();
         System.exit(0);
+    }
+
+    private static void teleportClassic(String arg) {
+        try {
+            String[] xy = arg.split(",");
+            java.lang.reflect.Field pf = Class.forName("Actor").getDeclaredField("player");
+            pf.setAccessible(true);
+            Object pl = pf.get(null);
+            for (String[] fv : new String[][] {{"xFixed", xy[0]}, {"yFixed", xy[1]}}) {
+                java.lang.reflect.Field f = null;
+                for (Class<?> c = pl.getClass(); c != null && f == null; c = c.getSuperclass()) {
+                    try { f = c.getDeclaredField(fv[0]); } catch (NoSuchFieldException e) { f = null; }
+                }
+                f.setAccessible(true);
+                f.setInt(pl, Integer.parseInt(fv[1].trim()) << 8);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("teleport", e);
+        }
+    }
+
+    /** The script commands that take no time (key and hold are timed by the caller). */
+    private static void perform(DesktopHost host, String command, String arg, File outDir) throws IOException {
+        switch (command) {
+            case "down": // press and keep holding (for two keys at once)
+                Port.keyPressed(Keys.code(arg));
+                break;
+            case "up":
+                Port.keyReleased(Keys.code(arg));
+                break;
+            case "shot":
+                host.saveLatest(new File(outDir, arg + ".png"));
+                break;
+            case "extras": // switch on extras while the game runs (unleashed.port.Extras.configure)
+                unleashed.port.Extras.configure(arg);
+                break;
+            case "teleport": // Classic: move the original's player (Actor.player) to x,y (desktop testing)
+                teleportClassic(arg);
+                break;
+            case "pause":
+                Port.pause();
+                break;
+            case "resume":
+                Port.resume();
+                break;
+            case "stop":
+                Port.stop();
+                break;
+            default:
+                throw new IllegalStateException(command);
+        }
+    }
+
+    /**
+     * {@code --fixed-clock}: the script becomes a timeline on a {@link FixedClock}, run on the game's
+     * thread. As in the real-time runner (and play.sh), a step starts when the one before it is done
+     * ("key" takes 0.25 s, "hold" its seconds), and the run ends 0.5 s after the last step unless
+     * {@code --end} says otherwise.
+     */
+    private static void runFixed(DesktopHost host, List<Script.Step> steps, double offset, double end, File outDir)
+            throws Exception {
+        final FixedClock clock = new FixedClock();
+        long cursor = 0;
+        for (final Script.Step step : steps) {
+            long at = Math.max(cursor, Math.round((offset + step.time) * 1000));
+            switch (step.command) {
+                case "key":
+                case "hold": {
+                    final int code = Keys.code(step.arg);
+                    long held = step.command.equals("key") ? 250 : Math.round(step.seconds * 1000);
+                    clock.at(at, () -> Port.keyPressed(code));
+                    clock.at(at + held, () -> Port.keyReleased(code));
+                    cursor = at + held;
+                    break;
+                }
+                default:
+                    clock.at(at, () -> {
+                        try {
+                            perform(host, step.command, step.arg, outDir);
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    });
+                    cursor = at;
+            }
+        }
+        long endMs = end >= 0 ? Math.max(cursor, Math.round((offset + end) * 1000)) : cursor + 500;
+        clock.endAt(endMs);
+        unleashed.port.Clock.setSource(clock);
+        host.setFixedClock(clock);
+        long realStart = System.nanoTime();
+        Port.start(host);
+        boolean ended = clock.awaitEnd(host, 30L * 60 * 1000);
+        if (clock.failure() != null) {
+            clock.failure().printStackTrace();
+        }
+        System.out.printf(Locale.ROOT,
+                "frames presented: %d in %.3f s of fixed clock (%.1f s real); sounds created: %d; game exited: %s%n",
+                host.frameCount(), clock.elapsedMs() / 1e3, (System.nanoTime() - realStart) / 1e9,
+                host.soundCount(), host.hasExited());
+        host.finishFrameDumps();
+        System.exit(!ended || clock.failure() != null ? 1 : 0);
     }
 
     private static boolean hasArg(String[] args, String name) {
@@ -204,7 +287,8 @@ public final class DesktopMain {
     private static void usage(String problem) throws IOException {
         System.err.println(problem);
         System.err.println("usage: DesktopMain --jar game.jar | --data folder [--script file] [--out folder]"
-                + " [--offset s] [--size WxH] [--frames folder] [--storage folder] [--end s] [--window [--scale n]]");
+                + " [--offset s] [--size WxH] [--frames folder] [--storage folder] [--end s] [--window [--scale n]]"
+                + " [--gameplay advance|classic|debug] [--status] [--fixed-clock] [--hashes file]");
         System.exit(2);
     }
 }

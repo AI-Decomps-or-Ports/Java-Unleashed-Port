@@ -109,7 +109,7 @@ final class AdvanceHooks {
       }
       if (Game.advanceInLevelPlay() && !finished) {
          if (!FrameRate.smooth) {
-            stage.frame(g, GameLib.getScreenWidth(), GameLib.getScreenHeight(), System.currentTimeMillis(), 16);
+            stage.frame(g, GameLib.getScreenWidth(), GameLib.getScreenHeight(), unleashed.port.Clock.millis(), 16); // PORT (clock)
          }
          return true;
       }
@@ -127,7 +127,7 @@ final class AdvanceHooks {
       if (!drawsInBetween()) {
          return false;
       }
-      stage.frame(g, GameLib.getScreenWidth(), GameLib.getScreenHeight(), System.currentTimeMillis(), FrameRate.getTargetFps());
+      stage.frame(g, GameLib.getScreenWidth(), GameLib.getScreenHeight(), unleashed.port.Clock.millis(), FrameRate.getTargetFps()); // PORT (clock)
       return true;
    }
 

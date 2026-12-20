@@ -144,7 +144,7 @@ public abstract class Canvas extends Displayable {
         synchronized (repaintLock) {
             if (!repaintPending) {
                 repaintPending = true;
-                repaintSince = System.currentTimeMillis();
+                repaintSince = unleashed.port.Clock.millis();
                 repaintX0 = (int) x0;
                 repaintY0 = (int) y0;
                 repaintX1 = (int) x1;
@@ -173,7 +173,7 @@ public abstract class Canvas extends Displayable {
             if (!repaintPending) {
                 return null;
             }
-            if (minAgeMs > 0 && System.currentTimeMillis() - repaintSince < minAgeMs) {
+            if (minAgeMs > 0 && unleashed.port.Clock.millis() - repaintSince < minAgeMs) {
                 return null;
             }
             repaintPending = false;

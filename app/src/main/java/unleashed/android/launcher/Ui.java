@@ -301,6 +301,26 @@ final class Ui {
         return yy - y;
     }
 
+    /** How many lines textWrap would draw {@code s} in (same wrapping, nothing drawn). */
+    int textLines(int f, float size, float w, String s, float spacing) {
+        font(f, size, spacing);
+        int lines = 0;
+        for (String para : s.split("\n", -1)) {
+            String line = "";
+            for (String word : para.split(" ")) {
+                String t = line.isEmpty() ? word : line + " " + word;
+                if (!line.isEmpty() && paint.measureText(t) > w) {
+                    lines++;
+                    line = word;
+                } else {
+                    line = t;
+                }
+            }
+            lines++;
+        }
+        return lines;
+    }
+
     void clip(float x, float y, float w, float h) {
         c.save();
         c.clipRect(x, y, x + w, y + h);

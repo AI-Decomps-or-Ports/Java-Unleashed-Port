@@ -179,7 +179,7 @@ final class ExtrasHooks {
          return;
       }
       Graphics g = GameLib.graphics;
-      long now = System.currentTimeMillis();
+      long now = unleashed.port.Clock.millis(); // PORT (clock)
       int wx = p.xFixed >> 8, wy = p.yFixed >> 8;
       boolean boosting = isBoosting();
       if (trailPlayer != p) {
@@ -607,7 +607,7 @@ final class ExtrasHooks {
       int x = ghostX[i], y = ghostY[i];
       // at 60/120 fps, glide from the previous update's place like the actors do
       if (FrameRate.smooth && i > 0) {
-         int alpha = FrameRate.alpha(System.currentTimeMillis());
+         int alpha = FrameRate.alpha(unleashed.port.Clock.millis()); // PORT (clock)
          x = FrameRate.lerp(ghostX[i - 1], x, alpha, 64);
          y = FrameRate.lerp(ghostY[i - 1], y, alpha, 64);
       }

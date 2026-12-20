@@ -1,0 +1,24 @@
+# Classic regression: the menus. Sound prompt (yes), title, main menu: options, help (two pages),
+# about, and back each time.
+14 key q
+17 shot title
+18 key Return
+21 shot menu
+22 key Down
+23 key Return
+25 shot options
+27 key w
+28 shot back1
+29 key Down
+30 key Return
+32 shot help
+33 key Right
+34 shot help2
+35 key w
+36 shot back2
+37 key Down
+38 key Return
+40 shot about
+44 shot about44
+46 key w
+48 shot back3

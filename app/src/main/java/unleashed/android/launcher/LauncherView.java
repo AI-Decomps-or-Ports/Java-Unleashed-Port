@@ -14,6 +14,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import java.io.File;
+import unleashed.android.BuildConfig;
 
 /**
  * The launcher's screens, in the look of the game's own menus: azure bars and buttons with a navy
@@ -612,21 +613,31 @@ final class LauncherView extends View {
     void screenCredits() {
         background();
         header("ABOUT");
-        float w = Math.min(980, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
-        panel(x, y, w, 396);
-        String[][] rows = {
-            {"ORIGINAL GAME", "Sonic Unleashed (Java, 2009) by Gameloft. Sonic the Hedgehog and Sonic Unleashed (c) SEGA."},
-            {"DECOMPILATION", "AI-Decomps-or-Ports/Java-Unleashed-Decomp: the game's code rebuilt and checked against the original."},
-            {"THIS PORT", "Made for personal use with the help of AI: Claude (Anthropic) wrote most of the code; ChatGPT (OpenAI) helped with reviews and docs."},
-            {"FONT", "Silkscreen by Jason Kottke, SIL Open Font License 1.1."},
-            {"YOUR DATA", "The game's graphics, music and levels stay on this phone. Not affiliated with Gameloft or SEGA."},
-        };
-        float ry = y + 44;
-        for (String[] r : rows) {
-            heading(x + 30, ry, r[0]);
-            ry += 24;
-            ry += ui.textWrap(F_REG, 16, x + 30, ry, w - 60, 20, rgb(K_INK), r[1], 0) + 4;
+        float w = Math.min(1040, ui.vw - 60), x = (ui.vw - w) / 2, y = 78;
+        panel(x, y, w, 402);
+        // heading on the left, text on the right (Credits: the sprite pack's row only when one is loaded);
+        // the text gets smaller if it would not fit above the version line (narrow screens)
+        String[][] rows = Credits.rows(Credits.spritePackLoaded);
+        float hx = x + 30, tx = x + 216, tw = w - 216 - 30;
+        float top = y + 46, room = y + 402 - 44 - 22 - top;
+        float size = 16, lineH = 20, gap = 7;
+        while (size > 11) {
+            float need = 0;
+            for (String[] r : rows) need += ui.textLines(F_REG, size, tw, r[1], 0) * lineH + gap;
+            if (need <= room) break;
+            size -= 1;
+            lineH = size + 4;
+            gap = Math.max(4, gap - 1);
         }
+        float ry = top;
+        for (String[] r : rows) {
+            heading(hx, ry, r[0]);
+            ry += ui.textWrap(F_REG, size, tx, ry, tw, lineH, rgb(K_INK), r[1], 0) + gap;
+        }
+        // which app, version and build this is
+        String line = Credits.versionLine(getContext().getString(unleashed.android.R.string.app_name), version,
+                BuildConfig.FLAVOR, BuildConfig.GIT_COMMIT);
+        ui.text(F_BOLD, 16, hx, y + 402 - 44, rgb(K_NAVY), line, 0.5f);
         if (softKeys(null, "BACK") == 2) screen = S_HOME;
     }
 

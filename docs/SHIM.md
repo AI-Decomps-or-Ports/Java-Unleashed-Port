@@ -13,7 +13,7 @@ no AWT or Android classes.
 | `javax.microedition.media.control` | `VolumeControl`, `ToneControl` (constants) |
 | `javax.microedition.rms` | `RecordStore`, its exceptions, `RecordEnumeration`, `RecordFilter`, `RecordComparator`, `RecordListener` |
 | `javax.microedition.io` | `ConnectionNotFoundException` (for `MIDlet.platformRequest`) |
-| `unleashed.port` | `Port` (what platforms call), `Host`, `SoundPlayer`, `Shim` (internal); `Extras` (the port's optional extras' switches and sound effect events) and `ChipSfx` (their synthesized sounds), see docs/EXTRAS.md; `StageStatus` (what the game reports for a second screen; not MIDP, filled by game/StatusReport) |
+| `unleashed.port` | `Port` (what platforms call), `Host`, `SoundPlayer`, `Shim` (internal); `Extras` (the port's optional extras' switches and sound effect events) and `ChipSfx` (their synthesized sounds), see docs/EXTRAS.md; `StageStatus` (what the game reports for a second screen; not MIDP, filled by game/StatusReport); `Clock` (the time the game and the shim see: the system clock, or a test runner's virtual clock, see docs/GAME-CHANGES.md "Clock") |
 
 The `*Access` classes are the shim's own glue (Port reaching package-private parts); platforms
 and the game don't use them.
@@ -128,3 +128,44 @@ Scripts are play.sh's (`<t> key <name>`, `<t> hold <name> <secs>`, `<t> shot <na
 `desktop/tools/match_frames.py <play.sh out> <shots> <frames>` then finds, for each FreeJ2ME
 screenshot, the closest frame the shim drew. `--window` opens a window to play with the keyboard
 (FreeJ2ME's keys). Keep screenshots out of the repository (they are game data).
+
+### Fixed clock (frame-exact runs)
+
+The normal runner is wall-clock based, so two runs differ a little (timer digits, blinks, animation
+frames). `--fixed-clock` runs on a virtual clock (`unleashed.port.Clock` → `desktop/.../FixedClock`):
+time starts at 2009-01-01 00:00 UTC and only moves when the game sleeps, by exactly what it asked for
+(62 ms per frame in the original pacing, the display period in smooth mode). The script runs on the
+game's thread inside those sleeps, and each action waits until the shim has delivered it
+(`Port.awaitEvents`), so keys land on the same frame every run, and the game's random seed (the time
+its loop starts) is the same. The run goes as fast as the machine allows (sb.txt: 57 s of game time in
+about 3 s) and the frames, shots and `--hashes` files are identical, byte for byte, every run.
+Script timing is the same as the real-time runner's: a step starts when the previous one is done
+("key" 0.25 s, "hold" its seconds), time 0 is `--offset` (3.5 s) after the start, and the run ends
+0.5 s after the last step or at `--end`. Not with `--window`.
+
+```
+desktop/build/install/desktop/bin/desktop --jar game.jar --script sb.txt --fixed-clock \
+    --out /tmp/a/shots --frames /tmp/a/frames --hashes /tmp/a/hashes.txt
+```
+
+`--hashes file` writes "frame seconds sha1" per presented frame (SHA-1 of the size and the RGB
+pixels): hashes only, so they may be committed; frames may not. The Classic regression test
+(`gradle :desktop:test`, `desktop/src/test`) is built on this.
+
+**Classic regression test.** `gradle :desktop:test` runs the scripts in
+`desktop/src/test/resources/regression/` (`lv1.txt`: boot, menu, New Game, story, Chun-Nan act 1 and about
+21 s of play, at 176 and at 489 wide; `menus.txt`: options, help, about, with sound on) with
+`--fixed-clock --gameplay classic`, no extras, no enhancements and the original 16 fps, each in its own
+JVM, and compares the frame count, a hash over all frame hashes and the frame on screen at every second
+with `expected-hashes.txt`. A failure says from which second on the frames differ and how to reproduce
+the run. It skips without the game jar (`-Dunleashed.gameJar=`, `UNLEASHED_GAME_JAR`, or
+/home/claude/gamefiles/game.jar), as on CI. After an intended change to what Classic draws, regenerate
+the hashes with `gradle :desktop:test -PregenHashes` and commit the file. The same test class also runs lv1.txt twice in
+Advance mode and checks the two runs give the same frames (no stored hashes, as Advance changes often).
+
+Checked against the retail jar in FreeJ2ME (play.sh with lv1.txt, frames matched with
+`match_frames.py`): the title, main menu, story and controls screens are pixel-identical to frames of
+the fixed-clock run; in play, the closest frames differ only in the HUD timer's digits (FreeJ2ME's
+timer runs on its wall clock) for the first ~10 s, after which FreeJ2ME's key timing (±1 update)
+sends the two runs along slightly different paths. The loading tip differs: the game picks it with
+its `Random`, seeded with the time when its loop starts, which the fixed clock pins.

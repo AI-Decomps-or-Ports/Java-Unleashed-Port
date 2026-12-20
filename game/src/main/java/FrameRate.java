@@ -41,7 +41,7 @@ public final class FrameRate {
    private static volatile int requestedFps = -1;
    private static boolean propertyRead;
 
-   // Tick schedule, in game-loop milliseconds (System.currentTimeMillis).
+   // Tick schedule, in game-loop milliseconds (unleashed.port.Clock.millis: the system clock on phones).
    private static boolean scheduled;
    private static long lastTickMs;
    private static long nextTickMs;

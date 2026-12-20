@@ -34,6 +34,36 @@ public final class DisplayAccess {
         EventQueue.post(r);
     }
 
+    /** True when the calling thread holds the display lock (it is painting or running an event). */
+    public static boolean holdsLock() {
+        return Thread.holdsLock(Display.LOCK);
+    }
+
+    /**
+     * Waits until every event queued before this call has run on the event thread. Must not be
+     * called on the event thread or while holding the display lock (it would wait for itself).
+     * Returns at once when the event thread is not running (before the start, after the end).
+     */
+    public static void awaitEvents() throws InterruptedException {
+        if (EventQueue.isEventThread() || holdsLock()) {
+            throw new IllegalStateException("awaitEvents on the event thread or holding the display lock");
+        }
+        if (!EventQueue.isRunning()) {
+            return;
+        }
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        EventQueue.post(new Runnable() {
+            public void run() {
+                done.countDown();
+            }
+        });
+        while (!done.await(50, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (!EventQueue.isRunning()) {
+                return; // stopped meanwhile
+            }
+        }
+    }
+
     /** Queues a key press for the shown canvas. */
     public static void keyPressed(final int keyCode) {
         EventQueue.post(new Runnable() {
