@@ -10,25 +10,33 @@ import unleashed.android.input.KeyMap;
  * (SharedPreferences file, key, default):
  * <ul>
  *   <li>"display" "width" int [176]: screen width the game gets (height stays 220).</li>
- *   <li>"display" "scaling" "sharp" | "smooth" ["sharp"]: nearest neighbour or bilinear.</li>
+ *   <li>"display" "scaling" "sharp" | "upscale" | "smooth" ["sharp"]: nearest neighbour; "Smooth" (a
+ *       pixel-art upscaler, {@link PixelScaler}, then bilinear); or "Soft" (bilinear only).</li>
  *   <li>"display" "integer_scale" boolean [false]: sharp mode only, whole-number scale.</li>
  *   <li>"input" "touch" "auto" | "on" | "off" ["auto": only without a controller/keyboard].</li>
  *   <li>"input" "touch_opacity" int 0..100 [70]; "input" "vibrate" boolean [true].</li>
+ *   <li>"input" "touch_style" "classic" | "round" ["classic"]: pixel-art controls, or a ring D-pad
+ *       and round bubble buttons.</li>
  *   <li>"input" "keymap" string [defaults]: {@link KeyMap#serialize()}.</li>
+ *   <li>"enhance" "fast_spin_dash" boolean [false]: the spin dash released after a longer charge
+ *       goes faster (game/Enhancements).</li>
  * </ul>
  */
 public final class Settings {
     public static final String DISPLAY = "display";
     public static final String INPUT = "input";
+    public static final String ENHANCE = "enhance";
 
     public static final String KEY_WIDTH = "width";
     /** "display" "fps" int [60]: 0 = the original 16 fps, otherwise 60 or 120 (smooth, interpolated). */
     public static final String KEY_FPS = "fps";
     public static final String KEY_SCALING = "scaling";
     public static final String KEY_INTEGER_SCALE = "integer_scale";
+    public static final String KEY_FAST_SPIN_DASH = "fast_spin_dash";
     public static final String KEY_TOUCH = "touch";
     public static final String KEY_TOUCH_OPACITY = "touch_opacity";
     public static final String KEY_VIBRATE = "vibrate";
+    public static final String KEY_TOUCH_STYLE = "touch_style";
 
     public static final int DEFAULT_WIDTH = 176;
     public static final int MIN_WIDTH = 176;
@@ -36,7 +44,13 @@ public final class Settings {
     public static final int HEIGHT = 220;
 
     public static final String SCALING_SHARP = "sharp";
+    /** Bilinear only (shown as "Soft"). */
     public static final String SCALING_SMOOTH = "smooth";
+    /** Pixel-art upscaler then bilinear (shown as "Smooth"). */
+    public static final String SCALING_UPSCALE = "upscale";
+
+    public static final String TOUCH_STYLE_CLASSIC = "classic";
+    public static final String TOUCH_STYLE_ROUND = "round";
 
     public static final String TOUCH_AUTO = "auto";
     public static final String TOUCH_ON = "on";
@@ -44,12 +58,19 @@ public final class Settings {
 
     public final int width;
     public final int fps;
+    /** Filtered scaling (Soft or Smooth); false for sharp pixels. */
     public final boolean smooth;
+    /** Smooth: the pixel-art upscaler before the bilinear scaling. */
+    public final boolean upscale;
     public final boolean integerScale;
     public final String touch;
     public final int touchOpacity;
     public final boolean vibrate;
+    /** Touch style Round (else Classic). */
+    public final boolean touchRound;
     public final KeyMap keyMap;
+    /** Enhancement: faster spin dash (off = the original). */
+    public final boolean fastSpinDash;
 
     private Settings(Context c) {
         SharedPreferences d = c.getSharedPreferences(DISPLAY, Context.MODE_PRIVATE);
@@ -57,13 +78,17 @@ public final class Settings {
         width = clampWidth(d.getInt(KEY_WIDTH, DEFAULT_WIDTH));
         int f = d.getInt(KEY_FPS, 60);
         fps = f <= 0 ? 0 : f >= 100 ? 120 : 60;
-        smooth = SCALING_SMOOTH.equals(d.getString(KEY_SCALING, SCALING_SHARP));
+        String scaling = d.getString(KEY_SCALING, SCALING_SHARP);
+        upscale = SCALING_UPSCALE.equals(scaling);
+        smooth = upscale || SCALING_SMOOTH.equals(scaling);
         integerScale = d.getBoolean(KEY_INTEGER_SCALE, false);
         String t = in.getString(KEY_TOUCH, TOUCH_AUTO);
         touch = TOUCH_ON.equals(t) || TOUCH_OFF.equals(t) ? t : TOUCH_AUTO;
         touchOpacity = Math.max(0, Math.min(100, in.getInt(KEY_TOUCH_OPACITY, 70)));
         vibrate = in.getBoolean(KEY_VIBRATE, true);
+        touchRound = TOUCH_STYLE_ROUND.equals(in.getString(KEY_TOUCH_STYLE, TOUCH_STYLE_CLASSIC));
         keyMap = KeyMap.parse(in.getString(KeyMap.PREF_KEY, null));
+        fastSpinDash = c.getSharedPreferences(ENHANCE, Context.MODE_PRIVATE).getBoolean(KEY_FAST_SPIN_DASH, false);
     }
 
     public static Settings load(Context c) {

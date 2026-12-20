@@ -13,7 +13,8 @@ import android.view.View;
  * Shows the game's frames. The game thread hands each finished frame to {@link #present}, which
  * copies it; on every display vsync (Choreographer) the newest frame, if there is one, goes into one
  * of two Bitmaps (the one not drawn last) and is drawn scaled to the screen height, centred, with
- * nearest-neighbour ("sharp") or bilinear ("smooth") filtering. So drawing runs at the display's
+ * nearest-neighbour ("sharp") or bilinear ("soft") filtering, or for "Smooth" upscaled with
+ * {@link PixelScaler} first and then drawn bilinear. So drawing runs at the display's
  * rate however often the game produces frames, and the game thread never waits for the display.
  */
 public final class GameView extends View implements Choreographer.FrameCallback {
@@ -34,6 +35,11 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     private final Rect src = new Rect();
     private final Rect dst = new Rect();
     private boolean integerScale;
+    /** "Smooth": {@link PixelScaler} before the (bilinear) scaling to the screen. */
+    private boolean upscale;
+    /** Upscale mode: the frame being upscaled (swapped with {@code pending}) and the result. */
+    private int[] work;
+    private int[] scaled;
     private Viewport viewport = new Viewport(0, 0, 0, 0);
 
     private boolean running;
@@ -54,6 +60,15 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         paint.setDither(false);
         this.integerScale = !smooth && integerScale;
         updateViewport();
+        invalidate();
+    }
+
+    /**
+     * "Smooth": each frame is upscaled 2x or 3x with {@link PixelScaler} (on the UI thread, no
+     * allocation per frame) and then drawn with bilinear filtering; needs {@code setScaling(true, ..)}.
+     */
+    public void setUpscale(boolean on) {
+        upscale = on;
         invalidate();
     }
 
@@ -103,29 +118,61 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         }
         Choreographer.getInstance().postFrameCallback(this);
         int next = shown == 0 ? 1 : 0;
+        int w;
+        int h;
+        int[] pixels;
         synchronized (lock) {
             if (!pendingFresh) {
                 return;
             }
             pendingFresh = false;
-            int w = pendingWidth;
-            int h = pendingHeight;
-            Bitmap b = bitmaps[next];
-            if (b == null || b.getWidth() != w || b.getHeight() != h) {
-                b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                b.setHasAlpha(false);
-                bitmaps[next] = b;
+            w = pendingWidth;
+            h = pendingHeight;
+            if (upscale) {
+                // Take the frame out from under the lock (the game writes the next one into the
+                // other array) and upscale it here, on the UI thread, so the game never waits.
+                int[] t = pending;
+                pending = work;
+                work = t;
+                pixels = null;
+            } else {
+                pixels = pending;
             }
-            b.setPixels(pending, 0, w, 0, 0, w, h);
+            if (pixels != null) {
+                Bitmap b = bitmap(next, w, h);
+                b.setPixels(pixels, 0, w, 0, 0, w, h);
+            }
+        }
+        if (upscale) {
+            float screenScale = (viewport.height > 0 ? viewport.height : getHeight()) / (float) h;
+            int f = PixelScaler.factorFor(screenScale);
+            int n = w * f * h * f;
+            if (scaled == null || scaled.length != n) {
+                scaled = new int[n];
+            }
+            PixelScaler.scale(work, w, h, scaled, f);
+            bitmap(next, w * f, h * f).setPixels(scaled, 0, w * f, 0, 0, w * f, h * f);
         }
         shown = next;
         Bitmap b = bitmaps[next];
-        if (b.getWidth() != frameWidth || b.getHeight() != frameHeight) {
-            frameWidth = b.getWidth();
-            frameHeight = b.getHeight();
+        src.set(0, 0, b.getWidth(), b.getHeight());
+        if (w != frameWidth || h != frameHeight) {
+            frameWidth = w;
+            frameHeight = h;
             updateViewport();
         }
         invalidate();
+    }
+
+    /** Bitmap {@code i}, made {@code w} x {@code h} if it isn't. */
+    private Bitmap bitmap(int i, int w, int h) {
+        Bitmap b = bitmaps[i];
+        if (b == null || b.getWidth() != w || b.getHeight() != h) {
+            b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            b.setHasAlpha(false);
+            bitmaps[i] = b;
+        }
+        return b;
     }
 
     @Override
@@ -137,7 +184,6 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     private void updateViewport() {
         viewport = Viewport.fit(getWidth(), getHeight(), frameWidth, frameHeight, integerScale);
         dst.set(viewport.left, viewport.top, viewport.left + viewport.width, viewport.top + viewport.height);
-        src.set(0, 0, frameWidth, frameHeight);
     }
 
     @Override

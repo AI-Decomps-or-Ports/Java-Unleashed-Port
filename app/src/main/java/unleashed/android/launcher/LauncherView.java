@@ -52,7 +52,7 @@ final class LauncherView extends View {
     final Ui ui;
     final Actions actions;
     final File gameDir;
-    final SharedPreferences display, input, launcher;
+    final SharedPreferences display, input, launcher, enhance;
     final String version;
 
     int screen;
@@ -93,6 +93,7 @@ final class LauncherView extends View {
         display = ctx.getSharedPreferences("display", Context.MODE_PRIVATE);
         input = ctx.getSharedPreferences("input", Context.MODE_PRIVATE);
         launcher = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE);
+        enhance = ctx.getSharedPreferences("enhance", Context.MODE_PRIVATE);
         screen = GameFile.installed(gameDir) ? S_HOME : S_SETUP;
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -521,9 +522,11 @@ final class LauncherView extends View {
         float rx = x + 30, rw = w - 60, ry = y + 40;
         heading(rx, ry, "DISPLAY");
         ry += 28;
+        // Sharp (nearest) -> Smooth (pixel-art upscaler) -> Soft (bilinear) -> Sharp.
         String scaling = display.getString("scaling", "sharp");
-        if (choice(rx, ry, rw, "SCALING", "sharp".equals(scaling) ? "SHARP PIXELS" : "SMOOTH")) {
-            display.edit().putString("scaling", "sharp".equals(scaling) ? "smooth" : "sharp").commit();
+        boolean up = "upscale".equals(scaling), soft = "smooth".equals(scaling);
+        if (choice(rx, ry, rw, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
+            display.edit().putString("scaling", up ? "smooth" : soft ? "sharp" : "upscale").commit();
         }
         ry += 46;
         boolean wide = display.getInt("width", 176) > 176;
@@ -540,11 +543,15 @@ final class LauncherView extends View {
         ry += 28;
         String touch = input.getString("touch", "auto");
         String tl = "on".equals(touch) ? "ALWAYS" : "off".equals(touch) ? "NEVER" : "AUTO";
-        float halfW = (rw - 20) / 2;
-        if (choice(rx + halfW + 20, ry, halfW, "LAYOUT", "EDIT")) actions.editTouchLayout();
-        if (choice(rx, ry, halfW, "SHOW", tl)) {
+        float third = (rw - 40) / 3;
+        if (choice(rx, ry, third, "SHOW", tl)) {
             input.edit().putString("touch", "auto".equals(touch) ? "on" : "on".equals(touch) ? "off" : "auto").commit();
         }
+        boolean round = "round".equals(input.getString("touch_style", "classic"));
+        if (choice(rx + third + 20, ry, third, "STYLE", round ? "ROUND" : "CLASSIC")) {
+            input.edit().putString("touch_style", round ? "classic" : "round").commit();
+        }
+        if (choice(rx + 2 * (third + 20), ry, third, "LAYOUT", "EDIT")) actions.editTouchLayout();
         ry += 46;
         int op = input.getInt("touch_opacity", 70);
         boolean vib = input.getBoolean("vibrate", true);
@@ -553,10 +560,16 @@ final class LauncherView extends View {
         if (choice(rx + half + 20, ry, half, "VIBRATE", vib ? "ON" : "OFF")) input.edit().putBoolean("vibrate", !vib).commit();
 
         ry += 52;
-        heading(rx, ry, "LAUNCHER");
+        float col = (rw - 20) / 2;
+        heading(rx, ry, "ENHANCEMENTS");
+        heading(rx + col + 20, ry, "LAUNCHER");
         ry += 28;
+        boolean fastDash = enhance.getBoolean("fast_spin_dash", false);
+        if (choice(rx, ry, col, "FASTER SPIN DASH", fastDash ? "ON" : "OFF")) {
+            enhance.edit().putBoolean("fast_spin_dash", !fastDash).commit();
+        }
         boolean music = launcher.getBoolean("music", true);
-        if (choice(rx, ry, rw, "TITLE MUSIC", music ? "ON" : "OFF")) {
+        if (choice(rx + col + 20, ry, col, "TITLE MUSIC", music ? "ON" : "OFF")) {
             launcher.edit().putBoolean("music", !music).commit();
             actions.musicChanged();
         }

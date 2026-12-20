@@ -9,7 +9,7 @@ import unleashed.android.Settings;
 import unleashed.android.Viewport;
 
 /**
- * Draws placed controls with {@link TouchArt}: picks each control's cell size (the size of a game
+ * Draws placed controls with {@link TouchArt} (or {@link RoundPainter} in the Round style): picks each control's cell size (the size of a game
  * pixel on screen, finer for small controls so their label fits) and scales the art up sharply.
  */
 final class TouchPainter {
@@ -18,12 +18,23 @@ final class TouchPainter {
     private final Rect dst = new Rect();
     /** On-screen size of one game pixel. */
     private int gamePixel = 4;
+    /** The "Round" style (vector bubbles and a ring D-pad) instead of the pixel-art one; null if off. */
+    private RoundPainter round;
 
     TouchPainter(TouchArt art) {
         this.art = art;
         paint.setFilterBitmap(false);
         paint.setAntiAlias(false);
         paint.setDither(false);
+    }
+
+    /** Classic (pixel art, the default) or Round (vector shapes) controls. */
+    void setRound(boolean on) {
+        round = on ? (round != null ? round : new RoundPainter()) : null;
+    }
+
+    boolean isRound() {
+        return round != null;
     }
 
     /** The game picture's place, to size the art's pixels like the game's. */
@@ -54,6 +65,10 @@ final class TouchPainter {
      * Draws {@code b}; {@code state} as in {@link TouchArt#control}; {@code alpha} 0..255.
      */
     void draw(Canvas c, TouchLayout.Bounds b, int state, int alpha) {
+        if (round != null) {
+            round.draw(c, b, state, alpha);
+            return;
+        }
         int p = cellSize(b);
         int cw = Math.max(4, Math.round(b.halfW * 2 / p));
         int ch = Math.max(4, Math.round(b.halfH * 2 / p));

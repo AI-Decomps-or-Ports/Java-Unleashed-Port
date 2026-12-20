@@ -126,6 +126,59 @@ public class TouchShotTest {
         shotOverlay(overlay(ctx, 2400, 1080, 384), "overlay-2400x1080-widescreen-game");
     }
 
+    @Test
+    public void roundOverlayShots() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        TouchControlsView v = overlay(ctx, 2400, 1080, 176);
+        v.setRoundStyle(true);
+        shotOverlay(v, "round-overlay-2400x1080");
+        TouchLayout l = v.layout();
+        TouchLayout.Bounds dpad = l.bounds(TouchControl.DPAD, 2400, 1080);
+        TouchLayout.Bounds jump = l.bounds(TouchControl.JUMP, 2400, 1080);
+        TouchLayout.Bounds boost = l.bounds(TouchControl.BOOST, 2400, 1080);
+        v.tracker().pointerDown(0, dpad.cx + 80, dpad.cy - 80); // up-right
+        v.tracker().pointerDown(1, jump.cx, jump.cy);
+        v.tracker().pointerDown(2, boost.cx, boost.cy);
+        shotOverlay(v, "round-overlay-2400x1080-pressed");
+        v.releaseAll();
+
+        TouchControlsView w = overlay(ctx, 2400, 1080, 489);
+        w.setRoundStyle(true);
+        shotOverlay(w, "round-overlay-2400x1080-widescreen-game");
+        w.setOpacity(30);
+        shotOverlay(w, "round-overlay-2400x1080-widescreen-game-30");
+        TouchControlsView s = overlay(ctx, 1920, 1080, 176);
+        s.setRoundStyle(true);
+        shotOverlay(s, "round-overlay-1920x1080");
+
+        String[] r = new String[2];
+        TouchLayoutEditorView e = editor(ctx, null, 2400, 1080, r);
+        e.setRoundStyle(true);
+        e.selected = TouchControl.BOOST;
+        shot(e, "round-editor-2400x1080-selected");
+    }
+
+    /** Two controls at once in the Round style: the D-pad (moving between directions) and JUMP + BOOST. */
+    @Test
+    public void roundOverlayHandlesMultiTouch() {
+        TouchControlsView v = overlay(RuntimeEnvironment.getApplication(), 2400, 1080, 176);
+        v.setRoundStyle(true);
+        TouchLayout.Bounds dpad = v.layout().bounds(TouchControl.DPAD, 2400, 1080);
+        TouchLayout.Bounds jump = v.layout().bounds(TouchControl.JUMP, 2400, 1080);
+        TouchLayout.Bounds boost = v.layout().bounds(TouchControl.BOOST, 2400, 1080);
+        float[] onRight = {dpad.cx + 90, dpad.cy};
+        float[] onJump = {jump.cx, jump.cy};
+        float[] onBoost = {boost.cx, boost.cy};
+        v.onTouchEvent(event(MotionEvent.ACTION_DOWN, 0, new float[][] {onRight}, new int[] {0}));
+        v.onTouchEvent(event(MotionEvent.ACTION_POINTER_DOWN, 1, new float[][] {onRight, onJump}, new int[] {0, 1}));
+        v.onTouchEvent(event(MotionEvent.ACTION_POINTER_DOWN, 2, new float[][] {onRight, onJump, onBoost}, new int[] {0, 1, 2}));
+        assertEquals(Arrays.asList("+Right", "+2", "+5"), sent);
+        v.onTouchEvent(event(MotionEvent.ACTION_POINTER_UP, 1, new float[][] {onRight, onJump, onBoost}, new int[] {0, 1, 2}));
+        v.onTouchEvent(event(MotionEvent.ACTION_POINTER_UP, 1, new float[][] {onRight, onBoost}, new int[] {0, 2}));
+        v.onTouchEvent(event(MotionEvent.ACTION_UP, 0, new float[][] {onRight}, new int[] {0}));
+        assertEquals(Arrays.asList("+Right", "+2", "+5", "-2", "-5", "-Right"), sent);
+    }
+
     private TouchLayoutEditorView editor(Context ctx, String saved, int w, int h, String[] result) {
         TouchLayoutEditorView e = new TouchLayoutEditorView(ctx, saved, 70,
                 (vw, vh) -> Viewport.fit(vw, vh, 176, 220, false), new TouchLayoutEditorView.Actions() {

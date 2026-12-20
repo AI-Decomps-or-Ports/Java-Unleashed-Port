@@ -82,6 +82,12 @@ public final class TouchLayoutEditorView extends View {
     private float pinchStartDist;
     private float pinchStartHeight;
 
+    /** Draws the controls in the Round touch style (the toolbar keeps the pixel-art buttons). */
+    public void setRoundStyle(boolean on) {
+        painter.setRound(on);
+        invalidate();
+    }
+
     public TouchLayoutEditorView(Context context, String saved, int opacity, ViewportSource viewportSource,
             Actions actions) {
         super(context);
