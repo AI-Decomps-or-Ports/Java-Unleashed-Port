@@ -14,6 +14,8 @@ public final class StageObject {
     }
 
     // ---- OTHER: params[0] is the behavior ----
+    /** StagePath behavior of a plain ground stretch (Stage.groundPaths); never an object. */
+    public static final int BEHAVIOR_GROUND = 0;
     /** OTHER: a grind rail; params {behavior, scripted path index}. Scripted (follow the path). */
     public static final int BEHAVIOR_GRIND_RAIL = 1;
     /** OTHER: a corkscrew/spiral run around a pillar; params {behavior, scripted path index}. Scripted. */

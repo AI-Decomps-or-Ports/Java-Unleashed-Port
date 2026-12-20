@@ -80,13 +80,14 @@ public final class StageLoader {
         PixelCollisionMap map = new PixelCollisionMap(w, h);
         List<StageObject> objects = new ArrayList<StageObject>();
         List<StagePath> scripted = new ArrayList<StagePath>();
+        List<StagePath> ground = new ArrayList<StagePath>();
 
         addTiles(d, map, objects);
         for (LevelData.Path p : d.paths) {
-            addPath(p, map, objects, scripted);
+            addPath(p, map, objects, scripted, ground);
         }
         ObjectMapper.addRecords(d, objects);
-        return new LoadedStage(d, map, objects, scripted);
+        return new LoadedStage(d, map, objects, scripted, ground);
     }
 
     // ---------------------------------------------------------------- tiles
@@ -122,7 +123,7 @@ public final class StageLoader {
 
     // ---------------------------------------------------------------- paths
 
-    private static void addPath(LevelData.Path p, PixelCollisionMap map, List<StageObject> objects, List<StagePath> scripted) {
+    private static void addPath(LevelData.Path p, PixelCollisionMap map, List<StageObject> objects, List<StagePath> scripted, List<StagePath> ground) {
         if ((p.flags & PATH_NO_ATTACH) != 0) {
             return;
         }
@@ -158,12 +159,13 @@ public final class StageLoader {
                 addScripted(p, s, e, behavior[s], objects, scripted);
             } else {
                 addGround(p, s, e, map, objects);
+                ground.add(subPath(p, s, e, StageObject.BEHAVIOR_GROUND));
             }
             s = e;
         }
     }
 
-    private static void addScripted(LevelData.Path p, int from, int to, int behavior, List<StageObject> objects, List<StagePath> scripted) {
+    private static StagePath subPath(LevelData.Path p, int from, int to, int behavior) {
         int count = to - from + 1;
         int[] xs = new int[count], ys = new int[count], f = new int[count - 1];
         for (int i = 0; i < count; i++) {
@@ -173,7 +175,12 @@ public final class StageLoader {
                 f[i] = p.segFlags[from + i];
             }
         }
-        StagePath sp = new StagePath(behavior, xs, ys, f, p.id, p.flags);
+        return new StagePath(behavior, xs, ys, f, p.id, p.flags);
+    }
+
+    private static void addScripted(LevelData.Path p, int from, int to, int behavior, List<StageObject> objects, List<StagePath> scripted) {
+        StagePath sp = subPath(p, from, to, behavior);
+        int[] xs = sp.xs, ys = sp.ys;
         int index = scripted.size();
         scripted.add(sp);
         int[] params = behavior == StageObject.BEHAVIOR_WATER_RUN

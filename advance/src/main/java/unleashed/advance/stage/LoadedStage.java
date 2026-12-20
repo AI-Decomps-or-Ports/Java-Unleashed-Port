@@ -19,10 +19,12 @@ final class LoadedStage implements Stage {
     private final PixelCollisionMap collision;
     private final List<StageObject> objects;
     private final List<StagePath> scripted;
+    private final List<StagePath> ground;
     private OriginalSprite[] tilesets;
     private String name;
 
-    LoadedStage(LevelData data, PixelCollisionMap collision, List<StageObject> objects, List<StagePath> scripted) {
+    LoadedStage(LevelData data, PixelCollisionMap collision, List<StageObject> objects, List<StagePath> scripted, List<StagePath> ground) {
+        this.ground = Collections.unmodifiableList(ground);
         this.data = data;
         this.collision = collision;
         this.objects = Collections.unmodifiableList(objects);
@@ -86,6 +88,11 @@ final class LoadedStage implements Stage {
     @Override
     public List<StagePath> scriptedPaths() {
         return scripted;
+    }
+
+    @Override
+    public List<StagePath> groundPaths() {
+        return ground;
     }
 
     @Override

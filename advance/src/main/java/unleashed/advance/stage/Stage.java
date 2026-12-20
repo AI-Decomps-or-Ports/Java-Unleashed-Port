@@ -30,6 +30,15 @@ public interface Stage {
         return Collections.emptyList();
     }
 
+    /**
+     * The original walkable path stretches that were turned into ground bands (behavior
+     * {@link StageObject#BEHAVIOR_GROUND}), in the original's travel order. For tools, cameras and
+     * debugging; the collision map already holds them.
+     */
+    default List<StagePath> groundPaths() {
+        return Collections.emptyList();
+    }
+
     /** The first object of a kind, or null. */
     default StageObject first(StageObject.Kind kind) {
         for (StageObject o : objects()) {

@@ -55,6 +55,9 @@ public final class ReachabilityWalker {
     private final StageObject goal;
     private final List<StageObject> movers = new ArrayList<StageObject>();
     private final List<StageObject> switches = new ArrayList<StageObject>();
+    private boolean[] firedInAir;
+    /** Platform objects' tops (centre x, top y): walker-only ground, not in the collision map. */
+    private final List<int[]> platformTops = new ArrayList<int[]>();
 
     public ReachabilityWalker(Stage stage) {
         this.stage = stage;
@@ -76,28 +79,43 @@ public final class ReachabilityWalker {
                 case LAYER_SWITCH:
                     switches.add(o);
                     break;
+                case PLATFORM: {
+                    // A one-way top 40 px wide just above the origin; a moving one also at the far end
+                    platformTops.add(new int[] {o.x, o.y - 2});
+                    if (o.params[0] == StageObject.PLATFORM_MOVING && o.params[4] != 0) {
+                        platformTops.add(o.params[1] == 1 ? new int[] {o.x, o.y - 2 + o.params[4]} : new int[] {o.x + o.params[4], o.y - 2});
+                    }
+                    break;
+                }
                 default:
                     break;
             }
         }
+        firedInAir = new boolean[movers.size()];
     }
 
     public Result run() {
-        Result res = new Result();
         StageObject start = stage.first(StageObject.Kind.PLAYER_START);
         if (start == null || goal == null) {
-            return res;
+            return new Result();
         }
+        return runFrom(start.x, start.y, 0);
+    }
+
+    /** Explores from feet position (x, y) on {@code layer}; one walker runs once. */
+    public Result runFrom(int startX, int startY, int startLayer) {
+        Result res = new Result();
+        StageObject start = new StageObject(StageObject.Kind.PLAYER_START, startX, startY, -1, null);
         int gx0 = (goal.params[0] + goal.params[2]) / 2, gy0 = (goal.params[1] + goal.params[3]) / 2;
         double startDist = Math.hypot(start.x - gx0, start.y - gy0);
         double best = Double.MAX_VALUE;
         int bestState = -1;
         ArrayDeque<Integer> queue = new ArrayDeque<Integer>();
-        int sx = start.x, sy = settle(start.x, start.y, 0);
+        int sx = start.x, sy = settle(start.x, start.y, startLayer);
         if (sy < 0) {
             sy = start.y;
         }
-        int s0 = state(sx, sy, 0);
+        int s0 = state(sx, sy, startLayer);
         parent[s0] = -1;
         exactX[s0] = sx;
         exactY[s0] = sy;
@@ -218,8 +236,13 @@ public final class ReachabilityWalker {
         return layer;
     }
 
-    /** Ground under feet (x, y): the pixel at y + 1 is not empty. */
+    /** Ground under feet (x, y): the pixel at y + 1 is not empty, or a platform top is there. */
     private boolean ground(int x, int y, int layer) {
+        for (int[] t : platformTops) {
+            if (Math.abs(x - t[0]) <= 20 && y + 1 >= t[1] && y + 1 <= t[1] + 2) {
+                return true;
+            }
+        }
         for (int dx = -4; dx <= 4; dx += 4) {
             if (map.solid(x + dx, y + 1, layer) != CollisionMap.EMPTY) {
                 return true;
@@ -297,6 +320,9 @@ public final class ReachabilityWalker {
         for (StageObject o : movers) {
             if (Math.abs(o.x - x) <= 16 && Math.abs(o.y - y) <= 24) {
                 double vx = o.params[0], vy = o.params[1];
+                if (DEBUG) {
+                    System.out.println("mover " + o + " from " + x + "," + y);
+                }
                 if (o.kind == StageObject.Kind.DASH_PANEL || (o.kind == StageObject.Kind.SPRING && o.params[3] == 1)) {
                     // Ground launch: run in its direction
                     int dir = vx >= 0 ? 1 : -1;
@@ -304,7 +330,10 @@ public final class ReachabilityWalker {
                         arc(s, x + dir * 2, y - 1, layer, dir * 4 * k, -1, G, queue);
                     }
                 } else {
-                    arc(s, o.x, o.y - 4, layer, vx, vy, G, queue);
+                    // Some air control: also drift a little either way
+                    arc(s, x, y - 1, layer, vx, vy, G, queue);
+                    arc(s, x, y - 1, layer, vx - 4, vy, G, queue);
+                    arc(s, x, y - 1, layer, vx + 4, vy, G, queue);
                 }
             }
         }
@@ -322,50 +351,181 @@ public final class ReachabilityWalker {
                 }
             }
         }
-        // Scripted paths: ride from either end to the other
+        // Ground paths: a continuous original surface (slopes, quarter pipes, loops) can be run end
+        // to end with speed; a run that ends going steeply up throws the walker upward.
+        for (StagePath p : stage.groundPaths()) {
+            int last = p.xs.length - 1;
+            boolean near = false;
+            for (int i = 0; i <= last && !near; i++) {
+                near = Math.abs(p.xs[i] - x) <= 24 && Math.abs(p.ys[i] - y) <= 24;
+            }
+            if (!near) {
+                continue;
+            }
+            // Springs and boost rings along the surface fire as the walker runs past
+            for (StageObject o : movers) {
+                if (o.kind != StageObject.Kind.DASH_PANEL && nearPolyline(p, o.x, o.y, 20)) {
+                    fireInAir(s, o, o.x, o.y, layer, queue);
+                }
+            }
+            for (int end = 0; end <= last; end += Math.max(1, last)) {
+                int prev = end == 0 ? 1 : last - 1;
+                int ex = p.xs[end], ey = p.ys[end];
+                int dx = ex - p.xs[prev], dy = ey - p.ys[prev];
+                if (dy < 0 && -dy > 2 * Math.abs(dx)) {
+                    // Leaves going up a wall: fly up off its end (beside the wall)
+                    for (int off = -10; off <= 10; off += 10) {
+                        if (!blocked(ex + off, ey, layer)) {
+                            arc(s, ex + off, ey, layer, 0, -22, G, queue);
+                            arc(s, ex + off, ey, layer, off > 0 ? 3 : off < 0 ? -3 : 0, -22, G, queue);
+                            break;
+                        }
+                    }
+                } else {
+                    int ny = settle(ex, ey, layer);
+                    if (ny >= 0 && ny - ey < 4) {
+                        push(s, ex, ny, layer, queue);
+                    }
+                }
+            }
+        }
+        // Scripted paths: ride from either end to the other, then land or jump off the end
         List<StagePath> paths = stage.scriptedPaths();
         for (int i = 0; i < paths.size(); i++) {
             StagePath p = paths.get(i);
             int last = p.xs.length - 1;
-            if (Math.abs(p.xs[0] - x) <= 24 && Math.abs(p.ys[0] - y) <= 32) {
-                push(s, p.xs[last], p.ys[last], layer, queue);
-            }
-            if (Math.abs(p.xs[last] - x) <= 24 && Math.abs(p.ys[last] - y) <= 32) {
-                push(s, p.xs[0], p.ys[0], layer, queue);
+            for (int end = 0; end <= last; end += last) {
+                int other = last - end;
+                if (Math.abs(p.xs[end] - x) <= 24 && Math.abs(p.ys[end] - y) <= 32) {
+                    int ex = p.xs[other], ey = p.ys[other];
+                    int dir = Integer.signum(ex - p.xs[other == 0 ? 1 : last - 1]);
+                    push(s, ex, ey, layer, queue);
+                    for (int vx = -12; vx <= 12; vx += 4) {
+                        arc(s, ex, ey - 1, layer, vx, -20, G, queue);
+                    }
+                    arc(s, ex, ey - 1, layer, dir * 14, -6, G, queue);
+                }
             }
         }
     }
 
-    /** Follows a ballistic arc until it lands (pushes the landing spot) or hits something. */
+    /**
+     * Follows a ballistic arc until it lands (pushes the landing spot). At a wall it only moves
+     * vertically (and keeps pushing sideways, so it gets onto a ledge above); a ceiling stops the
+     * upward motion.
+     */
     private void arc(int s, int x0, int y0, int layer, double vx, double vy, double g, ArrayDeque<Integer> queue) {
+        arc(s, x0, y0, layer, vx, vy, g, queue, null);
+    }
+
+    private static boolean nearPolyline(StagePath p, int x, int y, double r) {
+        for (int i = 0; i < p.segments(); i++) {
+            double ax = p.xs[i], ay = p.ys[i], bx = p.xs[i + 1], by = p.ys[i + 1];
+            double dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+            double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+            if (Math.hypot(ax + t * dx - x, ay + t * dy - y) <= r) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Fires an air mover (spring or boost ring touched in the air) once per walk. */
+    private void fireInAir(int s, StageObject o, int x, int y, int layer, ArrayDeque<Integer> queue) {
+        int i = movers.indexOf(o);
+        if (firedInAir[i]) {
+            return;
+        }
+        firedInAir[i] = true;
+        double vx = o.params[0], vy = o.params[1];
+        // Start from the mover itself, feet a little above its origin (the original snaps the player to
+        // the top of the spring's box), nudged out of any wall it sits on
+        int sx = o.x, sy = o.y - 12;
+        search:
+        for (int r = 0; r <= 24; r += 4) {
+            for (int[] d : new int[][] {{0, 0}, {-r, 0}, {r, 0}, {0, -r}, {-r, -r}, {r, -r}, {0, r}}) {
+                if (!blocked(o.x + d[0], o.y - 12 + d[1], layer)) {
+                    sx = o.x + d[0];
+                    sy = o.y - 12 + d[1];
+                    break search;
+                }
+            }
+        }
+        if (DEBUG) {
+            System.out.println("fire " + o + " from " + sx + "," + sy);
+        }
+        arc(s, sx, sy, layer, vx, vy, G, queue, o);
+        arc(s, sx, sy, layer, vx - 4, vy, G, queue, o);
+        arc(s, sx, sy, layer, vx + 4, vy, G, queue, o);
+    }
+
+    private void arc(int s, int x0, int y0, int layer, double vx, double vy, double g, ArrayDeque<Integer> queue, StageObject launcher) {
         double x = x0, y = y0;
         int dir = vx > 0 ? 1 : vx < 0 ? -1 : 0;
-        for (int t = 0; t < 400; t++) {
+        if (blocked(x0, y0, layer)) {
+            return;
+        }
+        for (int t = 0; t < 200; t++) {
             double nx = x + vx, ny = y + vy;
-            vy = Math.min(vy + g, 18);
-            // Step in small increments so thin ground is not skipped
             int steps = (int) Math.ceil(Math.max(Math.abs(nx - x), Math.abs(ny - y)) / 2.0);
-            for (int k = 1; k <= Math.max(1, steps); k++) {
-                double cx = x + (nx - x) * k / Math.max(1, steps);
-                double cy = y + (ny - y) * k / Math.max(1, steps);
+            steps = Math.max(1, steps);
+            double sx = (nx - x) / steps, sy = (ny - y) / steps;
+            for (int k = 0; k < steps; k++) {
+                double cx = x + sx, cy = y + sy;
                 int ix = (int) Math.round(cx), iy = (int) Math.round(cy);
-                if (ix < 0 || ix >= map.width() || iy < BODY_H || iy >= map.height()) {
+                if (ix < 0 || ix >= map.width() || iy >= map.height()) {
                     return;
+                }
+                if (iy < BODY_H) {
+                    // Above the map top: treat as a ceiling
+                    sy = Math.max(0, sy);
+                    vy = Math.max(0, vy);
+                    cy = y;
+                    iy = (int) Math.round(cy);
                 }
                 layer = applySwitches(ix, iy, layer, dir);
-                if (blocked(ix, iy, layer)) {
-                    if (ny > y && !blocked(ix, iy - 4, layer)) {
-                        continue;
+                for (StageObject o : movers) {
+                    if (o != launcher && o.kind != StageObject.Kind.DASH_PANEL && !(o.kind == StageObject.Kind.SPRING && o.params[3] == 1)
+                            && Math.abs(o.x - ix) <= 14 && Math.abs(o.y - (iy - BODY_H / 2)) <= 20) {
+                        fireInAir(s, o, o.x, o.y, layer, queue);
+                        return;
                     }
-                    return;
                 }
-                if (ny > y && ground(ix, iy, layer) && map.solid(ix, iy, layer) == CollisionMap.EMPTY) {
+                if (blocked(ix, iy, layer)) {
+                    if (!blocked((int) Math.round(x), iy, layer)) {
+                        // Wall: no horizontal motion this step (keep pushing, like holding the d-pad)
+                        cx = x;
+                        ix = (int) Math.round(cx);
+                    } else if (sy < 0 && !blocked(ix, (int) Math.round(y), layer)) {
+                        // Ceiling
+                        sy = 0;
+                        vy = 0;
+                        cy = y;
+                        iy = (int) Math.round(cy);
+                    } else {
+                        if (sy > 0) {
+                            // Falling onto something: land on its top if there is one
+                            for (int yy = (int) Math.round(y); yy <= iy; yy++) {
+                                if (blocked(ix, yy, layer)) {
+                                    break;
+                                }
+                                if (ground(ix, yy, layer) && map.solid(ix, yy, layer) == CollisionMap.EMPTY) {
+                                    push(s, ix, yy, layer, queue);
+                                    return;
+                                }
+                            }
+                        }
+                        return;
+                    }
+                }
+                if (sy > 0 && ground(ix, iy, layer) && map.solid(ix, iy, layer) == CollisionMap.EMPTY) {
                     push(s, ix, iy, layer, queue);
                     return;
                 }
+                x = cx;
+                y = cy;
             }
-            x = nx;
-            y = ny;
+            vy = Math.min(vy + g, 18);
         }
     }
 }
