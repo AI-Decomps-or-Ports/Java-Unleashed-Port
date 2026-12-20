@@ -865,6 +865,9 @@ public final class AdvanceStage {
         log(o.kind + " #" + t.index + " v" + v + " (" + o.param(0, 0) + "," + o.param(1, 0) + ")@" + o.x + "," + o.y);
     }
 
+    /** The original's jumps fall at 4 px per tick squared (GRAVITY_JUMP): speeds scale by sqrt(g / 4) to keep heights and distances. */
+    static final double JUMP_SCALE = Math.sqrt(42 / 256.0 / 4);
+
     /** Longest straight boost-ring flight (a safety net; the stages chain the rings into ground or the next ring). */
     static final int STRAIGHT_MAX_FRAMES = 180;
 
@@ -1144,11 +1147,13 @@ public final class AdvanceStage {
                 int[] end = swingEnd(t);
                 player.setAirborne(end[0] << 8, (end[1] + 30) << 8, 0, 0, false);
                 if ((pressed & Buttons.JUMP) != 0) {
-                    double w = swingOmega(t);
-                    double a = swingAngle(t), len = swingLength(t);
-                    double vx = Math.cos(a) * w * len, vy = -Math.sin(a) * w * len;
+                    // the original: straight up, pushed by left / right, flung out near the ends of the swing
+                    double vx = 0, ph = swingPhase(t);
+                    if ((buttons & Buttons.LEFT) != 0) vx -= SWING_PUSH;
+                    if ((buttons & Buttons.RIGHT) != 0) vx += SWING_PUSH;
+                    if (Math.abs(ph) >= 5.0 / 6) vx = ph < 0 ? -SWING_FLING : SWING_FLING;
                     t.cooldown = 30;
-                    endRide(vx, Math.min(vy, 0) - 3.5, true);
+                    endRide(vx, -SWING_JUMP, true);
                     sfx(Extras.SFX_JUMP);
                 }
                 break;
@@ -1229,21 +1234,32 @@ public final class AdvanceStage {
         return best == Double.MAX_VALUE ? null : new double[] {bestAt, best};
     }
 
-    // ---- swings: a pendulum hanging from the object (segments x 9 px), swinging +-50 degrees in 1.5 s
+    // ---- swings (Actor.updateSwingingActor): the chain turns at a constant 12.5 degrees per 62 ms tick
+    // (2275 / 256 angle units) between +-75 degrees (6 of the player's 12 swing frames each side) and
+    // turns back at once: a triangle wave, one swing each way in 24 ticks (1.49 s = 90 updates)
 
     private static final int SWING_PERIOD = 90;
-    private static final double SWING_MAX = Math.toRadians(50);
+    private static final double SWING_MAX = Math.toRadians(75);
+    /** Release (Player.updateSwinging): up at 5600 (21.9 px per tick, under the jump's 4 px per tick squared gravity), 672 sideways with 1 / 3, 1792 out near the ends; scaled to keep heights and distances. */
+    static final double SWING_JUMP = 21.875 * JUMP_SCALE, SWING_PUSH = 2.625 * JUMP_SCALE, SWING_FLING = 7.0 * JUMP_SCALE;
 
     private void stepSwingAngle(Thing t) {
         t.timer = (t.timer + 1) % SWING_PERIOD;
     }
 
-    private static double swingAngle(Thing t) {
-        return SWING_MAX * Math.sin(2 * Math.PI * t.timer / SWING_PERIOD);
+    /** -1..1 along the swing (triangle wave). */
+    private static double swingPhase(Thing t) {
+        double u = (double) t.timer / SWING_PERIOD; // 0..1
+        return u < 0.5 ? -1 + 4 * u : 3 - 4 * u;
     }
 
+    private static double swingAngle(Thing t) {
+        return SWING_MAX * swingPhase(t);
+    }
+
+    /** Angular speed, radians per update (signed). */
     private static double swingOmega(Thing t) {
-        return SWING_MAX * 2 * Math.PI / SWING_PERIOD * Math.cos(2 * Math.PI * t.timer / SWING_PERIOD);
+        return (t.timer < SWING_PERIOD / 2 ? 1 : -1) * 4 * SWING_MAX / SWING_PERIOD;
     }
 
     private static double swingLength(Thing t) {
