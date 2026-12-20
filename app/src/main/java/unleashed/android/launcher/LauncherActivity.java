@@ -22,6 +22,7 @@ import java.io.InputStream;
 public final class LauncherActivity extends Activity implements LauncherView.Actions {
     private static final int PICK_GAME = 1;
     private LauncherView view;
+    private UpdateController updater;
     private final LauncherMusic music = new LauncherMusic();
     private boolean resumed;
 
@@ -43,12 +44,15 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
         view = new LauncherView(this, this, new File(getFilesDir(), "game"), version);
         setContentView(view);
         view.requestFocus();
+        updater = new UpdateController(this, view);
+        updater.start();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
+        if (updater != null) updater.resume();
         musicChanged();
     }
 
@@ -56,11 +60,13 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
     protected void onPause() {
         super.onPause();
         resumed = false;
+        if (updater != null) updater.pause();
         music.pause();
     }
 
     @Override
     protected void onDestroy() {
+        if (updater != null) updater.destroy();
         music.release();
         super.onDestroy();
     }
@@ -113,6 +119,12 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
     }
 
     // ---- LauncherView.Actions ----
+
+    @Override public void checkForUpdates() { updater.check(true); }
+    @Override public void downloadUpdate() { updater.download(); }
+    @Override public void installUpdate() { updater.install(); }
+    @Override public void cancelUpdate() { updater.cancel(); }
+    @Override public void automaticUpdatesChanged(boolean enabled) { updater.automaticChanged(enabled); }
 
     @Override
     public void chooseGameFile() {
@@ -185,6 +197,10 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == UpdateController.INSTALL_REQUEST) {
+            if (updater != null) updater.installerResult(resultCode);
+            return;
+        }
         if (requestCode != PICK_GAME || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
         final String name = displayName(uri);

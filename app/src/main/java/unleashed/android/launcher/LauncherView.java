@@ -46,11 +46,19 @@ final class LauncherView extends View {
         default int playingTrack() {
             return -1;
         }
+
+        /** Standalone launcher updater, no game access. Defaults keep screenshot actions offline. */
+        default void checkForUpdates() {}
+        default void downloadUpdate() {}
+        default void installUpdate() {}
+        default void cancelUpdate() {}
+        default void automaticUpdatesChanged(boolean enabled) {}
     }
 
     static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5;
     /** Extras (docs/EXTRAS.md): the EXTRAS screen and its sound test (LauncherExtras). */
     static final int S_EXTRAS = 6, S_SOUND_TEST = 7;
+    static final int S_UPDATES = 9;
     static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2;
 
     final Ui ui;
@@ -79,6 +87,7 @@ final class LauncherView extends View {
 
     /** The EXTRAS screen and its sound test (docs/EXTRAS.md). */
     final LauncherExtras extras;
+    final LauncherUpdates updates;
 
     /** Gameplay footage or art for the background; null = the drawn night sky. */
     Bitmap background;
@@ -103,6 +112,7 @@ final class LauncherView extends View {
         setFocusableInTouchMode(true);
         blit.setFilterBitmap(false);
         extras = new LauncherExtras(this, ctx.getSharedPreferences(unleashed.android.ExtrasSettings.FILE, Context.MODE_PRIVATE));
+        updates = new LauncherUpdates(this);
     }
 
     void toast(String s) {
@@ -146,6 +156,7 @@ final class LauncherView extends View {
         if (modal != M_NONE) modal = M_NONE;
         else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
         else if (screen == S_EXTRAS || screen == S_SOUND_TEST) extras.back();
+        else if (screen == S_UPDATES) updates.back();
         else if (screen == S_WORK) jobCancel = true;
         else actions.quit();
     }
@@ -188,6 +199,7 @@ final class LauncherView extends View {
             case S_CREDITS: screenCredits(); break;
             case S_EXTRAS: extras.screenExtras(); break;
             case S_SOUND_TEST: extras.screenSoundTest(); break;
+            case S_UPDATES: updates.draw(); break;
             default: break;
         }
     }
@@ -398,6 +410,8 @@ final class LauncherView extends View {
         float iy = Math.min(cy + 80, y + 390 - 30 - 60);
         if (can && button(ui.vw / 2 - 130, iy, 260, 52, "INSTALL", true, true) || sk == 1) startInstall();
         if (sk == 2) actions.quit();
+        // Leave the center available for the independent REPORT BUG shortcut.
+        if (updateShortcut(can ? "INSTALL" : null, "EXIT", ui.vw / 2 + 110)) updates.open();
     }
 
     void startInstall() {
@@ -579,9 +593,22 @@ final class LauncherView extends View {
             actions.musicChanged();
         }
         // Gameplay switch (docs/ADVANCE.md) on the left soft key: Advance / Classic
-        int sk = softKeys(unleashed.android.GameplaySettings.label(getContext()), "BACK");
+        String gameplayLabel = unleashed.android.GameplaySettings.label(getContext());
+        int sk = softKeys(gameplayLabel, "BACK");
         if (sk == 1) toast(unleashed.android.GameplaySettings.toggle(getContext()) ? "DAY STAGES: ADVANCE ENGINE" : "CLASSIC: THE ORIGINAL GAME");
         if (sk == 2) screen = S_HOME;
+        if (updateShortcut(gameplayLabel, "BACK", 0)) updates.open();
+    }
+
+    /** Use the spare middle of the soft-key bar without replacing either existing action. */
+    private boolean updateShortcut(String left, String rightLabel, float minLeft) {
+        float l = Math.max(minLeft, left == null ? 0 : ui.textW(F_BOLD, 16, left, 1) + 70);
+        float r = rightLabel == null ? ui.vw : ui.vw - ui.textW(F_BOLD, 16, rightLabel, 1) - 70;
+        float w = Math.min(250, r - l - 20);
+        String label = updates.release == null ? "UPDATES" : "UPDATE AVAILABLE";
+        if (ui.textW(F_BOLD, 16, label, 1) + 20 > w) label = "UPDATES";
+        if (w < ui.textW(F_BOLD, 16, label, 1) + 8) return false;
+        return button((l + r - w) / 2, 491, w, 36, label);
     }
 
     /** The game width that fills this phone at 220 lines high (even, between 176 and 528). */
