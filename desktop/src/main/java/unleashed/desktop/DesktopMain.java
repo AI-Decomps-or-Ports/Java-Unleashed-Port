@@ -24,10 +24,12 @@ import unleashed.port.Port;
  * &lt;t&gt; key &lt;name&gt;           press, hold 0.25 s, release
  * &lt;t&gt; hold &lt;name&gt; &lt;secs&gt;   press, hold secs, release
  * &lt;t&gt; shot &lt;name&gt;           save the latest frame as &lt;out&gt;/&lt;name&gt;.png
+ * &lt;t&gt; pause | resume | stop    Port.pause() / resume() / stop() (not in play.sh)
  * </pre>
- * Key names as FreeJ2ME maps them by default (see {@link Keys}). {@code --offset} (default 4)
- * is how long after the game starts the script's time 0 is: play.sh starts the original jar
- * about 4 seconds before its time 0.
+ * Key names as FreeJ2ME maps them by default (see {@link Keys}). {@code --offset} (default 3.5)
+ * is how long after the game starts the script's time 0 is: play.sh launches FreeJ2ME 4 seconds
+ * before its time 0, and FreeJ2ME's own start-up takes about half a second of that (measured from
+ * the boot screens, which change on a timer).
  */
 public final class DesktopMain {
     private DesktopMain() {
@@ -41,7 +43,7 @@ public final class DesktopMain {
         String out = ".";
         String frames = null;
         String storage = null;
-        double offset = 4.0;
+        double offset = 3.5;
         double end = -1;
         int width = 176;
         int height = 220;
@@ -106,6 +108,15 @@ public final class DesktopMain {
                 case "shot":
                     host.saveLatest(new File(outDir, step.arg + ".png"));
                     break;
+                case "pause":
+                    Port.pause();
+                    break;
+                case "resume":
+                    Port.resume();
+                    break;
+                case "stop":
+                    Port.stop();
+                    break;
                 default:
                     throw new IllegalStateException(step.command);
             }
@@ -117,8 +128,8 @@ public final class DesktopMain {
         } else {
             Thread.sleep(500);
         }
-        System.out.printf(Locale.ROOT, "frames presented: %d in %.1f s%n", host.frameCount(),
-                (System.nanoTime() - startNanos) / 1e9);
+        System.out.printf(Locale.ROOT, "frames presented: %d in %.1f s; sounds created: %d; game exited: %s%n",
+                host.frameCount(), (System.nanoTime() - startNanos) / 1e9, host.soundCount(), host.hasExited());
         host.finishFrameDumps();
         System.exit(0);
     }

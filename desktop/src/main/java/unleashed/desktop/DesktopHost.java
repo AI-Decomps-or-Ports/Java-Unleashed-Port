@@ -151,9 +151,16 @@ final class DesktopHost implements Host {
         return storageDir;
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger sounds = new java.util.concurrent.atomic.AtomicInteger();
+
     @Override
     public SoundPlayer createSoundPlayer(byte[] data, String mimeType) {
+        sounds.incrementAndGet();
         return new TimedSilentSound(durationMicros(data, mimeType));
+    }
+
+    int soundCount() {
+        return sounds.get();
     }
 
     /** A MIDI file's length (parsed with javax.sound.midi, no sound device needed), or 0. */

@@ -2,3 +2,8 @@
 // renderer, plus the Host interface each platform (Android, desktop test runner) implements.
 plugins { id 'java-library' }
 java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
+// Compile against the Java 8 class library too, so nothing newer slips in (Android-friendly).
+tasks.named('compileJava') { options.release = 8; options.encoding = 'UTF-8' }
+tasks.named('compileTestJava') { options.encoding = 'UTF-8' }
+repositories { mavenCentral() }
+dependencies { testImplementation 'junit:junit:4.13.2' }

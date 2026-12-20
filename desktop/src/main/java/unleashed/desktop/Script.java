@@ -7,7 +7,11 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A playtest script: lines "t key name", "t hold name secs", "t shot name"; '#' starts a comment. */
+/**
+ * A playtest script: lines "t key name", "t hold name secs", "t shot name" (play.sh's format),
+ * plus "t pause", "t resume" and "t stop" (Port.pause / resume / stop, for testing the
+ * lifecycle); '#' starts a comment.
+ */
 final class Script {
     static final class Step {
         final double time;
@@ -47,10 +51,15 @@ final class Script {
                     case "hold":
                         steps.add(new Step(t, cmd, p[2], Double.parseDouble(p[3])));
                         break;
+                    case "pause":
+                    case "resume":
+                    case "stop":
+                        steps.add(new Step(t, cmd, null, 0));
+                        break;
                     default:
                         throw new IllegalArgumentException("unknown command " + cmd);
                 }
-                if (!cmd.equals("shot")) {
+                if (cmd.equals("key") || cmd.equals("hold")) {
                     Keys.code(p[2]); // check the name now
                 }
             } catch (RuntimeException e) {
