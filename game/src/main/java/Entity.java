@@ -1060,4 +1060,26 @@ class Entity implements Runnable {
    static final int getLayerHeight(int layer) {
       return layerInfo[1][LAYER_HEIGHT];
    }
+
+   /** PORT (frame rate): copies layers 0 and 1's stored scroll (x, y, x, y) into {@code out}. */
+   static void saveLayerScroll(int[] out) {
+      if (layerInfo == null) {
+         return;
+      }
+      for (int layer = 0; layer < 2; layer++) {
+         out[layer << 1] = layerInfo[layer][LAYER_SCROLL_X];
+         out[(layer << 1) + 1] = layerInfo[layer][LAYER_SCROLL_Y];
+      }
+   }
+
+   /** PORT (frame rate): sets layers 0 and 1's stored scroll from {@code in} (see saveLayerScroll). */
+   static void restoreLayerScroll(int[] in) {
+      if (layerInfo == null) {
+         return;
+      }
+      for (int layer = 0; layer < 2; layer++) {
+         layerInfo[layer][LAYER_SCROLL_X] = in[layer << 1];
+         layerInfo[layer][LAYER_SCROLL_Y] = in[(layer << 1) + 1];
+      }
+   }
 }

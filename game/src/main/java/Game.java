@@ -4043,8 +4043,71 @@ public final class Game extends GameLib implements Constants {
 
    /** Called by GameLib once per frame. */
    final void onFrame() {
+      // PORT (frame rate): remember where the level's actors and camera are before this update.
+      if (FrameRate.smooth) {
+         FrameRate.capture(gameState == STATE_LEVEL && !stateEntryPending && !dialogVisible ? actorDrawList : null, actorDrawCount, cameraX, cameraY);
+      }
+
       this.runFrame();
    }
+
+   /** PORT (frame rate): true when the level is in play and can be drawn between updates. */
+   final boolean drawsInBetween() {
+      return FrameRate.captured
+         && gameState == STATE_LEVEL
+         && !stateEntryPending
+         && !stateChangePending
+         && !dialogVisible
+         && !taskDialogVisible
+         && levelDrawWarmupCounter == -1
+         && Actor.player != null;
+   }
+
+   /**
+    * PORT (frame rate): draws the level and HUD with the actors and the camera alpha/256 of the way
+    * from their places before the latest update to their current ones, then puts back everything
+    * the drawing changes, so the game plays exactly as if this frame had not been drawn. Draws
+    * nothing while drawsInBetween is false (the screen keeps the update's own drawing).
+    */
+   final void drawInBetween(int alpha) {
+      if (!this.drawsInBetween()) {
+         return;
+      }
+
+      int savedFrameDeltaMs = GameLib.frameDeltaMs;
+      int savedCameraX = cameraX;
+      int savedCameraY = cameraY;
+      long savedLevelElapsedMs = levelElapsedMs;
+      int savedShakeOffsetX = cameraShakeOffsetX;
+      int savedShakeOffsetY = cameraShakeOffsetY;
+      int savedShakeElapsedMs = cameraShakeElapsedMs;
+      int savedShakeDurationMs = cameraShakeDurationMs;
+      int savedLetterboxBarHeight = letterboxBarHeight;
+      int savedLetterboxState = letterboxState;
+
+      try {
+         FrameRate.beginInBetween(actorDrawList, actorDrawCount, alpha);
+         // No time passes in this frame (the HUD timer, camera shake and meters stay put).
+         GameLib.frameDeltaMs = 0;
+         cameraX = FrameRate.cameraX(savedCameraX, alpha);
+         cameraY = FrameRate.cameraY(savedCameraY, alpha);
+         drawLevelAndHud();
+         drawSoftKeyLabels(GameLib.graphics);
+      } finally {
+         FrameRate.endInBetween();
+         GameLib.frameDeltaMs = savedFrameDeltaMs;
+         cameraX = savedCameraX;
+         cameraY = savedCameraY;
+         levelElapsedMs = savedLevelElapsedMs;
+         cameraShakeOffsetX = savedShakeOffsetX;
+         cameraShakeOffsetY = savedShakeOffsetY;
+         cameraShakeElapsedMs = savedShakeElapsedMs;
+         cameraShakeDurationMs = savedShakeDurationMs;
+         letterboxBarHeight = savedLetterboxBarHeight;
+         letterboxState = savedLetterboxState;
+      }
+   }
+
 
    /**
     * Clips drawing to a full-height band of the given width centered on the screen.

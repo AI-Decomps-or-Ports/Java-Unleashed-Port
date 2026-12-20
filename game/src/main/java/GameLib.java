@@ -280,7 +280,11 @@ public abstract class GameLib extends Canvas implements Runnable {
          frameInProgress = false;
 
          while (runState >= RUN_RUNNING) {
-            if (!paused) {
+            // PORT (frame rate): smooth mode paces display frames itself (see FrameRate).
+            FrameRate.applyRequested(System.currentTimeMillis());
+            if (FrameRate.smooth && !paused) {
+               this.runSmoothFrame();
+            } else if (!paused) {
                this.repaint();
                this.serviceRepaints();
                long now = System.currentTimeMillis();
@@ -306,6 +310,48 @@ public abstract class GameLib extends Canvas implements Runnable {
       }
 
       this.shutdown();
+   }
+
+   /**
+    * PORT (frame rate): one pass of the loop in smooth mode. Repaints when a game update is due or
+    * the game draws frames in between updates (paintFrame decides which), then sleeps until the
+    * next display frame, or the next update when nothing is drawn in between.
+    */
+   private void runSmoothFrame() {
+      if (FrameRate.tickDue(System.currentTimeMillis()) || this.drawsInBetween()) {
+         this.repaint();
+         this.serviceRepaints();
+      }
+
+      try {
+         Thread.sleep(FrameRate.sleepMs(System.currentTimeMillis(), this.drawsInBetween()));
+      } catch (Exception e) {
+      }
+
+      this.lastFrameTime = System.currentTimeMillis();
+   }
+
+   /** PORT (frame rate): true while the game draws frames between its updates (Game overrides). */
+   boolean drawsInBetween() {
+      return false;
+   }
+
+   /**
+    * PORT (frame rate): draws a frame between game updates, {@code alpha}/256 of the way from the
+    * previous update to the latest one, without changing the game (Game overrides).
+    */
+   void drawInBetween(int alpha) {
+   }
+
+   /**
+    * PORT (frame rate): drawInBetween for now. A failure there only loses that frame (the game's
+    * state is put back by drawInBetween itself), so it does not stop the game.
+    */
+   private void drawInBetweenNow() {
+      try {
+         this.drawInBetween(FrameRate.alpha(System.currentTimeMillis()));
+      } catch (Exception e) {
+      }
    }
 
    /** Releases the input and text buffers and ends the MIDlet. Inlined by the original's optimizer. */
@@ -347,6 +393,14 @@ public abstract class GameLib extends Canvas implements Runnable {
       }
 
       frameInProgress = true;
+      // PORT (frame rate): in smooth mode, between game updates only an in-between frame is drawn.
+      boolean smooth = FrameRate.smooth;
+      if (smooth && !FrameRate.tickDue(System.currentTimeMillis())) {
+         graphics = paintGraphics = g;
+         this.drawInBetweenNow();
+         frameInProgress = false;
+         return;
+      }
 
       // Snapshot the keys and age them: held keys count up, released keys clear, soft keys
       // release themselves after one frame
@@ -369,6 +423,11 @@ public abstract class GameLib extends Canvas implements Runnable {
          frameDeltaMs = 0;
       }
 
+      // PORT (frame rate): smooth mode gives each update the original's 62 ms (see FrameRate.beginTick).
+      if (smooth) {
+         frameDeltaMs = FrameRate.beginTick(frameStartTime, frameDeltaMs);
+      }
+
       if (frameDeltaMs > 1000) {
          frameDeltaMs = 1000;
       }
@@ -382,6 +441,11 @@ public abstract class GameLib extends Canvas implements Runnable {
          this.onFrame();
       } catch (Exception e) {
          runState = RUN_STOPPED;
+      }
+
+      // PORT (frame rate): show this update the way the frames in between will (interpolated).
+      if (smooth) {
+         this.drawInBetweenNow();
       }
 
       justResumed = false;
