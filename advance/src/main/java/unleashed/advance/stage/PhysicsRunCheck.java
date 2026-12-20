@@ -53,6 +53,11 @@ public final class PhysicsRunCheck {
      * whether the real engine can follow what the crude walker found.
      */
     public static Result run(Stage stage, int maxFrames, List<int[]> route) {
+        return run(stage, maxFrames, route, true);
+    }
+
+    /** As above; {@code boostWhenSlow}: hold BOOST on the ground below 5 px/frame (with a full gauge). */
+    public static Result run(Stage stage, int maxFrames, List<int[]> route, boolean boostWhenSlow) {
         Result res = new Result();
         Tuning t = Tuning.advance();
         Player p = new Player(t);
@@ -141,11 +146,11 @@ public final class PhysicsRunCheck {
                         routeAt = k;
                     }
                 }
-                int[] target = route.get(Math.min(route.size() - 1, routeAt + 8));
+                int[] target = route.get(Math.min(route.size() - 1, routeAt + 1));
                 if (Math.abs(target[0] - cx) > 4 && backOff == 0) {
                     dir = target[0] > cx ? 1 : -1;
                 }
-                if (p.isOnGround() && jumpHold == 0 && dashPhase == 0 && target[1] < cy - 24) {
+                if (p.isOnGround() && flat(p) && jumpHold == 0 && dashPhase == 0 && target[1] < cy - 24 && Math.abs(target[0] - cx) < 48) {
                     jumpHold = 20;
                 }
             }
@@ -163,13 +168,17 @@ public final class PhysicsRunCheck {
                 buttons |= Buttons.BOOST;
                 boostHold--;
             }
+            // Unleashed's day stages are built for the boost: use it to get up to speed on the ground
+            if (boostWhenSlow && p.isOnGround() && Math.abs(p.groundSpeed()) < 5 * 256 && dashPhase == 0) {
+                buttons |= Buttons.BOOST;
+            }
             p.setBoostEnergy(p.boostEnergyMax());
             p.update(buttons, map);
             int x = p.x(), y = p.y();
             if (f % 4 == 0) {
                 res.trail.add(new int[] {x, y, p.layer()});
             }
-            if (p.hasEvent(PlayerEvent.HIT_WALL) && p.isOnGround() && jumpHold == 0 && dashPhase == 0) {
+            if (p.hasEvent(PlayerEvent.HIT_WALL) && p.isOnGround() && flat(p) && jumpHold == 0 && dashPhase == 0) {
                 jumpHold = 18;
             }
             // ---- objects
@@ -257,7 +266,7 @@ public final class PhysicsRunCheck {
                 continue;
             }
             // ---- look ahead: jump at walls and gaps
-            if (p.isOnGround() && jumpHold == 0 && dashPhase == 0) {
+            if (p.isOnGround() && flat(p) && jumpHold == 0 && dashPhase == 0) {
                 boolean wall = false, gap = true;
                 for (int k = 8; k <= 20 && !wall; k += 4) {
                     for (int h = 8; h <= 24; h += 8) {
@@ -271,6 +280,13 @@ public final class PhysicsRunCheck {
                         if (map.solid(x + dir * k, y + d, p.layer()) != CollisionMap.EMPTY) {
                             gap = false;
                         }
+                    }
+                }
+                // A spring or dash panel just ahead does the job itself
+                for (StageObject o : movers) {
+                    if ((o.x - x) * dir >= 0 && Math.abs(o.x - x) <= 48 && Math.abs(o.y - y) <= 32) {
+                        gap = false;
+                        wall = false;
                     }
                 }
                 if ((wall && Math.abs(p.groundSpeed()) < 4 * 256) || gap) {
@@ -344,7 +360,7 @@ public final class PhysicsRunCheck {
         for (int i = 0; i + 2 < sw.size(); i += 3) {
             StageObject in = sw.get(i), out2 = sw.get(i + 2);
             LoopResult best = null;
-            for (int speed = 7; speed <= 11; speed += 2) {
+            for (int speed = 5; speed <= 11; speed += 2) {
                 LoopResult r = runLoop(stage, sw, in, out2, Tuning.q(speed));
                 best = r;
                 if (r.passed) {
@@ -467,6 +483,12 @@ public final class PhysicsRunCheck {
             }
         }
         return at[best] / Math.max(1, at[route.size() - 1]);
+    }
+
+    /** On ground no steeper than about 22 degrees (the bot never jumps off slopes, walls or loops). */
+    private static boolean flat(Player p) {
+        int a = p.angle() & 255;
+        return a <= 16 || a >= 240;
     }
 
     private static boolean overlaps(int[] box, int x, int y, int w, int h) {

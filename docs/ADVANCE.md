@@ -306,3 +306,17 @@ standing on it in the physics engine (feet = top solid row) is at vertex y + 1.
   springs on touch, scripted paths, platform tops, loop shortcuts). `PhysicsRunCheck`: the real
   `Player` with a simple bot, and `runLoops` (every loop run at 7, 9, 11 px per frame).
 - `StageLoaderTest` (advance/src/test) runs all of this when the jar is there and skips otherwise.
+
+### Findings for the physics and the runner (from running the real Player on these maps)
+- 10 of the 11 loops are run by the real Player from a 5-7 px/frame start (`runLoops`); the 11th
+  (level 2, x 31-143) is entered from a spring in mid air and needs the runner (BEHAVIOR_ATTACH).
+- From a standing start SA2's acceleration (8/256) is too slow for these stages: level 5's first
+  loop is 260 px from the start. The stages are built for Unleashed's boost; without it the bot
+  does not make the first loop.
+- Converted spring speeds keep the original's heights, but SA2's air drag (while rising slower
+  than 4 px/frame) eats the distance of flat launches: level 0's (-30, -10) spring before the
+  goal (x 454) sends the player 250 px across a spike pit in the original and lands it in the pit
+  here. Springs and boost rings should launch without air drag (or for a few frames).
+- The bot (`PhysicsRunCheck.run`: hold a direction, jump at walls and gaps on flat ground, boost
+  below 5 px/frame, spin dash / boost / run-up / turn when stuck) is a poor player; the walker
+  is optimistic (it runs any ground path end to end). Read both as rough bounds.

@@ -77,7 +77,7 @@ public final class StageDump {
             Stage stage = StageLoader.isDayStage(level) ? StageLoader.load(level) : StageLoader.loadAny(level);
             long t1 = System.nanoTime();
             ReachabilityWalker.Result r = walk ? new ReachabilityWalker(stage).run() : null;
-            PhysicsRunCheck.Result pr = walk && physicsFrames > 0 ? PhysicsRunCheck.run(stage, physicsFrames, r.route) : null;
+            PhysicsRunCheck.Result pr = walk && physicsFrames > 0 ? PhysicsRunCheck.run(stage, physicsFrames) : null;
             BufferedImage img = render(stage, r, pr);
             File f = new File(outDir, "stage" + level + ".png");
             ImageIO.write(img, "png", f);
