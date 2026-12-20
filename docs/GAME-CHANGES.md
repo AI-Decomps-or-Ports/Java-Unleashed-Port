@@ -3,6 +3,12 @@
 Every change the port makes to the decomp's `src/` (copied into `game/src/main/java/`), with the
 reason. Code changed for the port is marked `PORT (...)` in the source.
 
+## Platform (data files)
+
+| File | Method | What | Why |
+| --- | --- | --- | --- |
+| `GameLib.java` | `openResource(String)` | `"".getClass().getResourceAsStream(path)` became `unleashed.port.Port.host().openResource(path)` | The game's data files are not in the port's jar/APK (no game data is shipped); the platform reads them from the player's own copy of the game. |
+
 ## Frame rate
 
 **What it does.** Smooth 60 or 120 fps (any rate from 20 to 240) during level play, while the game
