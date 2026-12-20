@@ -19,6 +19,7 @@ public final class Bot {
     private int jumpHold, dashPhase, backOff, boostHold, tries;
     private int anchorX, anchorY, anchorFrame, frame;
     private boolean jumpWas;
+    private int launchFrames;
 
     public Bot(AdvanceStage s, List<int[]> route) {
         this.s = s;
@@ -40,7 +41,14 @@ public final class Bot {
                 if (Math.abs(q[0] - x) <= 24 && Math.abs(q[1] - y) <= 32) routeAt = k;
             }
             int[] target = route.get(Math.min(route.size() - 1, routeAt + 2));
-            if (Math.abs(target[0] - x) > 4 && backOff == 0) dir = target[0] > x ? 1 : -1;
+            if (p.hasEvent(unleashed.advance.physics.PlayerEvent.LAUNCHED) || p.hasEvent(unleashed.advance.physics.PlayerEvent.BOUNCED)) {
+                launchFrames = 45;
+                if (p.velX() != 0) dir = p.velX() > 0 ? 1 : -1;
+            }
+            if (launchFrames > 0) launchFrames--;
+            // keep the direction on slopes and loops and while flying from a launcher
+            boolean steer = backOff == 0 && launchFrames == 0 && (!p.isOnGround() || flat(p)) && s.ride() == 0;
+            if (Math.abs(target[0] - x) > 4 && steer) dir = target[0] > x ? 1 : -1;
             if (p.isOnGround() && flat(p) && jumpHold == 0 && dashPhase == 0 && target[1] < y - 24 && Math.abs(target[0] - x) < 48) {
                 jumpHold = 20;
             }

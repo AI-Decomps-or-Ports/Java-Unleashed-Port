@@ -106,7 +106,12 @@ public final class AdvanceStage {
     private int controlLockGoal;
     private final int[] tmp = new int[4];
     private final int[] hit = new int[4];
-    private long debugFpsStamp;
+    /** When set, notable events (launchers, rides, deaths, checkpoints) are added here (desktop testing). */
+    public java.util.List<String> eventLog;
+
+    private void log(String what) {
+        if (eventLog != null) eventLog.add(String.format(java.util.Locale.ROOT, "%6d %-40s at (%d,%d) L%d", frames, what, player.x(), player.y(), player.layer()));
+    }
 
     public AdvanceStage(Stage stage, Tuning tuning, int lives, Sound sound) throws IOException {
         this.stage = stage;
@@ -377,6 +382,7 @@ public final class AdvanceStage {
     }
 
     private void afterDeath() {
+        log("respawn, lives " + lives);
         if (lives > 0) {
             lives--;
             ringCount = 0;
@@ -628,6 +634,7 @@ public final class AdvanceStage {
                         respawnX = t.px();
                         respawnY = t.py();
                         respawnTime = timeFrames;
+                        log("checkpoint");
                         respawnLeft = player.facingLeft();
                         sfx(Extras.SFX_ITEM);
                     }
@@ -654,6 +661,7 @@ public final class AdvanceStage {
                         if (fx >= o.x - w / 2 && fx <= o.x + w / 2 && fy >= o.y - h - 2 && fy <= o.y) {
                             player.kill();
                             deadFrames = 0;
+                            log("deadly floor/pit #" + t.index);
                         }
                     }
                     break;
@@ -735,6 +743,7 @@ public final class AdvanceStage {
         }
         t.cooldown = 20;
         sfx(Extras.SFX_SPRING);
+        log(o.kind + " #" + t.index + " v" + v + " (" + o.param(0, 0) + "," + o.param(1, 0) + ")@" + o.x + "," + o.y);
     }
 
     /** The original's player animation for a spring variant (Actor.initTypeParams, TYPE_LAUNCHER). */
@@ -761,6 +770,7 @@ public final class AdvanceStage {
         } else {
             player.kill();
             deadFrames = 0;
+            log("killed (no rings)");
         }
     }
 
@@ -849,6 +859,7 @@ public final class AdvanceStage {
             air -= 1000 / 60;
             if (air < 0) {
                 air = 0;
+                log("drowned");
                 player.kill();
                 deadFrames = 0;
             }
@@ -889,6 +900,7 @@ public final class AdvanceStage {
                     int gi = o.param(1, -1);
                     if (gi >= 0 && gi < stage.groundPaths().size()) {
                         ride = RIDE_ATTACH;
+                        log("attach path " + gi);
                         ridePath = stage.groundPaths().get(gi);
                         rideAt = 0;
                         double sp = Math.hypot(player.velX(), player.velY()) / 256.0;
@@ -904,6 +916,7 @@ public final class AdvanceStage {
 
     private void startPathRide(int index, int kind, double at) {
         StagePath p = paths.get(index);
+        log("ride " + kind + " path " + index + " at " + (int) at);
         ride = kind;
         ridePath = p;
         rideAt = at;
@@ -957,7 +970,10 @@ public final class AdvanceStage {
                 rideAt += rideSpeed;
                 if (rideAt <= 0 || rideAt >= len) {
                     rideAt = Math.max(0, Math.min(len, rideAt));
-                    endRide(ux * rideSpeed, uy * rideSpeed);
+                    // leave a few pixels above the end, so ground (or a one-way band) right there is landed on
+                    double[] end = pointAt(p, rideAt);
+                    player.setAirborne((int) Math.round(end[0] * 256), (int) Math.round((end[1] - 3) * 256), 0, 0, false);
+                    endRide(ux * rideSpeed, Math.min(uy * rideSpeed, 0.5));
                     return;
                 }
                 double[] pt = pointAt(p, rideAt);

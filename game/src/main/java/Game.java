@@ -1950,6 +1950,8 @@ public final class Game extends GameLib implements Constants {
             stopPrimarySound(CHANNEL_MUSIC);
             releasePrimarySound(CHANNEL_MUSIC);
             requestedLoadKind = LOAD_NONE;
+            // PORT (advance): a day stage in Advance mode starts the Advance engine (does nothing in Classic)
+            AdvanceHooks.onLevelEnter(levelIndex, timeTrialMode, Actor.player != null ? Actor.player.params[14] : 3, soundEnabled);
          }
 
          if (phase == PHASE_UPDATE) {
@@ -1957,8 +1959,10 @@ public final class Game extends GameLib implements Constants {
                ensureLevelMusic();
             }
 
-            this.updateLevelFrame();
-            ExtrasHooks.afterLevelUpdate(); // PORT (extras): sound effect events, ghost recording
+            if (!AdvanceHooks.levelUpdate()) { // PORT (advance): the Advance stage replaces the level update
+               this.updateLevelFrame();
+               ExtrasHooks.afterLevelUpdate(); // PORT (extras): sound effect events, ghost recording
+            }
          }
 
          if (phase == PHASE_DRAW) {
@@ -3086,6 +3090,10 @@ public final class Game extends GameLib implements Constants {
     * first two frames after a level starts.
     */
    private static void drawLevelAndHud() {
+      if (AdvanceHooks.drawLevel(GameLib.graphics)) { // PORT (advance): the Advance stage draws itself
+         return;
+      }
+
       if (levelDrawWarmupCounter == 0) {
          levelDrawWarmupCounter = 1;
       }
@@ -4091,6 +4099,10 @@ public final class Game extends GameLib implements Constants {
 
    /** PORT (frame rate): true when the level is in play and can be drawn between updates. */
    final boolean drawsInBetween() {
+      if (AdvanceHooks.active()) { // PORT (advance): the Advance stage draws every display frame
+         return AdvanceHooks.drawsInBetween();
+      }
+
       return FrameRate.captured
          && gameState == STATE_LEVEL
          && !stateEntryPending
@@ -4108,6 +4120,11 @@ public final class Game extends GameLib implements Constants {
     * nothing while drawsInBetween is false (the screen keeps the update's own drawing).
     */
    final void drawInBetween(int alpha) {
+      if (AdvanceHooks.drawInBetween(GameLib.graphics)) { // PORT (advance): one Advance display frame
+         drawSoftKeyLabels(GameLib.graphics);
+         return;
+      }
+
       if (!this.drawsInBetween()) {
          return;
       }
@@ -4403,6 +4420,7 @@ public final class Game extends GameLib implements Constants {
 
    /** Runs one step of LOAD_UNLOAD_LEVEL (the step number is in screenStepOrScrollY). */
    private static void unloadLevelStep() {
+      AdvanceHooks.release(); // PORT (advance): the level is left
       if (screenStepOrScrollY == 1) {
          levelActorData = null;
          stopLevelTask();
@@ -5917,6 +5935,7 @@ public final class Game extends GameLib implements Constants {
 
    /** Called by the system when a key goes down: sets its KEYMASK_ bit. */
    protected final void keyPressed(int keyCode) {
+      AdvanceHooks.key(keyCode, true); // PORT (advance): the Advance stage reads its own keys
       rawKeyMask = rawKeyMask | mapKeyCodeToMask(keyCode);
    }
 
@@ -5929,6 +5948,7 @@ public final class Game extends GameLib implements Constants {
     * key's bit (at the end of the frame if the key was not seen yet, so short presses count).
     */
    protected final void keyReleased(int keyCode) {
+      AdvanceHooks.key(keyCode, false); // PORT (advance)
       debugKeyHistory[debugKeyHistoryIndex] = keyCode - KEY_NUM0;
       if (keyCode == KEY_POUND) {
          debugCodeSubmitPending = true;
@@ -7494,5 +7514,44 @@ public final class Game extends GameLib implements Constants {
    /** Extras: a time as the game's records show it. */
    static String extrasFormatTime(long timeMs) {
       return formatRecordTime(timeMs);
+   }
+
+   // ---------------------------------------------------------------------------------------
+   // Advance mode (port addition, not original code): accessors for AdvanceHooks, which runs the
+   // day stages on the Advance engine (docs/GAME-CHANGES.md, "Advance mode").
+   // ---------------------------------------------------------------------------------------
+
+   /** Advance: level play is on (no state change on its way). */
+   static boolean advanceInLevelPlay() {
+      return gameState == STATE_LEVEL && !stateEntryPending && !stateChangePending;
+   }
+
+   /**
+    * Advance: copies the Advance stage's clock, rings, lives and position into the game, for the
+    * results, the saves and the second screen's status, as if the original had played them.
+    */
+   static void advanceMirror(long timeMs, int rings, int lives, int x, int y) {
+      levelElapsedMs = Math.min(timeMs, 599000L);
+      Player p = Actor.player;
+      if (p != null) {
+         p.params[13] = Math.min(rings, 999);
+         p.params[14] = lives;
+         p.xFixed = x << 8;
+         p.yFixed = y << 8;
+      }
+   }
+
+   /** Advance: the trick bonus counts (enemies destroyed, item boxes broken). */
+   static void advanceScore(int enemies, int items) {
+      scoredEnemyDefeatCount = enemies;
+      scoredRewardPickupCount = items;
+   }
+
+   /** Advance: Quit in the Advance pause overlay, as the pause menu's "main menu? yes". */
+   static void advanceQuitToMenu() {
+      requestedLoadKind = LOAD_UNLOAD_LEVEL;
+      deferredGameState = STATE_MAIN_MENU;
+      restartMenuMusic = 1;
+      requestGameState(STATE_LOADING);
    }
 }

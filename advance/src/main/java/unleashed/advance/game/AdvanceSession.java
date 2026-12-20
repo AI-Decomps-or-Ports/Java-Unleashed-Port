@@ -31,10 +31,21 @@ public final class AdvanceSession implements Gameplay.DayStage {
     private int alpha = 256;
     private final Art art;
     private boolean quit;
+    /** Desktop testing ({@code -Dunleashed.advance.test=goal|fail|bot}): skip to the goal, lose every life, or let the bot play. */
+    private final String test;
+    private Bot bot;
 
     public AdvanceSession(Stage stage, Tuning tuning, int lives, AdvanceStage.Sound sound) throws IOException {
         this.stage = new AdvanceStage(stage, tuning, lives, sound);
         this.art = this.stage.art();
+        String t = null;
+        try {
+            t = System.getProperty("unleashed.advance.test");
+        } catch (SecurityException e) {
+            t = null;
+        }
+        this.test = t;
+        if ("bot".equals(test)) bot = new Bot(this.stage, null);
     }
 
     /** Builds level {@code level} from the game files (the game's host or GameData's). */
@@ -73,7 +84,14 @@ public final class AdvanceSession implements Gameplay.DayStage {
             menu = 0;
             return;
         }
-        stage.step(b & 0x7F);
+        if (test != null && stage.frames() == 120) {
+            if (test.equals("goal")) {
+                unleashed.advance.stage.StageObject g = stage.stage().first(unleashed.advance.stage.StageObject.Kind.GOAL);
+                if (g != null) stage.teleport((g.param(0, 0) + g.param(2, 0)) / 2, g.param(3, 0) - 2);
+            }
+        }
+        if ("fail".equals(test) && stage.frames() % 150 == 100) stage.killForTest();
+        stage.step(bot != null ? bot.buttons() : b & 0x7F);
         if (stage.status() != AdvanceStage.RUNNING && status == Gameplay.RUNNING) {
             status = stage.status();
         }

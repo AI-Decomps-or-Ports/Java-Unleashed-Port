@@ -45,7 +45,7 @@ final class AdvanceRun {
                 case "--jar": case "--data": jar = args[++i]; break;
                 case "--level": level = Integer.parseInt(args[++i]); break;
                 case "--script": script = args[++i]; break;
-                case "--bot": break;
+                case "--bot": case "--log": break;
                 case "--bot-route": route = true; break;
                 case "--out": out = args[++i]; break;
                 case "--frames": maxFrames = Integer.parseInt(args[++i]); break;
@@ -72,6 +72,7 @@ final class AdvanceRun {
         unleashed.port.Extras.sounds = e -> log.add(unleashed.port.Extras.SFX_NAMES[e]);
         unleashed.port.Extras.soundEffects = true;
         AdvanceStage stage = session.stage();
+        if (hasArg(args, "--log")) stage.eventLog = new ArrayList<>();
         if (startX >= 0) teleport(stage, startX, startY);
         Bot bot = null;
         List<Script.Step> steps = null;
@@ -90,7 +91,9 @@ final class AdvanceRun {
         int deaths = 0, lastLives = stage.lives();
         int maxX = 0;
         long t0 = System.nanoTime();
-        for (int f = 0; f < maxFrames && session.status() == Gameplay.RUNNING; f++) {
+        List<int[]> trail = new ArrayList<>();
+        for (int f = 0; f < maxFrames && session.status() == Gameplay.RUNNING && stage.status() == AdvanceStage.RUNNING; f++) {
+            if (f % 4 == 0) trail.add(new int[] {stage.player().x(), stage.player().y(), stage.player().layer()});
             if (steps != null) {
                 while (step < steps.size() && steps.get(step).time * 60 <= f) {
                     Script.Step s = steps.get(step++);
@@ -123,14 +126,22 @@ final class AdvanceRun {
         save(img, new File(outDir, "last.png"), sheetImgs, sheetNames, "last", sheet);
         double secs = (System.nanoTime() - t0) / 1e9;
         Player p = stage.player();
-        String st = session.status() == Gameplay.CLEARED ? "CLEARED" : session.status() == Gameplay.FAILED ? "FAILED" : "running";
+        int status = stage.status() != AdvanceStage.RUNNING ? stage.status() : session.status();
+        String st = status == Gameplay.CLEARED ? "CLEARED" : status == Gameplay.FAILED ? "FAILED" : "running";
         System.out.printf(Locale.ROOT, "level %d %s: %s after %d updates (%.1f s game time, %.1f s to compute), time %s, rings %d, lives %d (deaths %d), enemies %d, items %d, end (%d,%d), max x %d%n",
                 level, stage.stage().name(), st, stage.frames(), stage.frames() / 60.0, secs, fmt(stage.timeMs()), stage.rings(), stage.lives(), deaths,
                 stage.enemies(), stage.items(), p.x(), p.y(), maxX);
         java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
         for (String s : log) counts.merge(s, 1, Integer::sum);
         System.out.println("  sounds: " + counts);
+        if (stage.eventLog != null) for (String e : stage.eventLog) System.out.println("  " + e);
+        writeTrail(stage, trail, new File(outDir, "trail.png"));
         if (sheet && !sheetImgs.isEmpty()) writeSheet(sheetImgs, sheetNames, new File(outDir, "sheet.png"));
+    }
+
+    private static boolean hasArg(String[] args, String a) {
+        for (String s : args) if (s.equals(a)) return true;
+        return false;
     }
 
     private static void teleport(AdvanceStage stage, int x, int y) throws Exception {
@@ -154,6 +165,22 @@ final class AdvanceRun {
             sheet.add(b);
             names.add(label);
         }
+    }
+
+    /** The whole stage (StageDump's picture) with the run's trail: orange on layer 0, green on layer 1. */
+    static void writeTrail(AdvanceStage stage, List<int[]> trail, File f) throws Exception {
+        BufferedImage img = StageDump.render(stage.stage(), null, null);
+        Graphics2D g = img.createGraphics();
+        for (int i = 0; i < trail.size(); i++) {
+            int[] t = trail.get(i);
+            g.setColor(t[2] == 0 ? new Color(255, 140, 0) : new Color(40, 255, 40));
+            g.fillRect(t[0] - 1, t[1] - 1, 3, 3);
+            if (i % 150 == 0) {
+                g.setColor(Color.WHITE);
+                g.drawString("" + i * 4 / 60 + "s", t[0] + 3, t[1] - 3);
+            }
+        }
+        ImageIO.write(img, "png", f);
     }
 
     static void writeSheet(List<BufferedImage> imgs, List<String> names, File f) throws Exception {
