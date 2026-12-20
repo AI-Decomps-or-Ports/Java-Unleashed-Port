@@ -39,8 +39,13 @@ final class Camera {
         prevY = y;
     }
 
+    /**
+     * Largest look-ahead: three eighths of the view (66 px on the original 176-pixel screen, 198 at
+     * 528), so at the 10 px per update boost at least about 15 updates (a quarter second) of track
+     * are visible ahead on the narrow screen and half a second on the wide one.
+     */
     private int maxLead() {
-        return Math.max(24, viewW / 4);
+        return Math.max(24, viewW * 3 / 8);
     }
 
     private int targetX(int px) {
@@ -57,10 +62,12 @@ final class Camera {
         // look-ahead: SA2 eases the offset toward a value proportional to the speed
         int max = maxLead() << 8;
         int want = Math.max(-max, Math.min(max, vx * 16));
-        lead += (want - lead) / 24;
+        // speeding up (boost, dash panels): reach the new look-ahead twice as fast as when it shrinks
+        boolean growing = Math.abs(want) > Math.abs(lead) && (want ^ lead) >= 0 || lead == 0;
+        lead += (want - lead) / (growing ? 12 : 24);
         int tx = targetX(px);
         int dx = tx - x;
-        int maxStep = Math.max(16, Math.abs(vx >> 8) + 4);
+        int maxStep = Math.max(16, Math.abs(vx >> 8) + 6);
         x += Math.max(-maxStep, Math.min(maxStep, dx));
         // vertical
         int wantPan = 0;

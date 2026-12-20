@@ -1473,6 +1473,8 @@ public final class AdvanceStage {
     double rideSpeed() { return rideSpeed; }
     boolean hasShield() { return shield; }
     int cameraX() { return camera.x; }
+    /** The camera's left edge (tools). */
+    public int cameraXForTools() { return camera.x; }
     int cameraY() { return camera.y; }
     /** The original animation Sonic shows (debug and tests). */
     int sonicAnim() { return skin instanceof OriginalSonicSkin ? ((OriginalSonicSkin) skin).anim() : -1; }

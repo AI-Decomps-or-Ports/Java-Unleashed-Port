@@ -41,6 +41,7 @@ final class AdvanceRun {
         boolean route = false, sheet = false, perf = false;
         long drawNs = 0, stepNs = 0, worstDraw = 0;
         int drawn = 0;
+        List<Integer> aheadFrames = new ArrayList<>();
         long[] drawTimes = new long[maxFramesCap()];
         List<Integer> shots = new ArrayList<>();
         int startX = -1, startY = -1;
@@ -130,6 +131,16 @@ final class AdvanceRun {
                 long d = System.nanoTime() - a;
                 if (f >= 120) { drawNs += d; worstDraw = Math.max(worstDraw, d); if (drawn < drawTimes.length) drawTimes[drawn] = d; drawn++; }
             }
+            if (perf) {
+                // camera: how many updates of running are visible ahead at boost speeds
+                session.draw(g, w, h, 256);
+                int vx = stage.player().isOnGround() ? stage.player().groundSpeed() : stage.player().velX();
+                if (Math.abs(vx) >= 8 * 256 && stage.ride() == 0) {
+                    int camX = stage.cameraXForTools();
+                    int ahead = vx > 0 ? camX + w - stage.player().x() : stage.player().x() - camX;
+                    aheadFrames.add(ahead * 256 / Math.abs(vx));
+                }
+            }
             if (stage.lives() < lastLives) deaths++;
             lastLives = stage.lives();
             maxX = Math.max(maxX, stage.player().x());
@@ -148,6 +159,11 @@ final class AdvanceRun {
         System.out.printf(Locale.ROOT, "level %d %s: %s after %d updates (%.1f s game time, %.1f s to compute), time %s, rings %d, lives %d (deaths %d), enemies %d, items %d, end (%d,%d), max x %d%n",
                 level, stage.stage().name(), st, stage.frames(), stage.frames() / 60.0, secs, fmt(stage.timeMs()), stage.rings(), stage.lives(), deaths,
                 stage.enemies(), stage.items(), p.x(), p.y(), maxX);
+        if (perf && !aheadFrames.isEmpty()) {
+            java.util.Collections.sort(aheadFrames);
+            System.out.printf(Locale.ROOT, "  look-ahead at >= 8 px/update (%d updates): min %d updates, 10%% %d, median %d%n", aheadFrames.size(),
+                    aheadFrames.get(0), aheadFrames.get(aheadFrames.size() / 10), aheadFrames.get(aheadFrames.size() / 2));
+        }
         if (perf && drawn > 0) {
             long[] dt = java.util.Arrays.copyOf(drawTimes, Math.min(drawn, drawTimes.length));
             java.util.Arrays.sort(dt);
