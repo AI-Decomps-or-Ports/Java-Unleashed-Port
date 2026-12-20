@@ -7,6 +7,20 @@ plugins { id 'com.android.application' }
 // contains the game code.
 def withGame = (findProperty('withGame') ?: 'true').toString().toBoolean()
 
+// The git commit the app is built from (shown on the CREDITS screen), or "unknown" without git
+// (a source archive, a machine without git).
+def gitCommit = 'unknown'
+try {
+    def out = providers.exec {
+        commandLine 'git', 'rev-parse', '--short=7', 'HEAD'
+        workingDir rootDir
+        ignoreExitValue true
+    }.standardOutput.asText.get().trim()
+    if (out ==~ /[0-9a-f]{4,40}/) gitCommit = out
+} catch (Exception ignored) {
+    // no git here
+}
+
 android {
     namespace 'unleashed.android'
     compileSdk 35
@@ -17,6 +31,7 @@ android {
         targetSdk 35
         versionCode 1
         versionName '0.1'
+        buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
     }
 
     // Two apps from the same code, installable side by side (docs/ADVANCE.md):
