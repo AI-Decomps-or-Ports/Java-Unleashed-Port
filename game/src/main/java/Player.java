@@ -1615,19 +1615,19 @@ final class Player extends Actor {
       }
    }
 
-   /** Keeps this player inside the update area when params[P_KEEP_IN_UPDATE_RECT] asks for it, then applies the camera region's bounds. Inlined by the original's optimizer. */
+   /** Keeps this player inside the update area when params[P_KEEP_IN_UPDATE_RECT] asks for it, then applies the camera region's bounds. Inlined by the original's optimizer. Widescreen: the original's 176-pixel view (Game.logicViewRect), not the wider picture. */
    private void keepInsideUpdateRect() {
       if (super.params[P_KEEP_IN_UPDATE_RECT] == 1) {
-         if (super.xFixed < Game.updateRect[0] + TILE_SIZE_FIXED) {
-            super.xFixed = Game.updateRect[0] + TILE_SIZE_FIXED;
-         } else if (super.xFixed > Game.updateRect[2] - TILE_SIZE_FIXED) {
-            super.xFixed = Game.updateRect[2] - TILE_SIZE_FIXED;
+         if (super.xFixed < Game.logicViewRect[0] + TILE_SIZE_FIXED) {
+            super.xFixed = Game.logicViewRect[0] + TILE_SIZE_FIXED;
+         } else if (super.xFixed > Game.logicViewRect[2] - TILE_SIZE_FIXED) {
+            super.xFixed = Game.logicViewRect[2] - TILE_SIZE_FIXED;
          }
 
-         if (super.bbox[1] < Game.updateRect[1]) {
-            super.yFixed += (Game.updateRect[1] - super.bbox[1]);
-         } else if (super.bbox[3] > Game.updateRect[3]) {
-            super.yFixed -= (super.bbox[3] - Game.updateRect[3]);
+         if (super.bbox[1] < Game.logicViewRect[1]) {
+            super.yFixed += (Game.logicViewRect[1] - super.bbox[1]);
+         } else if (super.bbox[3] > Game.logicViewRect[3]) {
+            super.yFixed -= (super.bbox[3] - Game.logicViewRect[3]);
          }
       }
 

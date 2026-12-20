@@ -190,15 +190,33 @@ public abstract class GameLib extends Canvas implements Runnable {
       this.lastFrameTime = lastUpdateTime;
    }
 
+   /** Widescreen: the original screen width, and the narrowest the port allows. */
+   static final int BASE_SCREEN_WIDTH = 176;
+   /** Widescreen: the widest screen the port allows (about 2.4:1 at 220 lines). */
+   static final int MAX_SCREEN_WIDTH = 528;
+
    /**
-    * Starts the game loop thread (once): fixes the screen size at 176 x 220, makes the key
-    * arrays and seeds the random generator with the time.
+    * Widescreen: the screen width to use for a canvas {@code width} pixels wide: 176 for 0 or
+    * less (size not known), otherwise the width kept within 176 to MAX_SCREEN_WIDTH.
+    */
+   static int chooseScreenWidth(int width) {
+      if (width <= 0) {
+         return BASE_SCREEN_WIDTH;
+      }
+      return Math.min(Math.max(width, BASE_SCREEN_WIDTH), MAX_SCREEN_WIDTH);
+   }
+
+   /**
+    * Starts the game loop thread (once): fixes the screen size, makes the key
+    * arrays and seeds the random generator with the time. The original fixed the size at
+    * 176 x 220; for widescreen the width comes from the canvas (176 to MAX_SCREEN_WIDTH) and the
+    * height stays 220.
     */
    protected final void startGameLoop() {
       if (runState >= RUN_RUNNING) {
           return;
       }
-      screenWidth = 176;
+      screenWidth = chooseScreenWidth(this.getWidth());
       screenHeight = 220;
       keysThisFrame = new byte[GAME_KEY_COUNT];
       keysLive = new byte[GAME_KEY_COUNT];
@@ -250,10 +268,12 @@ public abstract class GameLib extends Canvas implements Runnable {
       this.resume();
    }
 
-   /** Called by the system when the canvas size changes: records the new size. */
+   /**
+    * Called by the system when the canvas size changes. The original recorded the new size; for
+    * widescreen the size chosen in startGameLoop stays (the level view, tile buffers and actor
+    * lists are sized from it), so this does nothing.
+    */
    public void sizeChanged(int width, int height) {
-      screenWidth = width;
-      screenHeight = height;
    }
 
    /** Makes this canvas the current displayable, in full-screen mode. */
