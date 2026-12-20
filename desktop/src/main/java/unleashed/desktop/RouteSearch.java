@@ -330,7 +330,15 @@ final class RouteSearch {
             }
             if (it % 5000 == 0) {
                 int maxCp = 0;
-                for (Cell c : cells) maxCp = Math.max(maxCp, c.cp);
+                long union = 0;
+                for (Cell c : cells) { maxCp = Math.max(maxCp, c.cp); union |= c.s.checkpointMask(null); }
+                if (it % 20000 == 0) {
+                    List<int[]> xy = new ArrayList<>();
+                    cells.get(0).s.checkpointMask(xy);
+                    StringBuilder cb = new StringBuilder("  checkpoints never touched:");
+                    for (int k = 0; k < xy.size(); k++) if ((union >> k & 1) == 0) cb.append(" (").append(xy.get(k)[0]).append(',').append(xy.get(k)[1]).append(')');
+                    System.out.println(cb);
+                }
                 System.out.printf(Locale.ROOT, "  iter %d: %d cells, max x %d, checkpoints %d, %d s%n", it, cells.size(), maxX, maxCp, (System.currentTimeMillis() - t0) / 1000);
             }
         }

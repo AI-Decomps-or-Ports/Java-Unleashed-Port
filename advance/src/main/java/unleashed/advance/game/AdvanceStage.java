@@ -783,11 +783,14 @@ public final class AdvanceStage {
                     if (t.state == 0 && t.touches(hl, ht, hw, hh, 0)) breakBox(t);
                     break;
                 case CHECKPOINT:
-                    if (t.state == 0 && Math.abs(fx - t.px()) <= 20 && fy <= t.py() + 4 && fy >= t.py() - 56) {
+                    // the original touches its sprite's box (Actor contact); without one, 20 px around its base
+                    boolean onCp = t.bw > 0 && t.bh > 0 ? t.touches(hl, ht, hw, hh, 0)
+                            : Math.abs(fx - t.px()) <= 20 && fy <= t.py() + 4 && fy >= t.py() - 56;
+                    if (t.state == 0 && onCp) {
                         t.state = 1;
                         t.setAnim(1, true);
                         respawnX = t.px();
-                        respawnY = t.py();
+                        respawnY = t.bh > 0 ? t.py() + t.by + t.bh - 1 : t.py(); // the post's foot
                         respawnTime = timeFrames;
                         log("checkpoint");
                         respawnLeft = player.facingLeft();
@@ -1545,6 +1548,19 @@ public final class AdvanceStage {
         for (Thing t : things) if (t.o.kind == Kind.CHECKPOINT && t.state != 0) n++;
         return n;
     }
+    /** Which checkpoints are touched, one bit each in stage order, with their positions in {@code xy} (tools). */
+    public long checkpointMask(java.util.List<int[]> xy) {
+        long m = 0;
+        int i = 0;
+        for (Thing t : things) {
+            if (t.o.kind != Kind.CHECKPOINT) continue;
+            if (xy != null) xy.add(new int[] {t.o.x, t.o.y});
+            if (t.state != 0) m |= 1L << i;
+            i++;
+        }
+        return m;
+    }
+
     /** Checkpoints in the stage. */
     public int checkpointCount() {
         int n = 0;
