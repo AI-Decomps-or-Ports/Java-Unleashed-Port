@@ -773,4 +773,33 @@ public class PlayerTest {
         assertTrue(p.centerX() < 400);
         assertTrue(maxX < 500);
     }
+
+    @Test
+    public void attachesToSteepCeilingButBonksFlatOne() {
+        int c = 300, r = 100;
+        ShapeMap m = new ShapeMap(600, 600);
+        m.rect(0, 0, 600, 600, CollisionMap.SOLID);
+        m.fill(ShapeMap.BOTH, CollisionMap.EMPTY, 0, 0, 600, 600, (x, y) -> {
+            double dx = x + 0.5 - c, dy = y + 0.5 - c;
+            return dx * dx + dy * dy < (double) r * r;
+        });
+        // steep: hits the upper-right quarter where it is still more wall than ceiling
+        setup(m, c, c + r);
+        p.bounce(Tuning.q(5.0), -Tuning.q(10.0), false);
+        boolean attached = false;
+        for (int i = 0; i < 40 && !attached; i++) {
+            step(0);
+            attached = p.isOnGround() && p.angle() > 64 && p.angle() < 128;
+        }
+        assertTrue(attached);
+        assertTrue("runs on up the curve, gs " + p.groundSpeed(), p.groundSpeed() > 0);
+        // flatter: a head bump
+        setup(m, c, c + r);
+        p.bounce(Tuning.q(2.0), -Tuning.q(10.0), false);
+        boolean bonk = false;
+        for (int i = 0; i < 40 && !bonk; i++) { step(0); bonk = p.hasEvent(PlayerEvent.HIT_CEILING); }
+        assertTrue(bonk);
+        assertFalse(p.isOnGround());
+        assertTrue(p.velY() >= 0);
+    }
 }
