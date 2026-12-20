@@ -160,7 +160,8 @@ JVM, and compares the frame count, a hash over all frame hashes and the frame on
 with `expected-hashes.txt`. A failure says from which second on the frames differ and how to reproduce
 the run. It skips without the game jar (`-Dunleashed.gameJar=`, `UNLEASHED_GAME_JAR`, or
 /home/claude/gamefiles/game.jar), as on CI. After an intended change to what Classic draws, regenerate
-the hashes with `gradle :desktop:test -PregenHashes` and commit the file.
+the hashes with `gradle :desktop:test -PregenHashes` and commit the file. The same test class also runs lv1.txt twice in
+Advance mode and checks the two runs give the same frames (no stored hashes, as Advance changes often).
 
 Checked against the retail jar in FreeJ2ME (play.sh with lv1.txt, frames matched with
 `match_frames.py`): the title, main menu, story and controls screens are pixel-identical to frames of

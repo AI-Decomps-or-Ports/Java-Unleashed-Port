@@ -30,7 +30,8 @@ import org.junit.Test;
  * <p>Needs the player's game jar ({@code -Dunleashed.gameJar=...}, {@code UNLEASHED_GAME_JAR}, or
  * /home/claude/gamefiles/game.jar); skipped without it (CI). Each run is its own JVM (the game keeps
  * its state in static fields). Regenerate the expected hashes after an intended change to what
- * Classic draws: {@code gradle :desktop:test -PregenHashes}.
+ * Classic draws: {@code gradle :desktop:test -PregenHashes}. Also checks that Advance mode runs are
+ * repeatable on the fixed clock ({@link #advanceRunsAreRepeatable}).
  */
 public class ClassicRegressionTest {
     /** name, script resource, extra runner arguments. */
@@ -64,7 +65,7 @@ public class ClassicRegressionTest {
         Assume.assumeTrue("game jar not available (" + jar + ")", jar.isFile());
         Map<String, Summary> actual = new LinkedHashMap<>();
         for (String[] run : RUNS) {
-            actual.put(run[0], run(run[0], run[1], run[2]));
+            actual.put(run[0], run(run[0], run[1], "classic", run[2]));
         }
         if (regen) {
             write(expectedFile, actual);
@@ -92,8 +93,23 @@ public class ClassicRegressionTest {
         }
     }
 
+    /**
+     * Advance mode changes often, so it has no stored hashes; but its runs must be repeatable too
+     * (the fixed clock covers the Advance stage's time): the same script twice gives the same frames.
+     */
+    @Test
+    public void advanceRunsAreRepeatable() throws Exception {
+        Assume.assumeTrue("game jar not available (" + jar + ")", jar.isFile());
+        Assume.assumeFalse("regenerating the Classic hashes", regen);
+        Summary a = run("advance-a", "lv1.txt", "advance", "");
+        Summary b = run("advance-b", "lv1.txt", "advance", "");
+        if (!a.equals(b)) {
+            fail("two fixed-clock runs of lv1.txt in Advance mode differ: " + a.describeDifference(b));
+        }
+    }
+
     /** Runs one script in a new JVM and summarizes its --hashes file. */
-    static Summary run(String name, String scriptResource, String extraArgs) throws Exception {
+    static Summary run(String name, String scriptResource, String gameplay, String extraArgs) throws Exception {
         File dir = Files.createTempDirectory("regression-" + name).toFile();
         try {
             File script = new File(dir, scriptResource);
@@ -110,7 +126,7 @@ public class ClassicRegressionTest {
                     "-cp", System.getProperty("java.class.path"),
                     DesktopMain.class.getName(),
                     "--jar", jar.getPath(),
-                    "--gameplay", "classic",
+                    "--gameplay", gameplay,
                     "--fixed-clock",
                     "--script", script.getPath(),
                     "--out", new File(dir, "shots").getPath(),
