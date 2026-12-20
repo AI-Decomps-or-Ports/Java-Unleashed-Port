@@ -1,0 +1,371 @@
+package unleashed.advance.stage;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A crude route check, not physics: is the goal reachable from the start over the collision
+ * map? It explores standing spots on a 4 px grid with simple moves:
+ * walk left/right one step with up to 10 px step-up / 24 px step-down (slopes), fall straight
+ * down, a fixed set of jump arcs in the original's units (jump speed 20 px per 62 ms tick,
+ * gravity 2 px/tick², so about 100 px high; run speed up to 12 px/tick), and the
+ * stage's own movers: springs, boost rings and dash panels throw the walker along their launch
+ * vector, scripted paths (rails, corkscrews, water runs) carry it from one end to the other,
+ * layer switches change its layer, and a loop can be run (its LAYER_SWITCH top flips the layer).
+ *
+ * <p>The body is a 14 x 30 px box above the feet point (feet centre, y down). Ground is any
+ * non-EMPTY pixel just under the feet on the current layer; TOP_ONLY never blocks the body.
+ * Progress is measured along the route as the best "closeness" to the goal reached, with
+ * {@link Result#reachedGoal} when the feet enter the goal region.
+ */
+public final class ReachabilityWalker {
+    static final int GRID = 4;
+    private static final boolean DEBUG = Boolean.getBoolean("walker.debug");
+    static final int BODY_W = 14, BODY_H = 30;
+    static final int STEP_UP = 10, STEP_DOWN = 24;
+    /** Gravity in px per tick per tick (Player.GRAVITY 512 in 8.8 fixed). */
+    static final double G = 2.0;
+
+    public static final class Result {
+        public boolean reachedGoal;
+        /**
+         * Fraction 0..1 of the route's waypoints reached: the checkpoints and the goal (a waypoint
+         * counts when a visited spot is within 48 px of it). 1 when the goal region is reached.
+         */
+        public double progress;
+        /** Waypoints (x, y) and whether each was reached. */
+        public final List<int[]> waypoints = new ArrayList<int[]>();
+        public boolean[] waypointReached;
+        public int closestX, closestY;
+        public int visited;
+        /** Some of the spots visited (for drawing), every few states. */
+        public final List<int[]> trace = new ArrayList<int[]>();
+        /** Feet positions of the path from the start to the closest spot. */
+        public final List<int[]> route = new ArrayList<int[]>();
+    }
+
+    private final Stage stage;
+    private final CollisionMap map;
+    private final int gw, gh;
+    /** Visited states: (gx, gy, layer). Parent pointers for the route. */
+    private final int[] parent;
+    /** Exact feet position of each visited state (the grid cell only identifies it). */
+    private final int[] exactX, exactY;
+    private final StageObject goal;
+    private final List<StageObject> movers = new ArrayList<StageObject>();
+    private final List<StageObject> switches = new ArrayList<StageObject>();
+
+    public ReachabilityWalker(Stage stage) {
+        this.stage = stage;
+        this.map = stage.collision();
+        this.gw = map.width() / GRID + 1;
+        this.gh = map.height() / GRID + 1;
+        this.parent = new int[gw * gh * 2];
+        java.util.Arrays.fill(parent, -2);
+        this.exactX = new int[parent.length];
+        this.exactY = new int[parent.length];
+        this.goal = stage.first(StageObject.Kind.GOAL);
+        for (StageObject o : stage.objects()) {
+            switch (o.kind) {
+                case SPRING:
+                case BOOST_RING:
+                case DASH_PANEL:
+                    movers.add(o);
+                    break;
+                case LAYER_SWITCH:
+                    switches.add(o);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    public Result run() {
+        Result res = new Result();
+        StageObject start = stage.first(StageObject.Kind.PLAYER_START);
+        if (start == null || goal == null) {
+            return res;
+        }
+        int gx0 = (goal.params[0] + goal.params[2]) / 2, gy0 = (goal.params[1] + goal.params[3]) / 2;
+        double startDist = Math.hypot(start.x - gx0, start.y - gy0);
+        double best = Double.MAX_VALUE;
+        int bestState = -1;
+        ArrayDeque<Integer> queue = new ArrayDeque<Integer>();
+        int sx = start.x, sy = settle(start.x, start.y, 0);
+        if (sy < 0) {
+            sy = start.y;
+        }
+        int s0 = state(sx, sy, 0);
+        parent[s0] = -1;
+        exactX[s0] = sx;
+        exactY[s0] = sy;
+        queue.add(s0);
+        while (!queue.isEmpty()) {
+            int s = queue.poll();
+            res.visited++;
+            int layer = s / (gw * gh), cell = s % (gw * gh);
+            int x = exactX[s], y = exactY[s];
+            if (DEBUG && res.visited % 10 == 0) {
+                System.out.println("pop " + x + "," + y + " L" + layer);
+            }
+            if (res.visited % 2 == 0) {
+                res.trace.add(new int[] {x, y, layer});
+            }
+            double dist = Math.hypot(x - gx0, y - gy0);
+            if (dist < best) {
+                best = dist;
+                bestState = s;
+                res.closestX = x;
+                res.closestY = y;
+            }
+            if (x >= goal.params[0] && x <= goal.params[2] && y >= goal.params[1] && y <= goal.params[3]) {
+                res.reachedGoal = true;
+                bestState = s;
+                res.closestX = x;
+                res.closestY = y;
+                best = 0;
+                break;
+            }
+            expand(s, x, y, layer, queue);
+        }
+        res.progress = routeProgress(res, start, gx0, gy0);
+        for (int s = bestState; s >= 0; s = parent[s]) {
+            int layer = s / (gw * gh), cell = s % (gw * gh);
+            res.route.add(0, new int[] {exactX[s], exactY[s], layer});
+        }
+        return res;
+    }
+
+    private double routeProgress(Result res, StageObject start, int goalX, int goalY) {
+        List<StageObject> cps = new ArrayList<StageObject>();
+        for (StageObject o : stage.objects()) {
+            if (o.kind == StageObject.Kind.CHECKPOINT) {
+                cps.add(o);
+            }
+        }
+        java.util.Collections.sort(cps, new java.util.Comparator<StageObject>() {
+            @Override
+            public int compare(StageObject a, StageObject b) {
+                return a.originalId - b.originalId;
+            }
+        });
+        res.waypoints.add(new int[] {start.x, start.y});
+        for (StageObject c : cps) {
+            res.waypoints.add(new int[] {c.x, c.y});
+        }
+        res.waypoints.add(new int[] {goalX, goalY});
+        int n = res.waypoints.size();
+        double[] closest = new double[n];
+        java.util.Arrays.fill(closest, Double.MAX_VALUE);
+        for (int s = 0; s < parent.length; s++) {
+            if (parent[s] == -2) {
+                continue;
+            }
+            for (int i = 0; i < n; i++) {
+                int[] w = res.waypoints.get(i);
+                closest[i] = Math.min(closest[i], Math.hypot(exactX[s] - w[0], exactY[s] - w[1]));
+            }
+        }
+        res.waypointReached = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            res.waypointReached[i] = closest[i] <= 48 || (i == n - 1 && res.reachedGoal) || i == 0;
+        }
+        if (res.reachedGoal) {
+            return 1;
+        }
+        int reached = 0;
+        for (int i = 1; i < n; i++) {
+            if (res.waypointReached[i]) {
+                reached++;
+            }
+        }
+        return reached / (double) (n - 1);
+    }
+
+    private int state(int x, int y, int layer) {
+        int gx = Math.max(0, Math.min(gw - 1, Math.round(x / (float) GRID)));
+        int gy = Math.max(0, Math.min(gh - 1, Math.round(y / (float) GRID)));
+        return layer * gw * gh + gy * gw + gx;
+    }
+
+    private void push(int from, int x, int y, int layer, ArrayDeque<Integer> queue) {
+        if (x < 0 || x >= map.width() || y < 0 || y >= map.height()) {
+            return;
+        }
+        layer = applySwitches(x, y, layer, 0);
+        int s = state(x, y, layer);
+        if (parent[s] == -2) {
+            parent[s] = from;
+            exactX[s] = x;
+            exactY[s] = y;
+            queue.add(s);
+        }
+    }
+
+    private int applySwitches(int x, int y, int layer, int dir) {
+        for (StageObject o : switches) {
+            int w = o.params[0], h = o.params[1];
+            if (Math.abs(x - o.x) <= w / 2 + GRID && y <= o.y && y >= o.y - h) {
+                if (dir > 0) {
+                    layer = o.params[2];
+                } else if (dir < 0) {
+                    layer = o.params[3];
+                }
+            }
+        }
+        return layer;
+    }
+
+    /** Ground under feet (x, y): the pixel at y + 1 is not empty. */
+    private boolean ground(int x, int y, int layer) {
+        for (int dx = -4; dx <= 4; dx += 4) {
+            if (map.solid(x + dx, y + 1, layer) != CollisionMap.EMPTY) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** True if the body box with feet at (x, y) overlaps SOLID. */
+    private boolean blocked(int x, int y, int layer) {
+        for (int yy = y - BODY_H; yy <= y; yy += 6) {
+            for (int xx = x - BODY_W / 2; xx <= x + BODY_W / 2; xx += 7) {
+                if (map.solid(xx, yy, layer) == CollisionMap.SOLID) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Lets feet at (x, y) drop to the first ground (at most 2000 px); -1 if it falls out or into a wall. */
+    private int settle(int x, int y, int layer) {
+        for (int yy = y; yy < map.height(); yy++) {
+            if (blocked(x, yy, layer) && yy == y) {
+                return -1;
+            }
+            if (ground(x, yy, layer) && map.solid(x, yy, layer) == CollisionMap.EMPTY) {
+                return yy;
+            }
+        }
+        return -1;
+    }
+
+    private void expand(int s, int x, int y, int layer, ArrayDeque<Integer> queue) {
+        if (!ground(x, y, layer)) {
+            int ny = settle(x, y, layer);
+            if (ny >= 0) {
+                push(s, x, ny, layer, queue);
+            }
+            return;
+        }
+        // Walk
+        for (int dir = -1; dir <= 1; dir += 2) {
+            int nx = x + dir * GRID;
+            boolean done = false;
+            for (int up = 0; up <= STEP_UP && !done; up++) {
+                int ny = y - up;
+                if (!blocked(nx, ny, layer) && ground(nx, ny, layer) && map.solid(nx, ny, layer) == CollisionMap.EMPTY) {
+                    push(s, nx, ny, applySwitches(nx, ny, layer, dir), queue);
+                    done = true;
+                }
+            }
+            for (int down = 1; down <= STEP_DOWN && !done; down++) {
+                int ny = y + down;
+                if (!blocked(nx, ny, layer) && ground(nx, ny, layer) && map.solid(nx, ny, layer) == CollisionMap.EMPTY) {
+                    push(s, nx, ny, applySwitches(nx, ny, layer, dir), queue);
+                    done = true;
+                }
+            }
+            if (!done && !blocked(nx, y, layer)) {
+                // Walk off a ledge: fall
+                int ny = settle(nx, y, layer);
+                if (ny >= 0) {
+                    push(s, nx, ny, applySwitches(nx, ny, layer, dir), queue);
+                }
+            }
+        }
+        // Jumps, in the original's units (px per 62 ms tick): jump speed 20 (Player.JUMP_SPEED 5152),
+        // gravity 2 (GRAVITY 512), so about 100 px high; run speeds up to 12 px/tick.
+        for (int vx = -12; vx <= 12; vx += 4) {
+            arc(s, x, y, layer, vx, -20.0, G, queue);
+            arc(s, x, y, layer, vx, -11.0, G, queue);
+        }
+        // Movers touched here
+        for (StageObject o : movers) {
+            if (Math.abs(o.x - x) <= 16 && Math.abs(o.y - y) <= 24) {
+                double vx = o.params[0], vy = o.params[1];
+                if (o.kind == StageObject.Kind.DASH_PANEL || (o.kind == StageObject.Kind.SPRING && o.params[3] == 1)) {
+                    // Ground launch: run in its direction
+                    int dir = vx >= 0 ? 1 : -1;
+                    for (int k = 1; k <= 6; k++) {
+                        arc(s, x + dir * 2, y - 1, layer, dir * 4 * k, -1, G, queue);
+                    }
+                } else {
+                    arc(s, o.x, o.y - 4, layer, vx, vy, G, queue);
+                }
+            }
+        }
+        // Loops: from near the entry switch, the loop can be run to its exit (entry, top, exit come in threes)
+        for (int i = 0; i + 2 < switches.size(); i++) {
+            StageObject in = switches.get(i), top = switches.get(i + 1), out = switches.get(i + 2);
+            if (top.params[4] != 1 || in.params[4] != 0 || out.params[4] != 0) {
+                continue;
+            }
+            if (Math.abs(in.x - x) <= 48 && y <= in.y && y >= in.y - in.params[1]) {
+                int dir = out.x > in.x ? 1 : -1;
+                int ny = settle(out.x + dir * 8, out.y - 40, 0);
+                if (ny >= 0) {
+                    push(s, out.x + dir * 8, ny, 0, queue);
+                }
+            }
+        }
+        // Scripted paths: ride from either end to the other
+        List<StagePath> paths = stage.scriptedPaths();
+        for (int i = 0; i < paths.size(); i++) {
+            StagePath p = paths.get(i);
+            int last = p.xs.length - 1;
+            if (Math.abs(p.xs[0] - x) <= 24 && Math.abs(p.ys[0] - y) <= 32) {
+                push(s, p.xs[last], p.ys[last], layer, queue);
+            }
+            if (Math.abs(p.xs[last] - x) <= 24 && Math.abs(p.ys[last] - y) <= 32) {
+                push(s, p.xs[0], p.ys[0], layer, queue);
+            }
+        }
+    }
+
+    /** Follows a ballistic arc until it lands (pushes the landing spot) or hits something. */
+    private void arc(int s, int x0, int y0, int layer, double vx, double vy, double g, ArrayDeque<Integer> queue) {
+        double x = x0, y = y0;
+        int dir = vx > 0 ? 1 : vx < 0 ? -1 : 0;
+        for (int t = 0; t < 400; t++) {
+            double nx = x + vx, ny = y + vy;
+            vy = Math.min(vy + g, 18);
+            // Step in small increments so thin ground is not skipped
+            int steps = (int) Math.ceil(Math.max(Math.abs(nx - x), Math.abs(ny - y)) / 2.0);
+            for (int k = 1; k <= Math.max(1, steps); k++) {
+                double cx = x + (nx - x) * k / Math.max(1, steps);
+                double cy = y + (ny - y) * k / Math.max(1, steps);
+                int ix = (int) Math.round(cx), iy = (int) Math.round(cy);
+                if (ix < 0 || ix >= map.width() || iy < BODY_H || iy >= map.height()) {
+                    return;
+                }
+                layer = applySwitches(ix, iy, layer, dir);
+                if (blocked(ix, iy, layer)) {
+                    if (ny > y && !blocked(ix, iy - 4, layer)) {
+                        continue;
+                    }
+                    return;
+                }
+                if (ny > y && ground(ix, iy, layer) && map.solid(ix, iy, layer) == CollisionMap.EMPTY) {
+                    push(s, ix, iy, layer, queue);
+                    return;
+                }
+            }
+            x = nx;
+            y = ny;
+        }
+    }
+}

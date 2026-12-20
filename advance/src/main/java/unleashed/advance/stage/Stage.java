@@ -1,5 +1,6 @@
 package unleashed.advance.stage;
 
+import java.util.Collections;
 import java.util.List;
 import javax.microedition.lcdui.Graphics;
 
@@ -14,4 +15,28 @@ public interface Stage {
     void drawLayer(Graphics g, int layer, int cameraX, int cameraY, int viewWidth, int viewHeight);
     /** The original sound-pack index of this stage's music. */
     int musicId();
+
+    /** Stage size in pixels (the collision map's size). */
+    default int width() {
+        return collision().width();
+    }
+
+    default int height() {
+        return collision().height();
+    }
+
+    /** Path stretches the runner must script (rails, corkscrews, water runs); see StagePath. */
+    default List<StagePath> scriptedPaths() {
+        return Collections.emptyList();
+    }
+
+    /** The first object of a kind, or null. */
+    default StageObject first(StageObject.Kind kind) {
+        for (StageObject o : objects()) {
+            if (o.kind == kind) {
+                return o;
+            }
+        }
+        return null;
+    }
 }

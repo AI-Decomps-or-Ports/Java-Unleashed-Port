@@ -1,11 +1,55 @@
 package unleashed.advance.stage;
 
-/** One thing placed in a stage. Positions are in pixels, at the object's base (feet) centre. */
+/**
+ * One thing placed in a stage. Positions are in pixels, at the object's base (feet) centre.
+ * For objects taken from an original actor record, (x, y) is the actor's original origin, which
+ * the original also uses as the base of ground objects. For region objects (GOAL, LAYER_SWITCH,
+ * SPIKES, OTHER regions) (x, y) is the bottom centre of the region and the params give its size.
+ * The params of each kind are listed in docs/ADVANCE.md, "Stage format", and below.
+ */
 public final class StageObject {
     public enum Kind {
         PLAYER_START, RING, SPRING, DASH_PANEL, BOOST_RING, ITEM_BOX, ENEMY, CHECKPOINT, GOAL,
         LAYER_SWITCH, SPIKES, HAZARD, PLATFORM, DECORATION, OTHER
     }
+
+    // ---- OTHER: params[0] is the behavior ----
+    /** OTHER: a grind rail; params {behavior, scripted path index}. Scripted (follow the path). */
+    public static final int BEHAVIOR_GRIND_RAIL = 1;
+    /** OTHER: a corkscrew/spiral run around a pillar; params {behavior, scripted path index}. Scripted. */
+    public static final int BEHAVIOR_CORKSCREW = 2;
+    /** OTHER: water surface Sonic can run on while fast; params {behavior, scripted path index, min speed}. */
+    public static final int BEHAVIOR_WATER_RUN = 3;
+    /** OTHER: a water region (slower physics, air timer); params {behavior, width, height}. */
+    public static final int BEHAVIOR_WATER = 4;
+    /** OTHER: a swinging pole/chain the player grabs; params {behavior, segments, palette, start direction}. */
+    public static final int BEHAVIOR_SWING = 5;
+    /** OTHER: an original trigger (tutorial text, enable/disable actors); params {behavior, original kind, action, width, height}. */
+    public static final int BEHAVIOR_TRIGGER = 6;
+    /** OTHER: a camera bounds region; params {behavior, width, height, flags}. */
+    public static final int BEHAVIOR_CAMERA_REGION = 7;
+    /** OTHER: a bar to hang from (Werehog only); params {behavior, scripted path index}. */
+    public static final int BEHAVIOR_HANG = 8;
+    /** OTHER: a tube that carries the player spinning (path flag 0x2000); params {behavior, scripted path index}. */
+    public static final int BEHAVIOR_TUBE = 9;
+    /** OTHER: a big ring that scatters a ring reward (original kind 7, variant 3); params {behavior}. */
+    public static final int BEHAVIOR_RING_REWARD = 10;
+
+    // ---- PLATFORM: params[0] is the mode ----
+    /** PLATFORM: moves (or falls) along an axis; params {mode, axis, speed, wait, travel, variant}. */
+    public static final int PLATFORM_MOVING = 1;
+    /** PLATFORM: carries the player upward for a while (air bubble / lift); params {mode, duration, variant}. */
+    public static final int PLATFORM_LIFT = 2;
+    /** PLATFORM: moves back and forth inside a rectangle and can crush; params {mode, x0, y0, x1, y1, axis, direction, speed}. */
+    public static final int PLATFORM_CRUSHER = 3;
+
+    // ---- ITEM_BOX: params[0] is the reward (the original's reward codes) ----
+    public static final int REWARD_RING = 1;
+    public static final int REWARD_BOOST = 2;
+    public static final int REWARD_RING_BUNDLE = 4;
+    public static final int REWARD_INVINCIBLE = 8;
+    public static final int REWARD_SHIELD = 16;
+    public static final int REWARD_EXTRA_LIFE = 32;
 
     public final Kind kind;
     public final int x, y;
@@ -13,9 +57,35 @@ public final class StageObject {
     public final int originalType;
     /** Kind-specific values (direction, strength, enemy type, target layer, ...); see docs/ADVANCE.md. */
     public final int[] params;
+    /**
+     * The original record's kind, which is also its sprite index in sprite pack "/7" (-1 for
+     * objects made by the loader, such as layer switches). The animation is {@link #originalAnim}.
+     */
+    public int originalKind = -1;
+    /** The original's animation number for this object (its record's variant p[1]); -1 if none. */
+    public int originalAnim = -1;
+    /** True if the original draws it mirrored (record p[0] != 0). */
+    public boolean originalFlip;
+    /** The original record's actor id (-1 for loader-made objects). */
+    public int originalId = -1;
 
     public StageObject(Kind kind, int x, int y, int originalType, int[] params) {
         this.kind = kind; this.x = x; this.y = y; this.originalType = originalType;
         this.params = params == null ? new int[0] : params;
+    }
+
+    /** params[i], or {@code otherwise} if there is no such value. */
+    public int param(int i, int otherwise) {
+        return i < params.length ? params[i] : otherwise;
+    }
+
+    @Override
+    public String toString() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(kind).append('@').append(x).append(',').append(y).append(" type=").append(originalType).append(" p=[");
+        for (int i = 0; i < params.length; i++) {
+            sb.append(i == 0 ? "" : ",").append(params[i]);
+        }
+        return sb.append(']').toString();
     }
 }
