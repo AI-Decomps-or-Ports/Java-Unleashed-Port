@@ -21,6 +21,13 @@ final class ObjectMapper {
     private ObjectMapper() {}
 
     static void addRecords(LevelData d, List<StageObject> out) {
+        java.util.Map<Integer, OriginalSprite> sprites = new java.util.HashMap<Integer, OriginalSprite>();
+        Pack spritePack = null;
+        try {
+            spritePack = Pack.open("/7");
+        } catch (java.io.IOException e) {
+            // no boxes then
+        }
         for (short[] r : d.records) {
             int kind = r[0];
             if (kind == LevelData.KIND_PATH_HEADER || kind == LevelData.KIND_PATH_POINT) {
@@ -38,11 +45,53 @@ final class ObjectMapper {
                 if (o != null) {
                     o.originalKind = kind;
                     o.originalId = r[1];
-                    o.originalAnim = p(r, 1, -1);
-                    o.originalFlip = p(r, 0, 0) != 0;
+                    boolean sprite = kind > 0 && kind < 42;
+                    o.originalAnim = !sprite ? -1 : kind == 12 ? p(r, 0, -1) : kind == 4 || kind == 38 || kind == 39 ? 0 : p(r, 1, -1);
+                    o.originalFlip = sprite && kind != 12 && p(r, 0, 0) != 0;
+                    setBox(o, kind, spritePack, sprites);
                     out.add(o);
                 }
             }
+        }
+    }
+
+    /** Fills the touch box from the kind's sprite (pack "/7" entry = kind), if it has one. */
+    private static void setBox(StageObject o, int kind, Pack pack, java.util.Map<Integer, OriginalSprite> cache) {
+        if (pack == null || kind < 0 || kind >= pack.size() || kind >= 42 || o.originalAnim < 0) {
+            return;
+        }
+        try {
+            OriginalSprite s = cache.get(kind);
+            if (s == null) {
+                byte[] data = pack.entry(kind);
+                if (data.length == 0) {
+                    return;
+                }
+                s = OriginalSprite.load(data, 0);
+                cache.put(kind, s);
+            }
+            if (o.originalAnim >= s.animCount()) {
+                return;
+            }
+            int flip = o.originalFlip ? 1 : 0;
+            int[] b = new int[4];
+            if (s.aframeRectCount(o.originalAnim, 0) > 0) {
+                s.aframeRect(o.originalAnim, 0, 0, flip, b);
+                o.boxX = b[0];
+                o.boxY = b[1];
+                o.boxW = b[2];
+                o.boxH = b[3];
+            } else {
+                s.aframeBounds(o.originalAnim, 0, flip, b);
+                if (b[2] >= b[0] && b[0] != Integer.MAX_VALUE) {
+                    o.boxX = b[0];
+                    o.boxY = b[1];
+                    o.boxW = b[2] - b[0] + 1;
+                    o.boxH = b[3] - b[1] + 1;
+                }
+            }
+        } catch (RuntimeException e) {
+            // a sprite we cannot measure: no box
         }
     }
 
@@ -131,7 +180,7 @@ final class ObjectMapper {
                         new int[] {StageObject.PLATFORM_CRUSHER, x0, y0, x0 + p(r, 3, 0), y0 + p(r, 4, 0), p(r, 5, 0), p(r, 6, 0), p(r, 7, 0)});
             }
             case 28:
-                return new StageObject(Kind.HAZARD, x, y, 54, new int[] {v});
+                return new StageObject(Kind.HAZARD, x, y, 54, new int[] {StageObject.HAZARD_TOUCH, v});
             case 102:
             case 103:
             case 104: {

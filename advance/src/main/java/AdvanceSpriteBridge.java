@@ -60,5 +60,35 @@ public final class AdvanceSpriteBridge implements OriginalSprite.Factory {
         public void paintAFrame(Graphics g, int anim, int aframe, int x, int y, int flip) {
             s.paintAFrame(g, anim, aframe, x, y, flip, 0, 0);
         }
+
+        @Override
+        public int animCount() {
+            // Sprite keeps the count private; probe the animations until one fails
+            int n = 0;
+            try {
+                while (n < 1024) {
+                    s.getAFrameCount(n);
+                    n++;
+                }
+            } catch (RuntimeException e) {
+                // past the last animation
+            }
+            return n;
+        }
+
+        @Override
+        public void aframeBounds(int anim, int aframe, int flip, int[] out4) {
+            s.getAFrameBounds(out4, anim, aframe, 0, 0, flip);
+        }
+
+        @Override
+        public int aframeRectCount(int anim, int aframe) {
+            return s.getFrameRectCount(s.getAFrameFrame(anim, aframe));
+        }
+
+        @Override
+        public void aframeRect(int anim, int aframe, int rect, int flip, int[] out4) {
+            s.getAFrameRect(anim, aframe, rect, out4, flip);
+        }
     }
 }

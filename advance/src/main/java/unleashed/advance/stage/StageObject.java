@@ -45,6 +45,21 @@ public final class StageObject {
     /** PLATFORM: moves back and forth inside a rectangle and can crush; params {mode, x0, y0, x1, y1, axis, direction, speed}. */
     public static final int PLATFORM_CRUSHER = 3;
 
+    // ---- HAZARD: params[0] is the hazard type ----
+    /**
+     * HAZARD: a deadly floor (original collision code 2: spike pits and pit bottoms). The original
+     * kills the player on touch, so the runner calls kill(); params {type, width, height}, region
+     * as for other region objects (x, y = bottom centre). The tiles under it are SOLID.
+     */
+    public static final int HAZARD_DEADLY_FLOOR = 1;
+    /** HAZARD: an original touch hazard (kind 28) that hurts; params {type, variant}. */
+    public static final int HAZARD_TOUCH = 2;
+    /**
+     * HAZARD: a bottomless pit: the map's bottom row is empty here, and since the map is solid
+     * outside, the runner must kill() a player that falls into it; params {type, width, height}.
+     */
+    public static final int HAZARD_PIT = 3;
+
     // ---- ITEM_BOX: params[0] is the reward (the original's reward codes) ----
     public static final int REWARD_RING = 1;
     public static final int REWARD_BOOST = 2;
@@ -70,6 +85,12 @@ public final class StageObject {
     public boolean originalFlip;
     /** The original record's actor id (-1 for loader-made objects). */
     public int originalId = -1;
+    /**
+     * Touch box relative to (x, y), in pixels: the original sprite's first collision rectangle for
+     * {@link #originalAnim} (frame 0), or the frame's drawn bounds if it has none. All 0 when
+     * unknown (loader-made objects; use the params region instead).
+     */
+    public int boxX, boxY, boxW, boxH;
 
     public StageObject(Kind kind, int x, int y, int originalType, int[] params) {
         this.kind = kind; this.x = x; this.y = y; this.originalType = originalType;

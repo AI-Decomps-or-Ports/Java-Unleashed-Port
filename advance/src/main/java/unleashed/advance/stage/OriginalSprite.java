@@ -26,6 +26,21 @@ public interface OriginalSprite {
 
     void paintAFrame(Graphics g, int anim, int aframe, int x, int y, int flip);
 
+    /** Number of animations (0 if none). */
+    int animCount();
+
+    /**
+     * The box an animation frame covers when drawn at (0, 0): {minX, minY, maxX, maxY}
+     * (Sprite.getAFrameBounds).
+     */
+    void aframeBounds(int anim, int aframe, int flip, int[] out4);
+
+    /** Number of collision rectangles of an animation frame (0 if none). */
+    int aframeRectCount(int anim, int aframe);
+
+    /** Collision rectangle {@code rect} of an animation frame: {x, y, width, height} relative to the origin (Sprite.getAFrameRect). */
+    void aframeRect(int anim, int aframe, int rect, int flip, int[] out4);
+
     /** Creates sprites; implemented by AdvanceSpriteBridge. */
     interface Factory {
         /** Decodes sprite file {@code data} (a pack entry payload); builds the image cache for each palette bit set in {@code paletteMask}. */

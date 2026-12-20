@@ -15,6 +15,7 @@ import javax.microedition.lcdui.Graphics;
 import javax.microedition.lcdui.Image;
 import unleashed.advance.stage.CollisionMap;
 import unleashed.advance.stage.GameData;
+import unleashed.advance.stage.PhysicsRunCheck;
 import unleashed.advance.stage.ReachabilityWalker;
 import unleashed.advance.stage.Stage;
 import unleashed.advance.stage.StageLoader;
@@ -31,7 +32,8 @@ import unleashed.advance.stage.StagePath;
  * </pre>
  * Without --level it dumps every day stage. Colours: layer-0-only ground red, layer-1-only green,
  * ground on both layers cyan (SOLID) or yellow (TOP_ONLY); scripted paths magenta (rail),
- * orange (corkscrew), blue (water run); layer switches white; the walker's route white dots.
+ * orange (corkscrew), blue (water run); layer switches white; the walker's route white dots;
+ * the physics bot's trail orange (layer 0) / green (layer 1).
  */
 public final class StageDump {
     private StageDump() {}
@@ -42,6 +44,7 @@ public final class StageDump {
         String out = "/tmp/stage-dump";
         java.util.List<Integer> levels = new java.util.ArrayList<>();
         boolean walk = true;
+        int physicsFrames = 60 * 60 * 4;
         int crop = 1400;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -50,6 +53,7 @@ public final class StageDump {
                 case "--level": levels.add(Integer.parseInt(args[++i])); break;
                 case "--out": out = args[++i]; break;
                 case "--no-walk": walk = false; break;
+                case "--physics-frames": physicsFrames = Integer.parseInt(args[++i]); break;
                 case "--crop": crop = Integer.parseInt(args[++i]); break;
                 default: throw new IllegalArgumentException("unknown option " + args[i]);
             }
@@ -73,7 +77,8 @@ public final class StageDump {
             Stage stage = StageLoader.isDayStage(level) ? StageLoader.load(level) : StageLoader.loadAny(level);
             long t1 = System.nanoTime();
             ReachabilityWalker.Result r = walk ? new ReachabilityWalker(stage).run() : null;
-            BufferedImage img = render(stage, r);
+            PhysicsRunCheck.Result pr = walk && physicsFrames > 0 ? PhysicsRunCheck.run(stage, physicsFrames) : null;
+            BufferedImage img = render(stage, r, pr);
             File f = new File(outDir, "stage" + level + ".png");
             ImageIO.write(img, "png", f);
             for (int i = 0; i * crop < img.getWidth(); i++) {
@@ -98,11 +103,21 @@ public final class StageDump {
                 }
                 System.out.println(wp);
             }
+            if (pr != null) {
+                StringBuilder wp = new StringBuilder();
+                for (int i = 0; i < pr.waypoints.size(); i++) {
+                    wp.append(pr.waypointReached[i] ? '+' : '-');
+                }
+                System.out.printf(Locale.ROOT, "  physics bot: %s, %.0f%% along the walker's route, checkpoints [%s], %d frames (%.0f s), %d deaths, ended at (%d,%d) %s%n",
+                        pr.reachedGoal ? "REACHED GOAL" : "did not reach goal",
+                        (pr.reachedGoal ? 1 : PhysicsRunCheck.alongRoute(r.route, pr.trail)) * 100, wp, pr.frames, pr.frames / 60.0,
+                        pr.deaths, pr.endX, pr.endY, pr.note);
+            }
             System.out.println("  wrote " + f);
         }
     }
 
-    static BufferedImage render(Stage stage, ReachabilityWalker.Result walk) {
+    static BufferedImage render(Stage stage, ReachabilityWalker.Result walk, PhysicsRunCheck.Result bot) {
         int w = stage.width(), h = stage.height();
         Image tiles = Image.createImage(w, h);
         Graphics g = tiles.getGraphics();
@@ -174,16 +189,30 @@ public final class StageDump {
                 g2.drawString("W" + i, wpt[0] - 4, wpt[1] - 50);
             }
         }
+        if (bot != null) {
+            for (int[] t : bot.trail) {
+                g2.setColor(t[2] == 0 ? new Color(255, 140, 0) : new Color(0, 255, 120));
+                g2.fillRect(t[0] - 1, t[1] - 1, 2, 2);
+            }
+        }
         Map<StageObject.Kind, String> tags = new HashMap<>();
         for (StageObject o : stage.objects()) {
             String tag = tag(o);
             switch (o.kind) {
+                case HAZARD:
+                    if (o.params[0] == StageObject.HAZARD_TOUCH) {
+                        g2.setColor(Color.RED);
+                        g2.fillRect(o.x - 2, o.y - 2, 5, 5);
+                        g2.drawString("hz", o.x + 4, o.y - 2);
+                        break;
+                    }
+                    // fall through: a region
                 case LAYER_SWITCH:
-                case GOAL:
-                case SPIKES: {
-                    int rw = o.kind == StageObject.Kind.GOAL ? o.params[2] - o.params[0] : o.params[0];
-                    int rh = o.kind == StageObject.Kind.GOAL ? o.params[3] - o.params[1] : o.params[1];
-                    g2.setColor(o.kind == StageObject.Kind.GOAL ? Color.GREEN : o.kind == StageObject.Kind.SPIKES ? Color.RED : Color.WHITE);
+                case GOAL: {
+                    boolean hz = o.kind == StageObject.Kind.HAZARD;
+                    int rw = o.kind == StageObject.Kind.GOAL ? o.params[2] - o.params[0] : hz ? o.params[1] : o.params[0];
+                    int rh = o.kind == StageObject.Kind.GOAL ? o.params[3] - o.params[1] : hz ? o.params[2] : o.params[1];
+                    g2.setColor(o.kind == StageObject.Kind.GOAL ? Color.GREEN : hz ? Color.RED : Color.WHITE);
                     g2.drawRect(o.x - rw / 2, o.y - rh, rw, rh);
                     g2.drawString(tag, o.x - rw / 2 + 2, o.y - rh + 9);
                     break;
@@ -218,8 +247,7 @@ public final class StageDump {
             case CHECKPOINT: return "CP";
             case GOAL: return "GOAL";
             case LAYER_SWITCH: return o.params[2] + "|" + o.params[3] + (o.params[4] == 1 ? "g" : "");
-            case SPIKES: return "spk";
-            case HAZARD: return "hz";
+            case HAZARD: return o.params[0] == StageObject.HAZARD_PIT ? "PIT" : o.params[0] == StageObject.HAZARD_DEADLY_FLOOR ? "DEADLY" : "hz";
             case PLATFORM: return "plat" + o.params[0];
             case OTHER: return "o" + o.params[0];
             default: return o.kind.name().toLowerCase(Locale.ROOT);

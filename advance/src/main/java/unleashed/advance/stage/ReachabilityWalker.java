@@ -318,7 +318,7 @@ public final class ReachabilityWalker {
         }
         // Movers touched here
         for (StageObject o : movers) {
-            if (Math.abs(o.x - x) <= 16 && Math.abs(o.y - y) <= 24) {
+            if (touches(o, x, y, 8)) {
                 double vx = o.params[0], vy = o.params[1];
                 if (DEBUG) {
                     System.out.println("mover " + o + " from " + x + "," + y);
@@ -418,6 +418,23 @@ public final class ReachabilityWalker {
         arc(s, x0, y0, layer, vx, vy, g, queue, null);
     }
 
+    /** Whether the body with feet at (x, y) touches the object's box (grown by {@code grow}); 24 px box if it has none. */
+    private static boolean touches(StageObject o, int x, int y, int grow) {
+        int bx, by, bw, bh;
+        if (o.boxW > 0 && o.boxH > 0) {
+            bx = o.x + o.boxX - grow;
+            by = o.y + o.boxY - grow;
+            bw = o.boxW + 2 * grow;
+            bh = o.boxH + 2 * grow;
+        } else {
+            bx = o.x - 12 - grow;
+            by = o.y - 20 - grow;
+            bw = 24 + 2 * grow;
+            bh = 24 + 2 * grow;
+        }
+        return x + BODY_W / 2 > bx && x - BODY_W / 2 < bx + bw && y >= by && y - BODY_H < by + bh;
+    }
+
     private static boolean nearPolyline(StagePath p, int x, int y, double r) {
         for (int i = 0; i < p.segments(); i++) {
             double ax = p.xs[i], ay = p.ys[i], bx = p.xs[i + 1], by = p.ys[i + 1];
@@ -486,7 +503,7 @@ public final class ReachabilityWalker {
                 layer = applySwitches(ix, iy, layer, dir);
                 for (StageObject o : movers) {
                     if (o != launcher && o.kind != StageObject.Kind.DASH_PANEL && !(o.kind == StageObject.Kind.SPRING && o.params[3] == 1)
-                            && Math.abs(o.x - ix) <= 14 && Math.abs(o.y - (iy - BODY_H / 2)) <= 20) {
+                            && touches(o, ix, iy, 2)) {
                         fireInAir(s, o, o.x, o.y, layer, queue);
                         return;
                     }

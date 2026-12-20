@@ -11,8 +11,9 @@ import unleashed.advance.stage.StageObject.Kind;
  * player's own game files (read through {@link GameData}). The format and every mapping choice
  * are written up in docs/ADVANCE.md, "Stage format".
  *
- * <p>Collision: tile code 1 is SOLID, code 2 (spikes / deadly floor) is SOLID with a SPIKES
- * object on top. Each walkable original path segment becomes a 16 px band of ground on its solid
+ * <p>Collision: tile code 1 is SOLID, code 2 (spike pits, pit bottoms: the original kills on
+ * touch) is SOLID with a HAZARD (HAZARD_DEADLY_FLOOR) on top; empty stretches of the bottom row
+ * get a HAZARD_PIT. Each walkable original path segment becomes a 16 px band of ground on its solid
  * side (TOP_ONLY when at most 45 degrees steep, SOLID when steeper or upside down). Loops are
  * split over the two layers with LAYER_SWITCH objects. Path stretches that only work because the
  * original snaps Sonic to them (grind rails, corkscrews, water running) get no geometry; they
@@ -86,6 +87,7 @@ public final class StageLoader {
         for (LevelData.Path p : d.paths) {
             addPath(p, map, objects, scripted, ground);
         }
+        addPits(map, objects);
         ObjectMapper.addRecords(d, objects);
         return new LoadedStage(d, map, objects, scripted, ground);
     }
@@ -104,19 +106,35 @@ public final class StageLoader {
                 if (code == 2 && runStart < 0) {
                     runStart = tx;
                 } else if (code != 2 && runStart >= 0) {
-                    // A run of deadly tiles: one SPIKES object on its top surface (unless more code-2 sits above)
+                    // A run of deadly tiles: one HAZARD on its top surface (unless more code-2 sits above)
                     if (ty == 0 || d.collisionCode(runStart, ty - 1) != 2) {
                         int x0 = runStart * 16, x1 = tx * 16;
                         int depth = 1;
                         while (ty + depth < d.heightTiles() && d.collisionCode(runStart, ty + depth) == 2) {
                             depth++;
                         }
-                        StageObject o = new StageObject(Kind.SPIKES, (x0 + x1) / 2, ty * 16 + depth * 16, -1,
-                                new int[] {x1 - x0, depth * 16});
+                        StageObject o = new StageObject(Kind.HAZARD, (x0 + x1) / 2, ty * 16 + depth * 16, -1,
+                                new int[] {StageObject.HAZARD_DEADLY_FLOOR, x1 - x0, depth * 16});
                         objects.add(o);
                     }
                     runStart = -1;
                 }
+            }
+        }
+    }
+
+    /** Bottomless pits: runs of empty pixels in the bottom row (on either layer). */
+    private static void addPits(PixelCollisionMap map, List<StageObject> objects) {
+        int y = map.height() - 1;
+        int start = -1;
+        for (int x = 0; x <= map.width(); x++) {
+            boolean empty = x < map.width() && (map.solid(x, y, 0) == CollisionMap.EMPTY || map.solid(x, y, 1) == CollisionMap.EMPTY);
+            if (empty && start < 0) {
+                start = x;
+            } else if (!empty && start >= 0) {
+                objects.add(new StageObject(Kind.HAZARD, (start + x) / 2, map.height(), -1,
+                        new int[] {StageObject.HAZARD_PIT, x - start, 16}));
+                start = -1;
             }
         }
     }
