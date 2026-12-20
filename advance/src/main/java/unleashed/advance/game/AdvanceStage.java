@@ -1215,6 +1215,19 @@ public final class AdvanceStage {
             g.drawArc(player.centerX() - camX - 16, player.centerY() - camY - 16, 32, 32, frames * 12, 120);
             g.drawArc(player.centerX() - camX - 16, player.centerY() - camY - 16, 32, 32, frames * 12 + 180, 120);
         }
+        // homing reticle: the target a jump press would home in on (Unleashed / Rush style feedback)
+        if (!player.isOnGround() && !player.isDead() && ride == RIDE_NONE && player.homingTarget() < 0) {
+            int id = homing.find(player.centerX(), player.centerY(), player.facingLeft(), tuning.homingRange, tmp);
+            if (id >= 0) {
+                int tx = tmp[0] - camX, ty = tmp[1] - camY, rr = 7 + ((frames >> 2) & 1);
+                g.setColor(0xFFE000);
+                g.drawLine(tx - rr, ty, tx - rr + 3, ty);
+                g.drawLine(tx + rr, ty, tx + rr - 3, ty);
+                g.drawLine(tx, ty - rr, tx, ty - rr + 3);
+                g.drawLine(tx, ty + rr, tx, ty + rr - 3);
+                g.drawArc(tx - rr + 1, ty - rr + 1, 2 * rr - 2, 2 * rr - 2, 0, 360);
+            }
+        }
         // scattered rings and effects
         OriginalSprite ringSprite = art.sprite(6);
         if (ringSprite != null) {

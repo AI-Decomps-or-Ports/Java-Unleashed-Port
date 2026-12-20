@@ -176,6 +176,7 @@ public final class AdvanceSession implements Gameplay.DayStage {
         java.util.Arrays.fill(row, 0x90000020);
         for (int y = Hud.VIEW_TOP; y < Hud.VIEW_TOP + Hud.VIEW_HEIGHT; y++) g.drawRGB(row, 0, w, 0, y, w, 1, true);
         int cx = w / 2, y0 = 70;
+        art.font.setPalette(4);
         art.font.drawString(g, "PAUSE", cx, y0, Graphics.HCENTER);
         for (int i = 0; i < MENU.length; i++) {
             int y = y0 + 26 + i * 22;
@@ -185,8 +186,10 @@ public final class AdvanceSession implements Gameplay.DayStage {
                 g.setColor(0xFFE000);
                 g.drawRect(cx - 50, y - 3, 99, 14);
             }
+            art.font.setPalette(i == menu ? 1 : 0);
             art.font.drawString(g, MENU[i], cx, y, Graphics.HCENTER);
         }
+        art.font.setPalette(0);
     }
 
     @Override
