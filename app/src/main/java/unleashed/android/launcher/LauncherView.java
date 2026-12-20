@@ -33,6 +33,9 @@ final class LauncherView extends View {
         /** Opens the touch controls' layout editor. */
         void editTouchLayout();
 
+        /** Opens the stage editor (docs/EDITOR.md). */
+        default void openEditor() {}
+
         /** Launcher music should start or stop (setting changed, game data installed or removed). */
         void musicChanged();
 
@@ -486,13 +489,14 @@ final class LauncherView extends View {
         background();
         header("MAIN MENU");
         // the menu on the right, like the game's main menu
-        float bw = 360, bh = 52, gap = 17, x = right() - bw - 20, y = 104;
-        menuArrows(x + bw / 2, y - 10, y + 5 * (bh + gap) - gap + 10);
+        float bw = 360, bh = 48, gap = 13, x = right() - bw - 20, y = 100;
+        menuArrows(x + bw / 2, y - 10, y + 6 * (bh + gap) - gap + 10);
         if (button(x, y, bw, bh, "PLAY", true, true)) actions.play();
         if (button(x, y + (bh + gap), bw, bh, "OPTIONS")) screen = S_OPTIONS;
         if (button(x, y + 2 * (bh + gap), bw, bh, "EXTRAS")) screen = S_EXTRAS;
-        if (button(x, y + 3 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
-        if (button(x, y + 4 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
+        if (button(x, y + 3 * (bh + gap), bw, bh, "STAGE EDITOR")) actions.openEditor();
+        if (button(x, y + 4 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
+        if (button(x, y + 5 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
         // what's installed, on the left
         float pw = Math.min(520, x - 80);
         if (pw > 300) {

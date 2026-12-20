@@ -44,5 +44,21 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.Unleashed.Game" />
+
+        <!-- Stage editor (docs/EDITOR.md): main process, opened from the launcher's main menu. Its
+             test-play runs the Advance runner in this activity. -->
+        <activity
+            android:name="unleashed.android.launcher.EditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Unleashed.Game" />
+
+        <!-- Shares saved stage files (files/stages) with the app the user picks in the share sheet. -->
+        <provider
+            android:name="unleashed.android.StageFileProvider"
+            android:authorities="${applicationId}.stages"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
