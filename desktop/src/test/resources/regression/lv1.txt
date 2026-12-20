@@ -1,0 +1,38 @@
+# Classic regression: boot, sound prompt, title, main menu, New Game, story, Chun-Nan act 1 intro,
+# controls, loading, then about 21 s of play (run, boost, jumps, a turn, a crouch).
+# Times are the desktop runner's / play.sh's (seconds; time 0 is 3.5 s after the start).
+13 key Down
+14 key q
+17 shot title
+18 key Return
+21 shot menu
+22 key Return
+25 shot story
+26 key Return
+29 shot intro
+30 key Return
+33 shot controls
+34 key Return
+42 key q
+45 down Right
+46 shot run46
+47.5 down Return
+48 shot boost48
+50 up Return
+51 key Up
+51.4 shot jump51
+52 key Up
+53 shot run53
+54 up Right
+54.5 hold Left 1
+56 down Right
+57 shot run57
+58 key Up
+60 down Return
+61 shot boost61
+62 up Return
+63 key Down
+64 shot run64
+65 up Right
+66 key Up
+67 shot end67
