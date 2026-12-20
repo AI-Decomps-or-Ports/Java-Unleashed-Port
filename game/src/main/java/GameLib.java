@@ -670,10 +670,10 @@ public abstract class GameLib extends Canvas implements Runnable {
        readPackOffsets();
    }
 
-   /** Opens jar resource {@code path}. */
+   /** Opens jar resource {@code path}. PORT CHANGE: read through the platform (docs/GAME-CHANGES.md). */
    private static InputStream openResource(String path) {
       String resourcePath = path;
-      return "".getClass().getResourceAsStream(resourcePath);
+      return unleashed.port.Port.host().openResource(resourcePath);
    }
 
    /** Reads the entry offset table (little-endian ints) of the current pack file. */

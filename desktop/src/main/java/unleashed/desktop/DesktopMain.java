@@ -1,0 +1,150 @@
+package unleashed.desktop;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import unleashed.port.Port;
+
+/**
+ * Desktop test runner: runs the game on the shim with no phone, headless (or in a window with
+ * {@code --window}), feeds it a script of timed keys and saves screenshots as PNG.
+ *
+ * <pre>
+ * DesktopMain --jar game.jar | --data folder
+ *             [--script file] [--out folder] [--offset seconds] [--size WxH]
+ *             [--frames folder] [--storage folder] [--end seconds] [--window [--scale n]]
+ * </pre>
+ *
+ * Script lines (the format of the FreeJ2ME playtest script, play.sh), times in seconds from the
+ * script's start:
+ * <pre>
+ * &lt;t&gt; key &lt;name&gt;           press, hold 0.25 s, release
+ * &lt;t&gt; hold &lt;name&gt; &lt;secs&gt;   press, hold secs, release
+ * &lt;t&gt; shot &lt;name&gt;           save the latest frame as &lt;out&gt;/&lt;name&gt;.png
+ * </pre>
+ * Key names as FreeJ2ME maps them by default (see {@link Keys}). {@code --offset} (default 4)
+ * is how long after the game starts the script's time 0 is: play.sh starts the original jar
+ * about 4 seconds before its time 0.
+ */
+public final class DesktopMain {
+    private DesktopMain() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        System.setProperty("java.awt.headless", hasArg(args, "--window") ? "false" : "true");
+        String jar = null;
+        String data = null;
+        String script = null;
+        String out = ".";
+        String frames = null;
+        String storage = null;
+        double offset = 4.0;
+        double end = -1;
+        int width = 176;
+        int height = 220;
+        boolean window = false;
+        int scale = 2;
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
+            switch (a) {
+                case "--jar": jar = args[++i]; break;
+                case "--data": data = args[++i]; break;
+                case "--script": script = args[++i]; break;
+                case "--out": out = args[++i]; break;
+                case "--frames": frames = args[++i]; break;
+                case "--storage": storage = args[++i]; break;
+                case "--offset": offset = Double.parseDouble(args[++i]); break;
+                case "--end": end = Double.parseDouble(args[++i]); break;
+                case "--window": window = true; break;
+                case "--scale": scale = Integer.parseInt(args[++i]); break;
+                case "--size": {
+                    String[] wh = args[++i].toLowerCase(Locale.ROOT).split("x");
+                    width = Integer.parseInt(wh[0]);
+                    height = Integer.parseInt(wh[1]);
+                    break;
+                }
+                default:
+                    usage("unknown argument " + a);
+            }
+        }
+        if ((jar == null) == (data == null)) {
+            usage("give --jar or --data");
+        }
+        File storageDir = storage != null ? new File(storage) : Files.createTempDirectory("unleashed-rms").toFile();
+        File outDir = new File(out);
+        outDir.mkdirs();
+        GameFiles files = jar != null ? GameFiles.fromJar(new File(jar)) : GameFiles.fromFolder(new File(data));
+        DesktopHost host = new DesktopHost(files, width, height, storageDir,
+                frames != null ? new File(frames) : null);
+
+        List<Script.Step> steps = script != null ? Script.parse(new File(script)) : new ArrayList<Script.Step>();
+        long startNanos = System.nanoTime();
+        host.setStartNanos(startNanos);
+        Port.start(host);
+        DesktopWindow win = window ? DesktopWindow.open(host, scale) : null;
+
+        double t0 = offset;
+        for (Script.Step step : steps) {
+            if (host.hasExited()) {
+                break;
+            }
+            sleepUntil(startNanos, t0 + step.time);
+            switch (step.command) {
+                case "key":
+                    Port.keyPressed(Keys.code(step.arg));
+                    Thread.sleep(250);
+                    Port.keyReleased(Keys.code(step.arg));
+                    break;
+                case "hold":
+                    Port.keyPressed(Keys.code(step.arg));
+                    Thread.sleep((long) (step.seconds * 1000));
+                    Port.keyReleased(Keys.code(step.arg));
+                    break;
+                case "shot":
+                    host.saveLatest(new File(outDir, step.arg + ".png"));
+                    break;
+                default:
+                    throw new IllegalStateException(step.command);
+            }
+        }
+        if (end >= 0) {
+            sleepUntil(startNanos, t0 + end);
+        } else if (win != null) {
+            host.awaitExit();
+        } else {
+            Thread.sleep(500);
+        }
+        System.out.printf(Locale.ROOT, "frames presented: %d in %.1f s%n", host.frameCount(),
+                (System.nanoTime() - startNanos) / 1e9);
+        host.finishFrameDumps();
+        System.exit(0);
+    }
+
+    private static boolean hasArg(String[] args, String name) {
+        for (String a : args) {
+            if (a.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void sleepUntil(long startNanos, double seconds) throws InterruptedException {
+        long target = startNanos + (long) (seconds * 1e9);
+        long now;
+        while ((now = System.nanoTime()) < target) {
+            long ms = (target - now) / 1_000_000;
+            Thread.sleep(Math.max(1, Math.min(ms, 50)));
+        }
+    }
+
+    private static void usage(String problem) throws IOException {
+        System.err.println(problem);
+        System.err.println("usage: DesktopMain --jar game.jar | --data folder [--script file] [--out folder]"
+                + " [--offset s] [--size WxH] [--frames folder] [--storage folder] [--end s] [--window [--scale n]]");
+        System.exit(2);
+    }
+}
