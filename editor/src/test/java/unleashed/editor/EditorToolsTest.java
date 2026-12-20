@@ -3,6 +3,7 @@ package unleashed.editor;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -362,5 +363,77 @@ public class EditorToolsTest {
         }
         assertTrue(ends, outside);
         assertFalse(new Overlays().all(e.doc(), st).isEmpty());
+    }
+
+    // ------------------------------------------------------------------ checks
+
+    static Validator.Issue find(Validator.Report r, String text) {
+        for (Validator.Issue i : r.issues) if (i.text.contains(text)) return i;
+        return null;
+    }
+
+    /** A flat stage with a pit from column c0 to c1 (inclusive), start and goal. */
+    static Editor pit(int cols, int c0, int c1) {
+        Editor e = flat(cols);
+        e.layer = Editor.Layer.COLLISION;
+        e.collisionShape = Shapes.EMPTY;
+        e.history.begin("pit");
+        for (int x = c0; x <= c1; x++) for (int y = 24; y < 30; y++) e.paint(x, y);
+        e.history.end();
+        e.layer = Editor.Layer.STAGE;
+        e.place(entry("PLAYER START"), 48, FLOOR + 1);
+        e.place(entry("GOAL"), cols * 16 - 80, FLOOR + 1);
+        return e;
+    }
+
+    @Test
+    public void problemsHaveAPlaceAndAHint() {
+        Assume.assumeTrue(haveJar);
+        Editor e = new Editor(StageDoc.blank(5, 40, 20));
+        Validator.Report r = Validator.quick(e.doc());
+        assertTrue(find(r, "No PLAYER START").hint.length() > 5);
+        assertTrue(find(r, "No GOAL").error);
+        // the same object twice on one spot, and one outside the stage
+        e.place(entry("RING"), 100, 100);
+        e.place(entry("RING"), 100, 100);
+        DocObject far = e.place(entry("RING"), 600, 100);
+        far.x = 2000;
+        r = Validator.quick(e.doc());
+        Validator.Issue twice = find(r, "same spot");
+        assertNotNull(twice);
+        assertEquals(100, twice.x, 8);
+        Validator.Issue out = find(r, "outside the stage");
+        assertNotNull(out);
+        assertTrue(out.hasPlace());
+    }
+
+    @Test
+    public void gapsAndLaunchersOutOfTheStage() {
+        Assume.assumeTrue(haveJar);
+        // a pit of 4 tiles: jumped
+        Validator.Report small = Validator.deep(pit(80, 30, 33).doc());
+        assertNull("" + small.issues, find(small, "no jump crosses"));
+        // a pit of 50 tiles (800 px): not even a boosted jump
+        Editor big = pit(120, 30, 79);
+        Validator.Report r = Validator.deep(big.doc());
+        Validator.Issue gap = find(r, "no jump crosses");
+        assertNotNull("" + r.issues, gap);
+        assertEquals(30 * 16, gap.x, 16);
+        // with a spring before it, the gap is meant
+        big.place(entry("SPRING UP-RIGHT"), 28 * 16, FLOOR + 1);
+        Validator.Report helped = Validator.deep(big.doc());
+        assertNull(find(helped, "no jump crosses"));
+        // a spring that throws Sonic out of the top of a low stage
+        Editor low = new Editor(StageDoc.blank(5, 40, 12));
+        low.layer = Editor.Layer.COLLISION;
+        low.collisionShape = Shapes.SOLID;
+        for (int x = 0; x < 40; x++) low.paint(x, 10);
+        low.layer = Editor.Layer.STAGE;
+        low.place(entry("PLAYER START"), 48, 160);
+        low.place(entry("GOAL"), 560, 160);
+        low.place(entry("SPRING UP"), 300, 160);
+        Validator.Issue sp = find(Validator.deep(low.doc()), "out of the stage");
+        assertNotNull(sp);
+        assertEquals(300, sp.x, 8);
     }
 }

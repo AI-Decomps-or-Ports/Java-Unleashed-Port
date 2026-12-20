@@ -7,6 +7,9 @@ import java.util.Locale;
 import java.util.Set;
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.lcdui.Image;
+import unleashed.advance.physics.Buttons;
+import unleashed.advance.physics.Player;
+import unleashed.advance.physics.Tuning;
 import unleashed.advance.stage.CollisionMap;
 import unleashed.advance.stage.ReachabilityWalker;
 import unleashed.advance.stage.Stage;
@@ -36,11 +39,34 @@ public final class Validator {
         public final String text;
         /** The section it is about, or null. */
         public final Section section;
+        /** Where it is (stage px), to jump there; -1 if it is about the whole stage. */
+        public int x = -1, y = -1;
+        /** How to fix it, in a few words. */
+        public String hint = "";
 
         Issue(boolean error, String text, Section section) {
             this.error = error;
             this.text = text;
             this.section = section;
+            if (section != null) {
+                x = section.px() + section.widthPx() / 2;
+                y = section.py() + section.heightPx() / 2;
+            }
+        }
+
+        Issue at(int x, int y) {
+            this.x = x;
+            this.y = y;
+            return this;
+        }
+
+        Issue hint(String h) {
+            this.hint = h;
+            return this;
+        }
+
+        public boolean hasPlace() {
+            return x >= 0 && y >= 0;
         }
 
         @Override
@@ -78,10 +104,10 @@ public final class Validator {
         r.widthPx = doc.widthTiles() * 16;
         r.heightPx = doc.heightTiles() * 16;
         List<Object[]> starts = doc.starts(), goals = doc.goals();
-        if (starts.isEmpty()) r.issues.add(new Issue(true, "No PLAYER START: place one.", null));
-        if (starts.size() > 1) r.issues.add(new Issue(false, starts.size() + " PLAYER STARTs: the first one is used.", null));
-        if (goals.isEmpty()) r.issues.add(new Issue(true, "No GOAL: place one.", null));
-        if (goals.size() > 1) r.issues.add(new Issue(false, goals.size() + " GOALs: the first one ends the stage.", null));
+        if (starts.isEmpty()) r.issues.add(new Issue(true, "No PLAYER START.", null).hint("OBJECTS > PLAYER > PLAYER START, then tap where Sonic begins."));
+        if (starts.size() > 1) r.issues.add(at(new Issue(false, starts.size() + " PLAYER STARTs: the first one is used.", null), starts.get(1)).hint("Delete the extra one."));
+        if (goals.isEmpty()) r.issues.add(new Issue(true, "No GOAL.", null).hint("OBJECTS > CHECKPOINTS & GOAL > GOAL, at the stage's end."));
+        if (goals.size() > 1) r.issues.add(at(new Issue(false, goals.size() + " GOALs: the first one ends the stage.", null), goals.get(1)).hint("Delete the extra one."));
         if (r.widthPx > MAX_PX || r.heightPx > MAX_PX) {
             r.issues.add(new Issue(true, String.format(Locale.ROOT, "Stage is %d x %d px: the Redux build allows at most %d px each way.", r.widthPx, r.heightPx, MAX_PX), null));
         } else if (r.widthPx > KNOWN_W || r.heightPx > KNOWN_H) {
@@ -93,17 +119,49 @@ public final class Validator {
             for (int j = i + 1; j < doc.sections.size(); j++) {
                 Section b = doc.sections.get(j);
                 if (a.ox < b.ox + b.cols && b.ox < a.ox + a.cols && a.oy < b.oy + b.rows && b.oy < a.oy + a.rows) {
-                    r.issues.add(new Issue(true, a.name + " and " + b.name + " overlap.", b));
+                    r.issues.add(new Issue(true, a.name + " and " + b.name + " overlap.", b).hint("Move one with UP / DOWN, or remove it."));
                 }
             }
             for (DocObject o : a.objects) {
                 int x = a.px() + o.x, y = a.py() + o.y;
                 if (x < 0 || y < 0 || x > r.widthPx || y > r.heightPx) {
-                    r.issues.add(new Issue(false, Palettes.name(o) + " at " + x + "," + y + " is outside the stage.", a));
+                    r.issues.add(new Issue(false, Palettes.name(o) + " at " + x + "," + y + " is outside the stage.", a).at(Math.max(0, x), Math.max(0, y))
+                            .hint("Drag it back inside, or delete it."));
                 }
             }
         }
+        overlapping(doc, r);
+        if (r.widthPx > MAX_PX || r.heightPx > MAX_PX) {
+            r.issues.get(r.issues.size() - 1).hint("Remove or shorten sections.");
+        }
         return r;
+    }
+
+    private static Issue at(Issue i, Object[] so) {
+        Section s = (Section) so[0];
+        DocObject o = (DocObject) so[1];
+        return i.at(s.px() + o.x, s.py() + o.y);
+    }
+
+    /** Objects of the same kind on the same spot (within 4 px): usually a double tap or a paste on top. */
+    static void overlapping(StageDoc doc, Report r) {
+        List<int[]> seen = new ArrayList<int[]>();
+        int reported = 0;
+        for (Section s : doc.sections) {
+            for (DocObject o : s.objects) {
+                int x = s.px() + o.x, y = s.py() + o.y;
+                for (int[] p : seen) {
+                    if (p[2] == o.kind && p[3] == o.param(1, 0) && Math.abs(p[0] - x) <= 4 && Math.abs(p[1] - y) <= 4) {
+                        if (reported++ < 20) {
+                            r.issues.add(new Issue(false, "Two " + Palettes.name(o) + " on the same spot (" + x + "," + y + ").", s).at(x, y)
+                                    .hint("Delete one of them."));
+                        }
+                        break;
+                    }
+                }
+                seen.add(new int[] {x, y, o.kind, o.param(1, 0)});
+            }
+        }
     }
 
     /** The quick checks, then the walker and the SA2 budgets on the built stage. */
@@ -126,14 +184,17 @@ public final class Validator {
             for (int i = 0; i < doc.sections.size(); i++) {
                 if (!r.sectionReached[i]) {
                     Section s = doc.sections.get(i);
-                    r.issues.add(new Issue(false, s.name + " is not reached from the start (walker check).", s));
+                    r.issues.add(new Issue(false, s.name + " is not reached from the start (walker check).", s)
+                            .hint("Join its floor to the one before (UP / DOWN), or add a spring or a ramp. Test-play to be sure."));
                 }
             }
             if (!w.reachedGoal) {
                 r.issues.add(new Issue(false, String.format(Locale.ROOT, "The walker doesn't reach the goal (closest %d,%d). Test-play to be sure.",
-                        w.closestX, w.closestY), null));
+                        w.closestX, w.closestY), null).at(w.closestX, w.closestY).hint("Look at what blocks the way here: a wall, a gap, a missing spring."));
             }
         }
+        launchers(stage, r);
+        gaps(doc, stage, r);
         Set<Integer> colours = new HashSet<Integer>();
         r.tiles8 = countTiles(stage, doc, colours);
         countBackground(stage, colours);
@@ -253,5 +314,112 @@ public final class Validator {
             if (best == null || k.compareTo(best) < 0) best = k;
         }
         return best;
+    }
+
+    /** Springs, dash panels and boost rings whose predicted flight leaves the stage or falls out of it. */
+    static void launchers(Stage stage, Report r) {
+        int n = 0;
+        for (Trajectory.Flight f : Trajectory.all(stage)) {
+            if (f.end != Trajectory.End.OUT_OF_STAGE && f.end != Trajectory.End.FELL) continue;
+            if (n++ >= 20) break;
+            String what = f.kind == Kind.SPRING ? "A spring" : f.kind == Kind.BOOST_RING ? "A boost ring" : "A dash panel";
+            r.issues.add(new Issue(false, what + " at " + f.fromX + "," + f.fromY + (f.end == Trajectory.End.FELL ? " throws Sonic into a pit." : " throws Sonic out of the stage."), null)
+                    .at(f.fromX, f.fromY).hint("Turn it, lower its speed x / speed y, or give the arc somewhere to land."));
+        }
+    }
+
+    /** Everything that can carry Sonic over a pit (so a gap with one of them is meant). */
+    static boolean helperOver(Stage stage, int x0, int x1) {
+        for (unleashed.advance.stage.StageObject o : stage.objects()) {
+            if (o.x < x0 - 160 || o.x > x1 + 32) continue;
+            switch (o.kind) {
+                case SPRING: case BOOST_RING: case DASH_PANEL: case PLATFORM: case OTHER: return true;
+                default: break;
+            }
+        }
+        for (unleashed.advance.stage.StagePath p : stage.scriptedPaths()) {
+            for (int i = 0; i < p.xs.length; i++) if (p.xs[i] > x0 && p.xs[i] < x1) return true;
+        }
+        return false;
+    }
+
+    static boolean surface(CollisionMap m, int x, int y) {
+        if (m.solid(x, y, 0) == CollisionMap.EMPTY || m.solid(x, y - 1, 0) != CollisionMap.EMPTY) return false;
+        for (int k = 2; k <= 28; k += 2) if (m.solid(x, y - k, 0) != CollisionMap.EMPTY) return false;
+        return true;
+    }
+
+    /** True if nothing (or only deadly ground) is below (x, y) down to the bottom. */
+    static boolean pitBelow(StageDoc doc, CollisionMap m, int x, int y) {
+        for (int yy = Math.max(0, y - 24); yy < m.height(); yy++) {
+            if (m.solid(x, yy, 0) != CollisionMap.EMPTY) {
+                Section s = doc.sectionAt(Math.floorDiv(x, 16), Math.floorDiv(yy, 16));
+                return s != null && s.coll(Math.floorDiv(x, 16) - s.ox, Math.floorDiv(yy, 16) - s.oy) == Shapes.DEADLY;
+            }
+        }
+        return true;
+    }
+
+    /** The far side of a pit: the first ground ahead at about the same height (or lower), or null. */
+    static int[] farSide(CollisionMap m, int x, int y, int dir) {
+        for (int xx = x + dir * 8; xx > 0 && xx < m.width() - 1 && Math.abs(xx - x) < 1200; xx += dir * 4) {
+            for (int yy = Math.max(1, y - 96); yy < Math.min(m.height() - 1, y + 160); yy++) {
+                if (surface(m, xx, yy)) return new int[] {xx, yy};
+            }
+        }
+        return null;
+    }
+
+    /** A running (and a boosted) jump from the edge, with the real physics: does Sonic land on the far side? */
+    static boolean jumpCrosses(CollisionMap m, int edgeX, int y, int dir, int farX) {
+        Tuning t = Tuning.unleashed();
+        for (int speed : new int[] {t.topSpeed, t.boostModeTopSpeed}) {
+            Player p = new Player(t);
+            p.spawn(edgeX - dir * 40, y + 1);
+            for (int i = 0; i < 8 && !p.isOnGround(); i++) p.update(0, m);
+            p.launch(dir * speed, 0);
+            int hold = dir > 0 ? Buttons.RIGHT : Buttons.LEFT;
+            int jumpFrames = 0;
+            for (int i = 0; i < 300; i++) {
+                boolean atEdge = dir > 0 ? p.x() >= edgeX - 4 : p.x() <= edgeX + 4;
+                if (atEdge && jumpFrames == 0 && p.isOnGround()) jumpFrames = 1;
+                int b = hold | (jumpFrames > 0 && jumpFrames < 20 ? Buttons.JUMP : 0);
+                if (jumpFrames > 0) jumpFrames++;
+                p.update(b, m);
+                if (p.isDead() || p.y() >= m.height() - 2) break;
+                if (jumpFrames > 4 && p.isOnGround() && (dir > 0 ? p.x() >= farX - 8 : p.x() <= farX + 8)) return true;
+                if (jumpFrames > 4 && p.isOnGround() && (dir > 0 ? p.x() < edgeX + 8 : p.x() > edgeX - 8)) break; // back where it started
+            }
+        }
+        return false;
+    }
+
+    /** Pits that neither a running nor a boosted jump gets over, with nothing (spring, platform, rail...) to help. */
+    static void gaps(StageDoc doc, Stage stage, Report r) {
+        CollisionMap m = stage.collision();
+        int w = m.width(), h = m.height(), reported = 0;
+        int skipUntil = -1;
+        for (int dir : new int[] {1}) {
+            for (int x = 8; x < w - 16 && reported < 10; x += 4) {
+                if (x < skipUntil) continue;
+                for (int y = 30; y < h - 1; y++) {
+                    if (!surface(m, x, y)) continue;
+                    int nx = x + dir * 8;
+                    boolean ground = false;
+                    for (int yy = y - 24; yy <= y + 24 && !ground; yy++) ground = yy > 0 && yy < h && m.solid(nx, yy, 0) != CollisionMap.EMPTY;
+                    if (ground || !pitBelow(doc, m, nx, y)) continue;
+                    int[] far = farSide(m, x, y, dir);
+                    if (far == null) continue;
+                    skipUntil = far[0];
+                    if (Math.abs(far[0] - x) < 48 || helperOver(stage, Math.min(x, far[0]), Math.max(x, far[0]))) break;
+                    if (!jumpCrosses(m, x, y, dir, far[0])) {
+                        reported++;
+                        r.issues.add(new Issue(false, String.format(Locale.ROOT, "A %d px gap at %d,%d that no jump crosses.", Math.abs(far[0] - x), x, y), null)
+                                .at(x, y).hint("Make it narrower, raise the far side, or add a spring, a platform or a boost ring."));
+                    }
+                    break;
+                }
+            }
+        }
     }
 }
