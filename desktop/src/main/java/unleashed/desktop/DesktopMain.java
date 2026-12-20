@@ -46,6 +46,10 @@ public final class DesktopMain {
             AdvanceRun.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;
         }
+        if (args.length > 0 && args[0].equals("route-search")) {
+            RouteSearch.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         if (args.length > 0 && args[0].equals("sprite-sheet")) {
             SpriteSheet.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;

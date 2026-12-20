@@ -36,6 +36,7 @@ final class AdvanceRun {
     static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
         String jar = null, script = null, out = "/tmp/advance-run";
+        int[] rec = null;
         int level = 0, w = 176, h = 220, maxFrames = 60 * 60 * 3, every = 0;
         boolean route = false, sheet = false;
         List<Integer> shots = new ArrayList<>();
@@ -45,6 +46,7 @@ final class AdvanceRun {
                 case "--jar": case "--data": jar = args[++i]; break;
                 case "--level": level = Integer.parseInt(args[++i]); break;
                 case "--script": script = args[++i]; break;
+                case "--rec": rec = unleashed.advance.game.InputRecording.read(new java.io.FileInputStream(args[++i])).perFrame(); break;
                 case "--bot": case "--log": case "--left": break;
                 case "--bot-route": route = true; break;
                 case "--out": out = args[++i]; break;
@@ -79,6 +81,8 @@ final class AdvanceRun {
         List<Script.Step> steps = null;
         if (script != null) {
             steps = Script.parse(new File(script));
+        } else if (rec != null) {
+            // a button recording: no bot
         } else {
             List<int[]> r = route ? new ReachabilityWalker(stage.stage()).run().route : null;
             bot = new Bot(stage, r);
@@ -111,6 +115,8 @@ final class AdvanceRun {
                     if (releases.get(i)[0] <= f) { session.keyEvent((int) releases.get(i)[1], false); releases.remove(i); }
                 }
                 session.tick();
+            } else if (rec != null) {
+                stage.step(f < rec.length ? rec[f] : 0);
             } else {
                 stage.step(bot.buttons());
             }

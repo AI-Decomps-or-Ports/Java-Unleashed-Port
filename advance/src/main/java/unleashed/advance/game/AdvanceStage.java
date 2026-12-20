@@ -1303,8 +1303,20 @@ public final class AdvanceStage {
     public Stage stage() { return stage; }
     Art art() { return art; }
     public int frames() { return frames; }
-    boolean reachedGoal() { return goalFrames >= 0; }
-    int ride() { return ride; }
+    public boolean reachedGoal() { return goalFrames >= 0; }
+    public int ride() { return ride; }
+    /** Checkpoints touched so far (route tools). */
+    public int checkpointsReached() {
+        int n = 0;
+        for (Thing t : things) if (t.o.kind == Kind.CHECKPOINT && t.state != 0) n++;
+        return n;
+    }
+    /** Checkpoints in the stage. */
+    public int checkpointCount() {
+        int n = 0;
+        for (Thing t : things) if (t.o.kind == Kind.CHECKPOINT) n++;
+        return n;
+    }
     /** Speed along the ridden path, px per frame (signed). */
     double rideSpeed() { return rideSpeed; }
     boolean hasShield() { return shield; }
