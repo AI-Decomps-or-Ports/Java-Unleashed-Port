@@ -24,9 +24,23 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // One fixed key (app/signing/port.keystore) for every build, so updates install over each other
+    signingConfigs {
+        port {
+            storeFile file('signing/port.keystore')
+            storePassword 'unleashed-port'
+            keyAlias 'port'
+            keyPassword 'unleashed-port'
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.port
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.port
         }
     }
 
