@@ -59,6 +59,7 @@ final class AdvanceRun {
                 case "--shots": for (String s : args[++i].split(",")) shots.add(Integer.parseInt(s.trim())); break;
                 case "--sheet": sheet = true; break;
                 case "--perf": perf = true; break;
+                case "--no-chunks": unleashed.advance.stage.StageLoader.setChunkCache(false); break;
                 case "--debug": Gameplay.debugOverlay = true; break;
                 case "--start": { String[] p = args[++i].split(","); startX = Integer.parseInt(p[0]); startY = Integer.parseInt(p[1]); break; }
                 case "--size": {
@@ -165,6 +166,9 @@ final class AdvanceRun {
                     aheadFrames.get(0), aheadFrames.get(aheadFrames.size() / 10), aheadFrames.get(aheadFrames.size() / 2));
         }
         if (perf && drawn > 0) {
+            long[] d = AdvanceStage.DRAW_NS;
+            int n = Math.max(1, stage.frames() * 2);
+            System.out.printf(Locale.ROOT, "  per drawn frame: background %.3f ms, stage tiles %.3f, objects and Sonic %.3f, HUD %.3f%n", d[0] / 1e6 / n, d[1] / 1e6 / n, d[2] / 1e6 / n, d[3] / 1e6 / n);
             long[] dt = java.util.Arrays.copyOf(drawTimes, Math.min(drawn, drawTimes.length));
             java.util.Arrays.sort(dt);
             System.out.printf(Locale.ROOT, "  draw %dx%d: mean %.3f ms, median %.3f, 95%% %.3f, worst %.3f over %d frames; update+draw total %.3f ms per frame%n", w, h,

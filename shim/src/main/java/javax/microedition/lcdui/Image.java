@@ -19,6 +19,47 @@ public class Image {
     final boolean mutable;
     /** True if some pixel may be not fully opaque (only possible for immutable images). */
     final boolean alpha;
+    /**
+     * Port speed-up for drawing: for an immutable image whose pixels are all either fully
+     * transparent or fully opaque, the opaque runs of each row (rowStart[y] .. rowStart[y + 1] in
+     * {@code runs}, pairs of start and length), so they can be copied whole. Made on first use;
+     * {@link #NO_RUNS} when some pixel is partly transparent. Drawing gives the same pixels.
+     */
+    int[] runs, rowStart;
+    static final int[] NO_RUNS = new int[0];
+
+    /** The opaque runs (see {@link #runs}), or NO_RUNS. Immutable images only. */
+    final int[] runs() {
+        if (runs != null) return runs;
+        int n = 0;
+        for (int i = 0; i < pixels.length; i++) {
+            int a = pixels[i] >>> 24;
+            if (a != 0 && a != 0xFF) {
+                runs = NO_RUNS;
+                return runs;
+            }
+        }
+        int[] starts = new int[height + 1];
+        int[] tmp = new int[16];
+        for (int y = 0; y < height; y++) {
+            starts[y] = n;
+            int row = y * width;
+            int x = 0;
+            while (x < width) {
+                while (x < width && (pixels[row + x] >>> 24) == 0) x++;
+                if (x >= width) break;
+                int x0 = x;
+                while (x < width && (pixels[row + x] >>> 24) != 0) x++;
+                if (n + 2 > tmp.length) tmp = java.util.Arrays.copyOf(tmp, tmp.length * 2);
+                tmp[n++] = x0;
+                tmp[n++] = x - x0;
+            }
+        }
+        starts[height] = n;
+        rowStart = starts;
+        runs = java.util.Arrays.copyOf(tmp, n);
+        return runs;
+    }
 
     Image(int width, int height, boolean mutable, boolean alpha) {
         this.width = width;

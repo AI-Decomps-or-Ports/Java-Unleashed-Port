@@ -335,9 +335,12 @@ public class Graphics {
             return;
         }
         int c = solid();
-        for (int yy = (int) y0; yy < y1; yy++) {
-            int row = yy * width;
-            java.util.Arrays.fill(pixels, row + (int) x0, row + (int) x1, c);
+        // the first row filled, the others copied from it (System.arraycopy is native even where
+        // the VM interprets Arrays.fill: much faster on slow phones; the same pixels)
+        int first = (int) y0 * width + (int) x0, n = (int) (x1 - x0);
+        java.util.Arrays.fill(pixels, first, first + n, c);
+        for (int yy = (int) y0 + 1; yy < y1; yy++) {
+            System.arraycopy(pixels, first, pixels, yy * width + (int) x0, n);
         }
     }
 
@@ -808,6 +811,22 @@ public class Graphics {
         int base = (ys + sy0) * sw + (xs + sx0) + u0 * stepU + v0 * stepV;
         int cols = (int) (ax1 - ax0);
         boolean opaque = !src.alpha;
+        if (!opaque && transform == TRANS_NONE && !src.mutable) {
+            int[] runs = src.runs();
+            if (runs != Image.NO_RUNS) {
+                // all pixels fully opaque or fully transparent: copy each opaque run whole
+                int[] rs = src.rowStart;
+                int rx0 = xs + u0, rx1 = rx0 + cols;
+                for (int y = (int) ay0, sy = ys + v0; y < ay1; y++, sy++) {
+                    int rowD = y * width + (int) ax0 - rx0, rowS = sy * sw;
+                    for (int k = rs[sy], e = rs[sy + 1]; k < e; k += 2) {
+                        int a = Math.max(runs[k], rx0), b = Math.min(runs[k] + runs[k + 1], rx1);
+                        if (a < b) System.arraycopy(sp, rowS + a, pixels, rowD + a, b - a);
+                    }
+                }
+                return;
+            }
+        }
         for (int y = (int) ay0; y < ay1; y++) {
             int di = y * width + (int) ax0;
             int si = base;

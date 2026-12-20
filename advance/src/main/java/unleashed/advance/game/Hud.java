@@ -37,11 +37,7 @@ final class Hud {
     void draw(Graphics g, int w, int h, Values v) {
         int extra = w - BASE;
         g.setClip(0, 0, w, h);
-        g.setColor(0);
-        g.fillRect(0, 0, w, VIEW_TOP);
-        g.fillRect(0, VIEW_TOP + VIEW_HEIGHT, w, h - VIEW_TOP - VIEW_HEIGHT);
-        paint(g, 0, w, h);
-        paint(g, 14, w, h);
+        drawStatic(g, w, h);
         // timer and lives
         g.setColor(PANEL);
         g.fillRect((extra >> 1) + 70, 7, 45, 8);
@@ -50,21 +46,15 @@ final class Hud {
         g.fillRect(30, 5, 5, 8);
         font.drawString(g, "" + v.lives, 30, 5, 0);
         // speed meter (the original's width grows with the speed squared)
-        paint(g, 10, w, h);
         int sp = Math.max(0, Math.min(100, v.speedPercent));
         g.setClip(38, 213, sp * sp * (125 + extra) / 10000, 5);
         paint(g, 1, w, h);
         g.setClip(0, 0, w, h);
         // rings
         int r = Math.max(0, Math.min(999, v.rings));
-        g.setClip(17, h - 9, 25, 8);
-        paint(g, 11, w, h);
-        g.setClip(0, 0, w, h);
         font.setPalette(0);
         font.drawString(g, "" + r / 100 + r / 10 % 10 + r % 10, 21, 212, 0);
         // boost gauge
-        g.setClip(42, h - 13, 125 + extra, 5);
-        paint(g, 12, w, h);
         g.setClip(42, h - 13, (122 + extra) * Math.max(0, Math.min(100, v.boostPercent)) / 100, 5);
         paint(g, 2, w, h);
         g.setClip(0, 0, w, h);
@@ -76,6 +66,83 @@ final class Hud {
             paint(g, 4, w, h);
         }
         g.setClip(0, 0, w, h);
+    }
+
+    /** The parts that never change: the bars, the meter frames, the ring icon (as the original draws them). */
+    private void paintStatic(Graphics g, int w, int h) {
+        g.setClip(0, 0, w, h);
+        g.setColor(0);
+        g.fillRect(0, 0, w, VIEW_TOP);
+        g.fillRect(0, VIEW_TOP + VIEW_HEIGHT, w, h - VIEW_TOP - VIEW_HEIGHT);
+        paint(g, 0, w, h);
+        paint(g, 14, w, h);
+        paint(g, 10, w, h);
+        g.setClip(17, h - 9, 25, 8);
+        paint(g, 11, w, h);
+        g.setClip(42, h - 13, 125 + (w - BASE), 5);
+        paint(g, 12, w, h);
+        g.setClip(0, 0, w, h);
+    }
+
+    // the static parts drawn once per screen size into two see-through images (top and bottom rows)
+    private int cacheW = -1, cacheH = -1, topRows, bottomFrom;
+    private javax.microedition.lcdui.Image cacheTop, cacheBottom;
+    /** Draw the static parts from the cache (false: every frame, for comparisons). */
+    static boolean cache = true;
+
+    private void drawStatic(Graphics g, int w, int h) {
+        if (!cache) {
+            paintStatic(g, w, h);
+            return;
+        }
+        if (w != cacheW || h != cacheH) buildCache(w, h);
+        if (cacheTop != null) g.drawImage(cacheTop, 0, 0, Graphics.TOP | Graphics.LEFT);
+        if (cacheBottom != null) g.drawImage(cacheBottom, 0, bottomFrom, Graphics.TOP | Graphics.LEFT);
+    }
+
+    /** Over black and over white: where the two differ the HUD is see-through (as the stage's tile chunks). */
+    private void buildCache(int w, int h) {
+        cacheW = w;
+        cacheH = h;
+        javax.microedition.lcdui.Image img = javax.microedition.lcdui.Image.createImage(w, h);
+        Graphics ig = img.getGraphics();
+        int[] black = new int[w * h], white = new int[w * h];
+        ig.setColor(0x000000);
+        ig.fillRect(0, 0, w, h);
+        paintStatic(ig, w, h);
+        img.getRGB(black, 0, w, 0, 0, w, h);
+        ig.setClip(0, 0, w, h);
+        ig.setColor(0xFFFFFF);
+        ig.fillRect(0, 0, w, h);
+        paintStatic(ig, w, h);
+        img.getRGB(white, 0, w, 0, 0, w, h);
+        int[] out = new int[w * h];
+        int firstEmpty = h, lastEmpty = -1;
+        for (int y = 0; y < h; y++) {
+            boolean any = false;
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x, b = black[i], wh = white[i];
+                if (b == wh) { out[i] = b | 0xFF000000; any = true; continue; }
+                int a = 255 - (((wh >> 8) & 255) - ((b >> 8) & 255));
+                if (a <= 0) continue;
+                any = true;
+                out[i] = a << 24 | Math.min(255, ((b >> 16) & 255) * 255 / a) << 16 | Math.min(255, ((b >> 8) & 255) * 255 / a) << 8
+                        | Math.min(255, (b & 255) * 255 / a);
+            }
+            if (!any) { firstEmpty = Math.min(firstEmpty, y); lastEmpty = Math.max(lastEmpty, y); }
+        }
+        // rows from the first empty row to the last one are skipped if they are all empty
+        topRows = h;
+        bottomFrom = h;
+        if (firstEmpty < h) {
+            boolean allEmpty = true;
+            for (int y = firstEmpty; y <= lastEmpty && allEmpty; y++) {
+                for (int x = 0; x < w; x++) if (out[y * w + x] != 0) { allEmpty = false; break; }
+            }
+            if (allEmpty) { topRows = firstEmpty; bottomFrom = lastEmpty + 1; }
+        }
+        cacheTop = topRows > 0 ? javax.microedition.lcdui.Image.createRGBImage(java.util.Arrays.copyOf(out, topRows * w), w, topRows, true) : null;
+        cacheBottom = bottomFrom < h ? javax.microedition.lcdui.Image.createRGBImage(java.util.Arrays.copyOfRange(out, bottomFrom * w, h * w), w, h - bottomFrom, true) : null;
     }
 
     /** Game.formatElapsedTime: "m : ss : hh". */

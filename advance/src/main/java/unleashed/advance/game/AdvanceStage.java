@@ -1397,8 +1397,13 @@ public final class AdvanceStage {
         g.setColor(0);
         g.fillRect(0, top, w, Hud.VIEW_HEIGHT);
         g.translate(0, top);
+        long t0 = System.nanoTime();
         stage.drawLayer(g, 0, camX, camY, w, Hud.VIEW_HEIGHT);
+        long t1 = System.nanoTime();
         stage.drawLayer(g, 1, camX, camY, w, Hud.VIEW_HEIGHT);
+        long t2 = System.nanoTime();
+        DRAW_NS[0] += t1 - t0;
+        DRAW_NS[1] += t2 - t1;
         int l = camX - 64, r = camX + w + 64, tp = camY - 96, b = camY + Hud.VIEW_HEIGHT + 96;
         for (Thing t : decor) drawThing(g, t, camX, camY, alpha, l, r, tp, b);
         for (Thing t : things) {
@@ -1454,7 +1459,10 @@ public final class AdvanceStage {
         hudValues.speedPercent = Math.min(100, sp * 100 / Math.max(1, tuning.boostSpeed));
         hudValues.boostPercent = player.boostEnergy() * 100 / Math.max(1, player.boostEnergyMax());
         hudValues.air = air;
+        long t3 = System.nanoTime();
         hud.draw(g, w, h, hudValues);
+        DRAW_NS[3] += System.nanoTime() - t3;
+        DRAW_NS[2] += t3 - t2;
         drawBestTime(g, w);
         if (goalFrames < 0 && status == RUNNING) dialog.draw(g, w); // not over the results
         if (Gameplay.debugOverlay) drawDebug(g, w, camX, camY);
@@ -1474,6 +1482,9 @@ public final class AdvanceStage {
         art.font.drawString(g, "BEST  " + bestText, cx, y, 3);
         art.font.setPalette(0);
     }
+
+    /** Drawing time by part (layer 0, layer 1, objects and Sonic, HUD), ns, for the desktop perf report. */
+    public static final long[] DRAW_NS = new long[4];
 
     private void drawThing(Graphics g, Thing t, int camX, int camY, int alpha, int l, int r, int tp, int b) {
         if (!t.alive || t.hidden || t.sprite == null) return;

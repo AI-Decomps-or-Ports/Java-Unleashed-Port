@@ -490,4 +490,9 @@ public final class StageLoader {
             }
         }
     }
+
+    /** Draw stages from cached tile chunks (default) or tile by tile (for comparisons). */
+    public static void setChunkCache(boolean on) {
+        LoadedStage.chunkCache = on;
+    }
 }
