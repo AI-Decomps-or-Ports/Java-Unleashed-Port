@@ -36,5 +36,7 @@ licences (KillerBunny12's Redux, the SAT-R/sa2 policy).
 ### Future ideas for Unleashed Advance 2 (not scheduled)
 - **RUSH STYLE!** On dual-screen devices (Retroid Pocket Duo) a new option, available from the start:
   play like Sonic Rush, with the game across both screens and special levels / bosses using the bottom
-  screen, or keep the bottom-screen minimap. On normal phones Rush Style has to be unlocked another way
-  (to be decided).
+  screen, or keep the bottom-screen minimap. On normal phones Rush Style is unlocked by finishing the
+  story or by a secret code on the title screen (owner's choice), and the player picks how it looks:
+  landscape (Rush-style HUD and trick gauge) or portrait (the tall screen split into a top and bottom
+  half, like a DS). Both stay optional.
