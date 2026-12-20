@@ -79,6 +79,12 @@ public final class AdvanceStage {
     /** The level tasks' dialog lines (empty when the stage has none or they cannot be read). */
     private final List<List<unleashed.advance.stage.LevelTasks.Line>> tasks;
     private final TaskDialog dialog;
+    // Time Attack extras: best-time banner and ghost run (docs/EXTRAS.md)
+    private boolean timeAttack;
+    private int bestMs;
+    private String bestText;
+    private AdvanceGhost ghost;
+    private boolean ghostSaved;
     /** Show the level tasks' dialogs (desktop tools and searches can switch them off). */
     public static boolean showDialogs = true;
 
@@ -276,8 +282,20 @@ public final class AdvanceStage {
         ringCount = 0; enemyCount = 0; itemCount = 0; shield = false; invincible = 0;
         goalFrames = -1; status = RUNNING; lives = keepLives;
         dialog.clear();
+        ghostSaved = false;
         java.util.Arrays.fill(pathCooldown, 0);
         spawnPlayer();
+    }
+
+    /**
+     * A Time Attack run: the game's best time for the banner ({@code bestMs} 0 for none, shown as
+     * {@code bestText}), and the ghost run when that extra is on.
+     */
+    public void setTimeAttack(int bestMs, String bestText) {
+        this.timeAttack = true;
+        this.bestMs = bestMs;
+        this.bestText = bestText;
+        if (Extras.ghostRun && ghost == null) ghost = new AdvanceGhost(stage.levelIndex());
     }
 
     // =========================================================================== homing targets
@@ -374,6 +392,15 @@ public final class AdvanceStage {
         }
         updateCamera(buttons);
         stepPose();
+        if (ghost != null) {
+            if (goalFrames < 0) {
+                ghost.record(timeFrames, player.x(), player.y(), sonicAnim(), skin instanceof OriginalSonicSkin ? ((OriginalSonicSkin) skin).aframe() : 0,
+                        pose.facingLeft, pose.hidden || player.isDead());
+            } else if (!ghostSaved) {
+                ghostSaved = true;
+                if (ghost.finished(timeFrames)) log("new ghost run");
+            }
+        }
     }
 
     /**
@@ -1379,6 +1406,7 @@ public final class AdvanceStage {
             drawThing(g, t, camX, camY, alpha, l, r, tp, b);
         }
         for (Thing t : rings) drawThing(g, t, camX, camY, alpha, l, r, tp, b);
+        if (ghost != null && skin instanceof OriginalSonicSkin) ghost.draw(g, ((OriginalSonicSkin) skin).sprite(), timeFrames, alpha, camX, camY);
         // Sonic
         int fx = lerp(prevPX, player.xSub(), alpha) >> 8, fy = lerp(prevPY, player.ySub(), alpha) >> 8;
         if (deadFrames < 0 || player.y() < camY + Hud.VIEW_HEIGHT + 64) {
@@ -1427,8 +1455,24 @@ public final class AdvanceStage {
         hudValues.boostPercent = player.boostEnergy() * 100 / Math.max(1, player.boostEnergyMax());
         hudValues.air = air;
         hud.draw(g, w, h, hudValues);
-        dialog.draw(g, w);
+        drawBestTime(g, w);
+        if (goalFrames < 0 && status == RUNNING) dialog.draw(g, w); // not over the results
         if (Gameplay.debugOverlay) drawDebug(g, w, camX, camY);
+    }
+
+    /** The Extras best-time banner, as ExtrasHooks.drawLevelOverlay draws it for Classic: the first 4 s of a Time Attack run. */
+    private void drawBestTime(Graphics g, int w) {
+        if (!Extras.bestTimeBanner || !timeAttack || bestMs <= 0 || bestText == null) return;
+        long t = timeMs();
+        if (t >= 4000 || (t > 3200 && (t / 100) % 2 == 1)) return;
+        int cx = w >> 1, y = Hud.VIEW_TOP + 34, halfW = 62;
+        g.setColor(0x000000);
+        g.fillRect(cx - halfW - 1, y - 8, halfW * 2 + 2, 17);
+        g.setColor(0x1E5AD6);
+        g.fillRect(cx - halfW, y - 7, halfW * 2, 15);
+        art.font.setPalette(4);
+        art.font.drawString(g, "BEST  " + bestText, cx, y, 3);
+        art.font.setPalette(0);
     }
 
     private void drawThing(Graphics g, Thing t, int camX, int camY, int alpha, int l, int r, int tp, int b) {

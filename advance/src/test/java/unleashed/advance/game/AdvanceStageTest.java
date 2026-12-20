@@ -189,6 +189,35 @@ public class AdvanceStageTest {
     }
 
     @Test
+    public void timeAttackGhostIsKeptAndRaced() throws Exception {
+        Assume.assumeTrue("game jar not available", haveJar);
+        java.io.File dir = java.nio.file.Files.createTempDirectory("adv-ghost").toFile();
+        java.lang.reflect.Method m = javax.microedition.rms.RecordStore.class.getDeclaredMethod("setDirectory", java.io.File.class);
+        m.setAccessible(true);
+        m.invoke(null, dir);
+        boolean was = unleashed.port.Extras.ghostRun;
+        unleashed.port.Extras.ghostRun = true;
+        try {
+            for (int run = 0; run < 2; run++) {
+                TestStage s = new TestStage().add(new StageObject(Kind.GOAL, 600, FLOOR, 37, new int[] {550, 200, 650, FLOOR}));
+                AdvanceStage a = run(s);
+                a.setTimeAttack(run == 0 ? 0 : 5000, run == 0 ? null : "0:05.00");
+                Image img = Image.createImage(300, 220);
+                int f = 0;
+                while (a.status() == AdvanceStage.RUNNING && f++ < 1000) {
+                    a.step(Buttons.RIGHT);
+                    a.draw(img.getGraphics(), 300, 220, 256);
+                }
+                assertEquals(AdvanceStage.CLEARED, a.status());
+            }
+            assertTrue(new AdvanceGhost(0).loaded());
+        } finally {
+            unleashed.port.Extras.ghostRun = was;
+            m.invoke(null, (java.io.File) null);
+        }
+    }
+
+    @Test
     public void deadlyFloorKills() throws Exception {
         TestStage s = new TestStage().add(new StageObject(Kind.HAZARD, 300, FLOOR, -1, new int[] {StageObject.HAZARD_DEADLY_FLOOR, 64, 16}));
         AdvanceStage a = run(s);

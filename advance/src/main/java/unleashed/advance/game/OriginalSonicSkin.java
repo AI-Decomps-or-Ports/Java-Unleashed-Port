@@ -124,6 +124,15 @@ final class OriginalSonicSkin implements SonicSkin {
         return null;
     }
 
+    /** The animation frame shown now (the ghost records it). */
+    int aframe() {
+        return anim < 0 ? 0 : Math.min(aframe, sprite.aframeCount(anim) - 1);
+    }
+
+    OriginalSprite sprite() {
+        return sprite;
+    }
+
     /** The animation shown now (for tests and the debug overlay). */
     int anim() {
         return anim;

@@ -13,7 +13,9 @@ public final class AdvanceFactory implements Gameplay.Factory {
     @Override
     public Gameplay.DayStage start(int levelIndex, int lives, boolean timeAttack, boolean soundOn) {
         try {
-            return AdvanceSession.start(levelIndex, lives, soundOn);
+            AdvanceSession s = AdvanceSession.start(levelIndex, lives, soundOn);
+            if (timeAttack) s.stage().setTimeAttack(Gameplay.timeAttackBestMs, Gameplay.timeAttackBestText);
+            return s;
         } catch (Exception | LinkageError e) {
             e.printStackTrace();
             return null;

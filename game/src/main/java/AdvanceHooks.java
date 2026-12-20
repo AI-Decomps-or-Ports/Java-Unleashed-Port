@@ -49,6 +49,9 @@ final class AdvanceHooks {
       if (f == null) {
          return;
       }
+      // the Extras best-time banner of an Advance stage reads the game's own Time Attack records
+      Gameplay.timeAttackBestMs = timeAttack ? Game.extrasBestTime(levelIndex) : 0;
+      Gameplay.timeAttackBestText = timeAttack ? Game.extrasFormatTime(Gameplay.timeAttackBestMs) : null;
       try {
          stage = f.start(levelIndex, lives, timeAttack, soundOn);
       } catch (RuntimeException e) {

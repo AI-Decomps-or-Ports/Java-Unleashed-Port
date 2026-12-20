@@ -26,6 +26,13 @@ public final class Gameplay {
     /** Advance mode: draw the engine's speed, state and sensors over the stage (desktop testing). */
     public static volatile boolean debugOverlay;
 
+    /**
+     * Time Attack: the stage's best time (ms, 0 for none) and how the game's records show it, set by
+     * the game's hook just before it starts a day stage (for the Extras best-time banner).
+     */
+    public static volatile int timeAttackBestMs;
+    public static volatile String timeAttackBestText;
+
     /** {@link DayStage#status()}: still playing. */
     public static final int RUNNING = 0;
     /** The goal was reached: hand time and rings to the results. */
