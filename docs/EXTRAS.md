@@ -134,6 +134,15 @@ the level timer); when a run finishes faster than the stage's ghost (or there is
 the ghost, kept in the record store `xghost<stage>` (the game's own save `sn` is untouched). The next
 run shows the ghost as a pale, see-through Sonic with a thin dark edge, interpolated at 60/120 fps.
 
+### In Advance stages
+
+The day stages on the Advance engine have both too (`AdvanceStage.setTimeAttack`, `AdvanceGhost`): the
+banner reads the same records (the game passes them through `Gameplay.timeAttackBestMs`), drawn the same way;
+the ghost keeps its own record store `xaghost<stage>` (Advance positions and frames differ from Classic ones),
+one entry per update of the stage clock (so a respawn rewinds it), saved when a run reaches the goal faster than
+the stored one (or there is none), and drawn as the same pale silhouette with a dark edge. Unit-tested
+(`AdvanceStageTest.timeAttackGhostIsKeptAndRaced`); not yet seen on a phone.
+
 ## Tests
 
 - Unit tests: `game/src/test` (stage order with night stages skipped; which events make which sound),

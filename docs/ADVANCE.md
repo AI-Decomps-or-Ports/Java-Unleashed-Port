@@ -356,13 +356,26 @@ SKID 12 / 13, BOOST 68 (the boost frames with the streak), springs the launcher'
 boost rings 60-66), rails the grind ball 69, lifts 160, swings 81. `SonicSkin` is the interface for
 an optional sprite pack (not implemented: waiting for the authors' permission).
 
-**Camera** (SA2 / Rush style): look-ahead eased toward 16 x the speed (at most a quarter of the
-view), vertical lag (6 px per frame on the ground or the fall speed, a 32 px band in the air),
-look up / crouch pan after 0.75 s, inside the stage and inside a CAMERA_REGION while in it.
+**Camera** (SA2 / Rush style): look-ahead eased toward 16 x the speed (at most 3/8 of the view:
+66 px at 176, 198 at 528; eased twice as fast while it grows, so a boost start is seen in time),
+vertical lag (6 px per frame on the ground or the fall speed, a 32 px band in the air), look up /
+crouch pan after 0.75 s, inside the stage and inside a CAMERA_REGION while in it. Measured with
+`desktop advance --perf` (updates of track visible ahead at 8 px per update or more): 528 wide
+30-37 before, 34-37 after; 176 wide 10-13 before, 12-15 after (the original's 176 view leads 32 px).
 
 **HUD**: the original's (pack /5 entry 2, font pack /2), laid out like Game.drawLevelAndHud: lives,
 timer, ring counter, speed meter (full at the boost speed), boost gauge, air countdown under water;
-spread on wide screens like the Classic port.
+spread on wide screens like the Classic port. The parts that never change are drawn once per screen
+size into two see-through images (`Hud.cache`).
+
+**Dialogs** (the level tasks, pack entry 9, `stage.LevelTasks`): the day stages' tasks hold the
+story talk (Sonic and Chip at the start of each act, a few lines each) and cutscene camera moves.
+A task trigger (kind 103, action 0, task p6) that the player's feet enter starts its task once; its
+Sonic / Chip / Eggman lines are shown in the original's dialog box (white rounded box over the top
+41 px, speaker in yellow, two lines a page, Game.showTaskDialog / drawTaskDialogPanel) while the
+play goes on: each page stays 1.5 s plus 50 ms a letter (at most the task's wait, 220 updates).
+The original stops the player and waits for 5 on each page; for an Advance stage that breaks the
+run, so we chose not to. Camera moves, task sprites and input blocks are skipped.
 
 **Objects.**
 - Rings: collected by touch, +10 energy each. Hurt with rings: up to 32 scatter (16 at 4 px/frame,
@@ -372,27 +385,54 @@ spread on wide screens like the Classic port.
   `PhysicsRunCheck.toAdvance`; springs `bounce` (ground springs 16 / 20 set the ground speed), dash
   panels and boost rings `launch`; all drag-free until landing (`Tuning.launchWithoutDrag`). The
   launcher plays its own fired animation (variant + 8).
-- Item boxes (monitors): broken while attacking (rolling, jumping, boosting, homing, invincible);
-  the original's rewards (5 rings, +300 energy, shield, invincibility 744 frames, 1-up).
-- Enemies: patrol their box (the robot slowly, the crab faster); the fish leaps; destroyed by an
-  attack (bounce up when falling), hurt the player otherwise; homing targets with item boxes.
-- Checkpoints: respawn there with the clock at the checkpoint's time, rings 0, energy 300.
+- Item boxes (monitors): opened on touch, as the original collects every reward on contact
+  (Actor.updateCollectibleState); a curled player falling on one bounces (the Advance monitor feel).
+  The original's rewards (5 rings, +300 energy, shield, invincibility 744 frames, 1-up).
+- Enemies move by the original's rules (Actor.updatePatrollingEnemy, updateLeapingEnemy): the
+  robot and the crab patrol their box 48 px in from each side at 2 px per tick (0.54 px per update),
+  play the turn animation at the ends, and when the player is in the box, ahead and within 80 px,
+  wind up and charge at 6 px per tick for up to 80 px; p0 = 1 faces left. The fish waits until the
+  player is in its box, then leaps 110 px and falls back in 1.3 s. Destroyed by an attack (bounce
+  up when falling), hurt the player otherwise; homing targets with item boxes.
+- Checkpoints: touched by the post's sprite box (it hangs 45 px down from the object's point, as
+  the original's actor contact); respawn at the post's foot with the clock at the checkpoint's time,
+  rings 0, energy 300.
   Lives: as the original (dying with 0 left fails the stage).
 - Goal region: the clock stops, Sonic runs on for 100 frames, then CLEARED.
 - LAYER_SWITCH exactly as documented above; HAZARD deadly floor / pit: `kill()` (not while riding a
   path over it); touch hazard: `hurt()` with the frame's own collision rect.
 - PLATFORM moving: waits, travels, waits, comes back (times and speeds converted by real time),
-  TOP_ONLY box in a collision overlay, carries a standing player. Lift (air bubble): carries the
+  TOP_ONLY box in a collision overlay, carries a standing player. Its solid top is the collision
+  rectangle of the frame it shows, and stood on it plays its touched animation (variant + 1, then
+  variant + 2, Actor.updateMovingPlatform): the stepping stones of the water stages (variant 3)
+  crumble 1.6 s after the player steps on, let the player drop for 0.8 s and come back. They plug
+  the shafts into Apotos 2's water (a 6 px gap the original's point-sized player can't use either:
+  it drops when the stone crumbles). Variants 15 and 21 break for good. Lift (air bubble): carries the
   player up (the original's 8 px per update) until its time runs out or jump; pops and comes back.
   Crusher: SOLID box bouncing in its rectangle; crushes a player caught inside.
 - Scripted paths: grind rails (snap when landing within 8 px, slope gravity, a little friction,
   boost speeds up, jump off, leave at the ends); corkscrews (carried end to end at the entry speed);
   water runs (a TOP_ONLY surface while running faster than the original's 13.5 px per update,
   converted); BEHAVIOR_ATTACH (snapped to the ground path, carried up until it is runnable).
-- Swings: a pendulum (segments x 9 px, +-50 degrees, 1.5 s period), grabbed in the air near its
-  end, jump to let go with the swing's speed.
-- Water regions: air countdown (20 s, the original's), refilled by lifts and by leaving the water.
-- Triggers (tutorial texts) are not shown.
+- Swings (Actor.updateSwingingActor): the chain (segments x 9 px) turns at a constant 12.5 degrees
+  per tick between +-75 degrees and turns back at once (one swing each way in 1.49 s); grabbed in
+  the air near its end. Jump: the original's release (Player.updateSwinging), straight up at 21.9 px
+  per tick, +-2.6 with left / right, flung out at 7 near the ends; scaled by sqrt(g / 4) for the
+  jump gravity, so heights and distances match.
+- Boost rings: the player is put at the ring's centre (as the original); rings with the flags
+  p5 = p6 = 1 (most of them: Player AIR_NO_GRAVITY | AIR_NO_CONTROL_*) throw it in a straight line at
+  the ring's speed converted by real time, with no gravity and no control, until it lands, hits a
+  wall or a ceiling or another launcher (`Player.launchStraight`, at most 3 s); the others as springs.
+- Water regions: water physics (`Player.setUnderwater`, `Tuning.underwater`, the Sonic Physics
+  Guide's ratios): acceleration, friction, top speed and rolling friction halved, gravity x 2/7
+  (0.0625 / 0.21875), jump 3.5 / 6.5 and its early-release cap halved, hurt knockback halved; diving
+  in from the air halves the horizontal speed and quarters the vertical, leaving while rising
+  doubles the rise; the Unleashed boost, springs and the homing attack are unchanged. Splash
+  (Sonic anim 165) at the surface. Air countdown as the original's: 20000 drained by two thirds of
+  the frame time, so 30 s; refilled by lifts and by leaving the water.
+- The player is kept inside the stage horizontally and dies below its bottom (the original keeps
+  it in the camera bounds; this only catches launches or rides that end outside).
+- Task triggers start the dialogs (see Dialogs); the other triggers do nothing yet.
 
 **Sound effects** go to `Extras.sfx` (played only with the SOUND EFFECTS extra on and the game's sound
 on): jump, ring, ring loss, boost, spring (all launchers), homing, homing hit, enemy, item (boxes,
@@ -438,6 +478,5 @@ our Unleashed moves. Tests: `UnleashedTuningTest`.
   and the start of each stage, but gets stuck where the way on needs a choice (a dash panel or spring
   pointing back, wall-spring shafts, platform hops over spikes). The walker says every stage can be
   finished; a human play-test is the real check.
-- Not done: tutorial texts (level tasks), water physics (only the air countdown), the Time Attack ghost
-  and best-time banner in Advance stages, music in the stand-alone desktop runner, the optional sprite
-  pack loader (interface only).
+- Not done then: tutorial texts, water physics, the Time Attack ghost and best-time banner (all done
+  in the polish pass below), music in the stand-alone desktop runner, the optional sprite pack loader.

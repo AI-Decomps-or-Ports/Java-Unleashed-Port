@@ -296,6 +296,9 @@ build without the advance module plays Classic.
 | `Game.java` | new `advanceInLevelPlay`, `advanceMirror`, `advanceScore`, `advanceQuitToMenu` | Accessors for AdvanceHooks (the fields are private). |
 | `AdvanceHooks.java` (new) | whole class | The hooks' code. |
 
-Not used while an Advance stage plays (they read the original's level update): the tutorial dialogs (level
-tasks), the Time Attack ghost and best-time banner, and the extras' sound detection (the Advance stage reports
-its own sound effects to `Extras.sfx` instead).
+Not used while an Advance stage plays (they read the original's level update): the original's task dialogs, the
+Classic Time Attack ghost and best-time banner, and the extras' sound detection. The Advance stage has its own:
+it shows the level tasks' dialogs itself, reports its sound effects to `Extras.sfx`, and draws the best-time
+banner and its own ghost (docs/EXTRAS.md). For the banner `AdvanceHooks.onLevelEnter` puts the stage's best Time
+Attack time (`Game.extrasBestTime`, `extrasFormatTime`) into `Gameplay.timeAttackBestMs` / `timeAttackBestText`
+before it starts the stage.
