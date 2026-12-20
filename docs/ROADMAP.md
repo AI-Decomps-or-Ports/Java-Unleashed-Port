@@ -32,3 +32,9 @@ decomp's README "Verified and works" section can link to it and drop "real-devic
 ## 4. Unleashed Advance 2: waits for feedback on the main port
 Published only after opinions on the main port are in. Before that, check publishing permission and
 licences (KillerBunny12's Redux, the SAT-R/sa2 policy).
+
+### Future ideas for Unleashed Advance 2 (not scheduled)
+- **RUSH STYLE!** On dual-screen devices (Retroid Pocket Duo) a new option, available from the start:
+  play like Sonic Rush, with the game across both screens and special levels / bosses using the bottom
+  screen, or keep the bottom-screen minimap. On normal phones Rush Style has to be unlocked another way
+  (to be decided).
