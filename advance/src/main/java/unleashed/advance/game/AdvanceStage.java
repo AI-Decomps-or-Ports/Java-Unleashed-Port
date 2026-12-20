@@ -498,6 +498,7 @@ public final class AdvanceStage {
                     if (t.o.param(0, -1) == StageObject.BEHAVIOR_SWING) stepSwingAngle(t);
                     if (t.o.param(0, -1) == StageObject.BEHAVIOR_RING_REWARD && t.state == 1 && t.animDone()) {
                         scatter(t.px(), t.py() - 8, 10, 30);
+                        log("ring reward #" + t.index);
                         sfx(Extras.SFX_RING);
                         t.alive = false;
                     }
@@ -558,6 +559,7 @@ public final class AdvanceStage {
 
     private void breakBox(Thing t) {
         if (t.state != 0) return;
+        log("item box #" + t.index + " reward " + t.o.param(0, 0));
         t.state = 1;
         t.timer = 0;
         itemCount++;
@@ -590,6 +592,7 @@ public final class AdvanceStage {
     }
 
     private void addRings(int n) {
+        if (n > 1) log("+" + n + " rings");
         ringCount = Math.min(999, ringCount + n);
         player.addBoostEnergy(n * RING_ENERGY);
     }
