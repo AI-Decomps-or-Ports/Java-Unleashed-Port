@@ -25,7 +25,7 @@ import unleashed.advance.stage.StagePath;
  * (Unleashed-Advance-2-Redux, tools/unleashed/sa2convert.py), which turns it into an SA2 act.
  *
  * <pre>
- * desktop sa2-export --jar game.jar --level n --out dir
+ * desktop sa2-export --jar game.jar (--level n | --stage description.json) --out dir
  * </pre>
  * Writes into {@code dir} (a git-ignored build folder or /tmp; the files are the player's own game
  * data, made at build time, and must never be committed):
@@ -45,6 +45,7 @@ public final class Sa2Export {
         System.setProperty("java.awt.headless", "true");
         String jar = null;
         String out = null;
+        String stageFile = null;
         int level = 0;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -52,6 +53,7 @@ public final class Sa2Export {
                 case "--data": jar = args[++i]; break;
                 case "--level": level = Integer.parseInt(args[++i]); break;
                 case "--out": out = args[++i]; break;
+                case "--stage": stageFile = args[++i]; break; // a stage description (docs/STAGE-FORMAT.md)
                 default: throw new IllegalArgumentException("unknown option " + args[i]);
             }
         }
@@ -61,7 +63,15 @@ public final class Sa2Export {
         File outDir = new File(out);
         outDir.mkdirs();
         GameData.installPath(new File(jar));
-        Stage stage = StageLoader.load(level);
+        Stage stage;
+        if (stageFile != null) {
+            String text = new String(java.nio.file.Files.readAllBytes(new File(stageFile).toPath()), StandardCharsets.UTF_8);
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> root = (java.util.Map<String, Object>) unleashed.advance.stage.Json.parse(text);
+            stage = StageLoader.load(unleashed.advance.stage.StageDescription.toLevel(root));
+        } else {
+            stage = StageLoader.load(level);
+        }
         int w = stage.width(), h = stage.height();
         ImageIO.write(renderLayer(stage, 1, w, h), "png", new File(outDir, "fg.png"));
         int bgw = backgroundRepeatWidth(stage, h);
@@ -80,7 +90,7 @@ public final class Sa2Export {
         }
         writeText(stage, bgw, new File(outDir, "stage.txt"));
         System.out.printf(Locale.ROOT, "exported level %d \"%s\" %dx%d (background repeat %d px), %d objects, %d scripted paths to %s%n",
-                level, stage.name(), w, h, bgw, stage.objects().size(), stage.scriptedPaths().size(), outDir);
+                stage.levelIndex(), stage.name(), w, h, bgw, stage.objects().size(), stage.scriptedPaths().size(), outDir);
     }
 
     /**

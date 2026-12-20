@@ -44,6 +44,9 @@ final class LoadedStage implements Stage {
 
     @Override
     public synchronized String name() {
+        if (name == null && data.name != null) {
+            name = data.name;
+        }
         if (name == null) {
             // Zone (tileset) name and act number as the stage select shows them: "Chun-Nan ACT 1".
             int act = 0;

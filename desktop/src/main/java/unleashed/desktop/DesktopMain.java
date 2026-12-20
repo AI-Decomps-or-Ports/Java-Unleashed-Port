@@ -46,6 +46,10 @@ public final class DesktopMain {
             StageDump.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;
         }
+        if (args.length > 0 && args[0].equals("stage-export")) {
+            StageExport.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         if (args.length > 0 && args[0].equals("sa2-export")) {
             Sa2Export.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;

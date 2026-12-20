@@ -76,6 +76,15 @@ public final class StageLoader {
         }
     }
 
+    /** A stage from any level data, for example a stage description's (StageDescription.toLevel). */
+    public static Stage load(LevelData d) {
+        try {
+            return build(d);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     static LoadedStage build(LevelData d) throws IOException {
         int w = d.widthTiles() * 16, h = d.heightTiles() * 16;
         PixelCollisionMap map = new PixelCollisionMap(w, h);

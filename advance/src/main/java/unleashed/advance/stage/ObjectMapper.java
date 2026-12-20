@@ -33,6 +33,14 @@ final class ObjectMapper {
             if (kind == LevelData.KIND_PATH_HEADER || kind == LevelData.KIND_PATH_POINT) {
                 continue;
             }
+            if (kind == LevelData.KIND_LAYER_SWITCH) {
+                // a stage description's own layer switch: {kind, id, x, y, 0, w, h, right, left, grounded}
+                StageObject o = new StageObject(StageObject.Kind.LAYER_SWITCH, r[2], r[3], -1,
+                        new int[] {r[5], r[6], r[7], r[8], r[9], -1, -1});
+                o.originalId = r[1];
+                out.add(o);
+                continue;
+            }
             int x = r[2], y = r[3];
             int copies = 0, stepX = 0, stepY = 0;
             if (kind == 6 && r.length > 10 && r[8] > 0) {

@@ -22,6 +22,8 @@ public final class LevelData {
     /** Record kinds of path data (Game.RECORD_KIND_PATH_HEADER / _POINT). */
     public static final int KIND_PATH_HEADER = 100;
     public static final int KIND_PATH_POINT = 101;
+    /** Not an original kind: a layer switch from a stage description (StageDescription). */
+    public static final int KIND_LAYER_SWITCH = -2;
 
     public final int levelIndex;
     public final int tileset;
@@ -34,6 +36,8 @@ public final class LevelData {
     public final List<short[]> records = new ArrayList<short[]>();
     /** Paths built like Game.buildPathSegments. */
     public final List<Path> paths = new ArrayList<Path>();
+    /** The stage's name from a stage description (null: the original's zone and act). */
+    public String name;
 
     /** One original path: a polyline the player can be snapped to. */
     public static final class Path {
@@ -74,6 +78,22 @@ public final class LevelData {
             }
             records.add(r);
         }
+        buildPaths();
+    }
+
+    /** A level made from a stage description (StageDescription.toLevel). */
+    LevelData(int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags, byte[] collisionPacked,
+            List<short[]> records) {
+        this.levelIndex = levelIndex;
+        this.tileset = tileset;
+        for (int l = 0; l < 2; l++) {
+            this.cols[l] = cols[l];
+            this.rows[l] = rows[l];
+            this.tiles[l] = tiles[l];
+            this.tileFlags[l] = tileFlags[l];
+        }
+        this.collisionPacked = collisionPacked;
+        this.records.addAll(records);
         buildPaths();
     }
 
