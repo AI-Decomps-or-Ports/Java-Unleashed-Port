@@ -22,6 +22,8 @@ import java.io.InputStream;
 public final class LauncherActivity extends Activity implements LauncherView.Actions {
     private static final int PICK_GAME = 1;
     private LauncherView view;
+    private final LauncherMusic music = new LauncherMusic();
+    private boolean resumed;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -41,6 +43,40 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
         view = new LauncherView(this, this, new File(getFilesDir(), "game"), version);
         setContentView(view);
         view.requestFocus();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        musicChanged();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
+        music.pause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        music.release();
+        super.onDestroy();
+    }
+
+    @Override
+    public void musicChanged() {
+        File game = new File(getFilesDir(), "game");
+        boolean on = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("music", true);
+        if (!GameFile.installed(game)) {
+            music.release();
+            LauncherMusic.forget(getCacheDir());
+        } else if (on && resumed) {
+            music.start(game, getCacheDir());
+        } else {
+            music.pause();
+        }
     }
 
     @Override
@@ -90,6 +126,7 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
 
     @Override
     public void play() {
+        music.pause();
         try {
             startActivity(new Intent().setClassName(this, "unleashed.android.GameActivity"));
         } catch (RuntimeException e) {

@@ -17,6 +17,7 @@ import org.robolectric.annotation.GraphicsMode;
 public class ShotTest {
     LauncherView.Actions none = new LauncherView.Actions() {
         public void chooseGameFile() {}
+        public void musicChanged() {}
         public void play() {}
         public void quit() {}
     };

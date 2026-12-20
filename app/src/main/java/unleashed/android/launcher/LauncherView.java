@@ -28,6 +28,9 @@ final class LauncherView extends View {
         void play();
 
         void quit();
+
+        /** Launcher music should start or stop (setting changed, game data installed or removed). */
+        void musicChanged();
     }
 
     static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5;
@@ -36,7 +39,7 @@ final class LauncherView extends View {
     final Ui ui;
     final Actions actions;
     final File gameDir;
-    final SharedPreferences display, input;
+    final SharedPreferences display, input, launcher;
     final String version;
 
     int screen;
@@ -73,6 +76,7 @@ final class LauncherView extends View {
         ui = new Ui(ctx.getAssets());
         display = ctx.getSharedPreferences("display", Context.MODE_PRIVATE);
         input = ctx.getSharedPreferences("input", Context.MODE_PRIVATE);
+        launcher = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE);
         screen = GameFile.installed(gameDir) ? S_HOME : S_SETUP;
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -450,6 +454,7 @@ final class LauncherView extends View {
             check = null;
             fileName = null;
             toast("READY. HAVE FUN!");
+            actions.musicChanged();
             return;
         }
         if (softKeys(null, jobCancel ? null : "CANCEL") == 2) jobCancel = true;
@@ -491,20 +496,20 @@ final class LauncherView extends View {
         background();
         header("OPTIONS");
         float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
-        panel(x, y, w, 396);
-        float rx = x + 30, rw = w - 60, ry = y + 44;
+        panel(x, y, w, 404);
+        float rx = x + 30, rw = w - 60, ry = y + 40;
         heading(rx, ry, "DISPLAY");
         ry += 28;
         String scaling = display.getString("scaling", "sharp");
         if (choice(rx, ry, rw, "SCALING", "sharp".equals(scaling) ? "SHARP PIXELS" : "SMOOTH")) {
             display.edit().putString("scaling", "sharp".equals(scaling) ? "smooth" : "sharp").commit();
         }
-        ry += 52;
+        ry += 46;
         boolean wide = display.getInt("width", 176) > 176;
         if (choice(rx, ry, rw, "WIDESCREEN", wide ? "ON" : "OFF (176x220)")) {
             display.edit().putInt("width", wide ? 176 : widescreenWidth()).commit();
         }
-        ry += 60;
+        ry += 52;
         heading(rx, ry, "TOUCH CONTROLS");
         ry += 28;
         String touch = input.getString("touch", "auto");
@@ -512,12 +517,20 @@ final class LauncherView extends View {
         if (choice(rx, ry, rw, "SHOW", tl)) {
             input.edit().putString("touch", "auto".equals(touch) ? "on" : "on".equals(touch) ? "off" : "auto").commit();
         }
-        ry += 52;
+        ry += 46;
         int op = input.getInt("touch_opacity", 70);
         boolean vib = input.getBoolean("vibrate", true);
         float half = (rw - 20) / 2;
         if (choice(rx, ry, half, "OPACITY", op + "%")) input.edit().putInt("touch_opacity", op >= 100 ? 30 : op + 10).commit();
         if (choice(rx + half + 20, ry, half, "VIBRATE", vib ? "ON" : "OFF")) input.edit().putBoolean("vibrate", !vib).commit();
+        ry += 52;
+        heading(rx, ry, "LAUNCHER");
+        ry += 28;
+        boolean music = launcher.getBoolean("music", true);
+        if (choice(rx, ry, rw, "TITLE MUSIC", music ? "ON" : "OFF")) {
+            launcher.edit().putBoolean("music", !music).commit();
+            actions.musicChanged();
+        }
         if (softKeys(null, "BACK") == 2) screen = S_HOME;
     }
 
@@ -584,6 +597,7 @@ final class LauncherView extends View {
             if (button(ui.vw / 2 + 20, y + h - 92, 150, 48, "YES")) {
                 modal = M_NONE;
                 GameFile.deleteTree(gameDir);
+                actions.musicChanged();
                 screen = S_SETUP;
                 toast("GAME DATA REMOVED");
             }
