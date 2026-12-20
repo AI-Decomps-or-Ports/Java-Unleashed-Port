@@ -22,6 +22,8 @@ public final class Settings {
     public static final String INPUT = "input";
 
     public static final String KEY_WIDTH = "width";
+    /** "display" "fps" int [60]: 0 = the original 16 fps, otherwise 60 or 120 (smooth, interpolated). */
+    public static final String KEY_FPS = "fps";
     public static final String KEY_SCALING = "scaling";
     public static final String KEY_INTEGER_SCALE = "integer_scale";
     public static final String KEY_TOUCH = "touch";
@@ -41,6 +43,7 @@ public final class Settings {
     public static final String TOUCH_OFF = "off";
 
     public final int width;
+    public final int fps;
     public final boolean smooth;
     public final boolean integerScale;
     public final String touch;
@@ -52,6 +55,8 @@ public final class Settings {
         SharedPreferences d = c.getSharedPreferences(DISPLAY, Context.MODE_PRIVATE);
         SharedPreferences in = c.getSharedPreferences(INPUT, Context.MODE_PRIVATE);
         width = clampWidth(d.getInt(KEY_WIDTH, DEFAULT_WIDTH));
+        int f = d.getInt(KEY_FPS, 60);
+        fps = f <= 0 ? 0 : f >= 100 ? 120 : 60;
         smooth = SCALING_SMOOTH.equals(d.getString(KEY_SCALING, SCALING_SHARP));
         integerScale = d.getBoolean(KEY_INTEGER_SCALE, false);
         String t = in.getString(KEY_TOUCH, TOUCH_AUTO);

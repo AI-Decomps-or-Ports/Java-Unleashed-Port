@@ -90,10 +90,40 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         showBackHintOnce();
     }
 
+    /**
+     * Smooth frame rate (game/FrameRate, which draws in-between frames; the game's own updates stay
+     * at the original 16 per second). 120 is used only if the screen can show it; the window asks
+     * for that refresh rate. The game classes are in the default package, hence reflection.
+     */
+    private void applyFrameRate(int fps) {
+        int target = fps;
+        if (target >= 100) {
+            float max = 60;
+            android.view.Display d = getWindowManager().getDefaultDisplay();
+            if (Build.VERSION.SDK_INT >= 23) {
+                for (android.view.Display.Mode m : d.getSupportedModes()) max = Math.max(max, m.getRefreshRate());
+            } else {
+                max = d.getRefreshRate();
+            }
+            target = max >= 110 ? 120 : 60;
+        }
+        if (target > 0) {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.preferredRefreshRate = target;
+            getWindow().setAttributes(lp);
+        }
+        try {
+            Class.forName("FrameRate").getMethod("setTargetFps", int.class).invoke(null, target);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Log.w(TAG, "frame rate setting not available in this build", e);
+        }
+    }
+
     private void startGame() {
         try {
             if (host == null) {
                 host = new AndroidHost(this, gameView, settings.width);
+                applyFrameRate(settings.fps);
                 Port.start(host);
             } else {
                 // The system recreated this screen while the game kept running in this process.

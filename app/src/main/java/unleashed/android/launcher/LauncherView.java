@@ -509,8 +509,13 @@ final class LauncherView extends View {
         }
         ry += 46;
         boolean wide = display.getInt("width", 176) > 176;
-        if (choice(rx, ry, rw, "WIDESCREEN", wide ? "ON" : "OFF (176x220)")) {
+        float dh = (rw - 20) / 2;
+        if (choice(rx, ry, dh, "WIDESCREEN", wide ? "ON" : "OFF")) {
             display.edit().putInt("width", wide ? 176 : widescreenWidth()).commit();
+        }
+        int fps = display.getInt("fps", 60);
+        if (choice(rx + dh + 20, ry, dh, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
+            display.edit().putInt("fps", fps <= 0 ? 60 : fps < 100 ? 120 : 0).commit();
         }
         ry += 52;
         heading(rx, ry, "TOUCH CONTROLS");
