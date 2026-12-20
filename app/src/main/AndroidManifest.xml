@@ -17,6 +17,7 @@
         <!-- Placeholder: Claude replaces LauncherActivity with the real launcher. -->
         <activity
             android:name="unleashed.android.launcher.LauncherActivity"
+            android:enableOnBackInvokedCallback="false"
             android:exported="true"
             android:screenOrientation="sensorLandscape">
             <intent-filter>

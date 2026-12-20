@@ -41,6 +41,10 @@ public class ShotTest {
         File gd = new File(ctx.getFilesDir(), "game");
         LauncherView v = new LauncherView(ctx, none, gd, "0.1.0");
         int w = 2400, h = 1080;
+        v.screen = LauncherView.S_DISCLOSURE;
+        shot(v, "0-ai-disclosure", w, h);
+        shot(v, "0b-ai-disclosure-16x9", 1920, 1080);
+        v.screen = LauncherView.S_SETUP;
         shot(v, "1-setup", w, h);
         // a passed check, without needing the game file
         v.fileChosen("SonicUnleashed_176x220.jar", new GameFile.Check(true, "Sonic Unleashed 1.2.9 (English, 176x220). Good to go!", null));

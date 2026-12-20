@@ -22,9 +22,7 @@ final class Credits {
                 "Sonic Unleashed (Java, 2009) by Gameloft. Sonic the Hedgehog and Sonic Unleashed (c) SEGA."});
         r.add(new String[] {"DECOMPILATION",
                 "AI-Decomps-or-Ports/Java-Unleashed-Decomp: the game's code rebuilt and checked against the original."});
-        r.add(new String[] {"THIS PORT",
-                "Made for personal use with the help of AI: Claude (Anthropic) wrote most of the code; "
-                        + "ChatGPT (OpenAI) helped with reviews and docs."});
+        r.add(new String[] {"AI DISCLOSURE", AiDisclosure.CREDITS_NOTE});
         r.add(new String[] {"REFERENCES",
                 "Advance engine behaviour: the Sonic Advance 2 decompilation team (SAT-R/sa2) and the Sonic "
                         + "Physics Guide (Sonic Retro). No code copied."});

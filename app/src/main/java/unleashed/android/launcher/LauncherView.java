@@ -20,7 +20,8 @@ import unleashed.android.BuildConfig;
  * The launcher's screens, in the look of the game's own menus: azure bars and buttons with a navy
  * outline, pale cyan panels, a yellow frame on the selected button, pixel lettering, over a night
  * sky with a bolt of light. Drawn at half resolution and scaled up with sharp pixels.
- * Screens: set up (choose your game file), unpacking, home, options, controls, credits.
+ * Screens: first-run AI disclosure, set up (choose your game file), unpacking, home, options,
+ * controls, credits.
  */
 final class LauncherView extends View {
     interface Actions {
@@ -51,6 +52,7 @@ final class LauncherView extends View {
     static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5;
     /** Extras (docs/EXTRAS.md): the EXTRAS screen and its sound test (LauncherExtras). */
     static final int S_EXTRAS = 6, S_SOUND_TEST = 7;
+    static final int S_DISCLOSURE = 8;
     static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2;
 
     final Ui ui;
@@ -60,6 +62,7 @@ final class LauncherView extends View {
     final String version;
 
     int screen;
+    private boolean disclosureFromCredits;
     int modal = M_NONE;
     String modalTitle = "", modalText = "";
     String toast = "";
@@ -98,11 +101,16 @@ final class LauncherView extends View {
         input = ctx.getSharedPreferences("input", Context.MODE_PRIVATE);
         launcher = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE);
         enhance = ctx.getSharedPreferences("enhance", Context.MODE_PRIVATE);
-        screen = GameFile.installed(gameDir) ? S_HOME : S_SETUP;
+        screen = launcher.getBoolean(AiDisclosure.ACKNOWLEDGED, false)
+                ? initialMenu() : S_DISCLOSURE;
         setFocusable(true);
         setFocusableInTouchMode(true);
         blit.setFilterBitmap(false);
         extras = new LauncherExtras(this, ctx.getSharedPreferences(unleashed.android.ExtrasSettings.FILE, Context.MODE_PRIVATE));
+    }
+
+    private int initialMenu() {
+        return GameFile.installed(gameDir) ? S_HOME : S_SETUP;
     }
 
     void toast(String s) {
@@ -144,6 +152,7 @@ final class LauncherView extends View {
     /** Back: closes a dialog, goes back a screen, or (on the first screen) leaves. */
     private void handleBack() {
         if (modal != M_NONE) modal = M_NONE;
+        else if (screen == S_DISCLOSURE) leaveDisclosure();
         else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
         else if (screen == S_EXTRAS || screen == S_SOUND_TEST) extras.back();
         else if (screen == S_WORK) jobCancel = true;
@@ -180,6 +189,7 @@ final class LauncherView extends View {
 
     private void drawScreen() {
         switch (screen) {
+            case S_DISCLOSURE: screenDisclosure(); break;
             case S_SETUP: screenSetup(); break;
             case S_WORK: screenWork(); break;
             case S_HOME: screenHome(); break;
@@ -370,6 +380,60 @@ final class LauncherView extends View {
     }
 
     // ---------------- screens ----------------
+
+    /** Show the same notice on first launch and again from Credits. */
+    private void screenDisclosure() {
+        background();
+        header("AI DISCLOSURE");
+        float w = Math.min(840, ui.vw - 60), x = (ui.vw - w) / 2;
+        panel(x, 82, w, 390);
+        headingC(ui.vw / 2, 124, AiDisclosure.TITLE);
+        String[] paragraphs = {AiDisclosure.DEVELOPMENT, AiDisclosure.SHOWCASE, AiDisclosure.YOUR_COPY};
+        float bodyW = w - 64, size = 18, lineH = 24, gap = 12;
+        // Fit all three paragraphs above the action button on both 16:9 and wider screens.
+        // Narrower windows use the same words at a smaller size, rather than hiding any notice.
+        float needed = disclosureHeight(paragraphs, bodyW, size, lineH, gap);
+        while (needed > 238 && size > 10) {
+            size--;
+            lineH = size + 6;
+            needed = disclosureHeight(paragraphs, bodyW, size, lineH, gap);
+        }
+        float ty = 158 + Math.max(0, (238 - needed) / 2);
+        for (String text : paragraphs) {
+            ty += ui.textWrap(F_REG, size, x + 32, ty, bodyW, lineH, rgb(K_INK), text, 0) + gap;
+        }
+
+        // This is the first widget; it can be activated by A/Enter immediately after the screen draws.
+        if (ui.focus < 0) ui.focus = 0;
+        float bw = Math.min(280, w - 40);
+        boolean reviewing = disclosureFromCredits;
+        String label = reviewing ? "BACK TO CREDITS" : "CONTINUE";
+        if (button((ui.vw - bw) / 2, 406, bw, 46, label) && !ui.back) {
+            if (reviewing) leaveDisclosure();
+            else if (launcher.edit().putBoolean(AiDisclosure.ACKNOWLEDGED, true).commit()) {
+                screen = initialMenu();
+            } else {
+                toast("COULDN'T SAVE PREFERENCE");
+            }
+        }
+        if (softKeys(null, reviewing ? null : "EXIT") == 2) leaveDisclosure();
+    }
+
+    private float disclosureHeight(String[] paragraphs, float width, float size, float lineH, float gap) {
+        float height = -gap;
+        for (String text : paragraphs) height += ui.textLines(F_REG, size, width, text, 0) * lineH + gap;
+        return height;
+    }
+
+    /** Back from the first-run notice exits without recording an acknowledgment. */
+    private void leaveDisclosure() {
+        if (disclosureFromCredits) {
+            disclosureFromCredits = false;
+            screen = S_CREDITS;
+        } else {
+            actions.quit();
+        }
+    }
 
     void screenSetup() {
         background();
@@ -642,7 +706,13 @@ final class LauncherView extends View {
         String line = Credits.versionLine(getContext().getString(unleashed.android.R.string.app_name), version,
                 null, BuildConfig.GIT_COMMIT);
         ui.text(F_BOLD, 16, hx, y + 402 - 44, rgb(K_NAVY), line, 0.5f);
-        if (softKeys(null, "BACK") == 2) screen = S_HOME;
+        int sk = softKeys("AI INFO", "BACK");
+        if (sk == 1) {
+            disclosureFromCredits = true;
+            screen = S_DISCLOSURE;
+            ui.focus = 0;
+        }
+        if (sk == 2) screen = S_HOME;
     }
 
     void drawModal() {
