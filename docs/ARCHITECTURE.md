@@ -18,6 +18,8 @@ Private. Built on the verified decomp (AI-Decomps-or-Ports/Java-Unleashed-Decomp
 - Game logic stays the original's; ports changes (widescreen, 60 fps, physics option) are listed in
   `docs/GAME-CHANGES.md` with the reason.
 - Java 8 language level for `shim` and `game` (Android-friendly); the decomp code itself is Java 1.3 style.
+- Optional extras (skip night stages, sound effects, boost aura, Time Attack ghost, ...) are off by default
+  and described in `docs/EXTRAS.md`; their switches are `unleashed.port.Extras`.
 - Commits end with `AI-assisted: Claude` (or ChatGPT).
 
 ## Frame flow

@@ -13,7 +13,7 @@ no AWT or Android classes.
 | `javax.microedition.media.control` | `VolumeControl`, `ToneControl` (constants) |
 | `javax.microedition.rms` | `RecordStore`, its exceptions, `RecordEnumeration`, `RecordFilter`, `RecordComparator`, `RecordListener` |
 | `javax.microedition.io` | `ConnectionNotFoundException` (for `MIDlet.platformRequest`) |
-| `unleashed.port` | `Port` (what platforms call), `Host`, `SoundPlayer`, `Shim` (internal) |
+| `unleashed.port` | `Port` (what platforms call), `Host`, `SoundPlayer`, `Shim` (internal); `Extras` (the port's optional extras' switches and sound effect events) and `ChipSfx` (their synthesized sounds), see docs/EXTRAS.md |
 
 The `*Access` classes are the shim's own glue (Port reaching package-private parts); platforms
 and the game don't use them.

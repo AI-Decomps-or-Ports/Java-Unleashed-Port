@@ -84,7 +84,13 @@ final class ExtrasHooks {
       if (watched != p || time < lastLevelTimeMs || enemies < lastEnemies || items < lastItems) {
          watched = p;
       } else if (Game.extrasSoundEnabled()) {
-         detectEvents(rings, state, arg, anim, enemies, items, boosting, p.velY);
+         int events = detectEvents(lastRings, lastState, lastStateArg, lastAnim, lastEnemies, lastItems, lastBoosting,
+               rings, state, arg, anim, enemies, items, boosting, p.velY);
+         for (int e = 0; events != 0; e++, events >>>= 1) {
+            if ((events & 1) != 0) {
+               Extras.sfx(e);
+            }
+         }
       }
       lastRings = rings;
       lastState = state;
@@ -96,36 +102,45 @@ final class ExtrasHooks {
       lastLevelTimeMs = time;
    }
 
-   private static void detectEvents(int rings, int state, int arg, int anim, int enemies, int items, boolean boosting, int velY) {
+   /**
+    * The sound effect events between two updates, as a bit mask (1 << Extras.SFX_ value), from the
+    * player's state before ({@code last*}) and after: rings, state, state bits, animation, the
+    * stage's enemy and item counters, whether boosting, and the vertical speed after.
+    */
+   static int detectEvents(int lastRings, int lastState, int lastArg, int lastAnim, int lastEnemies, int lastItems,
+         boolean lastBoost, int rings, int state, int arg, int anim, int enemies, int items, boolean boosting, int velY) {
+      int events = 0;
       if (state == STATE_DEAD && lastState != STATE_DEAD) {
-         Extras.sfx(Extras.SFX_DEATH);
+         events |= 1 << Extras.SFX_DEATH;
       } else if (state == STATE_HURT && lastState != STATE_HURT) {
-         Extras.sfx(lastRings > 0 && rings == 0 ? Extras.SFX_RING_LOSS : Extras.SFX_HURT);
+         events |= 1 << (lastRings > 0 && rings == 0 ? Extras.SFX_RING_LOSS : Extras.SFX_HURT);
       } else if (rings > lastRings) {
-         Extras.sfx(Extras.SFX_RING);
+         events |= 1 << Extras.SFX_RING;
       }
       boolean wasAir = lastState == STATE_AIRBORNE;
-      if (state == STATE_AIRBORNE && (arg & AIR_JUMP_HELD) != 0 && !(wasAir && (lastStateArg & AIR_JUMP_HELD) != 0)) {
-         Extras.sfx(Extras.SFX_JUMP);
+      if (state == STATE_AIRBORNE && (arg & AIR_JUMP_HELD) != 0 && !(wasAir && (lastArg & AIR_JUMP_HELD) != 0)) {
+         events |= 1 << Extras.SFX_JUMP;
       }
-      if (state == STATE_AIRBORNE && (arg & AIR_HOMING) != 0 && !(wasAir && (lastStateArg & AIR_HOMING) != 0)) {
-         Extras.sfx(Extras.SFX_HOMING);
+      if (state == STATE_AIRBORNE && (arg & AIR_HOMING) != 0 && !(wasAir && (lastArg & AIR_HOMING) != 0)) {
+         events |= 1 << Extras.SFX_HOMING;
       }
-      if (wasAir && (lastStateArg & AIR_HOMING) != 0 && (state != STATE_AIRBORNE || (arg & AIR_HOMING) == 0) && velY < 0 && state != STATE_HURT) {
-         Extras.sfx(Extras.SFX_HOMING_HIT); // the homing attack ended in a bounce: it hit something
+      if (wasAir && (lastArg & AIR_HOMING) != 0 && (state != STATE_AIRBORNE || (arg & AIR_HOMING) == 0) && velY < 0
+         && state != STATE_HURT && state != STATE_DEAD) {
+         events |= 1 << Extras.SFX_HOMING_HIT; // the homing attack ended in a bounce: it hit something
       }
       if (enemies > lastEnemies) {
-         Extras.sfx(Extras.SFX_ENEMY);
+         events |= 1 << Extras.SFX_ENEMY;
       }
       if (items > lastItems) {
-         Extras.sfx(Extras.SFX_ITEM);
+         events |= 1 << Extras.SFX_ITEM;
       }
-      if (boosting && !lastBoosting) {
-         Extras.sfx(Extras.SFX_BOOST);
+      if (boosting && !lastBoost) {
+         events |= 1 << Extras.SFX_BOOST;
       }
       if (lastAnim == ANIM_SPIN_DASH_CHARGE && anim != ANIM_SPIN_DASH_CHARGE && state != STATE_HURT && state != STATE_DEAD) {
-         Extras.sfx(Extras.SFX_SPIN_DASH);
+         events |= 1 << Extras.SFX_SPIN_DASH;
       }
+      return events;
    }
 
    /** Hook: a launcher (spring, dash ring, ...) just launched the player (Actor, TYPE_LAUNCHER). */
