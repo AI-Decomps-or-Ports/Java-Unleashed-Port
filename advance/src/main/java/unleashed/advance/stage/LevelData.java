@@ -77,6 +77,31 @@ public final class LevelData {
         buildPaths();
     }
 
+    /**
+     * Level data made by a tool (the stage editor) instead of read from a level pack: tile ids
+     * and flips of both layers, 2-bit collision codes for layer 1's grid (packed like entry 7),
+     * paths, and no records. {@code levelIndex} is the original level it is based on (its
+     * tasks, music and palette); {@code tileset} the tileset its tile ids refer to.
+     */
+    public static LevelData custom(int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags,
+            byte[] collisionPacked, List<Path> paths) {
+        return new LevelData(levelIndex, tileset, cols, rows, tiles, tileFlags, collisionPacked, paths);
+    }
+
+    private LevelData(int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags,
+            byte[] collisionPacked, List<Path> paths) {
+        this.levelIndex = levelIndex;
+        this.tileset = tileset;
+        for (int i = 0; i < 2; i++) {
+            this.cols[i] = cols[i];
+            this.rows[i] = rows[i];
+            this.tiles[i] = tiles[i];
+            this.tileFlags[i] = tileFlags[i];
+        }
+        this.collisionPacked = collisionPacked;
+        this.paths.addAll(paths);
+    }
+
     public static LevelData load(int levelIndex) throws IOException {
         if (levelIndex < 0 || levelIndex >= LEVEL_COUNT) {
             throw new IllegalArgumentException("no level " + levelIndex);

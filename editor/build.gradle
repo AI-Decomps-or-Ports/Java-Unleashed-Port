@@ -1,0 +1,18 @@
+// The stage editor's core (docs/EDITOR.md): the stage document, its file format, undo, sections,
+// palettes, validation and test-play. Pure Java (no AWT, no Android), shared by the PC editor
+// (desktop: `desktop editor`) and the phone editor (app: EDITOR in the launcher's EXTRAS).
+// Tiles and sprites come from the player's own game files at run time; saved stages hold only
+// ids, positions and params.
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
+dependencies {
+    api project(':advance')
+    testImplementation 'junit:junit:4.13.2'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('test') {
+    def jarPath = System.getProperty('unleashed.gameJar') ?: System.getenv('UNLEASHED_GAME_JAR') ?: '/home/claude/gamefiles/game.jar'
+    systemProperty 'unleashed.gameJar', jarPath
+    inputs.property('gameJarPresent', new File(jarPath).isFile())
+    testLogging { events 'skipped', 'failed'; exceptionFormat 'full' }
+}

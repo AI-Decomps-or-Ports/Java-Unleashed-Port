@@ -77,29 +77,52 @@ public final class StageLoader {
     }
 
     static LoadedStage build(LevelData d) throws IOException {
-        int w = d.widthTiles() * 16, h = d.heightTiles() * 16;
-        PixelCollisionMap map = new PixelCollisionMap(w, h);
-        List<StageObject> objects = new ArrayList<StageObject>();
-        List<StagePath> scripted = new ArrayList<StagePath>();
-        List<StagePath> ground = new ArrayList<StagePath>();
+        Parts p = parts(d.widthTiles(), d.heightTiles(), d::collisionCode, d.paths, null);
+        ObjectMapper.addRecords(d, p.objects);
+        return new LoadedStage(d, p.map, p.objects, p.scripted, p.ground);
+    }
 
-        addTiles(d, map, objects);
-        for (LevelData.Path p : d.paths) {
-            addPath(p, map, objects, scripted, ground);
+    /** Collision code (0 to 3, as entry 7) of tile cell (tx, ty). */
+    interface TileCodes {
+        int code(int tx, int ty);
+    }
+
+    /** What the tiles and paths of a stage become: the map and the objects and paths the loader makes. */
+    static final class Parts {
+        PixelCollisionMap map;
+        final List<StageObject> objects = new ArrayList<StageObject>();
+        final List<StagePath> scripted = new ArrayList<StagePath>();
+        final List<StagePath> ground = new ArrayList<StagePath>();
+    }
+
+    /**
+     * Collision and loader-made objects from tile codes and paths (the stage's records not included).
+     * {@code extra}, if set, adds more ground to the map after the tiles and paths and before the pits
+     * are found (the stage editor's own collision shapes).
+     */
+    static Parts parts(int widthTiles, int heightTiles, TileCodes codes, List<LevelData.Path> paths, StageBuilder.ExtraCollision extra) {
+        Parts out = new Parts();
+        int w = widthTiles * 16, h = heightTiles * 16;
+        out.map = new PixelCollisionMap(w, h);
+        addTiles(widthTiles, heightTiles, codes, out.map, out.objects);
+        for (LevelData.Path p : paths) {
+            addPath(p, out.map, out.objects, out.scripted, out.ground);
         }
-        addPits(map, objects);
-        addAttachPoints(map, ground, objects);
-        ObjectMapper.addRecords(d, objects);
-        return new LoadedStage(d, map, objects, scripted, ground);
+        if (extra != null) {
+            extra.apply(out.map);
+        }
+        addPits(out.map, out.objects);
+        addAttachPoints(out.map, out.ground, out.objects);
+        return out;
     }
 
     // ---------------------------------------------------------------- tiles
 
-    private static void addTiles(LevelData d, PixelCollisionMap map, List<StageObject> objects) {
-        for (int ty = 0; ty < d.heightTiles(); ty++) {
+    private static void addTiles(int widthTiles, int heightTiles, TileCodes d, PixelCollisionMap map, List<StageObject> objects) {
+        for (int ty = 0; ty < heightTiles; ty++) {
             int runStart = -1;
-            for (int tx = 0; tx <= d.widthTiles(); tx++) {
-                int code = tx < d.widthTiles() ? d.collisionCode(tx, ty) : 0;
+            for (int tx = 0; tx <= widthTiles; tx++) {
+                int code = tx < widthTiles ? d.code(tx, ty) : 0;
                 if (code == 1 || code == 2) {
                     map.fillRect(tx * 16, ty * 16, 16, 16, 3, CollisionMap.SOLID);
                 }
@@ -108,10 +131,10 @@ public final class StageLoader {
                     runStart = tx;
                 } else if (code != 2 && runStart >= 0) {
                     // A run of deadly tiles: one HAZARD on its top surface (unless more code-2 sits above)
-                    if (ty == 0 || d.collisionCode(runStart, ty - 1) != 2) {
+                    if (ty == 0 || d.code(runStart, ty - 1) != 2) {
                         int x0 = runStart * 16, x1 = tx * 16;
                         int depth = 1;
-                        while (ty + depth < d.heightTiles() && d.collisionCode(runStart, ty + depth) == 2) {
+                        while (ty + depth < heightTiles && d.code(runStart, ty + depth) == 2) {
                             depth++;
                         }
                         StageObject o = new StageObject(Kind.HAZARD, (x0 + x1) / 2, ty * 16 + depth * 16, -1,

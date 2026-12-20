@@ -24,6 +24,12 @@ final class LoadedStage implements Stage {
     private OriginalSprite[] tilesets;
     private String name;
 
+    /** A stage with its own name (made by a tool from {@link LevelData#custom}). */
+    LoadedStage(String name, LevelData data, PixelCollisionMap collision, List<StageObject> objects, List<StagePath> scripted, List<StagePath> ground) {
+        this(data, collision, objects, scripted, ground);
+        this.name = name;
+    }
+
     LoadedStage(LevelData data, PixelCollisionMap collision, List<StageObject> objects, List<StagePath> scripted, List<StagePath> ground) {
         this.ground = Collections.unmodifiableList(ground);
         this.data = data;

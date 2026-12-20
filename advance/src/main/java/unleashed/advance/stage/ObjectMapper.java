@@ -55,6 +55,22 @@ final class ObjectMapper {
         }
     }
 
+    private static Pack spritePack;
+    private static final java.util.Map<Integer, OriginalSprite> BOX_SPRITES = new java.util.HashMap<Integer, OriginalSprite>();
+
+    /** {@link #setBox} for one object (StageBuilder.measureBox), with a shared sprite cache. */
+    static synchronized void measureBox(StageObject o) {
+        if (spritePack == null) {
+            try {
+                spritePack = Pack.open("/7");
+            } catch (java.io.IOException e) {
+                return;
+            }
+        }
+        o.boxX = o.boxY = o.boxW = o.boxH = 0;
+        setBox(o, o.originalKind, spritePack, BOX_SPRITES);
+    }
+
     /** Fills the touch box from the kind's sprite (pack "/7" entry = kind), if it has one. */
     private static void setBox(StageObject o, int kind, Pack pack, java.util.Map<Integer, OriginalSprite> cache) {
         if (pack == null || kind < 0 || kind >= pack.size() || kind >= 42 || o.originalAnim < 0) {

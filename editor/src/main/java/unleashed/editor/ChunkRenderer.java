@@ -1,0 +1,231 @@
+package unleashed.editor;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.Image;
+import unleashed.advance.stage.CollisionMap;
+import unleashed.advance.stage.Stage;
+import unleashed.advance.stage.StageObject.Kind;
+
+/**
+ * Draws a document in {@link #SIZE} px square pieces of ARGB pixels at 1:1, for the editors to
+ * scale and show: the picture (background, stage tiles, object sprites), the collision overlay
+ * (the cells' shapes) and the layer overlay (the built stage's two collision layers). A piece is
+ * kept until what it shows changes (checked with a cheap hash of the cells and objects it covers),
+ * so painting redraws only the pieces it touches.
+ */
+public final class ChunkRenderer {
+    public static final int SIZE = 128;
+    /** Colour of the space outside every section. */
+    public static final int OUTSIDE = 0xFF1A1A22;
+    private static final int SKY = 0xFF0E1A40;
+    private static final int MAX = 160;
+
+    private final Image scratch = Image.createImage(SIZE, SIZE);
+    private final int[] buf = new int[SIZE * SIZE];
+
+    private static final class Entry {
+        long hash;
+        int[] px;
+    }
+
+    private final Map<Long, Entry> cache = new LinkedHashMap<Long, Entry>(MAX * 2, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Entry> e) {
+            return size() > MAX;
+        }
+    };
+
+    public static final int PICTURE = 0, COLLISION = 1, LAYERS = 2;
+
+    /** Which parts the picture shows. */
+    public boolean showBackground = true, showStage = true, showObjects = true;
+
+    public void clear() {
+        cache.clear();
+    }
+
+    /**
+     * Piece (cx, cy) (stage pixels cx * SIZE, cy * SIZE) of one view: PICTURE (opaque),
+     * COLLISION or LAYERS (see-through; LAYERS needs the built stage, else null). The array is
+     * the renderer's own: copy it if it must be kept.
+     */
+    public int[] piece(StageDoc doc, int view, int cx, int cy, Stage built) {
+        long key = ((long) view << 56) ^ ((long) (cy & 0xFFFFFF) << 28) ^ (cx & 0xFFFFFFF);
+        long h = view == LAYERS ? (built == null ? 0 : System.identityHashCode(built)) : hash(doc, view, cx, cy);
+        Entry e = cache.get(key);
+        if (e != null && e.hash == h) return e.px;
+        if (e == null) {
+            e = new Entry();
+            cache.put(key, e);
+        }
+        e.hash = h;
+        e.px = view == PICTURE ? picture(doc, cx, cy) : view == COLLISION ? collision(doc, cx, cy) : layers(built, cx, cy);
+        return e.px;
+    }
+
+    private long hash(StageDoc doc, int view, int cx, int cy) {
+        long h = 1469598103934665603L ^ view;
+        h = mix(h, doc.tileset);
+        if (view == PICTURE) h = mix(h, (showBackground ? 1 : 0) | (showStage ? 2 : 0) | (showObjects ? 4 : 0));
+        int t0x = cx * SIZE / 16, t0y = cy * SIZE / 16, n = SIZE / 16;
+        for (int ty = t0y; ty < t0y + n; ty++) {
+            for (int tx = t0x; tx < t0x + n; tx++) {
+                Section s = doc.sectionAt(tx, ty);
+                if (s == null) {
+                    h = mix(h, -7);
+                    continue;
+                }
+                int i = (tx - s.ox) + (ty - s.oy) * s.cols;
+                if (view == PICTURE) {
+                    h = mix(h, s.tiles[i] * 8 + s.flips[i]);
+                    if (showBackground && doc.bgCols > 0) {
+                        int b = Math.floorMod(tx, doc.bgCols) + Math.floorMod(ty, doc.bgRows) * doc.bgCols;
+                        h = mix(h, doc.bgTiles[b] * 8 + doc.bgFlips[b]);
+                    }
+                } else {
+                    h = mix(h, s.coll[i]);
+                    if (s.coll[i] == Shapes.TILE) h = mix(h, s.tiles[i] * 8 + s.flips[i]);
+                }
+            }
+        }
+        if (view == PICTURE && showObjects) {
+            int l = cx * SIZE, t = cy * SIZE;
+            for (Section s : doc.sections) {
+                for (DocObject o : s.objects) {
+                    int[] b = Art.bounds(o);
+                    int x = s.px() + o.x, y = s.py() + o.y;
+                    if (x + b[2] < l || x + b[0] >= l + SIZE || y + b[3] < t || y + b[1] >= t + SIZE) continue;
+                    h = mix(h, x);
+                    h = mix(h, y);
+                    h = mix(h, o.kind.ordinal() * 1000 + o.sprite);
+                    h = mix(h, o.anim * 2 + (o.flip ? 1 : 0));
+                    h = mix(h, o.param(0, 0));
+                }
+            }
+        }
+        return h;
+    }
+
+    private static long mix(long h, int v) {
+        h ^= v;
+        h *= 1099511628211L;
+        return h;
+    }
+
+    private int[] picture(StageDoc doc, int cx, int cy) {
+        Graphics g = scratch.getGraphics();
+        int l = cx * SIZE, t = cy * SIZE;
+        g.setColor(OUTSIDE & 0xFFFFFF);
+        g.fillRect(0, 0, SIZE, SIZE);
+        for (Section s : doc.sections) {
+            int x0 = Math.max(l, s.px()), y0 = Math.max(t, s.py());
+            int x1 = Math.min(l + SIZE, s.px() + s.widthPx()), y1 = Math.min(t + SIZE, s.py() + s.heightPx());
+            if (x0 >= x1 || y0 >= y1) continue;
+            g.setClip(x0 - l, y0 - t, x1 - x0, y1 - y0);
+            g.setColor(SKY & 0xFFFFFF);
+            g.fillRect(0, 0, SIZE, SIZE);
+            if (showBackground && doc.bgCols > 0) {
+                for (int ty = Math.floorDiv(y0, 16); ty <= (y1 - 1) / 16; ty++) {
+                    for (int tx = Math.floorDiv(x0, 16); tx <= (x1 - 1) / 16; tx++) {
+                        int b = Math.floorMod(tx, doc.bgCols) + Math.floorMod(ty, doc.bgRows) * doc.bgCols;
+                        if (doc.bgTiles[b] >= 0) Art.paintTile(g, doc.tileset, 0, doc.bgTiles[b], doc.bgFlips[b], tx * 16 - l, ty * 16 - t);
+                    }
+                }
+            }
+            if (showStage) {
+                for (int ty = y0 / 16; ty <= (y1 - 1) / 16; ty++) {
+                    for (int tx = x0 / 16; tx <= (x1 - 1) / 16; tx++) {
+                        int tile = s.tile(tx - s.ox, ty - s.oy);
+                        if (tile >= 0) Art.paintTile(g, doc.tileset, 1, tile, s.flip(tx - s.ox, ty - s.oy), tx * 16 - l, ty * 16 - t);
+                    }
+                }
+            }
+        }
+        g.setClip(0, 0, SIZE, SIZE);
+        if (showObjects) {
+            // decorations first, as the runner draws them
+            for (int pass = 0; pass < 2; pass++) {
+                for (Section s : doc.sections) {
+                    for (DocObject o : s.objects) {
+                        if ((o.kind == Kind.DECORATION) != (pass == 0)) continue;
+                        int[] b = Art.bounds(o);
+                        int x = s.px() + o.x, y = s.py() + o.y;
+                        if (x + b[2] < l || x + b[0] >= l + SIZE || y + b[3] < t || y + b[1] >= t + SIZE) continue;
+                        Art.paintObject(g, o, x - l, y - t);
+                    }
+                }
+            }
+        }
+        scratch.getRGB(buf, 0, SIZE, 0, 0, SIZE, SIZE);
+        int[] out = new int[SIZE * SIZE];
+        for (int i = 0; i < out.length; i++) out[i] = buf[i] | 0xFF000000;
+        return out;
+    }
+
+    /** Overlay colours: solid, one-way, deadly, layer 0 only, layer 1 only. */
+    public static final int C_SOLID = 0x90E03030, C_TOP = 0xA0F8E030, C_DEADLY = 0xB0F030F0, C_L0 = 0xA0FF8C00, C_L1 = 0xA028FF28;
+
+    private int[] collision(StageDoc doc, int cx, int cy) {
+        int[] out = new int[SIZE * SIZE];
+        int l = cx * SIZE, t = cy * SIZE;
+        TileShapes learned = null;
+        for (int ty = t / 16; ty < (t + SIZE) / 16; ty++) {
+            for (int tx = l / 16; tx < (l + SIZE) / 16; tx++) {
+                Section s = doc.sectionAt(tx, ty);
+                if (s == null) continue;
+                int i = (tx - s.ox) + (ty - s.oy) * s.cols;
+                int sh = s.coll[i];
+                if (sh == Shapes.EMPTY) continue;
+                if (sh == Shapes.TILE && learned == null) learned = TileShapes.of(doc.tileset);
+                int f = s.flips[i] & 3;
+                for (int py = 0; py < 16; py++) {
+                    for (int px = 0; px < 16; px++) {
+                        int a, b;
+                        if (sh == Shapes.TILE) {
+                            a = learned.pixel(s.tiles[i], px, py, 0, f);
+                            b = learned.pixel(s.tiles[i], px, py, 1, f);
+                        } else {
+                            a = Shapes.pixel(sh, px, py, 0, f);
+                            b = Shapes.pixel(sh, px, py, 1, f);
+                        }
+                        int c = colour(a, b);
+                        if (sh == Shapes.DEADLY) c = C_DEADLY;
+                        if (c != 0) {
+                            // a darker rim on each cell's edge so cells read as cells
+                            if (px == 0 || py == 0) c = (c & 0xFF000000) | ((c >> 1) & 0x7F7F7F);
+                            out[(tx * 16 + px - l) + (ty * 16 + py - t) * SIZE] = c;
+                        }
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    static int colour(int a, int b) {
+        if (a == CollisionMap.EMPTY && b == CollisionMap.EMPTY) return 0;
+        if (a == b) return a == CollisionMap.SOLID ? C_SOLID : C_TOP;
+        if (b == CollisionMap.EMPTY) return C_L0;
+        if (a == CollisionMap.EMPTY) return C_L1;
+        return C_SOLID;
+    }
+
+    private int[] layers(Stage built, int cx, int cy) {
+        if (built == null) return null;
+        int[] out = new int[SIZE * SIZE];
+        CollisionMap m = built.collision();
+        int l = cx * SIZE, t = cy * SIZE;
+        for (int y = 0; y < SIZE; y++) {
+            int wy = t + y;
+            if (wy < 0 || wy >= m.height()) continue;
+            for (int x = 0; x < SIZE; x++) {
+                int wx = l + x;
+                if (wx < 0 || wx >= m.width()) continue;
+                out[x + y * SIZE] = colour(m.solid(wx, wy, 0), m.solid(wx, wy, 1));
+            }
+        }
+        return out;
+    }
+}
