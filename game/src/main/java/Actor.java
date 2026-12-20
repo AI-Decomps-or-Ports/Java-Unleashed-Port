@@ -28,7 +28,8 @@ public class Actor extends Entity {
    static Actor bossAuxiliaryActor;
    static Actor[] bossSpawnedHazards;
    static Actor encounterZoneActor;
-   private static int[] bossEffectData;
+   // PORT (frame rate): package access so FrameRate can save and restore it around in-between frames.
+   static int[] bossEffectData;
    private static boolean[] encounterPositionEnabled;
    public static Actor collisionProbeActor;
    Actor attachedActor;
