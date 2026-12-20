@@ -38,6 +38,10 @@ public final class DesktopMain {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].equals("stage-dump")) {
+            StageDump.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         System.setProperty("java.awt.headless", hasArg(args, "--window") ? "false" : "true");
         String jar = null;
         String data = null;
@@ -120,6 +124,9 @@ public final class DesktopMain {
                     break;
                 case "shot":
                     host.saveLatest(new File(outDir, step.arg + ".png"));
+                    break;
+                case "extras": // switch on extras while the game runs (unleashed.port.Extras.configure)
+                    unleashed.port.Extras.configure(step.arg);
                     break;
                 case "pause":
                     Port.pause();

@@ -215,3 +215,30 @@ platform has set `StageStatus.listener` (the app sets it only while a second scr
 | `Game.onFrame` | After `runFrame`, if `StageStatus.listener != null`: `StatusReport.report(gameState, levelIndex, levelTitleTextIds[levelIndex] or -1, levelElapsedMs, collisionTileData, mapWidthTiles, layerHeightTiles)`. | Game's private fields are passed in, so no field's access changes. |
 
 Only on updates (16 a second, also in smooth mode, where the in-between frames do not call `onFrame`).
+
+## Extras
+
+Optional extras players asked for (what each does and why: `docs/EXTRAS.md`). Every one is off by
+default; its switch is a field of `unleashed.port.Extras` (shim), which the platform sets before the game
+starts (Android: the launcher's EXTRAS screen; desktop: `-Dunleashed.extras=...` or the script command
+`extras`). Each hook below does nothing unless its switch is on, so with every extra off the game runs as
+before. The code behind the hooks is in `ExtrasHooks.java` (new) and in new `extras...` methods at the end
+of `Game`. The hooks only read the game's state, draw over the picture or play sounds; the exceptions,
+which change progress the way playing would, are listed as such.
+
+| File | Method | What | Switch |
+| --- | --- | --- | --- |
+| `Game.java` | `runStageIntroPhase` (enter), new `extrasSkipNightStages` | In story mode, a Werehog stage about to start counts as cleared: its emeralds are given (as the reward screen would), the next stage is unlocked (as the results would), `selectedStageGroup` follows, and the next day stage's intro opens instead. The save then holds exactly what clearing the night stage writes. **Changes progress** (the way playing the stage would). | `skipNightStages` |
+| `Game.java` | `initializeStageSelectionMenu`, new `extrasGreyNightStageRows` | Story and Time Attack stage lists: Werehog stage rows get the game's own disabled flag (greyed, the cursor skips them; rows keep their places). The cursor is moved off a greyed row. | `skipNightStages` |
+| `Game.java` | `initializeStageSelectionMenu`, `runStageSelectPhase` (enter), `runTimeTrialSelectionPhase` (enter), `runMainMenuPhase` (enter), new `extrasHighestUnlockedLevel`, `extrasUnlockedRewardBits` | The menus read the last stage and every emerald instead of `highestUnlockedLevel` and `unlockedRewardBits` (the effect of debug code 77#: every stage in Continue and Time Attack, the Time Attack entry). Progress itself is not changed. | `unlockAllStages` |
+| `Game.java` | `runMainMenuPhase` (enter), new `extrasUnlockAllOnMainMenu` | On a profile that never started a game (`levelIndex` -1), sets `levelIndex` to 0, so Continue (the stage selection) shows, as New Game would. | `unlockAllStages` |
+| `Game.java` | `loadLevelStep` (step 1) | Playing a stage beyond the real progress doesn't raise `highestUnlockedLevel`, so switching the extra off gives the old progress back. | `unlockAllStages` |
+| `Game.java` | `runPauseMenuPhase` (update) | Restart restarts at once: the same code as answering yes to "try again?". | `quickRestart` |
+| `Game.java` | `runLevelPhase` (update) | Calls `ExtrasHooks.afterLevelUpdate` after each update: compares the player's rings, state, state bits and animation, the stage's enemy and item counters and the boost test with the previous update, and reports sound effects (`Extras.sfx`; only if the player chose sound); records the Time Attack ghost. | `soundEffects`, `ghostRun` |
+| `Actor.java` | launcher contact (next to the original's empty `playGameSound(1, -1, false)`) | `ExtrasHooks.onLaunched()`: the spring sound. | `soundEffects` |
+| `Player.java` | `drawActor` | `ExtrasHooks.beforePlayerDrawn(this)` just before Sonic is drawn: the boost aura (glow and after-images, while the original's lightning streak is drawn) and the Time Attack ghost, both behind him, at the interpolated positions of the frame. | `boostAura`, `ghostRun` |
+| `Game.java` | `drawLevelAndHud` | `ExtrasHooks.drawLevelOverlay()` in level play, before the cutscene dialog box: the best time for the first 4 seconds of a Time Attack run. | `bestTimeBanner` |
+| `Game.java` | `onLevelCompleted` | Time Attack: `ExtrasHooks.onTimeAttackFinished` keeps the run as the stage's ghost if it beat the ghost's time (own record stores `xghost0` to `xghost7`; the game's `sn` store is not touched). | `ghostRun` |
+| `Game.java` | new `extrasSoundEnabled`, `extrasTimeAttack`, `extrasBestTime`, `extrasFormatTime`, `extrasLevelTimeMs` | Read-only accessors for ExtrasHooks (the fields are private). | |
+| `ExtrasHooks.java` (new) | whole class | The extras' code: stage order, event detection, silhouettes (Sonic's frame drawn into a scratch image over two key colors, tinted, cached per frame), the ghost's recording, store and playback. | |
+| `game/build.gradle` | | JUnit for `game/src/test` (the stage order and the event detection). | |

@@ -37,3 +37,286 @@ Acceleration, top speed, friction, slope gravity, jump arc and variable jump hei
 spin dash, the Advance 2 boost mode at top speed, and Unleashed's own ring-energy boost and homing
 attack. All of these are tunable constants in one class (`physics.Tuning`). The owner signs off by
 play-testing on a device.
+
+## Optional sprite pack (for the runner helper)
+The original game has no rolling, spin-dash charge, skid or look-up frames for Sonic, so the
+runner draws those moves with the nearest original frames. The owner found a fan sprite set:
+"JAVA UNLEASHED SONIC IN S3A.I.R." (GameBanana mod 666301, by MC SONIC; sprites by Ichika Modding,
+extra sprites by SuperPuckMan64). It extends Java Unleashed Sonic with full Sonic 3 A.I.R.-style
+animations. Its license is CC BY-NC-ND 4.0, and "using parts in another mod" needs the author's
+permission. So:
+- never commit it, never bundle it in the APK;
+- support it only as an optional pack that the player adds themselves (like the game jar), loaded at
+  run time, with a clean fallback to the original frames;
+- credit the authors in the launcher credits whenever it is loaded.
+The owner will ask the authors for permission. Until then this stays a design note.
+
+## Physics API
+Package `unleashed.advance.physics` (pure Java, depends only on `CollisionMap` and `Buttons`).
+Sonic Advance 2 numbers come from reading the behaviour of the SAT-R/sa2 decompilation
+(`src/game/shared/stage/player.c`, `include/game/shared/parameters/characters.h`); the code is our own.
+
+**Units.** Pixels, y grows downward. Internally Q8 fixed point (256 = 1 px; speeds in Q8 px/frame),
+integer math only (the sine table and atan2 use StrictMath), so a run replays the same from the same
+inputs. One `update` per frame at 60 Hz. Angles 0..255: 0 floor, 64 right wall (running up it),
+128 ceiling, 192 left wall; positive ground speed moves along (cos a, -sin a).
+
+**Position.** `x()`/`y()` is the *feet* point: the centre of the bottom of the body, on the surface.
+Standing on flat ground whose top solid row is Y, `y() == Y`. On walls and ceilings "bottom" follows
+the angle. `centerX()`/`centerY()` is the body centre, the pivot for drawing a rotated sprite.
+
+```java
+Player p = new Player(Tuning.advance());     // or Tuning.rush(); null = advance()
+p.spawn(int x, int y);                        // feet position; lands on the first update
+p.update(int buttons, CollisionMap map);      // Buttons bits
+
+// getters
+int x(), y(), xSub(), ySub();                 // feet, px / Q8
+int centerX(), centerY(), centerXSub(), centerYSub();
+int velX(), velY();                           // world velocity, Q8/frame (on ground: along the surface)
+int groundSpeed();                            // Q8, signed, 0 in the air
+int angle();                                  // 0..255, 0 in the air
+Player.State state();                         // RUN AIR ROLL SPINDASH CROUCH LOOKUP BOOST HOMING HURT DEAD
+Player.AnimHint animHint();                   // IDLE WALK RUN DASH ROLL JUMP SPRING FALL SKID CROUCH LOOKUP SPINDASH BOOST HOMING HURT DEAD
+boolean facingLeft(), isOnGround(), isCurled(), isAttacking(), isBoostMode(), isBoosting(),
+        isInvulnerable(), isDead();
+int layer(), getLayer(), invulnerableFrames(), spinDashCharge(), boostEnergy(), boostEnergyMax();
+void getHitbox(int[] out4);                   // left, top, width, height in px (rotated on walls)
+int hitLeft(), hitTop(), hitWidth(), hitHeight();
+int events(); boolean hasEvent(int bit);      // PlayerEvent bits of the last update (+ hooks since)
+int lastHomingTarget(), homingTarget();       // ids from HomingTargets
+Tuning tuning();
+
+// hooks
+void bounce(int vx, int vy);                  // enemy bounce: keeps the pose (curled stays curled)
+void bounce(int vx, int vy, boolean springPose); // springs: springPose = true (uncurl, SPRING anim)
+void launch(int vx, int vy);                  // dash panel (on ground, vy == 0: sets ground speed) / boost ring (air, DASH anim)
+boolean hurt(boolean fromLeft);               // knockback; false while invulnerable/hurt/dead
+void kill();                                  // death hop, falls through everything
+void setLayer(int layer);                     // 0 or 1, for LAYER_SWITCH objects
+void setHomingTargets(HomingTargets t);
+void setRings(int rings);                     // SA2 acceleration / boost-mode tier
+void addBoostEnergy(int amount); void setBoostEnergy(int energy); // ring-energy gauge, 0..boostEnergyMax
+```
+Speeds passed to `bounce`/`launch` are Q8 px/frame (`Tuning.q(10.0)` = 2560). `bounce`/`launch` with
+`vy == 0` on the ground set the ground speed (horizontal springs also lock left/right 16 frames).
+All of them re-arm the air actions (homing, air dash, air boost).
+
+**HomingTargets** (the game implements it): `int find(int x, int y, boolean facingLeft, int range,
+int[] out)` picks the target for an attack started at the player's centre and writes its centre;
+returns an id or -1. `boolean position(int id, int[] out)` gives its current centre, or false when
+gone. `HomingTargets.inCone(...)` is the standard cone (in front, at most 45 degrees above level,
+within range). On `HOMING_HIT` the player has already bounced up (4.5 px/frame) and can home again;
+the game only has to destroy or damage `lastHomingTarget()`.
+
+**PlayerEvent bits:** JUMPED, LANDED, ROLL_START, SKID_START, SPINDASH_CHARGE, SPINDASH_RELEASE,
+BOOST_START, BOOST_END, BOOST_MODE_START, HOMING_START, HOMING_HIT, AIR_DASH, HURT, DIED, BOUNCED,
+LAUNCHED, HIT_WALL, SLIPPED, HIT_CEILING.
+
+**Collision.** Floor sensors A/B at +/- width radius below the centre, a wall ray at the centre (6 px
+above the feet on flat ground, so low steps block and steps up to 6 px are walked up), ceiling
+sensors when rising, all in four angle modes (the map is rotated in 90 degree steps). The angle
+comes from three height probes (centre and +/- 8 px); a reading that isn't a straight line within
+4 px (a ledge or step) keeps the previous angle. TOP_ONLY pixels count only in floor mode, landing
+from above or walking on them. Movement is split into substeps of at most 4 px. Outside the map is
+solid, so the runner must `kill()` the player in bottomless pits itself. Steep ceilings (the upper
+quarters of a loop) can be landed on from a jump; flatter ones bump your head.
+
+**Moves.** Run (accel 8/256 up to top speed 6, more with rings), skid/turn (64/256), roll (DOWN
+at 0.5 or more), crouch/look up, spin dash (DOWN + JUMP to charge, each press +2.0, release DOWN:
+6.0 + 0.375 per level up to 9.0), variable jump (release early: rise capped at 3.0), Advance 2 boost
+mode (after holding top speed for counter 8.0 at the acceleration rate, ~4.3 s at 0 rings and ~1 s at 150,
+top speed becomes 12; ends below 4.5), Unleashed ring boost (BOOST press: 10 px/frame on the ground,
+9 px/frame in the air with 20 frames of floating, drains 5 of 1000 per frame), homing attack (JUMP in
+the air with a target, 9 px/frame) or air dash (no target, 6 px/frame), once per airtime.
+Slipping: below 1.875 on a slope steeper than 50 degrees, left/right lock for 30 frames; on vertical
+walls and ceilings you drop off.
+
+**Debug.** `ShapeMap` builds synthetic maps (rects, ramps, rings, ASCII art). The test helper
+`TrailPng` (advance/src/test) renders a map plus a path to `/tmp/<name>.png`;
+`gradle -q :advance:test` writes `/tmp/adv-physics-*.png` for every scenario.
+
+**Feel notes for the play-test.** All speeds are SA2's, in GBA pixels (240x160). If the original
+Gameloft art is drawn at a different scale, scale speeds, gravity and radii together. Sonic's body is
+12x28 px standing and 12x18 curled. The Rush preset is a guess, not sourced.
+
+## Stage format
+How the original stores a level, as read by the decomp (`Game.loadLevelStep`, steps 7-12 and
+87-95), and how `unleashed.advance.stage.StageLoader` turns it into a `Stage`. Everything is read
+at run time from the player's own files; nothing here is game data.
+
+### Levels
+`Game.stageTypeFlags` = {0, 256, 1, 1, 512|1, 2, 256|2, 512|2}: low byte = tileset (and music),
+256 = Werehog (night), 512 = boss. Level pack = `"/" + (12 + levelIndex)`, tileset pack =
+`"/" + (8 + tileset)`. Names come from the text pack `/EN`: zone `166 + tileset`, act `162 + n`.
+
+| levelIndex | Stage | Kind | Size (px) | Day music (sound pack /3) |
+| --- | --- | --- | --- | --- |
+| 0 | Chun-Nan ACT 1 | **day** | 4000 x 560 | 7 |
+| 1 | Chun-Nan ACT 2 | night (Werehog) | 4000 x 640 | (8) |
+| 2 | Apotos ACT 1 | **day** | 2880 x 1280 | 6 |
+| 3 | Apotos ACT 2 | **day** | 2880 x 1120 | 6 |
+| 4 | Apotos boss | boss (Sonic) | 992 x 1408 | - |
+| 5 | Spagonia ACT 1 | **day** | 2880 x 960 | 5 |
+| 6 | Spagonia ACT 2 | night (Werehog) | 3920 x 800 | (8) |
+| 7 | Spagonia boss | boss | 3200 x 256 | - |
+
+`StageLoader.load` accepts only 0, 2, 3 and 5 (`StageLoader.DAY_STAGES`); `loadAny` is for tools.
+
+### Packs
+A pack is u16 entry count, u16 segment count, u16 first entry of each segment, then per segment
+file (`/12`, `/12.1`, ...) an s32 table of absolute offsets. Each non-empty entry starts with one flag
+byte that `readPackEntry` drops (`Pack.java`). Level pack entries:
+
+| Entry | Content |
+| --- | --- |
+| 0 / 3 | layer 0 / 1 size: s16 columns, s16 rows (16 x 16 px tiles) |
+| 1 / 4 | layer 0 / 1 tile ids, row-major, 255 = empty |
+| 2 / 5 | layer 0 / 1 per-tile flip flags (bit 0 x, bit 1 y, bit 2 rotate) |
+| 6 | not read |
+| 7 | collision: 2 bits per layer-1 tile, 4 tiles per byte, low bits first |
+| 8 | actor records: u8 word count n, then n s16 words `{kind, id, x, y, activation, p0, p1, ...}` |
+| 9 | level tasks (tutorial texts); not used |
+
+Layer 1 is the stage (it sets the map size, collision and camera limits). Layer 0 is a narrower
+background layer (20 columns, same height) that the original repeats in x and y and scrolls 1:1
+with the camera. Tilesets are sprites (entry 0 for layer 0, 1 for layer 1); a tile id is a frame
+(or a module if the sprite has no frames), drawn by the decomp's own `Sprite` through
+`AdvanceSpriteBridge` (the game classes are in Java's unnamed package, which named packages
+cannot import, so one small class in that package bridges to them).
+
+### Collision codes (entry 7)
+| Code | Original meaning | Advance map |
+| --- | --- | --- |
+| 0 | nothing | EMPTY |
+| 1 | solid from every side (`Actor.sampleTileCollisions`) | SOLID, both layers |
+| 2 | deadly floor: the original kills on touch (`Player.checkLethalTileContact`); spike pits and pit bottoms | SOLID, plus a `HAZARD` {HAZARD_DEADLY_FLOOR, w, h} on top: the runner calls `kill()` |
+| 3 | not solid in any reader; never used by the day stages | EMPTY |
+
+Outside the map is solid in the original too. Empty stretches of the map's bottom row get a
+`HAZARD` {HAZARD_PIT, w, 16} at the bottom edge so the runner can `kill()` there.
+
+### Paths: the real ground
+Most walkable surfaces (every slope, thin platforms, loops, quarter pipes) are not tiles at all:
+they are path polylines in the actor records. Kind 100 is a path header (its activation word is
+the **path flags**, its p0 the id of the first vertex), kind 101 a vertex (x, y, p0 = next vertex
+id or -1; its activation word is the **segment flags** of the segment that starts there).
+`Game.buildPathSegments` links them. The original snaps the player onto a segment when its
+movement crosses it and then moves it along the line (`Player.tryAttachToPath`). A vertex is the
+last empty pixel above the surface (the tiles under a flat path start one row lower).
+
+Path flags: low 4 bits = path kind (1: segments carry a route tag), 0x800 hanging bar (Werehog),
+0x1000 needs speed (water running: attach only above 13.5 px per tick, mostly horizontal, no jumping
+off), 0x2000 auto spin (tube; unused by day stages), 0x4000 never attach, 0x8000 segment flags present.
+
+Segment flags: low 4 bits = route tag (re-attach filter after a jump), 0x100 corkscrew (the zig-zag
+spirals around a pillar; loop animations), 0x200 grind rail (anim 69, speed swings back when it
+runs out), 0x400 slope rule for standing still, 0x800 accelerate (+448 instead of normal, on loop
+sides and ramps), 0x1000 ignore the route tag, 0x2000 jump straight up off it (halves x speed),
+0x4000 stronger slope gravity, 0x8000 upside down (loop tops; never attached from the air).
+
+What `StageLoader` does with them:
+- **Ground** (everything else): each segment becomes a band `BAND` = 16 px thick on its solid
+  side. The solid side is found per run: flat segments that are not upside down are floors (solid
+  below), and that handedness is kept along the run, so a loop's band is on its outside. Bands of
+  segments up to 45 degrees are TOP_ONLY (the original's paths are one-way: you jump up through
+  them); steeper or upside-down ones are SOLID. Corners are rounded first (`StageLoader.smooth`,
+  at most 20 px each side, 6 pieces), because the original's joints jump up to 45 degrees at once
+  and a sensor engine reads that as a wall. `Stage.groundPaths()` keeps the unrounded originals.
+- **Grind rails** (0x200 runs), **corkscrews** (0x100 runs without 0x8000), **water runs**
+  (path flag 0x1000), hanging bars (0x800) and tubes (0x2000) get **no geometry**. Each run is a
+  `StagePath` in `Stage.scriptedPaths()` with an `OTHER` object at its first vertex,
+  params {behavior, path index} (water run: + min speed 3449, 8.8 fixed px per 62 ms tick). The
+  runner scripts them: snap the feet to the polyline and move along it.
+- **Attach points**: a ground path whose first segment is steep and starts in mid air (level 2,
+  x 142: a vertical climb that the player only reaches from a spring) gets an `OTHER`
+  {BEHAVIOR_ATTACH, ground path index, 0, dirX*256, dirY*256} at that vertex. The runner should
+  snap an airborne player that crosses it onto the path with ground speed along dir.
+
+### Layers and loops
+A loop is a ground run with a stretch that goes against the run's floor direction (the top).
+The rising side before it is put on **layer 0 only**, the falling side after it on **layer 1
+only**, the top and everything else on both. Three `LAYER_SWITCH` objects per loop, in this order:
+
+| Switch | Where | Stage runs right: {params[2] moving right, params[3] moving left} | Stage runs left | params[4] |
+| --- | --- | --- | --- | --- |
+| entry | just outside the loop, on the floor it starts from | {0, 0} | {0, 0} | 0 |
+| top | at the loop's highest point | {0, 1} | {1, 0} | 1 (grounded only) |
+| exit | just outside the loop, on the floor it ends on | {0, 1} | {1, 0} | 0 |
+
+So running the loop forward: layer 0 up the rising side, the top switches to 1, down the falling
+side, past the exit back to 0; running it backward works too.
+
+**LAYER_SWITCH params** {width, height, layerMovingRight, layerMovingLeft, groundedOnly,
+loopStartX, loopStartY}: a rectangle `x - width/2 .. x + width/2`, `y - height .. y` (x, y = bottom
+centre). Every frame the player's feet are inside it (and, if groundedOnly, it is on the ground):
+velX > 0 sets `params[2]`, velX < 0 sets `params[3]`, velX == 0 changes nothing. Call
+`player.setLayer(n)`. On the entry switch, params 5 and 6 are the point where the loop starts to
+rise (-1 on the others). The player starts on layer 0.
+
+Loop radii in the original: 55 to 64 px (11 loops in the day stages). Sonic's sprite is about 30 px
+tall (idle frame 27 x 30, origin at the feet), so the art is at about SA2 scale.
+
+### Objects (entry 8)
+Record `{kind, id, x, y, activation, p0, p1, ...}`; for ground objects (x, y) is the base. Every
+`StageObject` keeps `originalKind` (= its sprite index in pack `/7`), `originalAnim` (the variant p1;
+p0 for kind 12; 0 for enemies), `originalFlip` (p0 != 0), `originalId`, and a touch box `boxX, boxY,
+boxW, boxH` from the sprite's first collision rectangle (or its drawn bounds).
+
+Speeds are the original's: pixels per 62 ms tick, with gravity 2 px per tick squared (jump 20.1,
+run 7, boost top 22.75). To keep its heights and distances on the Advance engine multiply by
+sqrt(g_advance / 2) (`PhysicsRunCheck.toAdvance`; 0.286 for gravity 42/256 px per frame squared).
+
+| Kind | Original (runtime type) | Kind | params |
+| --- | --- | --- | --- |
+| 0, 19 | player | PLAYER_START | {facingLeft} |
+| 1, 37 | launcher (65537); variant p1 = animation | 32-39: BOOST_RING, 40-47: DASH_PANEL, else SPRING (37 is the umbrella bounce pad, variant 2) | SPRING {vx, vy, variant, grounded (16, 20: stays on the ground), p5, p6}; DASH_PANEL / BOOST_RING {vx, vy, variant}; vx, vy = p2, p3 * 95 / 100 |
+| 4, 39 | patrolling enemy (65542 / 65548) | ENEMY | {kind, variant, x0, y0, x1, y1 (patrol box, absolute), hits} |
+| 38 | leaping enemy (65545) | ENEMY | same layout |
+| 6 | collectible (65543); variant 8 ring, 0 ring bundle, 3 boost, 6 shield, 10 invincible, 13 life | RING / ITEM_BOX {reward} / DECORATION | repeats (p3 copies, p4, p5 step) are expanded |
+| 7 | generic sprite; variant 3 = ring reward (52) | variant 0: DECORATION (the END sign), 3: OTHER {BEHAVIOR_RING_REWARD} | |
+| 5, 8, 15, 16, 18, 22-24, 32, 33, 36 | generic sprite | DECORATION {variant} | 22 = arrow signs, 5 = vine leaves, 15 = corkscrew pillar marks |
+| 41 | contact-animated (the start marker) | DECORATION | |
+| 10 | swinging pole (42) | OTHER {BEHAVIOR_SWING, segments, palette, dir} | |
+| 12 | moving / falling platform (44) | PLATFORM {PLATFORM_MOVING, axis, speed, wait, travel, variant} | not in the collision map |
+| 13 | lift / air bubble (45) | PLATFORM {PLATFORM_LIFT, duration, variant} | |
+| 26 | checkpoint (51) | CHECKPOINT | |
+| 27 | crusher (53) | PLATFORM {PLATFORM_CRUSHER, x0, y0, x1, y1, axis, dir, speed} | |
+| 28 | touch hazard (54) | HAZARD {HAZARD_TOUCH, variant} | |
+| 102 action 3 | region trigger: complete the level | GOAL {x0, y0, x1, y1} | x, y = bottom centre of the region |
+| 102, 103, 104 | region / task / state triggers (37, 38, 39) | OTHER {BEHAVIOR_TRIGGER, kind, action, w, h} | |
+| 105 | level region (water) | OTHER {BEHAVIOR_WATER, w, h} | |
+| 106 | camera region (40) | OTHER {BEHAVIOR_CAMERA_REGION, w, h, flags} | |
+| 100, 101 | path header / vertex | (ground, scripted paths, see above) | |
+
+Unmapped (no day stage uses them; they become OTHER {0, kind, variant}): 2, 3, 9, 11 (item box /
+breakable, night), 14 and 30 (bosses), 17 (tether), 20 (enemy group), 21, 25 (moving hazard),
+29, 31, 34, 35, 40.
+
+### Coordinates
+Pixels, y down, origin top-left of the stage. Object (x, y) is the base (feet) centre; for region
+objects the bottom centre. A path vertex is the last empty row above the surface, so a player
+standing on it in the physics engine (feet = top solid row) is at vertex y + 1.
+
+### Tools
+- `desktop stage-dump --jar game.jar [--level n] [--out /tmp/dir]`: whole-stage PNGs (tiles,
+  collision layers, scripted paths, objects, walker route, physics bot trail) under /tmp only, and
+  a console report (objects, walker, physics bot, every loop run with the real Player).
+- `ReachabilityWalker`: a crude search (walk, step, fall, fixed jump arcs in the original's units,
+  springs on touch, scripted paths, platform tops, loop shortcuts). `PhysicsRunCheck`: the real
+  `Player` with a simple bot, and `runLoops` (every loop run at 7, 9, 11 px per frame).
+- `StageLoaderTest` (advance/src/test) runs all of this when the jar is there and skips otherwise.
+
+### Findings for the physics and the runner (from running the real Player on these maps)
+- 10 of the 11 loops are run by the real Player from a 5-7 px/frame start (`runLoops`); the 11th
+  (level 2, x 31-143) is entered from a spring in mid air and needs the runner (BEHAVIOR_ATTACH).
+- From a standing start SA2's acceleration (8/256) is too slow for these stages: level 5's first
+  loop is 260 px from the start. The stages are built for Unleashed's boost; without it the bot
+  does not make the first loop.
+- Converted spring speeds keep the original's heights, but SA2's air drag (while rising slower
+  than 4 px/frame) eats the distance of flat launches: level 0's (-30, -10) spring before the
+  goal (x 454) sends the player 250 px across a spike pit in the original and lands it in the pit
+  here. Springs and boost rings should launch without air drag (or for a few frames).
+- The bot (`PhysicsRunCheck.run`: hold a direction, jump at walls and gaps on flat ground, boost
+  below 5 px/frame, spin dash / boost / run-up / turn when stuck) is a poor player; the walker
+  is optimistic (it runs any ground path end to end). Read both as rough bounds.
