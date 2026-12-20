@@ -292,7 +292,7 @@ public final class Validator {
                             if (v != 0) empty = false;
                         }
                     }
-                    if (!empty) seen.add(canonical(cell));
+                    if (!empty) seen.add(java.util.Arrays.toString(cell)); // the converter merges no flips (docs/STAGE-FORMAT.md)
                 }
             }
         }

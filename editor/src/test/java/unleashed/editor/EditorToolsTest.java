@@ -500,4 +500,29 @@ public class EditorToolsTest {
         int[] cp = TestPlay.checkpointFoot(StageDoc.fromOriginal(0), 0);
         assertNotNull(cp);
     }
+
+    @Test
+    public void addingToAnOriginalWritesOnlyTheAdditions() throws Exception {
+        Assume.assumeTrue(haveJar);
+        Editor e = new Editor(StageDoc.fromOriginal(0));
+        e.place(entry("RING"), 300, 120);
+        e.placeAll(entry("RING"), RingTool.line(400, 100, 500, 100, 24));
+        e.addPath(PathTools.slope(600, 100, 700, 60));
+        e.layer = Editor.Layer.COLLISION;
+        e.collisionShape = Shapes.SLOPE_UP;
+        e.paint(10, 3);
+        String json = new String(EditorTest.save(e.doc()), "UTF-8");
+        assertTrue(json.contains("\"addObjects\""));
+        assertTrue(json.contains("\"addPaths\""));
+        assertFalse("the original's objects are not written out", json.contains("\"objects\""));
+        assertFalse(json.contains("\"paths\""));
+        assertTrue(json.replaceAll("\\s", "").contains("\"version\":2"));
+        assertTrue("small: " + json.length(), json.length() < 6000);
+        StageDoc back = EditorTest.load(json.getBytes("UTF-8"));
+        assertEquals(e.doc().sections.get(0).objects.size(), back.sections.get(0).objects.size());
+        assertEquals(e.doc().sections.get(0).paths.size(), back.sections.get(0).paths.size());
+        EditorTest.assertSameStage(DocBuilder.build(e.doc()), DocBuilder.build(back));
+        // an unchanged original stays version 1
+        assertTrue(new String(EditorTest.save(StageDoc.fromOriginal(2)), "UTF-8").replaceAll("\\s", "").contains("\"version\":1"));
+    }
 }
