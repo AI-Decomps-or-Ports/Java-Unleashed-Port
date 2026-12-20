@@ -14,6 +14,10 @@ decomp's README "Verified and works" section can link to it and drop "real-devic
       game to disclose that it was made with AI too
 - [ ] Auto update for the launcher
 - [ ] Bug report button
+- [ ] Before the repo goes public (it stays in the AI-Decomps-or-Ports org, next to the decomp):
+      a new release signing key kept only in GitHub secrets (the throwaway key in app/signing/ and its
+      password are in git history, so public builds must not use it), and an audit of the whole history
+      for game data, keys and private paths
 - [ ] Public release, published by the owner
 
 ## 3. The stage editor, then publish
