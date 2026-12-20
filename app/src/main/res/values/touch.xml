@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Touch controls (unleashed.android.touch). -->
+<resources>
+    <item name="touch_controls" type="id" />
+    <string name="touch_edit_hint">Hold PAUSE to move or resize the touch buttons</string>
+    <string name="touch_layout_not_saved">The layout could not be saved</string>
+</resources>

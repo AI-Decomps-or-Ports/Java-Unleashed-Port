@@ -23,6 +23,7 @@ import android.widget.Toast;
 import unleashed.android.input.ControllerInput;
 import unleashed.android.input.InputRouter;
 import unleashed.android.launcher.LauncherActivity;
+import unleashed.android.touch.TouchControls;
 import unleashed.port.Port;
 
 /**
@@ -46,6 +47,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     private FrameLayout touchOverlay;
     private InputRouter router;
     private ControllerInput controllers;
+    private TouchControls touch;
     private boolean pausedGame;
 
     @Override
@@ -107,12 +109,17 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     }
 
     /**
-     * Where helper 4's on-screen touch controls go. They are added to {@link #touchOverlay()} and
+     * The on-screen touch controls ({@link TouchControls}): added to {@link #touchOverlay()}, they
      * press keys with {@link #sendKey}. Settings: {@link Settings#touch} ("auto" = only when
      * {@link #touchControlsWanted()}), {@link Settings#touchOpacity}, {@link Settings#vibrate}.
+     * Not created at all with touch "off".
      */
     private void createTouchControls() {
-        // TODO(helper 4): build the touch overlay here when touchControlsWanted().
+        if (Settings.TOUCH_OFF.equals(settings.touch)) {
+            return;
+        }
+        touch = new TouchControls(this, settings, touchOverlay, gameView, this::sendKey);
+        touch.setShown(touchControlsWanted());
     }
 
     /** The layer above the game view for touch controls (a FrameLayout filling the screen). */
@@ -201,6 +208,9 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         // A controller went away while keys were held: let go of everything.
         router.releaseAll();
         controllers.reset();
+        if (touch != null) {
+            touch.releaseAll(); // the router let go of touch keys too
+        }
         onControllersChanged();
     }
 
@@ -210,10 +220,21 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     }
 
     /**
-     * A controller or keyboard was connected or disconnected. TODO(helper 4): with touch "auto",
-     * show or hide the touch controls here ({@link #touchControlsWanted()}).
+     * A controller or keyboard was connected or disconnected: with touch "auto", hide the touch
+     * controls while one is connected and show them again when it's gone.
      */
     private void onControllersChanged() {
+        if (touch != null) {
+            touch.setShown(touchControlsWanted());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (touch != null && touch.onActivityResult(requestCode, resultCode, data)) {
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     /** Held Back or double Back: back to the launcher. */
@@ -262,6 +283,9 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         }
         router.releaseAll();
         controllers.reset();
+        if (touch != null) {
+            touch.releaseAll();
+        }
         gameView.setRunning(false);
         host.onPause();
         if (!pausedGame) {
@@ -282,6 +306,9 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         } else if (router != null) {
             router.releaseAll(); // keys going up while a dialog has focus never reach us
             controllers.reset();
+            if (touch != null) {
+                touch.releaseAll();
+            }
         }
     }
 
