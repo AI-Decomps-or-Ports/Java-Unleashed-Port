@@ -7,7 +7,7 @@ import unleashed.port.Gameplay;
 
 /**
  * The gameplay switch (docs/ADVANCE.md), in its own SharedPreferences file "gameplay":
- * "mode" "advance" | "classic" ["advance"]: the day stages on the Advance engine, or everything on
+ * "mode" "advance" | "classic" [the app's default: BuildConfig.DEFAULT_ADVANCE, set per flavor]: the day stages on the Advance engine, or everything on
  * the original code. Set on the launcher's OPTIONS screen (left soft key), handed to the game in
  * {@link Gameplay#advance} before it starts. The game screen runs in its own process, so the
  * launcher writes with commit().
@@ -21,7 +21,7 @@ public final class GameplaySettings {
     public final boolean advance;
 
     GameplaySettings(SharedPreferences p) {
-        advance = !CLASSIC.equals(p.getString(KEY_MODE, ADVANCE));
+        advance = ADVANCE.equals(p.getString(KEY_MODE, BuildConfig.DEFAULT_ADVANCE ? ADVANCE : CLASSIC));
     }
 
     public static GameplaySettings load(Context c) {

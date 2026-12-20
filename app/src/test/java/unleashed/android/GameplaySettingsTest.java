@@ -28,17 +28,19 @@ public class GameplaySettingsTest {
     }
 
     @Test
-    public void advanceByDefault() {
+    public void defaultFollowsTheApp() {
+        boolean d = BuildConfig.DEFAULT_ADVANCE;
         GameplaySettings s = GameplaySettings.load(c());
-        assertTrue(s.advance);
-        Gameplay.advance = false;
+        assertEquals(d, s.advance);
+        Gameplay.advance = !d;
         s.apply();
-        assertTrue(Gameplay.advance);
-        assertEquals("GAMEPLAY: ADVANCE", GameplaySettings.label(c()));
+        assertEquals(d, Gameplay.advance);
+        assertEquals(d ? "GAMEPLAY: ADVANCE" : "GAMEPLAY: CLASSIC", GameplaySettings.label(c()));
     }
 
     @Test
     public void toggleSwitchesAndApplies() {
+        GameplaySettings.prefs(c()).edit().putString(GameplaySettings.KEY_MODE, GameplaySettings.ADVANCE).commit();
         assertFalse(GameplaySettings.toggle(c()));
         assertEquals(GameplaySettings.CLASSIC, GameplaySettings.prefs(c()).getString(GameplaySettings.KEY_MODE, null));
         GameplaySettings.load(c()).apply();
