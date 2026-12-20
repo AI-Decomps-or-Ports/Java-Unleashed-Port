@@ -1546,7 +1546,7 @@ final class EditorApp {
         });
         shot(dir, "pc-08-mirrored-selection");
         // check: the problem list
-        onUi(() -> editor.clearSelection());
+        onUi(() -> { editor.clearSelection(); editor.picked.clear(); changed(); });
         Validator.Report rep = Validator.deep(editor.doc());
         onUi(() -> {
             showReport(rep);
