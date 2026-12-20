@@ -1,0 +1,56 @@
+package unleashed.android.launcher;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import java.io.File;
+import java.io.FileOutputStream;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 34, qualifiers = "w800dp-h360dp-land")
+public class ShotTest {
+    LauncherView.Actions none = new LauncherView.Actions() {
+        public void chooseGameFile() {}
+        public void play() {}
+        public void quit() {}
+    };
+
+    void shot(LauncherView v, String name, int w, int h) throws Exception {
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, w, h);
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        new File(System.getProperty("shots.dir", "build/launcher-shots")).mkdirs();
+        try (FileOutputStream o = new FileOutputStream(System.getProperty("shots.dir", "build/launcher-shots") + "/" + name + ".png")) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    @Test
+    public void screens() throws Exception {
+        android.content.Context ctx = RuntimeEnvironment.getApplication();
+        File gd = new File(ctx.getFilesDir(), "game");
+        LauncherView v = new LauncherView(ctx, none, gd, "0.1.0");
+        int w = 2400, h = 1080;
+        shot(v, "1-setup", w, h);
+        v.fileChosen("SonicUnleashed_176x220.jar", GameFile.check(new java.io.FileInputStream("/home/claude/gamefiles/game.jar")));
+        shot(v, "2-setup-ok", w, h);
+        v.fileChosen("other.jar", GameFile.check(new java.io.ByteArrayInputStream("PK\3\4nope".getBytes())));
+        shot(v, "3-setup-bad", w, h);
+        v.screen = LauncherView.S_WORK; v.jobStep = 2; v.jobFrac = 0.6; v.jobStatus = "7.2"; v.jobDone = 0;
+        shot(v, "4-work", w, h);
+        v.screen = LauncherView.S_HOME; shot(v, "5-home", w, h);
+        v.screen = LauncherView.S_OPTIONS; shot(v, "6-options", w, h);
+        v.screen = LauncherView.S_CONTROLS; shot(v, "7-controls", w, h);
+        v.screen = LauncherView.S_CREDITS; shot(v, "8-credits", w, h);
+        v.screen = LauncherView.S_HOME; v.modal = LauncherView.M_FORGET; shot(v, "9-forget", w, h);
+        v.modal = 0; v.screen = LauncherView.S_HOME; shot(v, "10-home-16x9", 1920, 1080);
+    }
+}
