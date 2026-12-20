@@ -31,6 +31,10 @@ public class PlayerTest {
     private void step(int b) {
         p.update(b, map);
         trail.record(p);
+        if (!p.isDead()) {
+            assertTrue("centre inside solid at " + p.centerX() + "," + p.centerY(),
+                    map.solid(p.centerX(), p.centerY(), p.layer()) != CollisionMap.SOLID);
+        }
     }
 
     private void steps(int n, int b) { for (int i = 0; i < n; i++) step(b); }
@@ -653,5 +657,120 @@ public class PlayerTest {
             out[i * 2 + 1] = p.centerYSub();
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ stress
+
+    @Test
+    public void lapsInsideClosedCircle() {
+        for (int r : new int[] {40, 64, 100}) {
+            for (int speed : new int[] {7, 10, 15}) {
+                int c = 300;
+                ShapeMap m = new ShapeMap(600, 600);
+                m.rect(0, 0, 600, 600, CollisionMap.SOLID);
+                m.fill(ShapeMap.BOTH, CollisionMap.EMPTY, 0, 0, 600, 600, (x, y) -> {
+                    double dx = x + 0.5 - c, dy = y + 0.5 - c;
+                    return dx * dx + dy * dy < (double) r * r;
+                });
+                setup(m, c, c + r);
+                assertTrue(p.isOnGround());
+                p.launch(Tuning.q(speed), 0);
+                int laps = 0, lastQuadrant = 0;
+                for (int i = 0; i < 600; i++) {
+                    step(RIGHT);
+                    double dx = p.centerX() - c, dy = p.centerY() - c;
+                    assertTrue("r=" + r + " v=" + speed + " outside", Math.sqrt(dx * dx + dy * dy) < r);
+                    int q = p.isOnGround() ? (p.angle() + 32) / 64 & 3 : lastQuadrant;
+                    if (lastQuadrant == 3 && q == 0) laps++;
+                    lastQuadrant = q;
+                }
+                if (r == 64 && speed == 10) png("circle");
+                assertTrue("r=" + r + " v=" + speed + " laps " + laps, laps >= 3);
+            }
+        }
+    }
+
+    @Test
+    public void bumpyTerrainAtBoostSpeed() {
+        ShapeMap m = new ShapeMap(9000, 600);
+        m.fill(ShapeMap.BOTH, CollisionMap.SOLID, 0, 0, 9000, 600,
+                (x, y) -> y >= 400 + 40 * Math.sin(x / 70.0) + 15 * Math.sin(x / 23.0));
+        setup(m, 100, 300);
+        p.addBoostEnergy(1000);
+        steps(30, 0);
+        int air = 0;
+        for (int i = 0; i < 1000; i++) {
+            step((i % 200 < 150 ? BOOST : 0) | RIGHT);
+            if (i % 200 == 199) p.addBoostEnergy(1000);
+            if (!p.isOnGround()) air++;
+        }
+        png("bumpy");
+        assertTrue("x " + p.centerX(), p.centerX() > 5000);
+        assertTrue(p.y() > 330 && p.y() < 470);
+    }
+
+    @Test
+    public void halfPipeRollDownAndBack() {
+        int c = 400, r = 200;
+        ShapeMap m = new ShapeMap(800, 600);
+        m.fill(ShapeMap.BOTH, CollisionMap.SOLID, 0, 0, 800, 600, (x, y) -> {
+            double dx = x + 0.5 - c, dy = y + 0.5 - 300;
+            return y >= 300 && dx * dx + dy * dy >= (double) r * r;
+        });
+        setup(m, c - 150, 300 + 132);
+        assertTrue(p.isOnGround());
+        p.launch(Tuning.q(1.0), 0);
+        step(DOWN);
+        assertEquals(Player.State.ROLL, p.state());
+        int crossings = 0, lastSign = 0;
+        for (int i = 0; i < 1200; i++) {
+            step(0);
+            int s = Integer.signum(p.centerX() - c);
+            if (s != 0 && lastSign != 0 && s != lastSign) crossings++;
+            if (s != 0) lastSign = s;
+        }
+        png("halfpipe");
+        // rolls across, unrolls at the turnaround (below 0.5), runs back and stops on a gentle
+        // part (standing still ignores slopes under ~33 deg)
+        assertTrue("crossings " + crossings, crossings >= 2);
+        assertTrue(p.isOnGround());
+        assertEquals(0, p.groundSpeed());
+        assertTrue(Math.abs(p.centerX() - c) < 110);
+    }
+
+    @Test
+    public void jumpOffWallGoesAwayFromIt() {
+        int c = 300, r = 100;
+        ShapeMap m = new ShapeMap(600, 600);
+        m.rect(0, 0, 600, 600, CollisionMap.SOLID);
+        m.fill(ShapeMap.BOTH, CollisionMap.EMPTY, 0, 0, 600, 600, (x, y) -> {
+            double dx = x + 0.5 - c, dy = y + 0.5 - c;
+            return dx * dx + dy * dy < (double) r * r;
+        });
+        setup(m, c, c + r);
+        p.launch(Tuning.q(9.0), 0);
+        int f = 0;
+        while (!(p.isOnGround() && p.angle() >= 56 && p.angle() <= 72) && f++ < 100) step(RIGHT);
+        assertTrue("reached the right wall", f < 100);
+        step(JUMP);
+        assertTrue(p.hasEvent(PlayerEvent.JUMPED));
+        assertTrue("vx " + p.velX(), p.velX() < -Tuning.q(3.0));
+    }
+
+    @Test
+    public void slowOnSteepRampSlidesBack() {
+        ShapeMap m = new ShapeMap(2000, 600);
+        m.rect(0, 500, 2000, 600, CollisionMap.SOLID);
+        m.ramp(ShapeMap.BOTH, 400, 500, 500, 330, 600, CollisionMap.SOLID); // about 60 degrees
+        m.rect(500, 330, 2000, 600, CollisionMap.SOLID);
+        setup(m, 340, 500);
+        p.launch(Tuning.q(4.0), 0);
+        int maxX = 0;
+        for (int i = 0; i < 300; i++) { step(0); maxX = Math.max(maxX, p.centerX()); }
+        png("steep");
+        assertTrue(p.isOnGround());
+        assertEquals(500, p.y());
+        assertTrue(p.centerX() < 400);
+        assertTrue(maxX < 500);
     }
 }

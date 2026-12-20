@@ -50,7 +50,9 @@ public final class Tuning {
     public int minWallSpeed = q(1.875);
     /** Falling off starts at this angle from the floor (SA2 uses 45 deg = 32; we use 36 = 50.6 deg so pixel jitter on a 45 deg slope doesn't drop you). */
     public int slipAngle = 36;
-    /** Frames of ignored left/right after falling off a wall (SA2: half a second). */
+    /** Slipping at this angle or steeper (vertical and beyond) drops you off; below it you slide (SPG/S3K: 0x40). */
+    public int fallAngle = 64;
+    /** Frames of ignored left/right after slipping (SA2: half a second). */
     public int controlLockFrames = 30;
 
     // ---- Air ----
@@ -163,6 +165,12 @@ public final class Tuning {
     public int snapDownMax = 14;
     /** Half the distance between the two angle probes. */
     public int angleSpan = 8;
+    /** The angle probes (centre and +/- angleSpan) must lie on a line to within this many pixels, or the angle is kept. */
+    public int angleSmooth = 4;
+    /** ...except when the new angle is within this of the current one (tight curves like small loops). */
+    public int angleSmoothKeep = 12;
+    /** Largest believable angle change in one 4 px substep (40 = 56 deg); bigger jumps keep the old angle. */
+    public int maxAngleStep = 40;
     /** Walking on a TOP_ONLY surface you may step up at most this much per substep. */
     public int topOnlyStep = 6;
     /** Hitbox half-width for objects (half-height is the current body half-height). */

@@ -233,14 +233,20 @@ public final class Player {
 
         groundMove();
 
-        if (onGround && !boosting && Math.abs(gs) < t.minWallSpeed
+        if (onGround && !boosting && controlLock == 0 && Math.abs(gs) < t.minWallSpeed
                 && angle >= t.slipAngle && angle <= 256 - t.slipAngle) {
-            gs = 0;
-            ground = Ground.RUN;
-            if (curled) setCurled(false);
-            leaveGround(0, 0);
             controlLock = t.controlLockFrames;
             events |= PlayerEvent.SLIPPED;
+            if (angle >= t.fallAngle && angle <= 256 - t.fallAngle) {
+                // wall or ceiling: drop off (SA2 zeroes the ground speed and goes airborne)
+                gs = 0;
+                ground = Ground.RUN;
+                if (curled) setCurled(false);
+                leaveGround(0, 0);
+            } else if (ground != Ground.ROLL) {
+                // steep slope short of vertical: stay on it and slide down with left/right locked (SPG/S3K)
+                ground = Ground.RUN;
+            }
         }
     }
 
@@ -330,7 +336,18 @@ public final class Player {
         int[] res = pushOut(u, row);
         boolean stopped = false;
         if (res[0] != u) {
-            if ((res[1] > 0 && gs > 0) || (res[1] < 0 && gs < 0)) {
+            boolean into = (res[1] > 0 && gs > 0) || (res[1] < 0 && gs < 0);
+            if (into && mode != 0) {
+                // concave corner leading back toward the floor (wall -> floor, ceiling -> wall):
+                // the "wall" is the next surface, so turn onto it instead of stopping
+                int m2 = (mode + res[1]) & 3;
+                if (m2 == 0 || mode == 2) {
+                    mode = m2;
+                    angle = m2 * 64;
+                    return false;
+                }
+            }
+            if (into) {
                 gs = 0;
                 stopped = true;
                 events |= PlayerEvent.HIT_WALL;
@@ -386,20 +403,33 @@ public final class Player {
         int d = minHit(dA, dB);
         if (d == NO_HIT) return false;
         w += d; foot += d;
-        angle = (measureAngle(u, foot, topMin) + mode * 64) & 255;
+        int local = measureAngle(u, foot, topMin, (angle - mode * 64) & 255);
+        if (local != NO_HIT) {
+            int a = (local + mode * 64) & 255;
+            int diff = (byte) (a - angle); // signed difference, -128..127
+            // more than ~56 degrees in one substep is a probe artefact (a step or a gap): keep the old angle
+            if (Math.abs(diff) <= t.maxAngleStep) angle = a;
+        }
         cx = toX(mode, u, w); cy = toY(mode, u, w);
         mode = modeFor(angle);
         return true;
     }
 
-    /** Local slope angle from two probes around the contact point; 0 (the mode's flat) if unclear. */
-    private int measureAngle(int u, int foot, int topMin) {
-        int span = t.angleSpan;
-        int c1 = (u >> 8) - span, c2 = (u >> 8) + span;
-        int s1 = probe(c1, foot, 2 * span, 2 * span, topMin);
-        int s2 = probe(c2, foot, 2 * span, 2 * span, topMin);
-        if (s1 == NO_HIT || s2 == NO_HIT) return 0;
-        return atan2Hex(s1 - s2, (c2 - c1) << 8);
+    /** Local slope angle (relative to the mode) from two probes around the contact point; NO_HIT if unclear. */
+    private int measureAngle(int u, int foot, int topMin, int expect) {
+        int span = t.angleSpan, range = 4 * span;
+        int c0 = u >> 8, c1 = c0 - span, c2 = c0 + span;
+        int s0 = probe(c0, foot, range, range, topMin);
+        int s1 = probe(c1, foot, range, range, topMin);
+        int s2 = probe(c2, foot, range, range, topMin);
+        if (s0 == NO_HIT || s1 == NO_HIT || s2 == NO_HIT) return NO_HIT;
+        // a ledge or step under one probe bends the line sharply: not a slope, keep the old angle
+        int a = atan2Hex(s1 - s2, (c2 - c1) << 8);
+        if (Math.abs((s1 - s0) - (s0 - s2)) > (t.angleSmooth << 8)) {
+            // unless it continues the current angle (a tight curve, not a step)
+            if (expect == NO_HIT || Math.abs((byte) (a - expect)) > t.angleSmoothKeep) return NO_HIT;
+        }
+        return a;
     }
 
     private void leaveGround(int nvx, int nvy) {
@@ -560,7 +590,8 @@ public final class Player {
         int d = minHit(probe(colA, foot, maxUp, 0, topMin), probe(colB, foot, maxUp, 0, topMin));
         if (d == NO_HIT) return false;
         cy += d; foot += d;
-        int a = measureAngle(cx, foot, topMin) & 255;
+        int a = measureAngle(cx, foot, topMin, NO_HIT);
+        a = a == NO_HIT ? 0 : a & 255;
         int sa = a > 128 ? a - 256 : a;
         int abs = Math.abs(sa);
         int ngs;
@@ -585,7 +616,8 @@ public final class Player {
         int d = minHit(probe(colA, head, 16, 0, 0), probe(colB, head, 16, 0, 0));
         if (d == NO_HIT) { mode = savedMode; return false; }
         w += d; head += d;
-        int a = (measureAngle(u, head, 0) + 128) & 255;
+        int la = measureAngle(u, head, 0, NO_HIT);
+        int a = ((la == NO_HIT ? 0 : la) + 128) & 255;
         cx = toX(2, u, w); cy = toY(2, u, w);
         if (!hurt && homingId < 0 && ((a > 64 && a <= 96) || (a >= 160 && a < 192))) {
             angle = a;
