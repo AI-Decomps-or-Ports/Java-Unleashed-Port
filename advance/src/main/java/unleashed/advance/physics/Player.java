@@ -67,6 +67,8 @@ public final class Player {
     private boolean jumped;      // airborne from a jump: variable jump height applies
     private boolean springPose;
     private boolean launchPose;
+    /** Launched by a spring/dash panel/boost ring with Tuning.launchWithoutDrag: no air drag until landing. */
+    private boolean noDrag;
     private boolean airActionUsed;
     private int airDashTimer;
 
@@ -109,7 +111,7 @@ public final class Player {
         cy = (y - t.standHeightRadius) << 8;
         vx = vy = gs = 0; angle = 0; mode = 0;
         facingLeft = false; controlLock = 0; skidding = false;
-        jumped = springPose = launchPose = airActionUsed = false; airDashTimer = 0;
+        jumped = springPose = launchPose = airActionUsed = noDrag = false; airDashTimer = 0;
         spinCharge = 0; boostCounter = 0; boostMode = false; boosting = false;
         airBoostUsed = false; airBoostFloat = 0; homingId = -1; homingTimer = 0; lastHomingHit = -1;
         hurt = dead = false; invulnerable = 0; prevButtons = buttons = 0; events = 0;
@@ -485,7 +487,7 @@ public final class Player {
             if (vx < top) { vx += acc; if (vx > top) vx = top; }
             facingLeft = false;
         }
-        if (vy < 0 && vy > -t.airDragMaxRise) vx -= vx / t.airDragDivisor;
+        if (!noDrag && vy < 0 && vy > -t.airDragMaxRise) vx -= vx / t.airDragDivisor;
 
         vy = Math.min(vy + (vy < 0 ? t.risingGravity : t.gravity), t.maxFallSpeed);
         airMove();
@@ -637,6 +639,7 @@ public final class Player {
     private void land() {
         onGround = true;
         jumped = springPose = launchPose = false;
+        noDrag = false;
         airActionUsed = false;
         airBoostUsed = false; airBoostFloat = 0; airDashTimer = 0;
         homingId = -1;
@@ -735,6 +738,7 @@ public final class Player {
         if (vx != 0) facingLeft = vx < 0;
         this.springPose = springPose;
         launchPose = false;
+        noDrag = springPose && t.launchWithoutDrag;
         jumped = false;
         airActionUsed = false;
         airBoostUsed = false;
@@ -761,6 +765,7 @@ public final class Player {
         if (vx != 0) facingLeft = vx < 0;
         launchPose = true;
         springPose = false;
+        noDrag = t.launchWithoutDrag;
         jumped = false;
         airActionUsed = false;
         airBoostUsed = false;
@@ -782,7 +787,7 @@ public final class Player {
         vy = -t.hurtSpeedY;
         facingLeft = fromLeft;
         hurt = true;
-        jumped = springPose = launchPose = false;
+        jumped = springPose = launchPose = noDrag = false;
         invulnerable = t.invulnerableFrames;
         events |= PlayerEvent.HURT;
         return true;
@@ -843,6 +848,8 @@ public final class Player {
     public boolean isBoostMode() { return boostMode; }
     /** Unleashed ring-energy boost active. */
     public boolean isBoosting() { return boosting; }
+    /** In the air from a spring, dash panel or boost ring with air drag off (Tuning.launchWithoutDrag). */
+    public boolean isDragFree() { return noDrag && !onGround; }
     public boolean isInvulnerable() { return invulnerable > 0; }
     public int invulnerableFrames() { return invulnerable; }
     public boolean isDead() { return dead; }

@@ -8,14 +8,14 @@ import java.io.IOException;
  * entry per segment, then per segment an s32 offset table (absolute in that file). Each non-empty
  * entry starts with one flag byte, which {@link #entry} drops like readPackEntry does.
  */
-final class Pack {
+public final class Pack {
     private final byte[][] payloads;
 
     private Pack(byte[][] payloads) {
         this.payloads = payloads;
     }
 
-    static Pack open(String name) throws IOException {
+    public static Pack open(String name) throws IOException {
         byte[] base = GameData.read(name);
         if (base == null) {
             throw new IOException("missing game file " + name);
@@ -59,12 +59,12 @@ final class Pack {
         return new Pack(payloads);
     }
 
-    int size() {
+    public int size() {
         return payloads.length;
     }
 
     /** Entry {@code i}'s payload (without its flag byte); empty for an empty entry. */
-    byte[] entry(int i) {
+    public byte[] entry(int i) {
         return payloads[i];
     }
 

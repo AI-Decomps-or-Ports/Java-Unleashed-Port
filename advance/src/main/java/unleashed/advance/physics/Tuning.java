@@ -147,6 +147,12 @@ public final class Tuning {
     public int deathSpeedY = q(7.0);
     /** Left/right lock after a horizontal spring on the ground (SPG/S2: 16 frames). */
     public int springLockFrames = 16;
+    /**
+     * Springs, dash panels and boost rings that throw the player into the air switch the air drag
+     * off until the player lands (ours: the original stages are laid out for drag-free launches;
+     * level 0's spring at x 454 must clear a 250 px spike pit). SA2 keeps the drag: false.
+     */
+    public boolean launchWithoutDrag = false;
 
     // ---- Body and sensors (pixels) ----
     /** Standing half-width and half-height (SA2: 6 and 14). */
@@ -179,6 +185,33 @@ public final class Tuning {
     // ---- Animation hint thresholds ----
     public int animRunSpeed = q(3.0);
     public int animDashSpeed = q(6.0);
+
+    /**
+     * The default for Advance mode: the Advance 2 feel (gravity, jump, slopes, rolling, spin dash,
+     * boost mode are SA2's) tuned for the original Unleashed stage layouts, which are built
+     * around fast starts and the boost (see docs/ADVANCE.md, "Tuning for these stages"):
+     * <ul>
+     * <li>Acceleration doubled (16/256 at 0 rings, up to 24/256): level 5's first loop is 260 px
+     *     from the start; at SA2's 8/256 the player reaches it at 4 px/frame and falls off, at
+     *     16/256 at 5.7 px/frame and runs it. Unleashed's own run gets to top speed in about 1.8 s;
+     *     SA2 takes 3.2 s.</li>
+     * <li>Springs, dash panels and boost rings launch without air drag until landing
+     *     ({@link #launchWithoutDrag}).</li>
+     * <li>The boost gauge works like the original's energy meter (0..100 there, x10 here): a ring
+     *     adds 10, the boost item 300, the stage starts at 300, and the boost drains 3 per frame,
+     *     so a full gauge lasts 5.6 s (the original: 100 updates, 6.2 s). The boost needs only 20 to
+     *     start and kicks to 7 px/frame, so it is the move for getting going and for loops.</li>
+     * </ul>
+     */
+    public static Tuning unleashed() {
+        Tuning t = new Tuning();
+        t.ringAcceleration = new int[] {16, 18, 20, 22, 24};
+        t.launchWithoutDrag = true;
+        t.boostDrain = 3;
+        t.boostStartMin = 20;
+        t.boostKickSpeed = q(7.0);
+        return t;
+    }
 
     /** The default: Sonic Advance 2 numbers plus our Unleashed moves. */
     public static Tuning advance() { return new Tuning(); }

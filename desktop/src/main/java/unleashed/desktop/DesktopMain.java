@@ -40,6 +40,10 @@ public final class DesktopMain {
             StageDump.main(java.util.Arrays.copyOfRange(args, 1, args.length));
             return;
         }
+        if (args.length > 0 && args[0].equals("sprite-sheet")) {
+            SpriteSheet.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         System.setProperty("java.awt.headless", hasArg(args, "--window") ? "false" : "true");
         String jar = null;
         String data = null;
