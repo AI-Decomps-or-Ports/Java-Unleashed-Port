@@ -41,7 +41,8 @@ public class ShotTest {
         LauncherView v = new LauncherView(ctx, none, gd, "0.1.0");
         int w = 2400, h = 1080;
         shot(v, "1-setup", w, h);
-        v.fileChosen("SonicUnleashed_176x220.jar", GameFile.check(new java.io.FileInputStream("/home/claude/gamefiles/game.jar")));
+        // a passed check, without needing the game file
+        v.fileChosen("SonicUnleashed_176x220.jar", new GameFile.Check(true, "Sonic Unleashed 1.2.9 (English, 176x220). Good to go!", null));
         shot(v, "2-setup-ok", w, h);
         v.fileChosen("other.jar", GameFile.check(new java.io.ByteArrayInputStream("PK\3\4nope".getBytes())));
         shot(v, "3-setup-bad", w, h);
