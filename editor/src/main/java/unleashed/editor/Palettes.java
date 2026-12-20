@@ -33,14 +33,41 @@ public final class Palettes {
         }
     }
 
+    /**
+     * The groups of the object palette, in palette order (docs/EDITOR.md, "Objects"). Every
+     * object the four day stages use is in one of them.
+     */
+    public enum Category {
+        PLAYER("PLAYER"),
+        RINGS("RINGS & ITEMS"),
+        LAUNCHERS("SPRINGS & BOOSTERS"),
+        ENEMIES("ENEMIES"),
+        HAZARDS("HAZARDS"),
+        PLATFORMS("PLATFORMS & MOVING THINGS"),
+        TRIGGERS("TRIGGERS & LAYERS"),
+        GOAL("CHECKPOINTS & GOAL"),
+        DECORATION("DECORATION");
+
+        public final String title;
+
+        Category(String title) {
+            this.title = title;
+        }
+    }
+
     /** An object to place: a template whose position params are relative to (0, 0). */
     public static final class ObjectEntry {
         public final String name;
         public final DocObject template;
+        public final Category category;
+        /** A short line saying what it does (palette tooltips, the phone's tray hint). */
+        public final String help;
 
         ObjectEntry(String name, DocObject template) {
             this.name = name;
             this.template = template;
+            this.category = category(template);
+            this.help = help(template);
         }
 
         /** A new object at section position (x, y). */
@@ -49,6 +76,52 @@ public final class Palettes {
             o.x += x;
             o.y += y;
             return o;
+        }
+
+        /** True if every word of {@code query} is in the name, the group or the help (case ignored). */
+        public boolean matches(String query) {
+            if (query == null || query.trim().isEmpty()) return true;
+            String hay = (name + " " + category.title + " " + help).toUpperCase(java.util.Locale.ROOT);
+            for (String w : query.trim().toUpperCase(java.util.Locale.ROOT).split("\\s+")) if (!hay.contains(w)) return false;
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    /** The palette entries matching a search (all of them for an empty one), in palette order. */
+    public static List<ObjectEntry> filter(String query) {
+        List<ObjectEntry> out = new ArrayList<ObjectEntry>();
+        for (ObjectEntry e : objects()) if (e.matches(query)) out.add(e);
+        return out;
+    }
+
+    /** The palette entries of one group. */
+    public static List<ObjectEntry> inCategory(Category c) {
+        List<ObjectEntry> out = new ArrayList<ObjectEntry>();
+        for (ObjectEntry e : objects()) if (e.category == c) out.add(e);
+        return out;
+    }
+
+    /** The group an object belongs to. */
+    public static Category category(DocObject o) {
+        switch (o.type()) {
+            case PLAYER_START: return Category.PLAYER;
+            case RING: case ITEM_BOX: return Category.RINGS;
+            case SPRING: case DASH_PANEL: case BOOST_RING: return Category.LAUNCHERS;
+            case ENEMY: return Category.ENEMIES;
+            case HAZARD: return Category.HAZARDS;
+            case PLATFORM: return o.kind == 27 ? Category.HAZARDS : Category.PLATFORMS;
+            case CHECKPOINT: case GOAL: return Category.GOAL;
+            case LAYER_SWITCH: return Category.TRIGGERS;
+            case DECORATION: return o.kind == 7 ? Category.GOAL : Category.DECORATION;
+            default:
+                if (o.kind == 10) return Category.PLATFORMS;
+                if (o.kind == 7) return Category.RINGS; // the big ring
+                return Category.TRIGGERS;
         }
     }
 
@@ -128,11 +201,22 @@ public final class Palettes {
                 add(byKey, label(o), o);
             }
         }
+        // the item boxes the day stages don't use but the game has (Advance maps them all)
+        ObjectEntry box = byKey.get("ITEM BOX: RINGS");
+        if (box != null) {
+            for (int v : new int[] {6, 10}) {
+                DocObject o = box.template.copy();
+                o.params[1] = v;
+                add(byKey, label(o), o);
+            }
+        }
         List<ObjectEntry> list = new ArrayList<ObjectEntry>(byKey.values());
         Collections.sort(list, new Comparator<ObjectEntry>() {
             @Override
             public int compare(ObjectEntry a, ObjectEntry b) {
-                int k = a.template.type().ordinal() - b.template.type().ordinal();
+                int k = a.category.ordinal() - b.category.ordinal();
+                if (k != 0) return k;
+                k = a.template.type().ordinal() - b.template.type().ordinal();
                 if (k != 0) return k;
                 k = a.template.kind - b.template.kind;
                 if (k != 0) return k;
@@ -147,36 +231,104 @@ public final class Palettes {
         if (!m.containsKey(name)) m.put(name, new ObjectEntry(name, o));
     }
 
+    /** The eight directions, for launchers: from a speed (x, y), y down. */
+    static String direction(int vx, int vy) {
+        if (vx == 0 && vy == 0) return "";
+        double a = Math.toDegrees(Math.atan2(-vy, vx));
+        int i = Math.floorMod((int) Math.round(a / 45.0), 8);
+        return new String[] {"RIGHT", "UP-RIGHT", "UP", "UP-LEFT", "LEFT", "DOWN-LEFT", "DOWN", "DOWN-RIGHT"}[i];
+    }
+
+    /** What the enemy record kinds are (named after their sprites in pack /7). */
+    public static String enemyName(int kind) {
+        switch (kind) {
+            case 4: return "EGG FIGHTER";
+            case 39: return "RED CRAWLER";
+            case 38: return "PIRANHA";
+            default: return "ENEMY " + kind;
+        }
+    }
+
     /** A short name that tells the variants apart (also the palette's key: one entry per name). */
     static String label(DocObject o) {
-        String flip = o.canFlip() && o.flipped() && !o.isStart() ? " L" : "";
+        boolean left = o.canFlip() && o.flipped() && !o.isStart();
+        String flip = left ? " L" : "";
         int v = o.param(1, 0);
         switch (o.type()) {
             case PLAYER_START: return "PLAYER START";
             case RING: return o.copies() > 0 ? "RINGS x" + (o.copies() + 1) : "RING";
-            case ITEM_BOX: return "ITEM " + (v == 0 ? "RINGS" : v == 3 ? "BOOST" : v == 6 ? "SHIELD" : v == 10 ? "STAR" : "1UP");
-            case SPRING: return (o.kind == 37 ? "BOUNCE PAD " : "SPRING ") + v + flip;
-            case DASH_PANEL: return "DASH PANEL " + v + flip;
-            case BOOST_RING: return "BOOST RING " + v + flip;
-            case ENEMY: return (o.kind == 38 ? "FISH" : o.kind == 4 ? "ENEMY 4" : "ROBOT") + " " + v + flip;
+            case ITEM_BOX: return "ITEM BOX: " + (v == 0 ? "RINGS" : v == 3 ? "BOOST" : v == 6 ? "SHIELD" : v == 10 ? "INVINCIBLE" : "1-UP");
+            case SPRING:
+                if (o.kind == 37) return "BOUNCE DRUM" + (v != 2 ? " " + v : "");
+                return "SPRING " + direction(o.param(2, 0), o.param(3, 0)) + (v == 16 || v == 20 ? " (GROUND)" : "") + (left ? " (MIRRORED)" : "");
+            case DASH_PANEL: return "DASH PANEL " + direction(o.param(2, 0), 0) + (v != 40 ? " " + v : "");
+            case BOOST_RING: return "BOOST RING " + direction(o.param(2, 0), o.param(3, 0)) + (o.param(5, 0) == 1 ? "" : " (ARC)") + (left ? " (MIRRORED)" : "");
+            case ENEMY: return enemyName(o.kind) + (v != 0 ? " " + v : "") + (left ? " FACING LEFT" : "");
             case CHECKPOINT: return "CHECKPOINT";
             case GOAL: return "GOAL";
             case LAYER_SWITCH: return "LAYER SWITCH";
-            case DECORATION: return "DECOR " + o.kind + "." + o.anim() + flip;
-            case HAZARD: return "SPIKES " + v + flip;
+            case DECORATION:
+                switch (o.kind) {
+                    case 5: return "VINE " + v + flip;
+                    case 7: return "END SIGN";
+                    case 15: return "PILLAR MARK " + v + flip;
+                    case 22: return "ARROW SIGN " + v + flip;
+                    case 41: return "START MARKER" + flip;
+                    case 6: return "ITEM " + v;
+                    default: return "DECOR " + o.kind + "." + o.anim() + flip;
+                }
+            case HAZARD: return "TOUCH HAZARD " + v + flip;
             case PLATFORM:
-                if (o.kind == 13) return "BUBBLE LIFT";
-                if (o.kind == 27) return "CRUSHER";
-                return "PLATFORM " + o.param(0, 0) + (o.param(3, 0) == 1 ? " V" : " H");
+                if (o.kind == 13) return "BUBBLE LIFT " + o.param(1, 0);
+                if (o.kind == 27) return "CRUSHER BLOCK";
+                {
+                    int pv = o.param(0, 0);
+                    String look = pv <= 2 ? "WOOD" : pv == 3 || pv == 15 || pv == 21 ? "CRUMBLING" : "STONE";
+                    String move = o.param(6, 0) == 0 ? "" : o.param(3, 0) == 1 ? " UP-DOWN" : " SIDEWAYS";
+                    return look + " PLATFORM" + move + (pv != 0 && pv != 3 ? " " + pv : "");
+                }
             default:
                 switch (o.kind) {
-                    case 10: return "SWING";
-                    case 105: return "WATER";
+                    case 10: return "SWING POLE" + (v != 0 ? " " + v : "");
+                    case 105: return "WATER AREA";
                     case 106: return "CAMERA AREA";
                     case 7: return "BIG RING";
                     case 102: return "TRIGGER";
                     case 103: return "STORY TRIGGER";
+                    case 104: return "STATE TRIGGER";
                     default: return "KIND " + o.kind;
+                }
+        }
+    }
+
+    /** One line about what an object does. */
+    static String help(DocObject o) {
+        switch (o.type()) {
+            case PLAYER_START: return "Where Sonic starts. One per stage; FLIP makes him face left.";
+            case RING: return "A ring. Use the RING tool for lines, arcs and circles.";
+            case ITEM_BOX: return "An item box (monitor): opened by touch.";
+            case SPRING: return o.kind == 37 ? "A drum: bounces Sonic up." : "Throws Sonic; the arc shows where he goes.";
+            case DASH_PANEL: return "Speeds Sonic up along the ground.";
+            case BOOST_RING: return "Shoots Sonic in a straight line (or an arc).";
+            case ENEMY:
+                return o.kind == 38 ? "Leaps out when Sonic is in its box (badnik, enemy)."
+                        : "Patrols its box and charges when Sonic is ahead (badnik, enemy).";
+            case HAZARD: return "Hurts Sonic on touch.";
+            case PLATFORM:
+                if (o.kind == 13) return "An air bubble: carries Sonic up for a while.";
+                if (o.kind == 27) return "A block that moves in its box and crushes.";
+                return "A platform; its line shows where it travels.";
+            case CHECKPOINT: return "Saves the time; Sonic comes back here.";
+            case GOAL: return "Touching it ends the stage. One per stage.";
+            case LAYER_SWITCH: return "Moves Sonic to collision layer 0 or 1 (for loops, crossings).";
+            case DECORATION: return o.kind == 7 ? "The END sign behind the goal." : "Only a picture.";
+            default:
+                switch (o.kind) {
+                    case 10: return "A pole Sonic grabs and swings from.";
+                    case 105: return "Water: slow physics and an air count.";
+                    case 106: return "Holds the camera inside its box.";
+                    case 7: return "Gives rings when touched.";
+                    default: return "A trigger region.";
                 }
         }
     }
@@ -185,11 +337,13 @@ public final class Palettes {
     public static String[] paramNames(DocObject o) {
         switch (o.kind) {
             case 0: case 19: return new String[] {"facing left"};
-            case 1: case 37: return new String[] {"mirrored", "variant", "speed x", "speed y", "grounded", "flag 5", "flag 6"};
-            case 4: case 38: case 39: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "p6", "p7", "p8", "hits"};
-            case 6: return new String[] {"mirrored", "variant", "p2", "copies", "step x", "step y"};
-            case 10: return new String[] {"mirrored", "variant", "p2", "segments", "palette", "start direction"};
-            case 12: return new String[] {"variant", "p1", "p2", "axis (0 x, 1 y)", "speed", "wait", "travel"};
+            case 1: case 37: return new String[] {"mirrored", "variant (look)", "speed x", "speed y", "layer", "no gravity", "no control"};
+            case 4: case 39: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "layer", "group", "order", "hits"};
+            case 38: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "layer"};
+            case 6: return new String[] {"mirrored", "variant", "layer", "copies", "step x", "step y"};
+            case 10: return new String[] {"base look", "variant", "layer", "segments", "palette", "start direction"};
+            case 12: return new String[] {"variant", "p1", "p2", "axis (0 x, 1 y)", "speed", "wait", "travel (px)"};
+            case 26: return new String[] {"mirrored", "variant", "layer"};
             case 13: return new String[] {"variant", "duration"};
             case 27: return new String[] {"mirrored", "box left", "box top", "box width", "box height", "axis", "direction", "speed"};
             case 28: return new String[] {"mirrored", "variant"};
@@ -198,7 +352,7 @@ public final class Palettes {
             case 105: return new String[] {"width", "height"};
             case 106: return new String[] {"width", "height", "flags"};
             case DocObject.SWITCH: return new String[] {"width", "height", "layer moving right", "layer moving left", "grounded only"};
-            default: return new String[] {"mirrored", "variant"};
+            default: return new String[] {"mirrored", "variant", "layer"};
         }
     }
 
