@@ -802,4 +802,23 @@ public class PlayerTest {
         assertFalse(p.isOnGround());
         assertTrue(p.velY() >= 0);
     }
+
+    @Test
+    public void leftAndRightAreMirrored() {
+        // a symmetric bump in the middle of a flat floor
+        ShapeMap m = flat();
+        m.fill(ShapeMap.BOTH, CollisionMap.SOLID, 0, 0, 3000, FLOOR, (x, y) -> {
+            double dx = x + 0.5 - 1500;
+            return Math.abs(dx) < 120 && y + 0.5 >= FLOOR - 40 * Math.cos(dx / 120 * Math.PI / 2);
+        });
+        setup(m, 1200, FLOOR);
+        int[] right = new int[300];
+        for (int i = 0; i < 300; i++) { step(RIGHT | (i == 150 ? JUMP : 0)); right[i] = p.centerXSub() - (1200 << 8); }
+        setup(m, 1800, FLOOR);
+        for (int i = 0; i < 300; i++) {
+            step(LEFT | (i == 150 ? JUMP : 0));
+            int left = (1800 << 8) - p.centerXSub();
+            assertTrue("frame " + i + " right " + right[i] + " left " + left, Math.abs(right[i] - left) <= 256);
+        }
+    }
 }
