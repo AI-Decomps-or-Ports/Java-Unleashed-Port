@@ -1,0 +1,68 @@
+package unleashed.advance.stage;
+
+import javax.microedition.lcdui.Graphics;
+
+/**
+ * One of the original game's sprites (tilesets, objects), decoded and drawn by the decomp's own
+ * Sprite class. The game classes live in Java's unnamed package, which named packages cannot
+ * import, so the work is done by the small bridge class {@code AdvanceSpriteBridge} (unnamed
+ * package, in this module), found once by name.
+ */
+public interface OriginalSprite {
+    int frameCount();
+
+    /** Number of animation frames of {@code anim}. */
+    int aframeCount(int anim);
+
+    void setPalette(int palette);
+
+    /**
+     * Draws a tile like Entity.drawLayerTiles: a module when the sprite has no frames, otherwise a
+     * frame whose flipped origin is moved to the far edge of the 16x16 cell.
+     */
+    void paintTile(Graphics g, int tile, int x, int y, int flip);
+
+    void paintFrame(Graphics g, int frame, int x, int y, int flip);
+
+    void paintAFrame(Graphics g, int anim, int aframe, int x, int y, int flip);
+
+    /** Number of animations (0 if none). */
+    int animCount();
+
+    /**
+     * The box an animation frame covers when drawn at (0, 0): {minX, minY, maxX, maxY}
+     * (Sprite.getAFrameBounds).
+     */
+    void aframeBounds(int anim, int aframe, int flip, int[] out4);
+
+    /** Number of collision rectangles of an animation frame (0 if none). */
+    int aframeRectCount(int anim, int aframe);
+
+    /** Collision rectangle {@code rect} of an animation frame: {x, y, width, height} relative to the origin (Sprite.getAFrameRect). */
+    void aframeRect(int anim, int aframe, int rect, int flip, int[] out4);
+
+    /** Creates sprites; implemented by AdvanceSpriteBridge. */
+    interface Factory {
+        /** Decodes sprite file {@code data} (a pack entry payload); builds the image cache for each palette bit set in {@code paletteMask}. */
+        OriginalSprite load(byte[] data, int paletteMask);
+    }
+
+    /** Loads a sprite through the bridge. */
+    static OriginalSprite load(byte[] data, int paletteMask) {
+        return Bridge.FACTORY.load(data, paletteMask);
+    }
+
+    /** Holds the bridge instance. */
+    final class Bridge {
+        static final Factory FACTORY;
+        static {
+            try {
+                FACTORY = (Factory) Class.forName("AdvanceSpriteBridge").getConstructor().newInstance();
+            } catch (Exception e) {
+                throw new ExceptionInInitializerError(e);
+            }
+        }
+
+        private Bridge() {}
+    }
+}

@@ -2,5 +2,5 @@
 // with scripted keys and frame dumps, so it can be compared with the original in FreeJ2ME.
 plugins { id 'application' }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-dependencies { implementation project(':game') }
+dependencies { implementation project(':game'); implementation project(':advance') }
 application { mainClass = 'unleashed.desktop.DesktopMain' }
