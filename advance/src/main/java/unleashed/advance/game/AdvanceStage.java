@@ -151,8 +151,9 @@ public final class AdvanceStage {
                     rings.add(t);
                     break;
                 case ENEMY:
-                    t.dir = o.originalFlip ? 1 : -1;
-                    if (o.param(0, 0) == 4) t.dir = -t.dir; // the robot's art faces the other way
+                    t.dir = o.originalFlip ? -1 : 1; // the original: p0 = 1 flips the sprite and faces left
+                    t.flip = t.dir < 0;
+                    t.boxFromFrame(tmp);
                     enemies.add(t);
                     targets.add(t);
                     break;
@@ -341,6 +342,7 @@ public final class AdvanceStage {
             player.update(buttons, map);
             tryStartRide();
         }
+        keepInStage();
         playerEvents();
         if (player.isOnGround()) launchAnim = -1;
         for (int i = 0; i < pathCooldown.length; i++) {
@@ -357,6 +359,26 @@ public final class AdvanceStage {
         }
         updateCamera(buttons);
         stepPose();
+    }
+
+    /**
+     * The original keeps the player inside the level (the camera's bounds, Player.keepInsideUpdateRect)
+     * and a fall below the bottom is a fall into a pit. Outside the map is solid for the engine, so
+     * this only catches what got past that (a launch or a ride ending outside).
+     */
+    private void keepInStage() {
+        if (player.isDead()) return;
+        int x = player.x(), w = stage.width();
+        if (x < 0 || x > w) {
+            int nx = Math.max(0, Math.min(w, x));
+            log("kept inside the stage from x " + x);
+            player.setAirborne(nx << 8, player.ySub(), 0, player.velY(), false);
+        }
+        if (player.y() > stage.height() + 8) {
+            log("fell out of the stage");
+            player.kill();
+            deadFrames = 0;
+        }
     }
 
     private void playerEvents() {
@@ -555,6 +577,19 @@ public final class AdvanceStage {
         }
     }
 
+    /** Enemy speeds (the original's px per 62 ms tick, in real time). */
+    static final int ENEMY_WALK = tickSpeedToFrame(512), ENEMY_CHARGE = tickSpeedToFrame(1536);
+    /** The leaping enemy (Actor.updateLeapingEnemy): up at 20 px per tick, 2 px per tick less each tick, so 110 px in 21 ticks (1.3 s). */
+    static final int LEAP_SPEED = Tuning.q(5.64), LEAP_GRAVITY = 37;
+    private static final int E_PATROL = 0, E_TURN = 1, E_WINDUP = 2, E_CHARGE = 3;
+
+    /**
+     * Enemies move by the original's rules (Actor.updatePatrollingEnemy, updateLeapingEnemy):
+     * the robot and the crab patrol their box (48 px in from each side) at 2 px per tick, play
+     * their turn animation at the ends, and when the player is in the box, ahead and within 80 px,
+     * wind up and charge at 6 px per tick for up to 80 px. The fish waits until the player is in its
+     * box, then leaps 110 px and falls back.
+     */
     private void stepEnemy(Thing t) {
         StageObject o = t.o;
         if (t.state == 1) { // destroyed: the smoke plays
@@ -562,27 +597,59 @@ public final class AdvanceStage {
             return;
         }
         int kind = o.param(0, 4);
-        int x0 = o.param(2, o.x - 60), x1 = o.param(4, o.x + 60);
+        int x0 = o.param(2, o.x - 60), y0 = o.param(3, o.y - 60), x1 = o.param(4, o.x + 60), y1 = o.param(5, o.y);
+        player.getHitbox(hit);
+        boolean playerInBox = !player.isDead() && hit[0] < x1 && hit[0] + hit[2] > x0 && hit[1] < y1 && hit[1] + hit[3] > y0;
         if (kind == 38) {
-            // leaping enemy: jumps out of its box and falls back
-            t.timer++;
-            if (t.vy == 0 && t.timer > 70) { t.vy = -Tuning.q(4.5); t.timer = 0; t.setAnim(3, false); }
-            if (t.vy != 0 || t.y < (o.y << 8)) {
-                t.vy += 24;
+            if (t.vy == 0 && t.y == (o.y << 8)) {
+                if (playerInBox) { t.vy = -LEAP_SPEED; t.setAnim(1, false); }
+                else if (t.anim != 0) t.setAnim(0, false);
+            }
+            if (t.vy != 0) {
                 t.y += t.vy;
+                t.vy += LEAP_GRAVITY;
+                if (t.vy > 0 && t.anim != 2) t.setAnim(2, false);
                 if (t.y >= (o.y << 8) && t.vy > 0) { t.y = o.y << 8; t.vy = 0; t.setAnim(0, false); }
             }
-        } else {
-            int speed = kind == 4 ? 96 : 128; // px per frame Q8: the robot walks, the crab rolls
-            t.x += t.dir * speed;
-            if (t.px() <= x0) t.dir = 1;
-            else if (t.px() >= x1) t.dir = -1;
+            t.boxFromFrame(tmp);
+            return;
         }
-        boolean wantFlip = kind == 4 ? t.dir < 0 : t.dir > 0;
-        if (wantFlip != t.flip) {
-            t.flip = wantFlip;
-            t.bx = -(t.bx + t.bw);
+        int left = x0 + 48, right = x1 - 48;
+        if (left >= right) { left = x0; right = x1; }
+        switch (t.vx) {
+            case E_PATROL: {
+                if (t.anim != 0) t.setAnim(0, false);
+                int dx = player.x() - t.px();
+                if (playerInBox && dx * t.dir > 0 && Math.abs(dx) <= 80 && !player.isInvulnerable() && t.px() > x0 && t.px() < x1
+                        && 3 < art.animCount(o.originalKind)) {
+                    t.vx = E_WINDUP;
+                    t.setAnim(2, true);
+                    break;
+                }
+                int nx = t.x + t.dir * ENEMY_WALK;
+                if ((t.dir > 0 && (nx >> 8) > right) || (t.dir < 0 && (nx >> 8) < left)) {
+                    t.vx = E_TURN;
+                    t.setAnim(1 < art.animCount(o.originalKind) ? 1 : 0, true);
+                    break;
+                }
+                t.x = nx;
+                break;
+            }
+            case E_TURN:
+                if (t.animDone()) { t.dir = -t.dir; t.vx = E_PATROL; t.setAnim(0, false); }
+                break;
+            case E_WINDUP:
+                if (t.animDone()) { t.vx = E_CHARGE; t.vy = t.px(); t.setAnim(3, true); }
+                break;
+            default: { // charge
+                int nx = t.x + t.dir * ENEMY_CHARGE;
+                if (Math.abs(t.px() - t.vy) >= 80 || (nx >> 8) > x1 || (nx >> 8) < x0) { t.vx = E_PATROL; t.setAnim(0, false); break; }
+                t.x = nx;
+                break;
+            }
         }
+        t.flip = t.dir < 0;
+        t.boxFromFrame(tmp);
     }
 
     private void destroyEnemy(Thing t, boolean bounce) {
@@ -628,7 +695,7 @@ public final class AdvanceStage {
                 addRings(1);
                 break;
         }
-        if (!player.isOnGround() && player.velY() > 0) {
+        if (!player.isOnGround() && player.velY() > 0 && player.isAttacking()) { // jumped on: the Advance monitor bounce
             player.bounce(player.velX(), -Math.max(player.velY(), Tuning.q(3.0)), false);
         }
     }
@@ -670,7 +737,8 @@ public final class AdvanceStage {
                     if (t.cooldown == 0 && ride == RIDE_NONE && touchesBox(t, hl, ht, hw, hh, 2)) fireLauncher(t);
                     break;
                 case ITEM_BOX:
-                    if (t.state == 0 && t.touches(hl, ht, hw, hh, 0) && (player.isAttacking() || invincible > 0)) breakBox(t);
+                    // the original collects every reward on touch (Actor.updateCollectibleState), no attack needed
+                    if (t.state == 0 && t.touches(hl, ht, hw, hh, 0)) breakBox(t);
                     break;
                 case CHECKPOINT:
                     if (t.state == 0 && Math.abs(fx - t.px()) <= 20 && fy <= t.py() + 4 && fy >= t.py() - 56) {
@@ -782,13 +850,29 @@ public final class AdvanceStage {
             if (player.isOnGround() && vy == 0) player.launch(vx, 0);
             else player.launch(vx, vy);
             launchAnim = -1;
+        } else if (o.param(3, 0) == 1) {
+            // no gravity, no control (the original's flags p5, p6): a straight line at the ring's speed, in real time
+            snapToLauncher(t);
+            player.launchStraight(tickSpeedToFrame(o.param(0, 0) << 8), tickSpeedToFrame(o.param(1, 0) << 8), STRAIGHT_MAX_FRAMES);
+            launchAnim = vy > 0 ? 66 : vx < 0 ? 64 : 60 + Math.max(0, Math.min(7, v - 32));
         } else {
+            snapToLauncher(t);
             player.launch(vx, vy);
             launchAnim = vy > 0 ? 66 : vx < 0 ? 64 : 60 + Math.max(0, Math.min(7, v - 32));
         }
         t.cooldown = 20;
         sfx(Extras.SFX_SPRING);
         log(o.kind + " #" + t.index + " v" + v + " (" + o.param(0, 0) + "," + o.param(1, 0) + ")@" + o.x + "," + o.y);
+    }
+
+    /** Longest straight boost-ring flight (a safety net; the stages chain the rings into ground or the next ring). */
+    static final int STRAIGHT_MAX_FRAMES = 180;
+
+    /** Boost rings put the player at their centre before the launch (Actor.updatePlayerLauncher, variants 32-39). */
+    private void snapToLauncher(Thing t) {
+        int cx = t.bw > 0 ? t.px() + t.bx + t.bw / 2 : t.px(), cy = t.bh > 0 ? t.py() + t.by + t.bh / 2 : t.py() - 12;
+        // feet = centre + the body's half height
+        player.setAirborne(cx << 8, (cy + player.hitHeight() / 2) << 8, 0, 0, false);
     }
 
     /** The original's player animation for a spring variant (Actor.initTypeParams, TYPE_LAUNCHER). */

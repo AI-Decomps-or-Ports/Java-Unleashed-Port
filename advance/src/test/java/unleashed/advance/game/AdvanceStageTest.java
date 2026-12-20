@@ -249,6 +249,17 @@ public class AdvanceStageTest {
     }
 
     @Test
+    public void itemBoxesOpenOnTouchAsInTheOriginal() throws Exception {
+        StageObject box = withSprite(new StageObject(Kind.ITEM_BOX, 300, FLOOR, 65543, new int[] {StageObject.REWARD_SHIELD}), 6, 6);
+        box.boxX = -8; box.boxY = -16; box.boxW = 16; box.boxH = 16;
+        AdvanceStage a = run(new TestStage().add(box));
+        int f = 0;
+        while (a.items() == 0 && f++ < 240) a.step(Buttons.RIGHT); // just run into it, no attack
+        assertEquals(1, a.items());
+        assertTrue(a.hasShield());
+    }
+
+    @Test
     public void drawsAtEveryWidth() throws Exception {
         AdvanceStage a = run(new TestStage());
         for (int w : new int[] {176, 300, 391, 528}) {

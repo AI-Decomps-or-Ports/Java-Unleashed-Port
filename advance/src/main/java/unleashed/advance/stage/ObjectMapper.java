@@ -110,7 +110,7 @@ final class ObjectMapper {
             case 37: {
                 int vx = p(r, 2, 0) * 95 / 100, vy = p(r, 3, 0) * 95 / 100;
                 if (v >= 32 && v <= 39) {
-                    return new StageObject(Kind.BOOST_RING, x, y, TYPE_LAUNCHER, new int[] {vx, vy, v});
+                    return new StageObject(Kind.BOOST_RING, x, y, TYPE_LAUNCHER, new int[] {vx, vy, v, p(r, 5, 0), p(r, 6, 0)});
                 }
                 if (v >= 40 && v <= 47) {
                     return new StageObject(Kind.DASH_PANEL, x, y, TYPE_LAUNCHER, new int[] {vx, vy, v});

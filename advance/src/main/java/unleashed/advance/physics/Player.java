@@ -73,6 +73,7 @@ public final class Player {
     private boolean launchPose;
     /** Launched by a spring/dash panel/boost ring with Tuning.launchWithoutDrag: no air drag until landing. */
     private boolean noDrag;
+    private int straightFrames;
     private boolean airActionUsed;
     private int airDashTimer;
 
@@ -493,6 +494,13 @@ public final class Player {
             }
         }
 
+        if (straightFrames > 0) {
+            straightFrames--;
+            airMove();
+            if ((events & (PlayerEvent.HIT_WALL | PlayerEvent.HIT_CEILING)) != 0) straightFrames = 0;
+            return;
+        }
+
         if ((pressed & Buttons.JUMP) != 0 && !airActionUsed && !boosting) {
             airAction();
             if (homingId >= 0) { airMove(); return; }
@@ -668,6 +676,7 @@ public final class Player {
 
     private void land() {
         onGround = true;
+        straightFrames = 0;
         jumped = springPose = launchPose = false;
         noDrag = false;
         airActionUsed = false;
@@ -778,8 +787,23 @@ public final class Player {
      * Dash panel or boost ring (Q8 speeds). On the ground with {@code vy == 0}: sets the ground speed
      * (rolling stays rolling). Otherwise launches into the air in the DASH pose.
      */
+    /**
+     * A launch in a straight line: no gravity and no air control for up to {@code frames} updates,
+     * until the player lands, hits a wall or a ceiling, or is launched again (the original's boost
+     * rings with the no-gravity, no-control flags, Player AIR_NO_GRAVITY | AIR_NO_CONTROL_*).
+     */
+    public void launchStraight(int vx, int vy, int frames) {
+        if (dead) return;
+        launch(vx, vy);
+        if (!onGround) straightFrames = frames;
+    }
+
+    /** Updates of straight-line flight left (0: none). */
+    public int straightFrames() { return straightFrames; }
+
     public void launch(int vx, int vy) {
         if (dead) return;
+        straightFrames = 0;
         homingId = -1; airDashTimer = 0;
         events |= PlayerEvent.LAUNCHED;
         if (onGround && vy == 0) {
