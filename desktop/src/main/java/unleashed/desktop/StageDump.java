@@ -113,6 +113,13 @@ public final class StageDump {
                         (pr.reachedGoal ? 1 : PhysicsRunCheck.alongRoute(r.route, pr.trail)) * 100, wp, pr.frames, pr.frames / 60.0,
                         pr.deaths, pr.endX, pr.endY, pr.note);
             }
+            if (walk) {
+                for (PhysicsRunCheck.LoopResult lr : PhysicsRunCheck.runLoops(stage)) {
+                    System.out.printf(Locale.ROOT, "  loop entry (%d,%d) -> exit (%d,%d): %s at %.0f px/frame, %d frames, used layer 1: %s, ended (%d,%d)%n",
+                            lr.entryX, lr.entryY, lr.exitX, lr.exitY, lr.passed ? "PASSED" : "FAILED", lr.speedQ8 / 256.0, lr.frames,
+                            lr.maxLayer == 1, lr.endX, lr.endY);
+                }
+            }
             System.out.println("  wrote " + f);
         }
     }

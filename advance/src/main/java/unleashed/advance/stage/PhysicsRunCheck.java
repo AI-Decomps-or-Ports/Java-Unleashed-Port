@@ -286,6 +286,132 @@ public final class PhysicsRunCheck {
         return res;
     }
 
+    /** Result of running one loop: did the player come out on the exit side. */
+    public static final class LoopResult {
+        public int entryX, entryY, exitX, exitY;
+        public boolean passed;
+        public int frames, maxLayer, endX, endY;
+        public int speedQ8;
+        public final List<int[]> trail = new ArrayList<int[]>();
+    }
+
+    /**
+     * Runs every loop of the stage with the real Player: start on the entry floor 40 to 120 px
+     * before the loop's entry switch, set the ground speed toward the loop, hold the direction and play
+     * the layer switches; passed = the player went through layer 1 (so it ran the loop) and its
+     * feet reach the exit switch's x within 40 px of its floor.
+     * Tries ground speeds 7, 9 and 11 px/frame and keeps the first that passes.
+     */
+    public static List<LoopResult> runLoops(Stage stage) {
+        List<LoopResult> out = new ArrayList<LoopResult>();
+        List<StageObject> sw = new ArrayList<StageObject>();
+        for (StageObject o : stage.objects()) {
+            if (o.kind == StageObject.Kind.LAYER_SWITCH) {
+                sw.add(o);
+            }
+        }
+        for (int i = 0; i + 2 < sw.size(); i += 3) {
+            StageObject in = sw.get(i), out2 = sw.get(i + 2);
+            LoopResult best = null;
+            for (int speed = 7; speed <= 11; speed += 2) {
+                LoopResult r = runLoop(stage, sw, in, out2, Tuning.q(speed));
+                best = r;
+                if (r.passed) {
+                    break;
+                }
+            }
+            out.add(best);
+        }
+        return out;
+    }
+
+    private static LoopResult runLoop(Stage stage, List<StageObject> switches, StageObject in, StageObject exit, int speed) {
+        LoopResult r = new LoopResult();
+        CollisionMap map = stage.collision();
+        int dir = exit.x > in.x ? 1 : -1;
+        int floorY = in.y - 8;
+        r.entryX = in.x;
+        r.entryY = floorY;
+        r.exitX = exit.x;
+        r.exitY = exit.y - 8;
+        r.speedQ8 = speed;
+        // Start on the loop's own ground path, about 100 px before the point where it starts rising
+        int[] startPt = pointBefore(stage, in.params[5], in.params[6], 100);
+        Player p = null;
+        if (startPt != null) {
+            Player q = new Player(Tuning.advance());
+            q.spawn(startPt[0], startPt[1] + 1);
+            q.setLayer(0);
+            for (int f = 0; f < 30; f++) {
+                q.update(0, map);
+            }
+            if (q.isOnGround()) {
+                p = q;
+            }
+        }
+        if (p == null) {
+            r.endX = in.x;
+            r.endY = floorY;
+            return r;
+        }
+        p.launch(dir * speed, 0);
+        for (int f = 0; f < 600; f++) {
+            p.update(dir > 0 ? Buttons.RIGHT : Buttons.LEFT, map);
+            int x = p.x(), y = p.y();
+            r.trail.add(new int[] {x, y, p.layer()});
+            for (StageObject o : switches) {
+                if (Math.abs(x - o.x) <= o.params[0] / 2 && y <= o.y && y >= o.y - o.params[1]
+                        && (o.params[4] == 0 || p.isOnGround())) {
+                    if (p.velX() > 0) {
+                        p.setLayer(o.params[2]);
+                    } else if (p.velX() < 0) {
+                        p.setLayer(o.params[3]);
+                    }
+                }
+            }
+            r.maxLayer = Math.max(r.maxLayer, p.layer());
+            r.frames = f;
+            r.endX = x;
+            r.endY = y;
+            if ((x - exit.x) * dir >= 0 && Math.abs(y - r.exitY) <= 40 && r.maxLayer == 1) {
+                r.passed = true;
+                break;
+            }
+            if (p.isDead()) {
+                break;
+            }
+        }
+        return r;
+    }
+
+    /** The point {@code back} px before vertex (vx, vy) along the ground path that has it, or null. */
+    private static int[] pointBefore(Stage stage, int vx, int vy, double back) {
+        for (StagePath gp : stage.groundPaths()) {
+            for (int i = 0; i < gp.xs.length; i++) {
+                if (gp.xs[i] == vx && gp.ys[i] == vy) {
+                    double left = back;
+                    int k = i;
+                    double x = vx, y = vy;
+                    while (k > 0 && left > 0) {
+                        double dx = gp.xs[k - 1] - x, dy = gp.ys[k - 1] - y, l = Math.hypot(dx, dy);
+                        if (l >= left) {
+                            x += dx / l * left;
+                            y += dy / l * left;
+                            left = 0;
+                        } else {
+                            x = gp.xs[k - 1];
+                            y = gp.ys[k - 1];
+                            left -= l;
+                            k--;
+                        }
+                    }
+                    return new int[] {(int) Math.round(x), (int) Math.round(y)};
+                }
+            }
+        }
+        return null;
+    }
+
     /**
      * How far along {@code route} (feet points, e.g. the ReachabilityWalker's route) the trail came:
      * the route length up to the furthest route point that some trail point passed within 40 px

@@ -37,6 +37,17 @@ public final class StageObject {
     /** OTHER: a big ring that scatters a ring reward (original kind 7, variant 3); params {behavior}. */
     public static final int BEHAVIOR_RING_REWARD = 10;
 
+    /**
+     * OTHER: a ground path that starts (or ends) in mid air on a steep or vertical piece, so the
+     * player can only get onto it the way the original does it, by being snapped to the path when
+     * flying into it (usually from a spring). The runner should attach an airborne player that
+     * crosses this end moving into the path: put the feet on the line and give it ground speed
+     * along the path. params {behavior, ground path index (Stage.groundPaths), end (always 0:
+     * the first vertex, where the original's travel enters), direction x, direction y (unit
+     * vector * 256, along the path away from this end)}. (x, y) is the end vertex.
+     */
+    public static final int BEHAVIOR_ATTACH = 11;
+
     // ---- PLATFORM: params[0] is the mode ----
     /** PLATFORM: moves (or falls) along an axis; params {mode, axis, speed, wait, travel, variant}. */
     public static final int PLATFORM_MOVING = 1;

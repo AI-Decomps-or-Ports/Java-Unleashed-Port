@@ -88,6 +88,7 @@ public final class StageLoader {
             addPath(p, map, objects, scripted, ground);
         }
         addPits(map, objects);
+        addAttachPoints(map, ground, objects);
         ObjectMapper.addRecords(d, objects);
         return new LoadedStage(d, map, objects, scripted, ground);
     }
@@ -119,6 +120,41 @@ public final class StageLoader {
                     }
                     runStart = -1;
                 }
+            }
+        }
+    }
+
+    /** Marks ground path ends that hang in the air on a steep piece (BEHAVIOR_ATTACH). */
+    private static void addAttachPoints(PixelCollisionMap map, List<StagePath> ground, List<StageObject> objects) {
+        for (int i = 0; i < ground.size(); i++) {
+            StagePath gp = ground.get(i);
+            int last = gp.xs.length - 1;
+            // Only the first vertex: where the original's travel enters the path. (A steep last
+            // vertex is where the player flies off the top of a quarter pipe.)
+            for (int end = 0; end <= 0; end++) {
+                int v = end == 0 ? 0 : last, w = end == 0 ? 1 : last - 1;
+                int dx = gp.xs[w] - gp.xs[v], dy = gp.ys[w] - gp.ys[v];
+                if (Math.abs(dy) < 2 * Math.abs(dx)) {
+                    continue; // not steep: an ordinary floor end
+                }
+                // The open side is the one beside the steep piece that is empty; the end is supported
+                // if there is ground under the end on that side (the player can run into it)
+                int ty = gp.ys[v] + (dy < 0 ? -8 : 8);
+                int open = map.solid(gp.xs[v] - 6, ty, 0) == CollisionMap.EMPTY ? -1 : 1;
+                boolean supported = false;
+                for (int yy = gp.ys[v] + 1; yy <= gp.ys[v] + 20 && !supported; yy++) {
+                    for (int k = 4; k <= 16 && !supported; k += 4) {
+                        supported = map.solid(gp.xs[v] + open * k, yy, 0) != CollisionMap.EMPTY;
+                    }
+                }
+                if (supported) {
+                    continue;
+                }
+                double l = Math.max(1, Math.hypot(dx, dy));
+                StageObject o = new StageObject(Kind.OTHER, gp.xs[v], gp.ys[v], -1, new int[] {StageObject.BEHAVIOR_ATTACH, i, end,
+                        (int) Math.round(dx / l * 256), (int) Math.round(dy / l * 256)});
+                o.originalId = gp.originalPathId;
+                objects.add(o);
             }
         }
     }
@@ -254,18 +290,94 @@ public final class StageLoader {
             segs[i] = g;
         }
         splitLoops(p, from, hand, segs, objects);
-        for (Seg g : segs) {
-            if (g.len > 0) {
-                rasterSegment(map, g);
-            }
+        List<Piece> pieces = smooth(segs, hand);
+        for (Piece g : pieces) {
+            rasterSegment(map, g);
         }
-        for (int i = 0; i + 1 < n; i++) {
-            Seg a = segs[i], b = segs[i + 1];
-            if (a.len > 0 && b.len > 0 && (a.layers & b.layers) != 0) {
+        for (int i = 0; i + 1 < pieces.size(); i++) {
+            Piece a = pieces.get(i), b = pieces.get(i + 1);
+            if ((a.layers & b.layers) != 0) {
                 int value = a.value == CollisionMap.SOLID || b.value == CollisionMap.SOLID ? CollisionMap.SOLID : CollisionMap.TOP_ONLY;
                 rasterJoint(map, a.x1, a.y1, a, b, a.layers & b.layers, value);
             }
         }
+    }
+
+    /** A straight piece of the smoothed ground line, in pixels (doubles). */
+    private static final class Piece {
+        double x0, y0, x1, y1, ux, uy, nx, ny, len;
+        int layers, value;
+
+        Piece(double x0, double y0, double x1, double y1, int hand, int layers, int value) {
+            this.x0 = x0; this.y0 = y0; this.x1 = x1; this.y1 = y1;
+            this.layers = layers; this.value = value;
+            len = Math.hypot(x1 - x0, y1 - y0);
+            ux = (x1 - x0) / len;
+            uy = (y1 - y0) / len;
+            nx = -uy * hand;
+            ny = ux * hand;
+        }
+    }
+
+    /** Largest distance from a corner that the rounding may use, in pixels. */
+    static final double CORNER_CUT = 20;
+
+    /**
+     * Rounds the corners of a ground run: at each vertex where the direction turns by more than
+     * 6 degrees, the last {@code d} pixels of the segment before and the first {@code d} of the
+     * one after (d = min(CORNER_CUT, 40% of either length)) are replaced by a quadratic curve in 6
+     * pieces. The original's paths are polylines with sharp joints (a 27 to 70 degree change on
+     * some quarter pipes) that a sensor-based engine reads as a wall; the curve keeps each piece
+     * within a few degrees of the next. Flat runs and the run's two ends are unchanged.
+     */
+    private static List<Piece> smooth(Seg[] segs, int hand) {
+        List<Seg> s = new ArrayList<Seg>();
+        for (Seg g : segs) {
+            if (g.len > 0) {
+                s.add(g);
+            }
+        }
+        List<Piece> out = new ArrayList<Piece>();
+        int n = s.size();
+        double[] cutStart = new double[n], cutEnd = new double[n];
+        for (int i = 0; i + 1 < n; i++) {
+            Seg a = s.get(i), b = s.get(i + 1);
+            double dot = a.ux * b.ux + a.uy * b.uy;
+            if (a.x1 != b.x0 || a.y1 != b.y0 || dot > Math.cos(Math.toRadians(6))) {
+                continue;
+            }
+            double d = Math.min(CORNER_CUT, Math.min(0.4 * a.len, 0.4 * b.len));
+            cutEnd[i] = d;
+            cutStart[i + 1] = d;
+        }
+        for (int i = 0; i < n; i++) {
+            Seg g = s.get(i);
+            double sx = g.x0 + g.ux * cutStart[i], sy = g.y0 + g.uy * cutStart[i];
+            double ex = g.x1 - g.ux * cutEnd[i], ey = g.y1 - g.uy * cutEnd[i];
+            if (Math.hypot(ex - sx, ey - sy) > 0.25) {
+                out.add(new Piece(sx, sy, ex, ey, hand, g.layers, g.value));
+            }
+            if (cutEnd[i] > 0) {
+                Seg b = s.get(i + 1);
+                int layers = g.layers & b.layers;
+                if (layers == 0) {
+                    layers = g.layers;
+                }
+                int value = g.value == CollisionMap.SOLID || b.value == CollisionMap.SOLID ? CollisionMap.SOLID : CollisionMap.TOP_ONLY;
+                double cx = g.x1, cy = g.y1;
+                double bx = b.x0 + b.ux * cutStart[i + 1], by = b.y0 + b.uy * cutStart[i + 1];
+                double px = ex, py = ey;
+                for (int k = 1; k <= 6; k++) {
+                    double t = k / 6.0;
+                    double qx = (1 - t) * (1 - t) * ex + 2 * (1 - t) * t * cx + t * t * bx;
+                    double qy = (1 - t) * (1 - t) * ey + 2 * (1 - t) * t * cy + t * t * by;
+                    out.add(new Piece(px, py, qx, qy, hand, layers, value));
+                    px = qx;
+                    py = qy;
+                }
+            }
+        }
+        return out;
     }
 
     /**
@@ -319,7 +431,11 @@ public final class StageLoader {
             int entryFloor = segs[up].y0, exitFloor = segs[down].y1;
             int forwardLayerMovingRight = hand > 0 ? 0 : 1;
             // Entry: back to the default layer whichever way the player crosses.
-            objects.add(layerSwitch(entryX, entryFloor + 8, 16, 80, 0, 0, 0, p.id));
+            StageObject entry = layerSwitch(entryX, entryFloor + 8, 16, 80, 0, 0, 0, p.id);
+            // The entry switch also says where the loop starts rising (on the original line).
+            entry.params[5] = segs[up].x0;
+            entry.params[6] = segs[up].y0;
+            objects.add(entry);
             // Top: running the loop forward (against the floor direction at the top) goes to layer 1.
             objects.add(layerSwitch(topX, minY + 56, 16, 72,
                     hand > 0 ? 0 : 1, hand > 0 ? 1 : 0, 1, p.id));
@@ -336,13 +452,13 @@ public final class StageLoader {
 
     private static StageObject layerSwitch(int x, int bottomY, int w, int h, int layerMovingRight, int layerMovingLeft, int groundedOnly, int pathId) {
         StageObject o = new StageObject(Kind.LAYER_SWITCH, x, bottomY, -1,
-                new int[] {w, h, layerMovingRight, layerMovingLeft, groundedOnly});
+                new int[] {w, h, layerMovingRight, layerMovingLeft, groundedOnly, -1, -1});
         o.originalId = pathId;
         return o;
     }
 
     /** Fills the band on the solid side of a segment: 0.5 < distance <= BAND + 0.5 from the line. */
-    private static void rasterSegment(PixelCollisionMap map, Seg g) {
+    private static void rasterSegment(PixelCollisionMap map, Piece g) {
         int minX = (int) Math.floor(Math.min(g.x0, g.x1) - BAND - 2), maxX = (int) Math.ceil(Math.max(g.x0, g.x1) + BAND + 2);
         int minY = (int) Math.floor(Math.min(g.y0, g.y1) - BAND - 2), maxY = (int) Math.ceil(Math.max(g.y0, g.y1) + BAND + 2);
         for (int y = Math.max(0, minY); y <= Math.min(map.height() - 1, maxY); y++) {
@@ -361,9 +477,9 @@ public final class StageLoader {
     }
 
     /** Fills the wedge between two segments' bands at their shared vertex. */
-    private static void rasterJoint(PixelCollisionMap map, int vx, int vy, Seg a, Seg b, int layers, int value) {
-        for (int y = Math.max(0, vy - BAND - 1); y <= Math.min(map.height() - 1, vy + BAND + 1); y++) {
-            for (int x = Math.max(0, vx - BAND - 1); x <= Math.min(map.width() - 1, vx + BAND + 1); x++) {
+    private static void rasterJoint(PixelCollisionMap map, double vx, double vy, Piece a, Piece b, int layers, int value) {
+        for (int y = Math.max(0, (int) vy - BAND - 1); y <= Math.min(map.height() - 1, (int) vy + BAND + 2); y++) {
+            for (int x = Math.max(0, (int) vx - BAND - 1); x <= Math.min(map.width() - 1, (int) vx + BAND + 2); x++) {
                 double px = x - vx, py = y - vy;
                 if (px * px + py * py > (BAND + 0.5) * (BAND + 0.5)) {
                     continue;
