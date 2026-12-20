@@ -1,0 +1,6 @@
+// Desktop host for testing without a phone: runs the game headless (or in a window) on the shim,
+// with scripted keys and frame dumps, so it can be compared with the original in FreeJ2ME.
+plugins { id 'application' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+dependencies { implementation project(':game') }
+application { mainClass = 'unleashed.desktop.DesktopMain' }

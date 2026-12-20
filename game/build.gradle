@@ -1,0 +1,6 @@
+// The game: a copy of the verified decomp's src/ (AI-Decomps-or-Ports/Java-Unleashed-Decomp), changed
+// only where the port needs it. Every change is listed in docs/GAME-CHANGES.md.
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
+dependencies { api project(':shim') }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs += ['-nowarn'] }

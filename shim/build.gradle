@@ -1,0 +1,4 @@
+// The phone APIs the game uses (javax.microedition.*), reimplemented in plain Java with a software
+// renderer, plus the Host interface each platform (Android, desktop test runner) implements.
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }

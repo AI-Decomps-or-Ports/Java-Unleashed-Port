@@ -1,0 +1,7041 @@
+import javax.microedition.lcdui.Display;
+import javax.microedition.lcdui.Graphics;
+import javax.microedition.rms.RecordStore;
+
+/**
+ * The game itself: a state machine ({@link #gameState}) that runs the boot, menus, loading
+ * screens, level play and result screens; level and actor management; the camera; key input;
+ * the level task (cutscene) interpreter; and drawing of the HUD and menus.
+ *
+ * <p>Each frame, {@link #runFrame} calls {@link #runStatePhase} with one of the PHASE_ values:
+ * PHASE_ENTER once when a state starts, PHASE_UPDATE and PHASE_DRAW every frame, and PHASE_EXIT
+ * once when {@link #requestGameState} has asked for a new state.
+ *
+ * <p>The constants below are compile-time constants, so javac inlines them and the bytecode is
+ * the same as with the plain numbers. Text ids index the language pack (see docs/formats/text.md).
+ */
+public final class Game extends GameLib implements Constants {
+   // ---- Game states (gameState, pendingGameState, deferredGameState, menuReturnState) ----
+
+   /** Startup: sets up image caches, math tables and the sprite arrays. */
+   static final int STATE_STARTUP = 1;
+   /** Boot loading: splash screens and copyright text while fonts, menu sprites and sounds load. */
+   static final int STATE_BOOT_LOAD = 2;
+   /** Title screen with the "do you want sound?" question, then "press 5". */
+   static final int STATE_SOUND_PROMPT = 3;
+   /**
+    * Loading screen: runs the load in requestedLoadKind step by step, then goes to
+    * deferredGameState.
+    */
+   static final int STATE_LOADING = 4;
+   /** Main menu. */
+   static final int STATE_MAIN_MENU = 6;
+   /** Options menu (sound on/off, reset game). Returns to menuReturnState. */
+   static final int STATE_OPTIONS = 7;
+   /** Stage selection for normal play (zone tabs, act rows). */
+   static final int STATE_STAGE_SELECT = 10;
+   /** Pause menu over the level. */
+   static final int STATE_PAUSE_MENU = 11;
+   /** Level play. */
+   static final int STATE_LEVEL = 13;
+   /**
+    * About screen: scrolling version and copyright text (reached from the main menu and after
+    * the ending).
+    */
+   static final int STATE_CREDITS = 14;
+   /** Help pages (controls for Sonic and the Werehog). Returns to menuReturnState. */
+   static final int STATE_HELP = 15;
+   /** Level results ("debriefing"): time, trick and ring bonus, total score and rank. */
+   static final int STATE_LEVEL_RESULTS = 18;
+   /** Level failed: "Sonic lost! Restart?" yes/no dialog over the level. */
+   static final int STATE_LEVEL_FAILED = 19;
+   /** Time attack stage selection. */
+   static final int STATE_TIME_ATTACK_SELECT = 21;
+   /** Time attack: the chosen stage's five best times, before the run starts. */
+   static final int STATE_TIME_ATTACK_RECORDS = 22;
+   /** Time attack result: the run's time and rank, with try again / select stage / quit. */
+   static final int STATE_TIME_ATTACK_RESULT = 23;
+   /** Stage intro: the stage title and its scrolling story text. */
+   static final int STATE_STAGE_INTRO = 24;
+   /** Emerald reward screen shown after a stage that awards an emerald. */
+   static final int STATE_EMERALD_REWARD = 25;
+   /** Ending text after the last stage; goes on to the credits. */
+   static final int STATE_ENDING = 26;
+
+   // ---- Phases of a state (the argument of runStatePhase and the run...Phase helpers) ----
+
+   /** First frame of a state: set it up. */
+   private static final int PHASE_ENTER = 0;
+   /** Every frame: input and logic. */
+   private static final int PHASE_UPDATE = 1;
+   /** Every frame (when no dialog covers it): drawing. */
+   private static final int PHASE_DRAW = 2;
+   /** Last frame of a state, after a new state was requested: clean up. */
+   private static final int PHASE_EXIT = 3;
+
+   // ---- Load kinds (requestedLoadKind, activeLoadKind) for STATE_LOADING ----
+
+   /** Load the title background and HUD sprites (8 steps). */
+   private static final int LOAD_MENU = 0;
+   /** Load the level in levelIndex (100 steps, see loadLevelStep). */
+   private static final int LOAD_LEVEL = 1;
+   /** Unload the current level (10 steps, see unloadLevelStep). */
+   private static final int LOAD_UNLOAD_LEVEL = 2;
+   /** No load requested (set once a load has finished). */
+   private static final int LOAD_NONE = 5;
+
+   // ---- Actions run when a menu's close transition ends (pendingMenuAction) ----
+
+   /** Nothing pending. */
+   private static final int MENU_ACTION_NONE = 0;
+   /** Go to the loading screen (STATE_LOADING), which then goes to deferredGameState. */
+   private static final int MENU_ACTION_LOAD = 1;
+   /** Show the prepared dialog. */
+   private static final int MENU_ACTION_OPEN_DIALOG = 2;
+   /** Hide the dialog (its answer was given). */
+   private static final int MENU_ACTION_CLOSE_DIALOG = 3;
+   /** Go to deferredGameState. */
+   private static final int MENU_ACTION_CHANGE_STATE = 4;
+
+   // ---- Key bits (keysDown, keysNewlyPressed, rawKeyMask), set by mapKeyCodeToMask ----
+
+   /** Key 0. */
+   static final int KEYMASK_NUM0 = 1;
+   /** Key 1. */
+   static final int KEYMASK_NUM1 = 2;
+   /** Key 2. */
+   static final int KEYMASK_NUM2 = 4;
+   /** Key 3. */
+   static final int KEYMASK_NUM3 = 8;
+   /** Key 4. */
+   static final int KEYMASK_NUM4 = 16;
+   /** Key 5. */
+   static final int KEYMASK_NUM5 = 32;
+   /** Key 6. */
+   static final int KEYMASK_NUM6 = 64;
+   /** Key 7. */
+   static final int KEYMASK_NUM7 = 128;
+   /** Key 8. */
+   static final int KEYMASK_NUM8 = 256;
+   /** Key 9. */
+   static final int KEYMASK_NUM9 = 512;
+   /** D-pad up. */
+   static final int KEYMASK_UP = 1024;
+   /** D-pad down. */
+   static final int KEYMASK_DOWN = 2048;
+   /** D-pad left. */
+   static final int KEYMASK_LEFT = 4096;
+   /** D-pad right. */
+   static final int KEYMASK_RIGHT = 8192;
+   /** D-pad center (fire / OK). */
+   static final int KEYMASK_FIRE = 16384;
+   /** Left soft key. */
+   static final int KEYMASK_SOFT_LEFT = 32768;
+   /** Right soft key. */
+   static final int KEYMASK_SOFT_RIGHT = 65536;
+   /** Key *. */
+   static final int KEYMASK_STAR = 262144;
+   /** Key #. */
+   static final int KEYMASK_POUND = 524288;
+   /** Every key bit (for clearKeyMask). */
+   static final int KEYMASK_ALL = -1;
+   /** Up: d-pad up or 2. */
+   static final int KEYS_UP = KEYMASK_UP | KEYMASK_NUM2;
+   /** Down: d-pad down or 8. */
+   static final int KEYS_DOWN = KEYMASK_DOWN | KEYMASK_NUM8;
+   /** Left: d-pad left or 4. */
+   static final int KEYS_LEFT = KEYMASK_LEFT | KEYMASK_NUM4;
+   /** Right: d-pad right or 6. */
+   static final int KEYS_RIGHT = KEYMASK_RIGHT | KEYMASK_NUM6;
+   /** Action: d-pad center or 5. */
+   static final int KEYS_ACTION = KEYMASK_FIRE | KEYMASK_NUM5;
+   /** Menu select: left soft key, d-pad center or 5. */
+   static final int KEYS_SELECT = KEYMASK_SOFT_LEFT | KEYMASK_FIRE | KEYMASK_NUM5;
+
+   // ---- Debug flags (bits of debugFlags, toggled by typing a code from debugCodeStrings, then #) ----
+
+   /** Code "00": free movement for the player (Player) and some actors (Actor). */
+   static final int DEBUG_FREE_MOVE = 0;
+   /** Code "11": draw collision tile codes and path segments over the level. */
+   static final int DEBUG_SHOW_COLLISION = 1;
+   /** Code "99": show frames per second. */
+   static final int DEBUG_SHOW_FPS = 2;
+   /** Code "98": show memory use. */
+   static final int DEBUG_SHOW_MEMORY = 3;
+   /** Code "33": the player ignores actor hits (Player.onActorInteraction returns early). */
+   static final int DEBUG_INVINCIBLE = 4;
+   /** Code "77": unlock every stage and emerald (checked on the main menu). */
+   static final int DEBUG_UNLOCK_ALL = 5;
+
+   // ---- Menu items (menuTextIds entries) ----
+
+   /** Mask that takes the text id out of a menu entry. */
+   private static final int MENU_TEXT_ID_MASK = 0x0FFFFFFF;
+   /** Bit set on a menu entry that is disabled (skipped by the cursor, drawn greyed). */
+   private static final int MENU_ITEM_DISABLED = 0x80000000;
+   /** savedMenuSelectionIndices slot of the main menu. */
+   private static final int MENU_SLOT_MAIN = 0;
+   /** savedMenuSelectionIndices slot of the pause menu. */
+   private static final int MENU_SLOT_PAUSE = 5;
+   /** savedMenuSelectionIndices slot of the stage selection. */
+   private static final int MENU_SLOT_STAGE_SELECT = 8;
+   /** savedMenuSelectionIndices slot of the time attack stage selection. */
+   private static final int MENU_SLOT_TIME_ATTACK_SELECT = 9;
+   /** Number of menu rows shown at once. */
+   private static final int MENU_VISIBLE_ROWS = 5;
+   /** Light blue fill color of menu panels and dialogs (0xB4EDFF). */
+   private static final int COLOR_PANEL = 0xB4EDFF;
+   /** Length in milliseconds of a menu's open or close transition. */
+   private static final long MENU_TRANSITION_MS = 300L;
+
+   // ---- Sounds (playGameSound sound ids; 4 to 9 are the stage music tracks) ----
+
+   /** No sound: playGameSound ignores it. */
+   private static final int SOUND_NONE = -1;
+   /** Title and menu music. */
+   private static final int SOUND_TITLE_MUSIC = 0;
+   /** Menu confirmation sound (played when sound is switched on). */
+   private static final int SOUND_MENU_CONFIRM = 1;
+   /** Level clear jingle. */
+   private static final int SOUND_LEVEL_CLEAR = 2;
+   /** Level failed jingle. */
+   private static final int SOUND_LEVEL_FAILED = 3;
+   /** Music of the day stages with tileset 0. */
+   private static final int MUSIC_TILESET0 = 7;
+   /** Music of the Werehog (night) stages. */
+   private static final int MUSIC_WEREHOG = 8;
+   /** Music of the boss stage with tileset 1. */
+   private static final int MUSIC_BOSS_TILESET1 = 4;
+   /** Music of the boss stage with tileset 2. */
+   private static final int MUSIC_BOSS_TILESET2 = 9;
+   /** Music of the day stages with tileset 1. */
+   private static final int MUSIC_TILESET1 = 6;
+   /** Music of the day stages with tileset 2. */
+   private static final int MUSIC_TILESET2 = 5;
+   /** Number of sound ids (0 to 9). */
+   private static final int SOUND_COUNT = 10;
+   /** Primary sound channel (music). */
+   private static final int CHANNEL_MUSIC = 0;
+   /** Secondary sound channel (effects). */
+   private static final int CHANNEL_EFFECTS = 1;
+
+   // ---- Stage types (stageTypeFlags entries) ----
+
+   /** Low byte of a stage type: its tileset (and music) index. */
+   private static final int STAGE_TILESET_MASK = 0xFF;
+   /** Stage type bit: a night stage played as the Werehog. */
+   private static final int STAGE_FLAG_WEREHOG = 256;
+   /** Stage type bit: a boss stage. */
+   private static final int STAGE_FLAG_BOSS = 512;
+   /** Index of the last stage. */
+   private static final int LAST_LEVEL_INDEX = 7;
+   /**
+    * Number of best times kept per stage for time attack (bestLevelTimesMs holds 8 stages of
+    * 5).
+    */
+   private static final int BEST_TIMES_PER_STAGE = 5;
+
+   // ---- Emerald reward screen (rewardDisplayState) ----
+
+   /** The emerald's reveal animation is playing in the middle of the screen. */
+   private static final int REWARD_REVEAL = 0;
+   /** The emerald moves to its slot. */
+   private static final int REWARD_TO_SLOT = 1;
+   /** All of the stage's emeralds are shown; waiting for the left soft key. */
+   private static final int REWARD_DONE = 2;
+   /** Looks for the stage's next emerald not yet unlocked. */
+   private static final int REWARD_NEXT = 3;
+   /** "New time attack stage unlocked" message; the left soft key goes on. */
+   private static final int REWARD_UNLOCK_MESSAGE = 4;
+
+   // ---- Where to go after the level results (nextStageRoute) ----
+
+   /** Last stage done: unload the level and show the ending. */
+   private static final int ROUTE_ENDING = 0;
+   /** Go to the next stage's intro. */
+   private static final int ROUTE_NEXT_STAGE = 1;
+   /** Show the emerald reward screen first. */
+   private static final int ROUTE_EMERALD_REWARD = 2;
+
+   // ---- Level actor records (levelActorParams entries: [0] flags, [1] unique id, [2] kind, [4] x, [5] y, ...) ----
+
+   /**
+    * Record flag: the record has been processed by instantiateLevelActor (set on entry, also for
+    * path and region records that create no actor) and is skipped by the spawn scans. Cleared
+    * when the actor is taken out of the level (removeLevelActor), so it can be spawned again.
+    */
+   private static final int RECORD_SPAWNED = 2;
+   /**
+    * Record flag: excluded from spawning (the spawn scans skip it, instantiateLevelActor creates no
+    * actor). Set by removeActorPermanently, and at load for path and level-region records, which
+    * never become actors. A checkpoint restart clears it again on records that did not have it
+    * when the checkpoint was saved.
+    */
+   private static final int RECORD_REMOVED = 4;
+   /** Record kind of the player (Sonic). */
+   private static final int RECORD_KIND_PLAYER = 0;
+   /** Record kind of the player in Werehog stages. Probably; both kinds create the Player. */
+   private static final int RECORD_KIND_PLAYER_ALT = 19;
+   /**
+    * Record kind of a path header: its activation word becomes the path's flags (pathData[path][0],
+    * Actor.getPathFlags) and its next-record id points to the first vertex. Its own x and y are
+    * not used.
+    */
+   private static final int RECORD_KIND_PATH_HEADER = 100;
+   /**
+    * Record kind of a path vertex: x, y, next-record id, and an activation word that becomes the
+    * flags of the segment starting here (Actor.getSegmentFlags), except on the last vertex.
+    */
+   private static final int RECORD_KIND_PATH_POINT = 101;
+   /** Record kind of a level region rectangle (levelRegionRects). */
+   private static final int RECORD_KIND_LEVEL_REGION = 105;
+   /** Record kind of a camera region (actor type 40), spawned when the player enters it. */
+   private static final int RECORD_KIND_CAMERA_REGION = 106;
+   /** Actor drawFlags bit: the actor was removed for good (neither updated nor drawn). */
+   private static final int DRAW_FLAG_REMOVED = 0x40000;
+   /** Unique ids above this belong to dynamic actors (dynamicActorParams), not level records. */
+   private static final int DYNAMIC_ID_BASE = 20000;
+
+   // ---- restartLevelState modes ----
+
+   /** Restart the whole level (after "restart" or "try again"). */
+   static final int RESTART_FULL = 0;
+   /** Go back to the last checkpoint (after losing a life). */
+   static final int RESTART_CHECKPOINT = 1;
+
+   // ---- Camera modes (cameraMode) ----
+
+   /** The camera follows the player (updateFollowCamera). */
+   private static final int CAMERA_FOLLOW = 0;
+   /** The camera is moved by the level task (TASK_OP_CAMERA_MOVE). */
+   private static final int CAMERA_TASK = 1;
+
+   // ---- Screen overlay (screenOverlayState), a translucent cover over the level view ----
+
+   /** No overlay. */
+   private static final int OVERLAY_OFF = 0;
+   /** Overlay shown at screenOverlayAmount. */
+   private static final int OVERLAY_ON = 1;
+   /** Overlay growing to 60%, then OVERLAY_ON. */
+   private static final int OVERLAY_FADING_IN = 2;
+   /** Overlay shrinking to 0, then OVERLAY_OFF. */
+   private static final int OVERLAY_FADING_OUT = 3;
+
+   // ---- Level task (cutscene script) opcodes, read by stepLevelTask ----
+
+   /** Move the task camera: x, y (s16), frames (u8). */
+   private static final int TASK_OP_CAMERA_MOVE = 11;
+   /** Create a task actor: slot, (logged only), sprite, x, y, layer. */
+   private static final int TASK_OP_SPRITE_NEW = 21;
+   /** Delete a task actor: slot. */
+   private static final int TASK_OP_SPRITE_DELETE = 22;
+   /** OR a mask into a task actor's draw flags: slot, mask (s32). */
+   private static final int TASK_OP_ADD_FLAGS = 23;
+   /** Clear a mask from a task actor's draw flags: slot, mask (s32). */
+   private static final int TASK_OP_REMOVE_FLAGS = 24;
+   /**
+    * Logged as "SetModule", but selects no sprite module: slot, animation, frame (255 = -1). Sets
+    * the task actor's animation and frame and freezes its animation clock (aframeTimer = -1); if
+    * both are -1, restarts the clock instead (aframeTimer = 0), so it animates again.
+    */
+   private static final int TASK_OP_SET_ANIM_FRAME = 25;
+   /** Set a task actor's animation: slot, animation. */
+   private static final int TASK_OP_SET_ANIM = 26;
+   /** Set a task actor's animation relative to an animation base: slot, offset, base slot. */
+   private static final int TASK_OP_SET_ANIM_EX = 27;
+   /**
+    * Logged as "ApplyAnimOff": slot. Calls the task actor's moveWithCollisionChecks, which moves
+    * it by velX / velY (with tile collisions, or along its path); it does not add the animation
+    * frame offset itself. How this relates to the logged name is unverified.
+    */
+   private static final int TASK_OP_APPLY_ANIM_OFFSET = 29;
+   /** Set a task actor's position: slot, x, y (s16). */
+   private static final int TASK_OP_SET_POS = 30;
+   /** Set a task actor's two parameters (pixels, stored as fixed point): slot, a, b (s16). */
+   private static final int TASK_OP_SET_PARAMS = 31;
+   /**
+    * Logged as "SetPalette": slot, palette. Only stores the value in the task actor's stateArg;
+    * nothing found reads it as a palette (no Sprite.setPalette call follows), so its visible
+    * effect is unverified.
+    */
+   private static final int TASK_OP_SET_PALETTE = 33;
+   /** Wait until a task actor's animation ends: slot. */
+   private static final int TASK_OP_WAIT_END_ANIM = 41;
+   /** Wait a number of frames: frames. */
+   private static final int TASK_OP_WAIT = 42;
+   /** Run an event (triggerTaskEvent): group (a TASK_EVENT_ value), argument. */
+   private static final int TASK_OP_EVENT = 43;
+   /** Set an animation base used by TASK_OP_SET_ANIM_EX: base slot, value. */
+   private static final int TASK_OP_SET_ANIM_BASE = 46;
+
+   // ---- Level task event groups (the first operand of TASK_OP_EVENT) ----
+
+   /** Player control; the argument: 0 enable input, 1 block input and stop, 2 and 3 clear or set a
+    * player draw flag (3 also stops it), 4 enable input and clear that flag, 5 and 6 freeze or
+    * resume the player's control update. */
+   private static final int TASK_EVENT_PLAYER_CONTROL = 0;
+   /** Set cameraMode to the argument. */
+   private static final int TASK_EVENT_CAMERA_MODE = 2;
+   /** Activate the level actor with the argument as id. */
+   private static final int TASK_EVENT_ACTIVATE_ACTOR = 3;
+   /** Cutscene letterbox bars; the argument picks show, hide or slide, small (16) or large (70). */
+   private static final int TASK_EVENT_LETTERBOX = 4;
+   /** Deactivate the level actor with the argument as id. */
+   private static final int TASK_EVENT_DEACTIVATE_ACTOR = 6;
+   /** Remove for good the level actor with the argument as id. */
+   private static final int TASK_EVENT_REMOVE_ACTOR = 7;
+   /** Move the player to the task actor in the argument's slot. */
+   private static final int TASK_EVENT_MOVE_PLAYER = 10;
+   /** Show the screen overlay at 80%. */
+   private static final int TASK_EVENT_OVERLAY_ON = 12;
+   /** Fade the screen overlay out. */
+   private static final int TASK_EVENT_OVERLAY_FADE_OUT = 13;
+   /** Fade the screen overlay in. */
+   private static final int TASK_EVENT_OVERLAY_FADE_IN = 14;
+   /** Set (argument 0) or clear (1) the player's params[19]; meaning unsure. */
+   private static final int TASK_EVENT_PLAYER_PARAM19 = 18;
+   /** Disable (argument 0) or enable (1) skipping the task with the left soft key. */
+   private static final int TASK_EVENT_ALLOW_SKIP = 19;
+   /** Resume (argument 0) or pause (1) the drain of the player's countdown gauge. */
+   private static final int TASK_EVENT_PAUSE_COUNTDOWN = 20;
+   /** Move the boss to the marker in the argument. */
+   private static final int TASK_EVENT_BOSS_TO_MARKER = 21;
+   /** Shake the camera for the argument's number of frames. */
+   private static final int TASK_EVENT_CAMERA_SHAKE = 22;
+   /**
+    * Force input toward the player's facing (Player.isPressingTowardFacing) for about the
+    * argument's number of frames (Player.forceTowardFacingInputForFrames).
+    */
+   private static final int TASK_EVENT_FORCE_TOWARD_FACING = 23;
+   /** Dialog spoken by Sonic (or the Werehog); the argument is the text id. */
+   private static final int TASK_EVENT_SONIC_SAYS = 24;
+   /** Dialog spoken by Eggman; the argument is the text id. */
+   private static final int TASK_EVENT_EGGMAN_SAYS = 25;
+   /** Wait the argument's number of frames for the dialog to be read (or a key). */
+   private static final int TASK_EVENT_DIALOG_WAIT = 26;
+   /** Close the dialog (Chip flies away). */
+   private static final int TASK_EVENT_DIALOG_END = 27;
+   /** Dialog spoken by Chip, who flies in; the argument is the text id. */
+   private static final int TASK_EVENT_CHIP_SAYS = 31;
+
+   // ---- Text ids (GameLib.getText) ----
+
+   /** Soft key label "select". */
+   private static final int TEXT_SELECT = 39;
+   /** Soft key label "OK". */
+   private static final int TEXT_OK = 40;
+   /** Soft key label "back". */
+   private static final int TEXT_BACK = 41;
+   /** Soft key label "next". */
+   private static final int TEXT_NEXT = 43;
+   /** Soft key label "skip". */
+   private static final int TEXT_SKIP = 44;
+   /** Dialog answer "yes". */
+   private static final int TEXT_YES = 45;
+   /** Dialog answer "no". */
+   private static final int TEXT_NO = 46;
+   /** Question asking whether to play with sound. */
+   private static final int TEXT_ASK_SOUND = 51;
+   /** Options label "sound". */
+   private static final int TEXT_SOUND = 52;
+   /** Option value "on". */
+   private static final int TEXT_ON = 59;
+   /** Option value "off". */
+   private static final int TEXT_OFF = 60;
+   /** "Loading..." */
+   private static final int TEXT_LOADING = 61;
+   /** "Press 5" prompt. */
+   private static final int TEXT_PRESS_5 = 63;
+   /** Question asking whether to exit the game. */
+   private static final int TEXT_ASK_EXIT = 64;
+   /** Main menu title. */
+   private static final int TEXT_MAIN_MENU = 68;
+   /** Main menu entry "new game". */
+   private static final int TEXT_NEW_GAME = 69;
+   /** "More games" entry (drawn in another palette); not in this build's menus. */
+   private static final int TEXT_MORE_GAMES = 70;
+   /** Menu entry and title "options". */
+   private static final int TEXT_OPTIONS = 72;
+   /** Menu entry and title "help". */
+   private static final int TEXT_HELP = 73;
+   /** Main menu entry and title "about". */
+   private static final int TEXT_ABOUT = 75;
+   /** Menu entry "exit". */
+   private static final int TEXT_EXIT = 77;
+   /** Options entry "reset game". */
+   private static final int TEXT_RESET_GAME = 85;
+   /** Question warning that all progress will be deleted. */
+   private static final int TEXT_ASK_RESET = 87;
+   /** Message that the game was reset. */
+   private static final int TEXT_GAME_RESET = 88;
+   /** Pause menu title. */
+   private static final int TEXT_PAUSED = 89;
+   /** Main menu entry "continue" (opens the stage selection). */
+   private static final int TEXT_CONTINUE = 91;
+   /** Pause menu entry "resume". */
+   private static final int TEXT_RESUME = 92;
+   /** Pause menu entry "restart". */
+   private static final int TEXT_RESTART = 93;
+   /** Question asking whether to go back to the main menu. */
+   private static final int TEXT_ASK_MAIN_MENU = 94;
+   /** Question asking whether to try again. */
+   private static final int TEXT_ASK_TRY_AGAIN = 95;
+   /** About text, with a "%s0" placeholder for the version. */
+   private static final int TEXT_ABOUT_TEXT = 136;
+   /** Main menu entry "time attack". */
+   private static final int TEXT_TIME_ATTACK = 152;
+   /** Soft key label "skip" for cutscenes. */
+   private static final int TEXT_SKIP_CUTSCENE = 154;
+   /** Level results title. */
+   private static final int TEXT_DEBRIEFING = 155;
+   /** Level results row "time bonus". */
+   private static final int TEXT_TIME_BONUS = 156;
+   /** Level results row "trick bonus". */
+   private static final int TEXT_TRICK_BONUS = 157;
+   /** Level results row "ring bonus". */
+   private static final int TEXT_RING_BONUS = 158;
+   /** Label "rank". */
+   private static final int TEXT_RANK = 159;
+   /** Message that Sonic lost (level failed). */
+   private static final int TEXT_SONIC_LOST = 160;
+   /** Stage selection tab label "zone". */
+   private static final int TEXT_ZONE = 161;
+   /** Name of the first zone; the next zones follow. */
+   private static final int TEXT_FIRST_ZONE_NAME = 166;
+   /** Story text of the first stage; the next stages follow. */
+   private static final int TEXT_FIRST_STAGE_STORY = 171;
+   /** Ending text. */
+   private static final int TEXT_ENDING_STORY = 182;
+   /** Help heading for Sonic; the Werehog's follows. */
+   private static final int TEXT_FIRST_HELP_CHARACTER = 183;
+   /** First help page; the next three follow. */
+   private static final int TEXT_FIRST_HELP_PAGE = 185;
+   /** Loading screen heading "Sonic controls". */
+   private static final int TEXT_SONIC_CONTROLS = 197;
+   /** Emerald reward screen title. */
+   private static final int TEXT_GOT_EMERALD = 198;
+   /** Emerald reward screen congratulation. */
+   private static final int TEXT_EMERALD_CONGRATULATIONS = 199;
+   /** Copyright text on the boot screen. */
+   private static final int TEXT_COPYRIGHT = 202;
+   /** Time attack result title on success. */
+   private static final int TEXT_TIME_ATTACK_SUCCESS = 204;
+   /** Time attack result title on failure. */
+   private static final int TEXT_TIME_ATTACK_FAILED = 205;
+   /** Label "your time". */
+   private static final int TEXT_YOUR_TIME = 206;
+   /** Label "your rank". */
+   private static final int TEXT_YOUR_RANK = 207;
+   /** Label "best time". */
+   private static final int TEXT_BEST_TIME = 208;
+   /** "1st"; "2nd" to "5th" follow. */
+   private static final int TEXT_FIRST_PLACE = 209;
+   /** Time attack result entry "select stage". */
+   private static final int TEXT_SELECT_STAGE = 214;
+   /** Time attack result entry "try again". */
+   private static final int TEXT_TRY_AGAIN = 215;
+   /** Time attack result entry "quit". */
+   private static final int TEXT_QUIT = 216;
+   /** Dialog speaker name "Sonic". */
+   private static final int TEXT_SPEAKER_SONIC = 217;
+   /** Dialog speaker name "Werehog". */
+   private static final int TEXT_SPEAKER_WEREHOG = 218;
+   /** Dialog speaker name "Chip". */
+   private static final int TEXT_SPEAKER_CHIP = 219;
+   /** Dialog speaker name "Eggman". */
+   private static final int TEXT_SPEAKER_EGGMAN = 220;
+   /** Message that a new time attack stage was unlocked. */
+   private static final int TEXT_TIME_ATTACK_UNLOCKED = 221;
+   /** Message that the run did not reach a rank. */
+   private static final int TEXT_RANK_NOT_REACHED = 222;
+   /** Pause menu entry "sound: off". */
+   private static final int TEXT_SOUND_OFF = 223;
+   /** Pause menu entry "sound: on". */
+   private static final int TEXT_SOUND_ON = 224;
+   /** Thanks-for-playing text after all stages (see showAlternateAboutText). */
+   private static final int TEXT_ALL_LEVELS_FINISHED = 225;
+   /** Prompt to look at other games (see showAlternateAboutText). */
+   private static final int TEXT_OTHER_GAMES = 226;
+
+   private static Display unusedDisplay;
+   public static int gameState;
+   private static int pendingGameState;
+   private static boolean stateChangePending;
+   private static boolean stateEntryPending;
+   public static int frameCounter;
+   private static int stateElapsedMs;
+   static int viewOffsetY;
+   static int viewWidth;
+   static int viewHeight;
+   static int mapWidthTiles;
+   static int layerHeightTiles;
+   static int mapHeightTiles;
+   static int cameraX;
+   static int cameraY;
+   public static int cameraMaxX;
+   public static int cameraMaxY;
+   public static int cameraMinX;
+   public static int cameraMinY;
+   private static int checkpointCameraSlot3Value;
+   private static int checkpointCameraSlot4Value;
+   static Actor activeCameraRegionActor;
+   static int[] updateRect = new int[4];
+   static int[] nearRect = new int[4];
+   /** CAMERA_FOLLOW or CAMERA_TASK. */
+   private static int cameraMode;
+   public static int levelIndex = -1;
+   private static int timeTrialLevelIndex = -1;
+   private static boolean progressRecordFlagByte6;
+   private static int highestUnlockedLevel;
+   private static int highestTimeTrialLevel;
+   private static int[] soundVolumeLevels = new int[]{0, 33, 80, 100};
+   private static int progressRecordValueByte4 = 3;
+   private static int progressRecordValueByte3 = 3;
+   private static byte[] musicDurationSeconds = new byte[]{36, 3, 9, 7, 20, 20, 22, 25, 26, 30};
+   private static long musicLoopStartMs = -1L;
+   private static int interruptedSoundId = -1;
+   private static int currentSoundId = -1;
+   private static boolean resumeSoundLoop;
+   /** The load running in STATE_LOADING (a LOAD_ value). */
+   private static int activeLoadKind;
+   /**
+    * Step number of the running load (STATE_LOADING), or the scroll position of the stage intro
+    * and about texts.
+    */
+   private static int screenStepOrScrollY;
+   private static int loadStepCount;
+   /** The load the next STATE_LOADING will run (a LOAD_ value). */
+   private static int requestedLoadKind;
+   /** The state to go to after a menu transition or a load. */
+   private static int deferredGameState;
+   /** The state the options and help screens return to (main menu or pause menu). */
+   private static int menuReturnState;
+   private static boolean loadTransitionPending;
+   private static boolean loadComplete;
+   private static boolean drawLoadingProgress;
+   private static boolean showLoadingBackground;
+   private static String loadStatusText;
+   private static int leftSoftKeyTextId = -1;
+   private static int rightSoftKeyTextId = -1;
+   private static boolean preservedSoftKeyLabelFlag = false;
+   private static int[] savedMenuSelectionIndices = new int[10];
+   private static int[] menuSourceTextIds;
+   private static int[] menuTextIds = new int[20];
+   private static int menuSelectionIndex;
+   private static int menuFirstVisibleIndex;
+   private static int menuItemCount;
+   private static int menuVisibleItemLimit;
+   /** Action to run when the menu's close transition ends (a MENU_ACTION_ value). */
+   private static int pendingMenuAction;
+   private static boolean hasEnabledMenuItems = false;
+   private static boolean showMenuScrollArrows = false;
+   private static int selectedStageGroup = 0;
+   private static int maxSelectableStageGroup = -1;
+   private static int[] stageTabColors = new int[]{14835037, 1201877, 16371768, 4249262};
+   private static int[] mainMenuTextIds = new int[]{TEXT_CONTINUE, TEXT_NEW_GAME, TEXT_TIME_ATTACK, TEXT_OPTIONS, TEXT_HELP, TEXT_ABOUT, TEXT_EXIT};
+   /**
+    * A second copy of the main menu's entries that nothing reads; the original's optimizer
+    * removed the field but kept its initializer.
+    */
+   private static int[] spareMainMenuTextIds = new int[]{TEXT_CONTINUE, TEXT_NEW_GAME, TEXT_TIME_ATTACK, TEXT_OPTIONS, TEXT_HELP, TEXT_ABOUT, TEXT_EXIT};
+   private static int[] pauseMenuTextIds = new int[]{TEXT_RESUME, TEXT_RESTART, TEXT_SOUND_OFF, TEXT_HELP, TEXT_MAIN_MENU, TEXT_EXIT};
+   private static int[] levelTitleTextIds = new int[]{141, 142, 143, 144, 145, 146, 147, 148};
+   private static int[] timeTrialResultMenuTextIds = new int[]{TEXT_TRY_AGAIN, TEXT_SELECT_STAGE, TEXT_QUIT};
+   private static int[] stageGroup0TextIds = new int[]{162, 163};
+   private static int[] stageGroup1TextIds = new int[]{162, 163, 165};
+   private static int[] stageGroup2TextIds = new int[]{162, 163, 165};
+   private static int[][] stageGroupTextIds = new int[][]{stageGroup0TextIds, stageGroup1TextIds, stageGroup2TextIds};
+   private static boolean dialogVisible = false;
+   private static boolean dialogResultPending = false;
+   private static int dialogKind;
+   private static int dialogTextId;
+   private static String dialogRawText;
+   private static int dialogSelection;
+   private static boolean dialogAllowsCancel;
+   private static int dialogTextHeight;
+   private static int elapsedTimeScore = 0;
+   private static int actorInteractionScore = 0;
+   private static int collectedItemScore = 0;
+   private static int totalStageScore = 0;
+   private static int stageRankIndex = 0;
+   private static String[] rankLabels = new String[]{"S", "A", "B", "C"};
+   private static long slowerTimeScoreThresholdMs = 300000L;
+   private static long fasterTimeScoreThresholdMs = 150000L;
+   public static int scoredRewardPickupCount = 0;
+   public static int scoredEnemyDefeatCount = 0;
+   private static boolean soundEnabled;
+   /** One bit per emerald unlocked (bit 0 also unlocks time attack). */
+   private static int unlockedRewardBits;
+   private static boolean progressRecordFlagByte0;
+   private static boolean progressRecordFlagByte1;
+   private static int[] bestLevelRanks = new int[8];
+   private static int[] bestLevelTimesMs = new int[40];
+   private int unusedStartupValue = 0;
+   private static int levelDrawWarmupCounter = 0;
+   private int bootLoadStep = 0;
+   private static String[] startupTextLines;
+   private static boolean loadingScreenDirty = true;
+   private int[] loadingTipTextIds = new int[]{189, 190, 191, 192, 193, 194, 195, 196};
+   private static int loadingTipState = 0;
+   private static int restartMenuMusic = 0;
+   private static int settingsSelectionIndex = 0;
+   private boolean showAlternateAboutText;
+   private static String[] creditsTextLines;
+   private static int helpPageIndex = 0;
+   private static int helpSectionIndex = 0;
+   private static int resultsDismissedState = 0;
+   /** Where to go after the level results (a ROUTE_ value). */
+   private static int nextStageRoute = ROUTE_ENDING;
+   private static boolean timeTrialMode = false;
+   private int newTimeRankIndex;
+   private static long resultTimeMs = 0L;
+   private static Actor rewardDisplayActor;
+   private static int[][] levelRewardAnimationIds = new int[][]{{-1}, {17}, {19}, {-1}, {21}, {23}, {25}, {27, 29}};
+   private static int[] rewardSlotAnimationIds = new int[]{18, 20, 22, 24, 26, 28, 30};
+   /** State of the emerald reward screen (a REWARD_ value). */
+   private static int rewardDisplayState;
+   private static int rewardRevealAnimationId;
+   private static int rewardSlotX;
+   private static boolean hasAutoPaused;
+   public static Sprite[] sprites;
+   private static Sprite[] tilesetSprites;
+   public static Sprite[] fontSprites;
+   private static Sprite splashSprites;
+   private static Sprite hudSprites;
+   private static Sprite menuSprites;
+   private static Sprite titleBackgroundSprite;
+   private static String currentWrappedText;
+   private static int currentTextHeight;
+   private static int menuTransitionDirection;
+   private static long menuTransitionElapsedMs;
+   private boolean unusedInstanceFlag;
+   private static boolean screenDirty = false;
+   private static boolean pauseMenuDirty = false;
+   private static Entity[] tileLayerEntities;
+   private static byte[] levelActorData;
+   private static long requiredSpriteMask;
+   private static int spriteLoadIndex;
+   private static int levelPackBaseId = Integer.parseInt("/12".substring("/12".indexOf(47) + 1, "/12".length()));
+   private static int tilesetPackBaseId = Integer.parseInt("/8".substring("/8".indexOf(47) + 1, "/8".length()));
+   /**
+    * Type of each stage: the tileset index in the low byte, plus STAGE_FLAG_WEREHOG and
+    * STAGE_FLAG_BOSS.
+    */
+   private static int[] stageTypeFlags = new int[]{0, STAGE_FLAG_WEREHOG, 1, 1, STAGE_FLAG_BOSS | 1, 2, STAGE_FLAG_WEREHOG | 2, STAGE_FLAG_BOSS | 2};
+   private static byte[][] layerEntryPayloads;
+   public static Actor[] levelActors;
+   public static Actor[] actorPool;
+   private static byte[] usedActorSlot;
+   public static short[][] levelActorParams;
+   private static byte[] savedActorRemovedFlags;
+   private static short[][] regionActorParams;
+   private static int regionActorCount;
+   public static short[][] dynamicActorParams;
+   private static int levelActorParamCount;
+   public static int levelActorCount;
+   public static int dynamicActorCount;
+   public static Actor[] activeActors = new Actor[30];
+   public static int activeActorCount;
+   private static Actor[] actorDrawList = new Actor[25];
+   private static int actorDrawCount;
+   static int nextDynamicActorId;
+   private static int[] savedCameraState;
+   private static int[] savedPlayerState;
+   private static int savedLevelIndex = -1;
+   private static int removedActorIdCount;
+   private static short[] removedActorIds = new short[360];
+   private static byte[] collisionTileData;
+   static int actorScanFrameInterval = 1;
+   private static int cameraLeadX = 0;
+   public static int cameraCatchupXFixed8 = 0;
+   public static int cameraCatchupElapsedMs = 0;
+   public static boolean cameraCatchupLatched = false;
+   private static boolean unusedStaticFlag = false;
+   private static int cameraShakeOffsetX = 0;
+   private static int cameraShakeOffsetY = 0;
+   private static int cameraShakeElapsedMs = 0;
+   private static int cameraShakeDurationMs = 0;
+   private static int cameraShakeAmplitudeX = 0;
+   private static int cameraShakeAmplitudeY = 0;
+   /**
+    * Keys down this frame (KEYMASK_ bits). Despite the name, these are the held keys:
+    * isKeyMaskActive(mask, true) reads them.
+    */
+   static int keysDown;
+   /**
+    * Keys that went down this frame (pressed now, not last frame). Despite the name, these are
+    * the new presses: isKeyMaskActive(mask, false) reads them.
+    */
+   static int keysNewlyPressed;
+   /**
+    * Keys down as reported by keyPressed and keyReleased, copied into keysDown at the start
+    * of each frame.
+    */
+   private static int rawKeyMask;
+   /**
+    * Keys released before the frame saw them; rawKeyMask is cleared at the end of the frame so
+    * the press still counts once.
+    */
+   private static int releasedBeforeFrameMask;
+   private static int[][] rawPathSegmentRecords = new int[600][];
+   private static int rawPathSegmentCount = 0;
+   private static int regionRectCapacity = 10;
+   public static int[][] levelRegionRects;
+   private static int levelRegionRectCount;
+   private static String debugCodeInput = "";
+   private static int[] debugKeyHistory = new int[32];
+   private static boolean debugCodeSubmitPending = false;
+   /** DEBUG_ flag bits. */
+   private static int debugFlags;
+   private static int debugKeyHistoryIndex;
+   private static String[] debugCodeStrings = new String[]{"00", "11", "99", "98", "33", "77"};
+   private static byte[] levelTaskData;
+   static boolean taskRunning;
+   private static boolean taskSkipEnabled;
+   private static int taskScanIndex;
+   private static int taskStartOffset;
+   private static int taskEndOffset;
+   private static int taskInstructionOffset;
+   private static int taskInstructionCount;
+   private static int taskWaitFrames;
+   private static int taskCameraXFixed8;
+   private static int taskCameraYFixed8;
+   private static int taskCameraTargetXFixed8;
+   private static int taskCameraTargetYFixed8;
+   private static int taskCameraMoveFrames;
+   static Actor[] taskActors;
+   private static int[] taskAnimationBases;
+   private static boolean taskFastForward = false;
+   private static boolean taskDialogWaiting = false;
+   private static int taskDialogWaitFrames = 0;
+   private static int dialogSpeakerSlot = -1;
+   private static int dialogMessageTextId = -1;
+   private static boolean taskDialogVisible = false;
+   private static int taskDialogX = 0;
+   private static int taskDialogY = 0;
+   private static int taskDialogWidth = 48;
+   private static int taskDialogHeight = 7;
+   private static int taskDialogStepX = 0;
+   private static int taskDialogStepY = 0;
+   private static int taskDialogPage = 0;
+   private static int taskDialogPageCount = 0;
+   private static String taskDialogContinueLabel = "5 >>";
+   private static String[] taskDialogPages;
+   private static Actor taskDialogActor = null;
+   private static int taskDialogActorFrames = 0;
+   private static boolean taskDialogActorLeaving = false;
+   private static int letterboxBarHeight;
+   /**
+    * Cutscene letterbox bars: 0 none, 1 and 4 shown, 3 and 6 growing, 2 and 5 shrinking (see
+    * drawLevelAndHud).
+    */
+   private static int letterboxState;
+   private static int letterboxTargetHeight;
+   /** An OVERLAY_ value. */
+   private static int screenOverlayState;
+   private static int screenOverlayAmount;
+   static boolean pausePlayerMeterDrain = false;
+   private static long levelElapsedMs = 0L;
+   private static String levelTimerText;
+   private static int[][] timedIdSlots = new int[][]{{-1, 0}, {-1, 0}, {-1, 0}};
+   private static int lastSpeedMeterWidth = 0;
+   private static String lastHudCounterText = "999";
+   private static int lastPlayerMeterWidth = 999;
+   private static int lastHudLives = 999;
+   private static boolean hudBackgroundDirty = true;
+   private static int lastOtherActorMeterWidth = 999;
+   private static int lastPlayerNarrowMeterWidth = 999;
+   private static int hudBarWidthScratch = 999;
+   private static boolean hudValuesDirty = true;
+   private static boolean timeTrialFailed = false;
+   private static boolean creditsAdvanceRequested;
+
+   /**
+    * Called by the system when the game is hidden (a call, the menu key): remembers the music
+    * that was playing so showNotify can restart it, stops the music and pauses the game loop.
+    */
+   public final void hideNotify() {
+      Game self = this;
+      interruptedSoundId = -1;
+
+      try {
+         if (currentSoundId >= 0 && Entity.isChannelPlaying(CHANNEL_MUSIC)) {
+            interruptedSoundId = currentSoundId;
+            resumeSoundLoop = true;
+            if (currentSoundId == SOUND_LEVEL_CLEAR || currentSoundId == SOUND_LEVEL_FAILED) {
+               resumeSoundLoop = false;
+            }
+         }
+
+         System.out.println("s_interruptedSoundID = " + interruptedSoundId);
+      } catch (Exception e) {
+         interruptedSoundId = -1;
+      }
+
+      stopPrimarySound(CHANNEL_MUSIC);
+      GameLib.pause();
+   }
+
+   /**
+    * Called by the system when the game is shown again: resumes the game loop, restarts the
+    * music that hideNotify interrupted and drops any keys held meanwhile.
+    */
+   public final void showNotify() {
+      (this).resume();
+      playGameSound(CHANNEL_MUSIC, interruptedSoundId, resumeSoundLoop);
+      clearKeyMask(KEYMASK_ALL);
+   }
+
+   /**
+    * Starts the stage music if the music channel is idle. Called every other frame during level
+    * play.
+    */
+   static void ensureLevelMusic() {
+      tryStartLevelMusic();
+   }
+
+   /** Starts the level music if needed, printing any error. Inlined by the original's optimizer. */
+   private static void tryStartLevelMusic() {
+      try {
+         startLevelMusicIfIdle();
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+   }
+
+   /**
+    * Starts the stage's music track when the music channel is idle. Inlined by the original's
+    * optimizer.
+    */
+   private static void startLevelMusicIfIdle() {
+      if (!Entity.isChannelPlaying(CHANNEL_MUSIC)) {
+         if (isBaseTilesetStageZero(levelIndex)) {
+            playGameSound(CHANNEL_MUSIC, MUSIC_TILESET0, true);
+            return;
+         }
+
+         if (isWerehogStage(levelIndex)) {
+            playGameSound(CHANNEL_MUSIC, MUSIC_WEREHOG, true);
+            return;
+         }
+
+         if (hasStageFlag1And512(levelIndex)) {
+            playGameSound(CHANNEL_MUSIC, MUSIC_BOSS_TILESET1, true);
+            return;
+         }
+
+         if (hasStageFlag2And512(levelIndex)) {
+            playGameSound(CHANNEL_MUSIC, MUSIC_BOSS_TILESET2, true);
+            return;
+         }
+
+         if (isTilesetStageOne(levelIndex)) {
+            playGameSound(CHANNEL_MUSIC, MUSIC_TILESET1, true);
+            return;
+         }
+
+         if (isTilesetStageTwo(levelIndex)) {
+            playGameSound(CHANNEL_MUSIC, MUSIC_TILESET2, true);
+            return;
+         }
+
+         if (isTilesetStageThree(levelIndex)) {
+            playGameSound(CHANNEL_MUSIC, SOUND_NONE, true);
+         }
+      }
+   }
+
+   /** Sets up the sound engine at boot and loads every sound except the stage music tracks. */
+   private static void initializeSoundEngine() {
+      loadStatusText = "-- LOAD SOUND ENGINE --";
+
+      try {
+         System.out.println("s_snd_maxNbSoundSlot : " + Entity.soundSlotCount);
+         GameLib.loadStringTable("/0");
+         Entity.initSound(SOUND_COUNT);
+         Entity.setSoundVolume(soundVolumeLevels[3]);
+         System.out.println("s_snd_maxNbSoundSlot : " + Entity.soundSlotCount);
+
+         for (int sound = 0; sound < SOUND_COUNT; sound++) {
+            // Every sound but the stage music; loadLevelMusic loads the one track a stage needs.
+            if (sound != MUSIC_TILESET0 && sound != MUSIC_WEREHOG && sound != MUSIC_BOSS_TILESET1 && sound != MUSIC_BOSS_TILESET2 && sound != MUSIC_TILESET1 && sound != MUSIC_TILESET2 && sound != SOUND_NONE) {
+               Entity.loadSound("/3", sound);
+            }
+         }
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+   }
+
+   /**
+    * Plays a sound (one of the SOUND_ or MUSIC_ ids) if sound is enabled, stopping every other
+    * sound first.
+    * A looping sound is restarted by runFrame once its length in musicDurationSeconds has passed.
+    * SOUND_NONE does nothing.
+    */
+   static void playGameSound(int channel, int soundId, boolean loop) {
+      if (soundId == SOUND_NONE) {
+         return;
+      }
+
+      if (soundEnabled) {
+         try {
+            stopSoundsBeforePlay();
+            if (loop) {
+               musicLoopStartMs = System.currentTimeMillis();
+            } else {
+               musicLoopStartMs = -1L;
+            }
+
+            Entity.playSound(channel, soundId, 1, 100, soundId);
+            currentSoundId = soundId;
+            return;
+         } catch (Exception e) { e.printStackTrace(); } // one line: see the note above saveProgressRecord
+      }
+   }
+
+   /**
+    * Stops all game sounds before a new one starts.
+    * MATCHING AID (not original code): the int result, always 0, which the caller ignores.
+    * Gameloft's optimizer left a pushed-and-popped constant 0 right after this stop, but our
+    * ProGuard replay would delete a plain unused constant; returning it from this method keeps it,
+    * so the bytecode matches. Behavior is unaffected and the optimizer removes the call.
+    */
+   private static int stopSoundsBeforePlay() {
+      stopGameSounds();
+      return 0;
+   }
+
+   /** Stops the music channel (the argument is ignored) and cancels the music loop. */
+   static void stopPrimarySound(int unusedChannel) {
+      if (soundEnabled) {
+         Entity.stopChannel(CHANNEL_MUSIC);
+         musicLoopStartMs = -1L;
+      }
+   }
+
+   /** Stops every sound and cancels the music loop. */
+   private static void stopGameSounds() {
+      musicLoopStartMs = -1L;
+      Entity.stopAllSounds();
+   }
+
+   /** Releases the music channel's player (the argument is ignored). */
+   static void releasePrimarySound(int unusedChannel) {
+      if (soundEnabled) {
+         Entity.releaseChannel(CHANNEL_MUSIC);
+      }
+   }
+
+   /** Tells whether sound is enabled and the music channel is playing (the argument is ignored). */
+   private static boolean isPrimarySoundPlaying(int unusedChannel) {
+      if (soundEnabled) {
+         try {
+            return Entity.isChannelPlaying(CHANNEL_MUSIC);
+         } catch (Exception e) {
+            return false;
+         }
+      } else {
+         return false;
+      }
+   }
+
+   /**
+    * Asks for a change to another state (a STATE_ value). The change happens at the end of the
+    * frame,
+    * after the current state has run its PHASE_EXIT.
+    */
+   private static void requestGameState(int state) {
+      pendingGameState = state;
+      stateChangePending = true;
+   }
+
+   // ORIGINAL BEHAVIOR (not byte-identical): One spot differs, in state 24 (STATE_STAGE_INTRO's draw
+   //   phase): the retail bytecode has 'GETSTATIC; INVOKESTATIC; BIPUSH 56; ISUB; POP2', left
+   //   behind when Gameloft's optimizer inlined a helper and dropped its two unused int arguments
+   //   with one POP2. Our ProGuard 4.2 replay either deletes that argument code or keeps it as
+   //   separate POPs/ISTOREs; javac never compiles source to that shape. Every other instruction
+   //   and jump target matches. Behavior is identical.
+   /**
+    * Runs one phase (a PHASE_ value) of the current game state, then the debug code input and
+    * overlay.
+    */
+   private void runStatePhase(int phase) {
+      try {
+         switch (gameState) {
+            case STATE_STARTUP:
+               this.runStartupPhase(phase);
+               break;
+            case STATE_BOOT_LOAD:
+               this.runBootLoadPhase(phase);
+               break;
+            case STATE_LOADING:
+               this.runLoadingPhase(phase);
+               break;
+            case STATE_LEVEL:
+               this.runLevelPhase(phase);
+               break;
+            case STATE_SOUND_PROMPT:
+               this.runSoundPromptPhase(phase);
+               break;
+            case STATE_MAIN_MENU:
+               this.runMainMenuPhase(phase);
+               break;
+            case STATE_OPTIONS:
+               this.runSettingsPhase(phase);
+               break;
+            case STATE_PAUSE_MENU:
+               this.runPauseMenuPhase(phase);
+               break;
+            case STATE_CREDITS:
+               this.runCreditsPhase(phase);
+               break;
+            case STATE_HELP:
+               runHelpPhase(phase);
+               break;
+            case STATE_LEVEL_RESULTS:
+               this.runLevelResultsPhase(phase);
+               break;
+            case STATE_LEVEL_FAILED:
+               this.runLevelFailedPhase(phase);
+               break;
+            case STATE_STAGE_SELECT:
+               this.runStageSelectPhase(phase);
+               break;
+            case STATE_TIME_ATTACK_SELECT:
+               this.runTimeTrialSelectionPhase(phase);
+               break;
+            case STATE_TIME_ATTACK_RECORDS:
+               runTimeTrialRecordPhase(phase);
+               break;
+            case STATE_TIME_ATTACK_RESULT:
+               this.runTimeTrialResultPhase(phase);
+               break;
+            case STATE_STAGE_INTRO:
+               this.runStageIntroPhase(phase);
+               break;
+            case STATE_EMERALD_REWARD:
+               this.runRewardDisplayPhase(phase);
+               break;
+            case STATE_ENDING:
+               runEndingPhase(phase);
+               break;
+            // States 5, 8, 9, 12, 16, 17 and 20 are not used by this build.
+            case 5:
+            case 8:
+            case 9:
+            case 12:
+            case 16:
+            case 17:
+            case 20:
+            default:
+               new StringBuffer().append("State [").append(gameState).append("] is undefined.").toString();
+               break;
+         }
+
+         updateDebugInputAndOverlay();
+      } catch (Exception e) {
+      }
+   }
+
+   /** Runs one phase of the startup (STATE_STARTUP). Inlined by the original's optimizer. */
+   private void runStartupPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         Sprite.initImageCachePools(2);
+         Sprite.createImageCachePool(0, 40);
+         Sprite.createImageCachePool(1, 50);
+         GameLib.loadMathTables("/1", 0, 1);
+         GameLib.openPack("/1");
+         GameLib.closePack();
+         GameLib.setTextEncoding("UTF-8");
+         sprites = new Sprite[64];
+         fontSprites = new Sprite[1];
+         soundEnabled = false;
+         this.unusedStartupValue = 0;
+         hasAutoPaused = false;
+         GameLib.atan2(5, 5);
+      }
+
+      if (phase == PHASE_UPDATE) {
+         requestGameState(STATE_BOOT_LOAD);
+      }
+   }
+
+   /** Runs one phase of the boot loading (STATE_BOOT_LOAD). Inlined by the original's optimizer. */
+   private void runBootLoadPhase(int phase) {
+
+      try {
+         if (phase == PHASE_ENTER) {
+            this.bootLoadStep = 0;
+
+            try {
+               GameLib.loadText("/" + GameLib.getLanguageCode(0), 0);
+               startupTextLines = splitTextLines(GameLib.getText(TEXT_COPYRIGHT).toUpperCase());
+               GameLib.openPack("/2");
+               fontSprites[0] = loadSpriteFromPack(0, 7, false, false);
+               fontSprites[0].useImageCachePool(0);
+               short[] charMap = (short[]) (Object) GameLib.readPackArray(1); // (Object): one checkcast, as in the original
+               fontSprites[0].setCharMap(charMap);
+               GameLib.closePack();
+            } catch (Exception e) {
+               e.printStackTrace();
+            }
+         }
+
+         if (phase == PHASE_UPDATE) {
+            switch (this.bootLoadStep) {
+               case 0:
+                  GameLib.openPack("/5");
+                  splashSprites = loadSpriteFromPack(0, 1, true, true);
+                  GameLib.closePack();
+                  screenDirty = true;
+                  GameLib.loadMathTables("/1", 0, 1);
+                  loadProgressRecord();
+                  soundEnabled = false;
+                  break;
+               case 1:
+                  GameLib.openPack("/5");
+                  if (menuSprites == null) {
+                     menuSprites = loadSpriteFromPack(3, 3, true, true);
+                  }
+                  break;
+               case 2:
+                  if (hudSprites == null) {
+                     hudSprites = loadSpriteFromPack(2, 1, true, true);
+                  }
+
+                  GameLib.closePack();
+                  break;
+               case 3:
+                  initializeSoundEngine();
+            }
+
+            this.bootLoadStep++;
+            if (stateElapsedMs > 16000 && !tryFinishLoadTransition() && this.bootLoadStep >= 4) {
+               deferredGameState = STATE_SOUND_PROMPT;
+               requestedLoadKind = LOAD_MENU;
+               requestGameState(STATE_LOADING);
+            }
+         }
+
+         if (phase == PHASE_DRAW) {
+            if (stateElapsedMs < 4000) {
+               GameLib.setColor(-1);
+               GameLib.fillRect(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+               splashSprites.paintFrame(
+                  GameLib.graphics,
+                  0,
+                  GameLib.getScreenWidth() - splashSprites.getFrameWidth(0) >> 1,
+                  GameLib.getScreenHeight() - splashSprites.getFrameHeight(0) >> 1,
+                  0
+               );
+            } else if (stateElapsedMs < 8000) {
+               GameLib.setColor(-1);
+               GameLib.fillRect(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+               splashSprites.paintFrame(
+                  GameLib.graphics,
+                  1,
+                  GameLib.getScreenWidth() - splashSprites.getFrameWidth(1) >> 1,
+                  GameLib.getScreenHeight() - splashSprites.getFrameHeight(1) >> 1,
+                  0
+               );
+            } else if (stateElapsedMs < 12000 && fontSprites[0] != null) {
+               GameLib.setColor(0);
+               GameLib.fillRect(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+               int lineHeight = fontSprites[0].getLineHeight();
+
+               for (int line = 0; line < startupTextLines.length; line++) {
+                  fontSprites[0].setPalette(5);
+                  fontSprites[0].drawString(GameLib.graphics, startupTextLines[line], GameLib.getScreenWidth() >> 1, 40 + line * (lineHeight + 8), 17);
+               }
+            }
+
+            screenDirty = false;
+         }
+
+         if (phase == PHASE_EXIT) {
+            splashSprites = null;
+            startupTextLines = null;
+         }
+      } catch (Exception ignored) {
+      }
+   }
+
+   /**
+    * Runs one phase of the sound prompt (STATE_SOUND_PROMPT). Inlined by the original's
+    * optimizer.
+    */
+   private void runSoundPromptPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         setSoftKeyLabels(-1, -1, false);
+         prepareConfirmationDialog(TEXT_ASK_SOUND, 1, false);
+         dialogVisible = true;
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (dialogResultPending) {
+            dialogResultPending = false;
+            if (dialogTextId == TEXT_ASK_SOUND) {
+               if (dialogSelection == 1) {
+                  soundEnabled = true;
+                  progressRecordValueByte3 = 2;
+                  progressRecordValueByte4 = 2;
+                  playGameSound(CHANNEL_MUSIC, SOUND_TITLE_MUSIC, true);
+                  saveProgressRecord();
+               } else {
+                  soundEnabled = false;
+                  saveProgressRecord();
+                  progressRecordValueByte3 = 2;
+                  progressRecordValueByte4 = 2;
+               }
+            }
+         }
+
+         if (isKeyMaskActive(KEYS_ACTION, false)) {
+            requestGameState(STATE_MAIN_MENU);
+         }
+      }
+
+      if (phase == PHASE_DRAW) {
+         if (titleBackgroundSprite != null && !dialogVisible) {
+            titleBackgroundSprite.paintAFrame(GameLib.graphics, 0, 0, 88, 110, 0, 0, 0);
+         } else {
+            titleBackgroundSprite.paintAFrame(GameLib.graphics, 1, 0, 88, 110, 0, 0, 0);
+         }
+
+         if (!dialogVisible && (System.currentTimeMillis() & 512L) != 0L) {
+            this.drawCenteredText(0, 0, GameLib.getText(TEXT_PRESS_5).toUpperCase(), GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() - 18, 3);
+         }
+      }
+   }
+
+   /**
+    * Looks up the resource for a load kind; every case was compiled out and yields null, which
+    * is discarded. Inlined by the original's optimizer.
+    */
+   private static void selectLoadResource(int kind) {
+      switch (kind) {
+         case 0:
+            getCompiledOutResource();
+            break;
+         case 1:
+            getCompiledOutResource();
+            break;
+         case 2:
+            getCompiledOutResource();
+            break;
+         case 4:
+            getCompiledOutResource();
+            break;
+         case 3:
+         default:
+            getCompiledOutResource();
+      }
+   }
+
+   /**
+    * MATCHING AID (not original code): returns null, the value every case of the compiled-out
+    * resource switch yields. The check never throws (the kind is always 0); it only makes our
+    * ProGuard replay treat the call as having side effects, so it keeps the switch whose cases
+    * only produce null, as Gameloft's optimizer did. Behavior is unaffected and the optimizer
+    * removes the call.
+    */
+   private static Object getCompiledOutResource() {
+      if (getCompiledOutLoadKind() != 0) {
+         throw new IllegalStateException();
+      }
+      return null;
+   }
+
+   /** Runs one step of the current load. Inlined by the original's optimizer. */
+   private void runLoadStep() {
+      if (activeLoadKind == LOAD_MENU) {
+         // Empty cases: the original keeps them (their code was compiled out).
+         switch (screenStepOrScrollY) {
+            case 0:
+               break;
+            case 2:
+               break;
+            case 3:
+               break;
+            case 4:
+               break;
+            case 5:
+               break;
+            case 1:
+               GameLib.openPack("/5");
+               titleBackgroundSprite = loadSpriteFromPack(1, 3, true, true);
+               hudSprites = loadSpriteFromPack(2, 1, false, false);
+               GameLib.closePack();
+            case 6:
+            case 7:
+            default:
+               break;
+         }
+      } else if (activeLoadKind == LOAD_LEVEL) {
+         this.loadLevelStep();
+      } else if (activeLoadKind == LOAD_UNLOAD_LEVEL) {
+         unloadLevelStep();
+      }
+   }
+
+   /**
+    * MATCHING AID (not original code): returns the constant 0. Gameloft's optimizer kept a switch
+    * on this 0 in runLoadingPhase, but our ProGuard replay would fold a literal 0 and drop the
+    * switch; passing the 0 through this getter hides it from the replay's parameter propagation,
+    * so the switch keeps the original's shape. Behavior is unaffected and the optimizer removes
+    * the call.
+    */
+   private static int getCompiledOutLoadKind() {
+      return 0;
+   }
+
+   /** Runs one phase of the loading screen (STATE_LOADING). Inlined by the original's optimizer. */
+   private void runLoadingPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         loadingScreenDirty = true;
+         setSoftKeyLabels(-1, -1, false);
+         int loadKind = requestedLoadKind;
+         loadComplete = false;
+         loadTransitionPending = true;
+         screenStepOrScrollY = 0;
+         activeLoadKind = loadKind;
+         rawPathSegmentCount = 0;
+         loadStatusText = "";
+         switch (activeLoadKind) {
+            case 0:
+               loadStepCount = 8;
+               break;
+            case 1:
+               loadStepCount = 100;
+               unloadAllLevelSteps();
+               break;
+            case 2:
+               loadStepCount = 10;
+         }
+
+         drawLoadingProgress = true;
+         showLoadingBackground = true;
+         loadingTipState = 0;
+         stopPrimarySound(CHANNEL_MUSIC);
+         if (activeLoadKind == LOAD_LEVEL) {
+            titleBackgroundSprite = null;
+         }
+      }
+
+      if (phase == PHASE_EXIT) {
+         requestedLoadKind = LOAD_NONE;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         selectLoadResource(getCompiledOutLoadKind());
+         this.runLoadStep();
+         if (!loadComplete && ++screenStepOrScrollY >= loadStepCount) {
+            loadComplete = true;
+         }
+
+         if (loadComplete) {
+            tryFinishLoadTransition();
+         }
+      }
+
+      if (phase == PHASE_DRAW && drawLoadingProgress) {
+         GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         if (showLoadingBackground && loadingScreenDirty || GameLib.justResumed) {
+            drawMenuBackground();
+         }
+
+         if (drawLoadingProgress) {
+            int barWidth;
+            if ((barWidth = 134 * screenStepOrScrollY / loadStepCount) > 134) {
+               barWidth = 134;
+            }
+
+            if (menuSprites == null) {
+               GameLib.setColor(16777215);
+               GameLib.drawRect(21, 192, 134, 16);
+               GameLib.setColor(9437184);
+               GameLib.fillRect(22, 193, barWidth - 2, 14);
+            } else {
+               if (requestedLoadKind == LOAD_LEVEL && (loadingScreenDirty || GameLib.justResumed) && activeLoadKind != LOAD_MENU) {
+                  setRgbColor(COLOR_PANEL);
+                  fillClippedRect(0, 18, GameLib.getScreenWidth(), 165);
+                  menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) - 40, 0, 0, 0);
+                  menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) - 10, 0, 0, 0);
+                  fontSprites[0].setPalette(4);
+                  Sprite font = fontSprites[0];
+                  font.drawString(GameLib.graphics, GameLib.getText(TEXT_SONIC_CONTROLS).toUpperCase(), GameLib.getScreenWidth() >> 1, 25, 3);
+               }
+
+               if (activeLoadKind != LOAD_MENU) {
+                  if (requestedLoadKind == LOAD_LEVEL) {
+                     GameLib.setColor(238075);
+                  } else {
+                     GameLib.setColor(0);
+                  }
+
+                  GameLib.fillRect(118, 172, 15, 8);
+                  fontSprites[0].setPalette(1);
+                  Sprite font2 = fontSprites[0];
+                  font2.drawString(GameLib.graphics, GameLib.getText(TEXT_LOADING).toUpperCase(), (GameLib.getScreenWidth() >> 1) - 10, 176, 3);
+                  fontSprites[0]
+                     .drawString(GameLib.graphics, "" + screenStepOrScrollY * (100 / loadStepCount), (GameLib.getScreenWidth() >> 1) + 40, 176, 3);
+               }
+
+               if (activeLoadKind == LOAD_LEVEL && (loadingScreenDirty || GameLib.justResumed) && activeLoadKind != LOAD_MENU) {
+                  this.drawLoadingTip();
+               }
+
+               if (loadingScreenDirty || GameLib.justResumed) {
+                  menuSprites.paintAFrame(GameLib.graphics, 13, 0, GameLib.getScreenWidth() >> 1, 192, 0, 0, 0);
+                  loadingScreenDirty = false;
+               }
+
+               GameLib.setClip(21, 184, barWidth, 16);
+               menuSprites.paintAFrame(GameLib.graphics, 14, 0, GameLib.getScreenWidth() >> 1, 192, 0, 0, 0);
+               GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+            }
+         }
+      }
+   }
+
+   /** Picks a loading tip on first use, then draws it. Inlined by the original's optimizer. */
+   private void drawLoadingTip() {
+      switch (loadingTipState) {
+         case 0:
+            int tipIndex;
+            byte tipBase;
+            if (!isWerehogStage(levelIndex)) {
+               tipIndex = GameLib.abs(GameLib.randomInt()) % 4;
+               tipBase = 0;
+            } else {
+               tipIndex = GameLib.abs(GameLib.randomInt()) % 4;
+               tipBase = 4;
+            }
+
+            int textId;
+            currentWrappedText = GameLib.getText(textId = this.loadingTipTextIds[tipBase + tipIndex]).toUpperCase();
+            currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 40);
+            fontSprites[0].measureText(currentWrappedText);
+            loadingTipState = 1;
+         default:
+            fontSprites[0].setPalette(4);
+            fontSprites[0]
+               .drawMultilineString(
+                  GameLib.graphics, currentWrappedText, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) + 5 - 20, 3
+               );
+      }
+   }
+
+   /** Runs one phase of the main menu (STATE_MAIN_MENU). Inlined by the original's optimizer. */
+   private void runMainMenuPhase(int phase) {
+      this.keepReceiver();
+      fontSprites[0].setLineSpacing(5);
+      if (phase == PHASE_ENTER) {
+         if (restartMenuMusic == 1) {
+            playGameSound(CHANNEL_MUSIC, SOUND_TITLE_MUSIC, true);
+            restartMenuMusic = 0;
+         }
+
+         initializeMenuItems(MENU_SLOT_MAIN, mainMenuTextIds, MENU_VISIBLE_ROWS);
+         if (!hasSavedLevel()) {
+            removeMenuItem(TEXT_CONTINUE, true);
+         }
+
+         if ((unlockedRewardBits & 1) == 0) {
+            removeMenuItem(TEXT_TIME_ATTACK, true);
+         }
+
+         setSoftKeyLabels(-1, TEXT_SELECT, false);
+         timeTrialMode = false;
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+         screenDirty = true;
+         ensureTitleBackgroundLoaded();
+         showMenuScrollArrows = true;
+      }
+
+      if (phase == PHASE_EXIT) {
+         savedMenuSelectionIndices[MENU_SLOT_MAIN] = menuSelectionIndex;
+         showMenuScrollArrows = false;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (isDebugFlagSet(DEBUG_UNLOCK_ALL)) {
+            highestUnlockedLevel = levelIndex = LAST_LEVEL_INDEX;
+            unlockedRewardBits = 127;
+         }
+
+         if (dialogResultPending) {
+            dialogResultPending = false;
+            menuTransitionElapsedMs = 0L;
+            menuTransitionDirection = 1;
+            if (dialogTextId == TEXT_ASK_EXIT && dialogSelection == 1) {
+               GameLib.requestExit();
+               return;
+            }
+
+            if (dialogTextId == TEXT_ASK_RESET && dialogSelection == 1) {
+               resetProgress();
+               levelIndex = 0;
+               saveProgressRecord();
+               requestGameState(STATE_STAGE_INTRO);
+               return;
+            }
+         } else {
+            updateMenuSelection();
+            if (isKeyMaskActive(KEYS_SELECT, false)) {
+               if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_NEW_GAME) {
+                  if (hasSavedLevel()) {
+                     pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                     prepareConfirmationDialog(TEXT_ASK_RESET, 0, true);
+                  } else {
+                     pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                     deferredGameState = STATE_STAGE_INTRO;
+                     levelIndex = 0;
+                     highestUnlockedLevel = 0;
+                  }
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_OPTIONS) {
+                  pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                  deferredGameState = STATE_OPTIONS;
+                  menuReturnState = STATE_MAIN_MENU;
+                  savedMenuSelectionIndices[2] = 0;
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_HELP) {
+                  pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                  deferredGameState = STATE_HELP;
+                  menuReturnState = STATE_MAIN_MENU;
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_ABOUT) {
+                  pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                  deferredGameState = STATE_CREDITS;
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_CONTINUE) {
+                  pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                  deferredGameState = STATE_STAGE_SELECT;
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_EXIT) {
+                  pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                  prepareConfirmationDialog(TEXT_ASK_EXIT, 0, true);
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_TIME_ATTACK) {
+                  pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                  deferredGameState = STATE_TIME_ATTACK_SELECT;
+               }
+            }
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW) {
+         if (dialogResultPending && dialogTextId == TEXT_ASK_EXIT && dialogSelection == 1) {
+            GameLib.requestExit();
+         } else if (screenDirty || GameLib.justResumed) {
+            drawMenuBackground();
+            if (!dialogVisible) {
+               menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+               fontSprites[0].setPalette(0);
+               Sprite font = fontSprites[0];
+               font.drawString(GameLib.graphics, GameLib.getText(TEXT_MAIN_MENU).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+               drawMenuItems(GameLib.graphics, 114);
+               menuSprites.paintAFrame(GameLib.graphics, 1, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight(), 0, 0, 0);
+               GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+            }
+
+            screenDirty = false;
+         }
+      }
+   }
+
+   /** Runs one phase of the settings menu (STATE_OPTIONS). Inlined by the original's optimizer. */
+   private void runSettingsPhase(int phase) {
+      this.keepReceiver();
+      if (phase == PHASE_ENTER) {
+         settingsSelectionIndex = 0;
+         setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
+         screenDirty = true;
+      }
+
+      if (phase == PHASE_EXIT) {
+         saveProgressRecord();
+      }
+
+      if (phase == PHASE_UPDATE) {
+         byte lastOption = 1;
+         if (menuReturnState == STATE_PAUSE_MENU || !hasSavedLevel()) {
+            lastOption = 0;
+         }
+
+         if (dialogResultPending) {
+            dialogResultPending = false;
+            menuTransitionElapsedMs = 0L;
+            menuTransitionDirection = 1;
+            if (dialogTextId == TEXT_ASK_RESET && dialogSelection == 1) {
+               resetProgress();
+               saveProgressRecord();
+               savedMenuSelectionIndices[MENU_SLOT_MAIN] = 1;
+               String message = GameLib.getText(TEXT_GAME_RESET).toUpperCase();
+               dialogKind = 0;
+               dialogTextId = -1;
+               dialogRawText = message;
+               currentWrappedText = fontSprites[0].wrapText(dialogRawText, 156);
+               fontSprites[0].measureText(currentWrappedText);
+               dialogTextHeight = Sprite.getTextHeight();
+               screenDirty = true;
+               dialogVisible = true;
+            }
+         } else {
+            if (isKeyMaskActive(KEYS_UP, false)) {
+               if (--settingsSelectionIndex < 0) {
+                  settingsSelectionIndex = lastOption;
+               }
+
+               screenDirty = true;
+            }
+
+            if (isKeyMaskActive(KEYS_DOWN, false)) {
+               if (++settingsSelectionIndex > lastOption) {
+                  settingsSelectionIndex = 0;
+               }
+
+               screenDirty = true;
+            }
+
+            if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+               pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+               if ((deferredGameState = menuReturnState) == STATE_MAIN_MENU && !isPrimarySoundPlaying(CHANNEL_MUSIC)) {
+                  playGameSound(CHANNEL_MUSIC, SOUND_TITLE_MUSIC, true);
+               }
+            }
+
+            switch (settingsSelectionIndex) {
+               case 0:
+                  if (isKeyMaskActive(KEYS_RIGHT, false) || isKeyMaskActive(KEYS_LEFT, false) || isKeyMaskActive(KEYS_SELECT, false)) {
+                     soundEnabled = !soundEnabled;
+                     screenDirty = true;
+                     if (soundEnabled) {
+                        playGameSound(CHANNEL_EFFECTS, SOUND_MENU_CONFIRM, false);
+                        restartMenuMusic = 1;
+                     } else {
+                        stopGameSounds();
+                        restartMenuMusic = 0;
+                     }
+                  }
+                  break;
+               case 1:
+                  if (isKeyMaskActive(KEYS_SELECT, false)) {
+                     pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                     prepareConfirmationDialog(TEXT_ASK_RESET, 0, true);
+                     screenDirty = true;
+                  }
+            }
+
+            updateMenuTransition(true);
+         }
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
+         drawMenuBackground();
+         if (!dialogVisible) {
+            drawSettingsMenu();
+            GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         }
+
+         screenDirty = false;
+      }
+   }
+
+   /**
+    * Runs one phase of the stage selection (STATE_STAGE_SELECT). Inlined by the original's
+    * optimizer.
+    */
+   private void runStageSelectPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+         selectedStageGroup = getStageGroupForLevel(levelIndex);
+         savedMenuSelectionIndices[MENU_SLOT_STAGE_SELECT] = getLevelRowInSelectedGroup(levelIndex);
+         maxSelectableStageGroup = getStageGroupForLevel(highestUnlockedLevel);
+         initializeStageSelectionMenu();
+         screenDirty = true;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         this.updateStageSelectionMenu();
+         if (isKeyMaskActive(KEYS_SELECT, false) && hasEnabledMenuItems) {
+            levelIndex = getLevelIndexForGroupRow(menuSelectionIndex);
+            pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+            deferredGameState = STATE_STAGE_INTRO;
+         }
+
+         if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+            requestGameState(STATE_MAIN_MENU);
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
+         drawMenuBackground();
+         drawStageSelectionMenu();
+         GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         screenDirty = false;
+      }
+   }
+
+   /** Runs one phase of the pause menu (STATE_PAUSE_MENU). Inlined by the original's optimizer. */
+   private void runPauseMenuPhase(int phase) {
+      this.keepReceiver();
+      if (phase == PHASE_ENTER) {
+         initializeMenuItems(MENU_SLOT_PAUSE, pauseMenuTextIds, MENU_VISIBLE_ROWS);
+         if (soundEnabled) {
+            menuTextIds[2] = TEXT_SOUND_ON;
+         }
+
+         setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
+         stopGameSounds();
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+         screenDirty = true;
+         showMenuScrollArrows = true;
+      }
+
+      if (phase == PHASE_EXIT) {
+         if (pendingGameState == STATE_LEVEL || pendingGameState == STATE_LOADING) {
+            menuSelectionIndex = 0;
+            hasAutoPaused = false;
+            showMenuScrollArrows = false;
+         }
+
+         savedMenuSelectionIndices[MENU_SLOT_PAUSE] = menuSelectionIndex;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (dialogResultPending) {
+            dialogResultPending = false;
+            menuTransitionElapsedMs = 0L;
+            menuTransitionDirection = 1;
+            if (dialogTextId == TEXT_ASK_MAIN_MENU && dialogSelection == 1) {
+               requestedLoadKind = LOAD_UNLOAD_LEVEL;
+               deferredGameState = STATE_MAIN_MENU;
+               restartMenuMusic = 1;
+               requestGameState(STATE_LOADING);
+               return;
+            }
+
+            if ((dialogTextId == TEXT_RESTART || dialogTextId == TEXT_ASK_TRY_AGAIN) && dialogSelection == 1) {
+               savedPlayerState = null;
+               levelElapsedMs = 0L;
+               restartLevelState(RESTART_FULL);
+               requestGameState(STATE_LEVEL);
+               return;
+            }
+
+            if (dialogTextId == TEXT_ASK_EXIT && dialogSelection == 1) {
+               GameLib.requestExit();
+               return;
+            }
+         } else {
+            updateMenuSelection();
+            if (isKeyMaskActive(KEYS_SELECT, false)) {
+               if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_RESUME) {
+                  clearKeyMask(KEYMASK_ALL);
+                  hudBackgroundDirty = true;
+                  hudValuesDirty = true;
+                  requestGameState(STATE_LEVEL);
+                  return;
+               }
+
+               if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_RESTART) {
+                  pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                  prepareConfirmationDialog(TEXT_ASK_TRY_AGAIN, 0, true);
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_SOUND_ON || (menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_SOUND_OFF) {
+                  screenDirty = true;
+                  if (soundEnabled = !soundEnabled) {
+                     menuTextIds[2] = TEXT_SOUND_ON;
+                     playGameSound(CHANNEL_EFFECTS, SOUND_MENU_CONFIRM, false);
+                  } else {
+                     stopGameSounds();
+                     menuTextIds[2] = TEXT_SOUND_OFF;
+                  }
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_HELP) {
+                  pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                  deferredGameState = STATE_HELP;
+                  menuReturnState = STATE_PAUSE_MENU;
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_MAIN_MENU) {
+                  pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                  prepareConfirmationDialog(TEXT_ASK_MAIN_MENU, 0, true);
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_EXIT) {
+                  pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                  prepareConfirmationDialog(TEXT_ASK_EXIT, 0, true);
+               }
+            } else if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+               hudBackgroundDirty = true;
+               hudValuesDirty = true;
+               requestGameState(STATE_LEVEL);
+               return;
+            }
+
+            updateMenuTransition(true);
+         }
+      }
+
+      if (phase == PHASE_DRAW) {
+         if (dialogResultPending) {
+            if (dialogTextId == TEXT_ASK_EXIT && dialogSelection == 1) {
+               GameLib.requestExit();
+               return;
+            }
+
+            if (dialogTextId == TEXT_ASK_TRY_AGAIN && dialogSelection == 1) {
+               return;
+            }
+         }
+
+         if (screenDirty || GameLib.justResumed || pauseMenuDirty) {
+            if (screenDirty) {
+               drawLevelAndHud();
+            }
+
+            setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
+            if (!dialogVisible) {
+               GameLib.graphics.setColor(COLOR_PANEL);
+               GameLib.fillRect(20, 25, GameLib.getScreenWidth() - 40, GameLib.getScreenHeight() - 51);
+               GameLib.graphics.setColor(0);
+               GameLib.fillRect(0, 0, GameLib.getScreenWidth(), 16);
+               GameLib.fillRect(0, GameLib.getScreenHeight() - 16, GameLib.getScreenWidth(), 16);
+               menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+               fontSprites[0].setPalette(0);
+               Sprite font = fontSprites[0];
+               font.drawString(GameLib.graphics, GameLib.getText(TEXT_PAUSED).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+               drawMenuItems(GameLib.graphics, 114);
+               GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+            } else {
+               GameLib.graphics.setColor(0);
+               GameLib.fillRect(0, 0, GameLib.getScreenWidth(), 16);
+            }
+
+            screenDirty = false;
+            pauseMenuDirty = false;
+         }
+      }
+   }
+
+   /** Runs one phase of the level play (STATE_LEVEL). Inlined by the original's optimizer. */
+   private void runLevelPhase(int phase) {
+
+      try {
+         if (phase == PHASE_ENTER) {
+            resultsDismissedState = 0;
+            setSoftKeyLabels(-2, -1, false);
+            stopPrimarySound(CHANNEL_MUSIC);
+            releasePrimarySound(CHANNEL_MUSIC);
+            requestedLoadKind = LOAD_NONE;
+         }
+
+         if (phase == PHASE_UPDATE) {
+            if (frameCounter % 2 == 0) {
+               ensureLevelMusic();
+            }
+
+            this.updateLevelFrame();
+         }
+
+         if (phase == PHASE_DRAW) {
+            drawLevelAndHud();
+            System.currentTimeMillis();
+         }
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+   }
+
+   /**
+    * Runs one frame of level play: task, camera, actors and the pause check. Inlined by the
+    * original's optimizer.
+    */
+   private void updateLevelFrame() {
+      this.keepReceiver();
+      if (taskRunning) {
+         stepLevelTask();
+      }
+
+      switch (cameraMode) {
+         case CAMERA_TASK:
+            cameraX = taskCameraXFixed8 >> 8;
+            cameraY = cameraY + getSmoothedCameraDelta((taskCameraYFixed8 >> 8) - cameraY);
+            break;
+         case CAMERA_FOLLOW:
+            updateFollowCamera(false);
+      }
+
+      if (!isWerehogStage(levelIndex) && !isBossStage(levelIndex)) {
+         cameraX = clampInt(cameraX, cameraMinX, cameraMaxX);
+      }
+
+      cameraY = clampInt(cameraY, cameraMinY, cameraMaxY);
+      Entity.setLayerScroll(0, cameraX, cameraY);
+      Entity.setLayerScroll(1, cameraX, cameraY);
+      updateRect[0] = cameraX << 8;
+      updateRect[1] = cameraY << 8;
+      updateRect[2] = cameraX + viewWidth << 8;
+      updateRect[3] = cameraY + viewHeight << 8;
+      nearRect[0] = cameraX - viewWidth * 70 / 100 << 8;
+      nearRect[1] = cameraY - viewWidth * 70 / 100 << 8;
+      nearRect[2] = cameraX + viewWidth + viewWidth * 70 / 100 << 8;
+      nearRect[3] = cameraY + viewHeight + viewWidth * 70 / 100 << 8;
+      updateActorListsAndActors();
+      int scanPhase;
+      if ((scanPhase = GameLib.frameCount % actorScanFrameInterval) == 0) {
+         cullDistantActors();
+      }
+
+      if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false) || GameLib.justResumed && !hasAutoPaused) {
+         hasAutoPaused = true;
+         clearKeyMask(KEYMASK_ALL);
+         requestGameState(STATE_PAUSE_MENU);
+      }
+   }
+
+   /**
+    * MATCHING AID (not original code): does nothing. Gameloft's optimizer kept the state helpers
+    * that never use {@code this} as instance methods (their receiver store survives), but our
+    * ProGuard replay would make them static; calling this keeps them instance methods, so the
+    * bytecode matches. Behavior is unaffected and the optimizer removes the call.
+    */
+   private void keepReceiver() {
+   }
+
+   /** Runs one phase of the help screens (STATE_HELP). Inlined by the original's optimizer. */
+   private static void runHelpPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         helpPageIndex = 0;
+         helpSectionIndex = 0;
+         setSoftKeyLabels(TEXT_BACK, TEXT_NEXT, false);
+         screenDirty = true;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+            requestGameState(menuReturnState);
+         }
+
+         if (isKeyMaskActive(KEYS_LEFT, false)) {
+            if (--helpPageIndex < 0) {
+               helpPageIndex = 3;
+            }
+
+            screenDirty = true;
+         }
+
+         if (isKeyMaskActive(KEYS_RIGHT, false) || isKeyMaskActive(KEYS_SELECT, false)) {
+            if (++helpPageIndex > 3) {
+               helpPageIndex = 0;
+            }
+
+            screenDirty = true;
+         }
+
+         helpSectionIndex = 0;
+         if (helpPageIndex > 1) {
+            helpSectionIndex = 1;
+         }
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
+         drawMenuBackground();
+         menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+         fontSprites[0].setPalette(0);
+         Sprite font = fontSprites[0];
+         font.drawString(GameLib.graphics, GameLib.getText(TEXT_HELP).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+         fontSprites[0].setPalette(4);
+         int characterTextId;
+         fontSprites[0]
+            .drawString(GameLib.graphics, GameLib.getText(characterTextId = TEXT_FIRST_HELP_CHARACTER + helpSectionIndex).toUpperCase(), GameLib.getScreenWidth() >> 1, 24, 3);
+         fontSprites[0].setPalette(0);
+         int pageTextId;
+         fontSprites[0]
+            .drawMultilineString(GameLib.graphics, GameLib.getText(pageTextId = TEXT_FIRST_HELP_PAGE + helpPageIndex).toUpperCase(), GameLib.getScreenWidth() >> 1, 54, 17);
+         String pageLabel = "( " + (helpPageIndex + 1) + " / " + 4 + " )";
+         fontSprites[0].setPalette(4);
+         fontSprites[0].drawString(GameLib.graphics, pageLabel, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() - 20, 17);
+      }
+   }
+
+   /**
+    * Runs one phase of the level results (STATE_LEVEL_RESULTS). Inlined by the original's
+    * optimizer.
+    */
+   private void runLevelResultsPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         setSoftKeyLabels(-1, TEXT_NEXT, false);
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+         // Time bonus: 10000 under 2.5 minutes, 5000 at 5 minutes or more. In between it is 5000 plus
+         // 500 per full 15 s over 2.5 minutes, so a slower run scores more there (probably a bug in
+         // the original; 10000 minus that was likely meant).
+         if (levelElapsedMs >= slowerTimeScoreThresholdMs) {
+            elapsedTimeScore = 5000;
+         } else if (levelElapsedMs < fasterTimeScoreThresholdMs) {
+            elapsedTimeScore = 10000;
+         } else {
+            elapsedTimeScore = (int)(
+               5000L + (levelElapsedMs - fasterTimeScoreThresholdMs) / ((slowerTimeScoreThresholdMs - fasterTimeScoreThresholdMs) / 10L) * 500L
+            );
+         }
+
+         // Ring bonus from the ring count (player params[13]).
+         if (Actor.player.params[13] > 120) {
+            collectedItemScore = 5000;
+         } else if (Actor.player.params[13] > 100 && Actor.player.params[13] <= 120) {
+            collectedItemScore = 4500;
+         } else if (Actor.player.params[13] > 90 && Actor.player.params[13] <= 100) {
+            collectedItemScore = 4000;
+         } else {
+            collectedItemScore = 4000 - ((90 - Actor.player.params[13]) / 10 + 1) * 500;
+         }
+
+         if (collectedItemScore < 0) {
+            collectedItemScore = 0;
+         }
+
+         // Trick bonus (capped at 10000), total and rank: 4 = S, 3 = A, 2 = B, 1 = C.
+         if ((actorInteractionScore = scoredRewardPickupCount * 300 + scoredEnemyDefeatCount * 200) > 10000) {
+            actorInteractionScore = 10000;
+         }
+
+         if ((totalStageScore = elapsedTimeScore + actorInteractionScore + collectedItemScore) >= 17000) {
+            stageRankIndex = 4;
+         } else if (totalStageScore >= 10000 && totalStageScore < 17000) {
+            stageRankIndex = 3;
+         } else if (totalStageScore >= 5000 && totalStageScore < 10000) {
+            stageRankIndex = 2;
+         } else {
+            stageRankIndex = 1;
+         }
+
+         boolean newBestRank = false;
+         if (stageRankIndex > bestLevelRanks[levelIndex]) {
+            bestLevelRanks[levelIndex] = stageRankIndex;
+            newBestRank = true;
+         }
+
+         if (newBestRank) {
+            saveProgressRecord();
+         }
+
+         screenDirty = true;
+         playGameSound(CHANNEL_MUSIC, SOUND_LEVEL_CLEAR, false);
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (isKeyMaskActive(KEYMASK_SOFT_LEFT, false)) {
+            this.advanceStageRoute();
+            releaseLevelResources();
+            resultsDismissedState = 1;
+         } else if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false) && rightSoftKeyTextId != -1) {
+            requestedLoadKind = LOAD_UNLOAD_LEVEL;
+            deferredGameState = STATE_MAIN_MENU;
+            requestGameState(STATE_LOADING);
+            restartMenuMusic = 1;
+            if (!timeTrialMode && levelIndex == highestUnlockedLevel && highestUnlockedLevel < LAST_LEVEL_INDEX) {
+               highestUnlockedLevel++;
+               saveProgressRecord();
+            }
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
+         drawLevelAndHud();
+         int revealWidth = (int)(GameLib.getScreenWidth() * menuTransitionElapsedMs / MENU_TRANSITION_MS);
+         GameLib.setClip(GameLib.getScreenWidth() - revealWidth >> 1, 0, revealWidth, GameLib.getScreenHeight());
+         if (resultsDismissedState != 1) {
+            GameLib.graphics.setColor(0);
+            GameLib.fillRect(0, 0, GameLib.getScreenWidth(), 16);
+            GameLib.fillRect(0, GameLib.getScreenHeight() - 16, GameLib.getScreenWidth(), 16);
+            setRgbColor(COLOR_PANEL);
+            fillClippedRect(0, 62, 176, 96);
+            menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) - 20, 0, 0, 0);
+            Sprite font = fontSprites[0];
+            font.drawMultilineString(GameLib.graphics, GameLib.getText(TEXT_DEBRIEFING).toUpperCase(), GameLib.getScreenWidth() >> 1, 64, 3);
+            font = fontSprites[0];
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_TIME_BONUS).toUpperCase(), 10, 90, 4);
+            font = fontSprites[0];
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_TRICK_BONUS).toUpperCase(), 10, 106, 4);
+            font = fontSprites[0];
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_RING_BONUS).toUpperCase(), 10, 122, 4);
+            font = fontSprites[0];
+            font.drawString(GameLib.graphics, GameLib.getText(TEXT_RANK).toUpperCase(), 10, 138, 4);
+            fontSprites[0].drawString(GameLib.graphics, "" + elapsedTimeScore, (GameLib.getScreenWidth() >> 1) + 20, 90, 4);
+            fontSprites[0].drawString(GameLib.graphics, "" + actorInteractionScore, (GameLib.getScreenWidth() >> 1) + 20, 106, 4);
+            fontSprites[0].drawString(GameLib.graphics, "" + collectedItemScore, (GameLib.getScreenWidth() >> 1) + 20, 122, 4);
+            fontSprites[0].drawString(GameLib.graphics, "" + totalStageScore, (GameLib.getScreenWidth() >> 1) + 20, 138, 4);
+            fontSprites[0].setPalette(4);
+            fontSprites[0].drawString(GameLib.graphics, "" + rankLabels[4 - stageRankIndex], (GameLib.getScreenWidth() >> 1) + 20 + 50, 138, 4);
+         }
+
+         GameLib.setColor(0);
+         GameLib.fillRect(0, GameLib.getScreenHeight() - 20, GameLib.getScreenWidth(), 20);
+         screenDirty = false;
+      }
+   }
+
+   /**
+    * Runs one phase of the level failed screen (STATE_LEVEL_FAILED): "Sonic lost! Restart?";
+    * yes restarts the level, no unloads it and returns to the main menu. Inlined by the
+    * original's optimizer.
+    */
+   private void runLevelFailedPhase(int phase) {
+      this.keepReceiver();
+      if (phase == PHASE_ENTER) {
+         setSoftKeyLabels(-1, TEXT_SELECT, false);
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+         screenDirty = true;
+         pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+         StringBuffer buffer = new StringBuffer();
+         buffer = buffer.append(GameLib.getText(TEXT_SONIC_LOST).toUpperCase()).append("       ");
+         String question = buffer.append(GameLib.getText(TEXT_RESTART).toUpperCase()).append("? ").toString();
+         prepareTextDialog(question, 0, false);
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (dialogResultPending) {
+            dialogResultPending = false;
+            menuTransitionElapsedMs = 0L;
+            menuTransitionDirection = 1;
+            if (dialogSelection == 1) {
+               savedPlayerState = null;
+               levelElapsedMs = 0L;
+               restartLevelState(RESTART_FULL);
+               requestGameState(STATE_LEVEL);
+               return;
+            }
+
+            if (dialogSelection == 0) {
+               requestedLoadKind = LOAD_UNLOAD_LEVEL;
+               deferredGameState = STATE_MAIN_MENU;
+               requestGameState(STATE_LOADING);
+               restartMenuMusic = 1;
+            }
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
+         drawLevelAndHud();
+         screenDirty = false;
+      }
+   }
+
+   /**
+    * Runs one phase of the time trial results (STATE_TIME_ATTACK_RESULT). Inlined by the
+    * original's optimizer.
+    */
+   private void runTimeTrialResultPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         initializeMenuItems(MENU_SLOT_MAIN, timeTrialResultMenuTextIds, MENU_VISIBLE_ROWS);
+         setSoftKeyLabels(-1, TEXT_SELECT, false);
+         ensureTitleBackgroundLoaded();
+         this.newTimeRankIndex = insertBestLevelTime(resultTimeMs);
+         if (this.newTimeRankIndex >= 0) {
+            saveProgressRecord();
+         }
+
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+         screenDirty = true;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (dialogResultPending) {
+            dialogResultPending = false;
+            menuTransitionElapsedMs = 0L;
+            menuTransitionDirection = 1;
+            if (dialogTextId == TEXT_ASK_TRY_AGAIN && dialogSelection == 1) {
+               deferredGameState = STATE_LEVEL;
+               requestedLoadKind = LOAD_LEVEL;
+               requestGameState(STATE_LOADING);
+               requestGameState(STATE_LOADING);
+               return;
+            }
+
+            if (dialogTextId == TEXT_ASK_MAIN_MENU && dialogSelection == 1) {
+               requestGameState(STATE_MAIN_MENU);
+               timeTrialMode = false;
+               return;
+            }
+         } else {
+            updateMenuSelection();
+            if (isKeyMaskActive(KEYS_SELECT, false)) {
+               if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_SELECT_STAGE) {
+                  pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+                  deferredGameState = STATE_TIME_ATTACK_SELECT;
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_TRY_AGAIN) {
+                  pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                  prepareConfirmationDialog(TEXT_ASK_TRY_AGAIN, 0, true);
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_QUIT) {
+                  pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+                  prepareConfirmationDialog(TEXT_ASK_MAIN_MENU, 0, true);
+               }
+            }
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed) && (!dialogResultPending || dialogTextId != TEXT_ASK_TRY_AGAIN || dialogSelection != 1)) {
+         drawMenuBackground();
+         if (!dialogVisible) {
+            drawMenuBackground();
+            menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+            short titleTextId = TEXT_TIME_ATTACK_SUCCESS;
+            if (timeTrialFailed) {
+               titleTextId = TEXT_TIME_ATTACK_FAILED;
+            }
+
+            fontSprites[0].drawString(GameLib.graphics, GameLib.getText(titleTextId).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+            fontSprites[0].setPalette(1);
+            StringBuffer buffer = new StringBuffer();
+            String timeLine = buffer.append(GameLib.getText(TEXT_YOUR_TIME).toUpperCase()).append("    ").append(formatRecordTime(resultTimeMs)).toString();
+            fontSprites[0].drawString(GameLib.graphics, timeLine, GameLib.getScreenWidth() >> 1, 48, 3);
+            String rankLine;
+            if (!timeTrialFailed && this.newTimeRankIndex >= 0) {
+               buffer = new StringBuffer();
+               int placeTextId;
+               rankLine = buffer.append(GameLib.getText(TEXT_YOUR_RANK).toUpperCase())
+                  .append("    ")
+                  .append(GameLib.getText(placeTextId = TEXT_FIRST_PLACE + this.newTimeRankIndex).toUpperCase())
+                  .toString();
+            } else {
+               rankLine = GameLib.getText(TEXT_RANK_NOT_REACHED).toUpperCase();
+            }
+
+            fontSprites[0].drawString(GameLib.graphics, rankLine, GameLib.getScreenWidth() >> 1, 78, 3);
+            drawMenuItems(GameLib.graphics, 152);
+            GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         }
+
+         screenDirty = false;
+      }
+   }
+
+   /**
+    * Runs one phase of the stage intro text (STATE_STAGE_INTRO). Inlined by the original's
+    * optimizer.
+    */
+   private void runStageIntroPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         currentWrappedText = getUpperCaseText(TEXT_FIRST_STAGE_STORY + levelIndex);
+         currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 10);
+         fontSprites[0].measureText(currentWrappedText);
+         currentTextHeight = Sprite.getTextHeight();
+         fontSprites[0].setLineSpacing(5);
+         setSoftKeyLabels(-1, -1, false);
+         screenStepOrScrollY = GameLib.getScreenHeight() - 28;
+         ensureTitleBackgroundLoaded();
+         screenDirty = true;
+         saveProgressRecord();
+      }
+
+      if (phase == PHASE_UPDATE) {
+         byte scrollStep = 1;
+         if (isKeyMaskActive(KEYS_ACTION, false)) {
+            pendingMenuAction = MENU_ACTION_LOAD;
+            deferredGameState = STATE_LEVEL;
+            requestedLoadKind = LOAD_LEVEL;
+         } else if (isKeyMaskActive(KEYS_DOWN, true)) {
+            scrollStep = 2;
+         } else if (isKeyMaskActive(KEYS_UP, true)) {
+            scrollStep = -1;
+         }
+
+         if (screenStepOrScrollY + currentTextHeight > 28) {
+            screenStepOrScrollY -= scrollStep;
+         } else {
+            screenStepOrScrollY = GameLib.getScreenHeight() - 28;
+         }
+
+         if (currentTextHeight <= GameLib.getScreenHeight() - 56) {
+            screenStepOrScrollY = GameLib.getScreenHeight() >> 1;
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW) {
+         drawMenuBackground();
+         if ((System.currentTimeMillis() & 512L) != 0L) {
+            this.drawCenteredText(0, 0, GameLib.getText(TEXT_PRESS_5).toUpperCase(), GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() - 18, 3);
+         }
+
+         menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+         int titleTextId;
+         fontSprites[0]
+            .drawString(GameLib.graphics, GameLib.getText(titleTextId = levelTitleTextIds[levelIndex]).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+         GameLib.setClip(0, 28, GameLib.getScreenWidth(), GameLib.getScreenHeight() - 56);
+         fontSprites[0].setPalette(4);
+         // The original computes currentTextHeight and this value and pops both with one pop2
+         // (probably unused arguments of an inlined helper); our ProGuard replay cannot produce that.
+         int unusedTextAreaHeight = GameLib.getScreenHeight() - 56;
+         fontSprites[0].drawString(GameLib.graphics, currentWrappedText, GameLib.getScreenWidth() >> 1, screenStepOrScrollY, 3);
+         GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+      }
+   }
+
+   /** Runs one phase of the ending text (STATE_ENDING). Inlined by the original's optimizer. */
+   private static void runEndingPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         setSoftKeyLabels(-1, TEXT_SKIP, true);
+         creditsAdvanceRequested = false;
+         ensureTitleBackgroundLoaded();
+      }
+
+      if (phase == PHASE_UPDATE && creditsAdvanceRequested) {
+         requestGameState(STATE_CREDITS);
+      }
+
+      if (phase == PHASE_DRAW) {
+         GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         if (titleBackgroundSprite != null) {
+            titleBackgroundSprite.paintAFrame(GameLib.graphics, 1, 0, 88, 110, 0, 0, 0);
+         }
+
+         Sprite font = fontSprites[0];
+         String wrappedText = font.wrapText(GameLib.getText(TEXT_ENDING_STORY).toUpperCase(), GameLib.getScreenWidth() - 40);
+         fontSprites[0].drawMultilineString(GameLib.graphics, wrappedText, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 3);
+         if (isKeyMaskActive(KEYMASK_SOFT_LEFT, false)) {
+            creditsAdvanceRequested = true;
+         }
+      }
+   }
+
+   /**
+    * When a load has finished, requests deferredGameState and returns true; otherwise returns
+    * false.
+    */
+   private static boolean tryFinishLoadTransition() {
+      if (loadTransitionPending && loadComplete) {
+         requestGameState(deferredGameState);
+         loadTransitionPending = false;
+         deferredGameState = -1;
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   /** Loads a new sprite from an entry of the open pack. See the five-argument form. */
+   private static Sprite loadSpriteFromPack(int entry, int paletteMask, boolean buildCache, boolean freeModules) {
+      return loadSpriteFromPack(null, entry, paletteMask, buildCache, freeModules);
+   }
+
+   /**
+    * Loads a sprite from an entry of the open pack into the given sprite object. See
+    * loadSpriteFromPack.
+    */
+   private static Sprite loadSpriteFromPackInto(Sprite sprite, int entry, int paletteMask, boolean buildCache, boolean freeModules) {
+      return loadSpriteFromPack(sprite, entry, paletteMask, buildCache, freeModules);
+   }
+
+   /**
+    * Loads a sprite from an entry of the open pack (into a new Sprite when {@code sprite} is null).
+    * For each palette whose bit is set in {@code paletteMask}, either builds the image cache now
+    * ({@code buildCache}) or attaches the sprite to image cache pool 1 to build images on demand.
+    * With both {@code buildCache} and {@code freeModules}, the raw module data is freed afterwards.
+    */
+   private static Sprite loadSpriteFromPack(Sprite sprite, int entry, int paletteMask, boolean buildCache, boolean freeModules) {
+      if (sprite == null) {
+         sprite = new Sprite();
+      }
+
+      byte[] data = GameLib.readPackEntry(entry);
+      sprite.load(data, 0);
+
+      for (int palette = 0; paletteMask >> palette != 0; palette++) {
+         if ((paletteMask >> palette & 1) != 0) {
+            if (buildCache) {
+               sprite.buildImageCache(palette, 0, -1, -1);
+            } else {
+               sprite.useImageCachePool(1);
+            }
+         }
+      }
+
+      if (buildCache && freeModules) {
+         sprite.freeModuleData();
+      }
+
+      return sprite;
+   }
+
+   /**
+    * Sets the soft key labels drawn by drawSoftKeyLabels. Note the order: the right key's text
+    * id comes first. -1 means no label; -2 on the left key draws a small triangle instead of a
+    * text. The flag is stored in preservedSoftKeyLabelFlag, which runFrame saves and restores
+    * with the labels around a dialog's soft keys; nothing else reads it, and no effect on drawing
+    * has been found.
+    */
+   private static void setSoftKeyLabels(int rightTextId, int leftTextId, boolean softKeyFlag) {
+      leftSoftKeyTextId = leftTextId;
+      rightSoftKeyTextId = rightTextId;
+      preservedSoftKeyLabelFlag = softKeyFlag;
+   }
+
+   /** Draws the soft key labels at the bottom corners (not during the first frames of a level). */
+   private static void drawSoftKeyLabels(Graphics g) {
+      if (levelDrawWarmupCounter > 0) {
+         return;
+      }
+      if (fontSprites[0] != null) {
+         fontSprites[0].setPalette(0);
+         if (leftSoftKeyTextId != -1) {
+            if (leftSoftKeyTextId == -2) {
+               GameLib.setColor(16777215);
+               GameLib.fillTriangle(0, GameLib.getScreenHeight() - 10 + 1, 10, GameLib.getScreenHeight() - 10 + 1, 5, GameLib.getScreenHeight() - 1);
+            } else {
+               if (menuSprites != null && (gameState != STATE_MAIN_MENU || dialogVisible)) {
+                  menuSprites.paintAFrame(g, 4, 0, 0, GameLib.getScreenHeight(), 0, 0, 0);
+               }
+
+               fontSprites[0].drawString(g, GameLib.getText(leftSoftKeyTextId).toUpperCase(), 4, GameLib.getScreenHeight() - 5, 36);
+            }
+         }
+
+         if (rightSoftKeyTextId != -1 && rightSoftKeyTextId != -2) {
+            if (menuSprites != null && (gameState != STATE_MAIN_MENU || dialogVisible)) {
+               menuSprites.paintAFrame(g, 5, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight(), 0, 0, 0);
+            }
+
+            fontSprites[0].drawString(g, GameLib.getText(rightSoftKeyTextId).toUpperCase(), GameLib.getScreenWidth() - 4, GameLib.getScreenHeight() - 5, 40);
+         }
+      }
+   }
+
+   /**
+    * Fills the current menu with the given text ids and restores the selection saved in a menu slot
+    * (a MENU_SLOT_ value).
+    */
+   private static void initializeMenuItems(int menuSlot, int[] textIds, int unusedVisibleRows) {
+      menuSourceTextIds = textIds;
+      menuItemCount = textIds.length;
+
+      for (int i = 0; i < menuItemCount; i++) {
+         menuTextIds[i] = textIds[i];
+      }
+
+      restoreMenuSelection(menuSlot, getMenuVisibleItemLimit());
+   }
+
+   /**
+    * MATCHING AID (not original code): returns the constant 5. Gameloft's optimizer kept the
+    * constant visible-item-limit parameter of restoreMenuSelection, but our ProGuard replay would
+    * propagate and delete it; passing it through this getter keeps it, so the bytecode matches.
+    * Behavior is unaffected and the optimizer removes the call.
+    */
+   private static int getMenuVisibleItemLimit() {
+      return 5;
+   }
+
+   /**
+    * Restores a menu's saved selection and scrolls it into view. Inlined by the original's
+    * optimizer.
+    */
+   private static void restoreMenuSelection(int menuId, int visibleLimit) {
+      menuFirstVisibleIndex = 0;
+      menuVisibleItemLimit = visibleLimit;
+      if ((menuSelectionIndex = menuId < 0 ? 0 : savedMenuSelectionIndices[menuId]) > menuItemCount) {
+         menuSelectionIndex = 0;
+      }
+
+      if (menuSelectionIndex > menuVisibleItemLimit - 1) {
+         menuFirstVisibleIndex = menuSelectionIndex - (menuVisibleItemLimit - 1);
+      }
+   }
+
+   /**
+    * Removes the entry with the given text id from the current menu, shifting the later entries up.
+    */
+   private static void removeMenuItem(int textId, boolean unusedFlag) {
+       boolean found = false;
+       for (int i = 0; i < menuItemCount; i++) {
+           if (menuTextIds[i] == textId) {
+               menuTextIds[i] |= MENU_ITEM_DISABLED;
+               found = true;
+           }
+           if (found) {
+               menuTextIds[i] = menuTextIds[i + 1];
+           }
+       }
+       if (found) {
+           menuItemCount--;
+           if (menuSelectionIndex > menuItemCount) {
+               menuSelectionIndex = 0;
+           }
+           if (menuSelectionIndex > menuVisibleItemLimit - 1) {
+               menuFirstVisibleIndex = menuSelectionIndex - (menuVisibleItemLimit - 1);
+           }
+       }
+   }
+
+   /**
+    * Moves the menu cursor up or down on key presses, skipping disabled entries and scrolling the
+    * visible rows. Does nothing when every entry is disabled.
+    */
+   private static void updateMenuSelection() {
+      hasEnabledMenuItems = false;
+
+      for (int i = 0; i < menuItemCount; i++) {
+         if ((menuTextIds[i] & MENU_ITEM_DISABLED) != MENU_ITEM_DISABLED) {
+            hasEnabledMenuItems = true;
+            break;
+         }
+      }
+
+      if (!hasEnabledMenuItems) {
+          return;
+      }
+      if (isKeyMaskActive(KEYS_UP, false)) {
+            do {
+               if (--menuSelectionIndex < menuFirstVisibleIndex) {
+                  menuFirstVisibleIndex--;
+               }
+
+               if (menuSelectionIndex < 0) {
+                  menuSelectionIndex = menuItemCount - 1;
+                  menuFirstVisibleIndex = 0 > menuItemCount - menuVisibleItemLimit ? 0 : menuItemCount - menuVisibleItemLimit;
+               }
+            } while ((menuTextIds[menuSelectionIndex] & MENU_ITEM_DISABLED) == MENU_ITEM_DISABLED);
+
+            screenDirty = true;
+            if (gameState == STATE_PAUSE_MENU) {
+               screenDirty = false;
+               pauseMenuDirty = true;
+            }
+         }
+      if (isKeyMaskActive(KEYS_DOWN, false)) {
+            do {
+               if (++menuSelectionIndex > menuFirstVisibleIndex + menuVisibleItemLimit - 1) {
+                  menuFirstVisibleIndex++;
+               }
+
+               if (menuSelectionIndex == menuItemCount) {
+                  menuSelectionIndex = 0;
+                  menuFirstVisibleIndex = 0;
+               }
+            } while ((menuTextIds[menuSelectionIndex] & MENU_ITEM_DISABLED) == MENU_ITEM_DISABLED);
+
+            screenDirty = true;
+            if (gameState == STATE_PAUSE_MENU) {
+               screenDirty = false;
+               pauseMenuDirty = true;
+            }
+         }
+   }
+
+   /**
+    * Advances the menu's open or close transition (MENU_TRANSITION_MS long). When a menu action is
+    * pending, the menu closes first; when it has closed, the action (a MENU_ACTION_ value) runs.
+    * Returns true on the frame a transition ends.
+    */
+   private static boolean updateMenuTransition(boolean unusedFlag) {
+      if (pendingMenuAction != MENU_ACTION_NONE && menuTransitionDirection == 0) {
+         menuTransitionDirection = -1;
+      }
+
+      if (menuTransitionDirection > 0) {
+         menuTransitionElapsedMs = menuTransitionElapsedMs + GameLib.frameDeltaMs;
+         screenDirty = true;
+         if (menuTransitionElapsedMs > MENU_TRANSITION_MS) {
+            menuTransitionElapsedMs = MENU_TRANSITION_MS;
+            menuTransitionDirection = 0;
+            return true;
+         }
+      } else if (menuTransitionDirection < 0) {
+         menuTransitionElapsedMs = menuTransitionElapsedMs - GameLib.frameDeltaMs;
+         screenDirty = true;
+         if (menuTransitionElapsedMs <= 0L) {
+            menuTransitionElapsedMs = 0L;
+            menuTransitionDirection = 0;
+            if (pendingMenuAction == MENU_ACTION_CHANGE_STATE) {
+               requestGameState(deferredGameState);
+            } else if (pendingMenuAction == MENU_ACTION_LOAD) {
+               requestGameState(STATE_LOADING);
+            } else if (pendingMenuAction == MENU_ACTION_OPEN_DIALOG) {
+               dialogVisible = true;
+               menuTransitionDirection = 1;
+            } else if (pendingMenuAction == MENU_ACTION_CLOSE_DIALOG) {
+               dialogVisible = false;
+               menuTransitionDirection = 1;
+            }
+
+            pendingMenuAction = MENU_ACTION_NONE;
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /**
+    * Draws the visible rows of the current menu, ending at {@code bottomY}, with scroll arrows when
+    * enabled. The stage selection adds each stage's best rank and the time attack selection its
+    * best time.
+    */
+   private static void drawMenuItems(Graphics g, int bottomY) {
+      if (showMenuScrollArrows) {
+         hudSprites.paintAFrame(g, 17, 0, GameLib.getScreenWidth() >> 1, 30, 0, 0, 0);
+         hudSprites.paintAFrame(g, 15, 0, GameLib.getScreenWidth() >> 1, 188, 0, 0, 0);
+         if (isKeyMaskActive(KEYS_DOWN, false)) {
+            hudSprites.paintAFrame(g, 16, 0, GameLib.getScreenWidth() >> 1, 188, 0, 0, 0);
+         }
+
+         if (isKeyMaskActive(KEYS_UP, false)) {
+            hudSprites.paintAFrame(g, 18, 0, GameLib.getScreenWidth() >> 1, 30, 0, 0, 0);
+         }
+      }
+
+      int rowY = bottomY - ((menuItemCount < menuVisibleItemLimit ? menuItemCount : menuVisibleItemLimit) - 1) * 15;
+      byte textOffsetX = 0;
+
+      for (int row = 0; row < (menuItemCount < menuVisibleItemLimit ? menuItemCount : menuVisibleItemLimit); row++) {
+         int item;
+         if ((item = (menuFirstVisibleIndex + row) % menuItemCount) >= 0) {
+            String label = menuSourceTextIds != null
+               ? GameLib.getText(menuTextIds[item] & MENU_TEXT_ID_MASK).toUpperCase()
+               : GameLib.getText(0).toUpperCase() + " " + (item + 1);
+            fontSprites[0].measureText(label.toUpperCase());
+            byte frameBase = 6;
+            if (gameState == STATE_STAGE_SELECT) {
+               frameBase = 9;
+               textOffsetX = 25;
+            } else if (gameState == STATE_TIME_ATTACK_SELECT) {
+               frameBase = 19;
+               textOffsetX = 38;
+            }
+
+            byte pressedFrame = 0;
+            int frame;
+            if ((menuTextIds[item] & MENU_ITEM_DISABLED) == MENU_ITEM_DISABLED) {
+               frame = frameBase + 2;
+               fontSprites[0].setPalette(2);
+            } else if (row + menuFirstVisibleIndex == menuSelectionIndex) {
+               if ((menuTextIds[item] & MENU_TEXT_ID_MASK) == TEXT_MORE_GAMES) {
+                  fontSprites[0].setPalette(6);
+               } else {
+                  fontSprites[0].setPalette(1);
+               }
+
+               frame = frameBase;
+               if (frameCounter % 2 == 1 && pendingMenuAction != MENU_ACTION_NONE) {
+                  pressedFrame = 1;
+               }
+            } else {
+               if ((menuTextIds[item] & MENU_TEXT_ID_MASK) == TEXT_MORE_GAMES) {
+                  fontSprites[0].setPalette(6);
+               } else {
+                  fontSprites[0].setPalette(0);
+               }
+
+               frame = frameBase + 1;
+            }
+
+            menuSprites.paintAFrame(g, frame, pressedFrame, GameLib.getScreenWidth() >> 1, rowY - 15, 0, 0, 0);
+            fontSprites[0].drawString(g, label.toUpperCase(), (GameLib.getScreenWidth() >> 1) - textOffsetX, rowY - 5, 3);
+            if (gameState == STATE_STAGE_SELECT) {
+               fontSprites[0].drawString(g, GameLib.getText(TEXT_RANK).toUpperCase(), (GameLib.getScreenWidth() >> 1) + 15, rowY - 5, 3);
+               if (bestLevelRanks[getLevelIndexForGroupRow(row)] != 0) {
+                  if (row + menuFirstVisibleIndex != menuSelectionIndex) {
+                     fontSprites[0].setPalette(4);
+                  } else {
+                     fontSprites[0].setPalette(0);
+                  }
+
+                  fontSprites[0]
+                     .drawString(g, rankLabels[4 - bestLevelRanks[getLevelIndexForGroupRow(row)]], (GameLib.getScreenWidth() >> 1) + 40, rowY - 5, 3);
+               }
+            } else if (gameState == STATE_TIME_ATTACK_SELECT) {
+               fontSprites[0]
+                  .drawString(
+                     g,
+                     formatRecordTime(bestLevelTimesMs[getLevelIndexForGroupRow(row + menuFirstVisibleIndex) * BEST_TIMES_PER_STAGE]),
+                     (GameLib.getScreenWidth() >> 1) + 15,
+                     rowY - 5,
+                     3
+                  );
+            }
+         }
+
+         rowY += 30;
+      }
+   }
+
+   /**
+    * Fills the menu with the acts of the selected zone, removing the acts not yet unlocked (by
+    * normal
+    * play, or by emeralds in time attack).
+    */
+   private static void initializeStageSelectionMenu() {
+      int highestLevel = highestUnlockedLevel;
+      if (gameState == STATE_TIME_ATTACK_SELECT) {
+         initializeMenuItems(9, stageGroupTextIds[selectedStageGroup], 5);
+         highestLevel = highestTimeTrialLevel;
+      } else {
+         initializeMenuItems(8, stageGroupTextIds[selectedStageGroup], 5);
+      }
+
+      for (int row = 0; row < stageGroupTextIds[selectedStageGroup].length; row++) {
+         if (getLevelIndexForGroupRow(row) > highestLevel) {
+            removeMenuItem(stageGroupTextIds[selectedStageGroup][row], true);
+         }
+      }
+   }
+
+   /** Switches between the zone tabs with left and right, then moves the cursor within the zone. */
+   private void updateStageSelectionMenu() {
+      int lastGroup = maxSelectableStageGroup > 2 || maxSelectableStageGroup < 0 ? 2 : maxSelectableStageGroup;
+      if (isKeyMaskActive(KEYS_LEFT, false)) {
+         if (--selectedStageGroup < 0) {
+            selectedStageGroup = lastGroup;
+         }
+
+         if (gameState == STATE_TIME_ATTACK_SELECT) {
+            savedMenuSelectionIndices[MENU_SLOT_TIME_ATTACK_SELECT] = 0;
+         } else {
+            savedMenuSelectionIndices[MENU_SLOT_STAGE_SELECT] = 0;
+         }
+
+         initializeStageSelectionMenu();
+         screenDirty = true;
+      }
+
+      if (isKeyMaskActive(KEYS_RIGHT, false)) {
+         if (++selectedStageGroup > lastGroup) {
+            selectedStageGroup = 0;
+         }
+
+         if (gameState == STATE_TIME_ATTACK_SELECT) {
+            savedMenuSelectionIndices[MENU_SLOT_TIME_ATTACK_SELECT] = 0;
+         } else {
+            savedMenuSelectionIndices[MENU_SLOT_STAGE_SELECT] = 0;
+         }
+
+         initializeStageSelectionMenu();
+         screenDirty = true;
+      }
+
+      updateMenuSelection();
+   }
+
+   /** Returns the level index of a row of the selected zone. */
+   private static int getLevelIndexForGroupRow(int row) {
+      int firstLevel = 0;
+
+      for (int group = 0; group < selectedStageGroup; group++) {
+         firstLevel += stageGroupTextIds[group].length;
+      }
+
+      int level;
+      return level = firstLevel + row;
+   }
+
+   /** Draws the stage selection: the zone tabs, the panel, the zone name and the act rows. */
+   private static void drawStageSelectionMenu() {
+      int lastGroup = maxSelectableStageGroup > 2 || maxSelectableStageGroup < 0 ? 2 : maxSelectableStageGroup;
+      setRgbColor(COLOR_PANEL);
+      fillClippedRect(0, 58, GameLib.getScreenWidth(), 125);
+
+      for (int group = 0; group <= lastGroup; group++) {
+         if (group != selectedStageGroup) {
+            drawStageGroupTab(group * 40, 38, group);
+         }
+      }
+
+      drawStageGroupTab(selectedStageGroup * 40, 36, selectedStageGroup);
+      menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+      menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+      fontSprites[0].setPalette(0);
+      int zoneTextId;
+      fontSprites[0]
+         .drawString(
+            GameLib.graphics,
+            GameLib.getText(zoneTextId = TEXT_FIRST_ZONE_NAME + selectedStageGroup).toUpperCase(),
+            GameLib.getScreenWidth() >> 1,
+            (GameLib.getScreenHeight() >> 1) - 46,
+            3
+         );
+      drawMenuItems(GameLib.graphics, (GameLib.getScreenHeight() >> 1) - -20);
+   }
+
+   /** Draws one zone tab ("zone N") in its color. */
+   private static void drawStageGroupTab(int x, int y, int group) {
+      GameLib.graphics.setColor(stageTabColors[group]);
+      GameLib.graphics.fillRect(x + 1, y + 3, 43, 17);
+      menuSprites.paintAFrame(GameLib.graphics, 12, 0, x, y, 0, 0, 0);
+      StringBuffer buffer = new StringBuffer();
+      String label = buffer.append(GameLib.getText(TEXT_ZONE).toUpperCase()).append(group + 1).toString();
+      fontSprites[0].setPalette(0);
+      fontSprites[0].drawString(GameLib.graphics, label, x + 7, y + 8, 0);
+   }
+
+   /**
+    * Prepares a yes/no dialog with the given text id and initial selection (1 = yes). The
+    * caller shows
+    * it, usually through MENU_ACTION_OPEN_DIALOG.
+    */
+   private static void prepareConfirmationDialog(int textId, int selection, boolean allowsCancel) {
+      dialogKind = 1;
+      dialogAllowsCancel = allowsCancel;
+      dialogTextId = textId;
+      dialogRawText = GameLib.getText(textId).toUpperCase();
+      dialogSelection = selection;
+      currentWrappedText = fontSprites[0].wrapText(dialogRawText, 156);
+      fontSprites[0].measureText(currentWrappedText);
+      dialogTextHeight = Sprite.getTextHeight();
+      screenDirty = true;
+   }
+
+   /** Opens a yes/no dialog showing a ready-made text. Inlined by the original's optimizer. */
+   private static void prepareTextDialog(String text, int selection, boolean allowsCancel) {
+      dialogKind = 1;
+      dialogAllowsCancel = allowsCancel;
+      dialogTextId = -1;
+      dialogRawText = text;
+      dialogSelection = selection;
+      currentWrappedText = fontSprites[0].wrapText(dialogRawText, 156);
+      fontSprites[0].measureText(currentWrappedText);
+      dialogTextHeight = Sprite.getTextHeight();
+      screenDirty = true;
+   }
+
+   /** Sets the drawing color, ignoring the alpha byte. */
+   private static void setRgbColor(int argb) {
+      GameLib.graphics.setColor(argb & 16777215);
+   }
+
+   /** Fills the part of a rectangle that lies inside the current clip, then restores the clip. */
+   private static void fillClippedRect(int x, int y, int width, int height) {
+      int clipX = GameLib.getClipX();
+      int clipY = GameLib.getClipY();
+      int clipWidth = GameLib.getClipWidth();
+      int clipHeight = GameLib.getClipHeight();
+      GameLib.fillRect(
+         x > clipX ? x : clipX,
+         y > clipY ? y : clipY,
+         (x + width < clipX + clipWidth ? x + width : clipX + clipWidth) - (x > clipX ? x : clipX),
+         (y + height < clipY + clipHeight ? y + height : clipY + clipHeight) - (y > clipY ? y : clipY)
+      );
+      GameLib.setClip(clipX, clipY, clipWidth, clipHeight);
+   }
+
+   // Note on one-line catch clauses (here, in playGameSound, drawLevelAndHud and
+   // runRewardDisplayPhase): the instructions are the same either way, but with the handler body
+   // on its own line javac puts a line-number entry inside the handler, and the verify tool counts
+   // that entry as a jump target, so it can't tell that the handler's "dup; astore" store is never
+   // read. On one line the handler compares like the original's.
+   /**
+    * Writes the progress record (record 1 of the "sn" record store, 203 bytes): settings, level
+    * progress, emerald bits, best ranks and the time attack best times.
+    */
+   private static void saveProgressRecord() {
+      try {
+         byte[] record = new byte[203];
+         RecordStore store = RecordStore.openRecordStore("sn", true);
+         int pos = 0;
+         record[pos++] = (byte)(progressRecordFlagByte0 ? 1 : 0);
+         record[pos++] = (byte)(progressRecordFlagByte1 ? 1 : 0);
+         record[pos++] = (byte)(soundEnabled ? 1 : 0);
+         record[pos++] = (byte)progressRecordValueByte3;
+         record[pos++] = (byte)progressRecordValueByte4;
+         record[pos++] = 0;
+         record[pos++] = (byte)(progressRecordFlagByte6 ? 1 : 0);
+         record[pos++] = (byte)levelIndex;
+         record[pos++] = (byte)highestUnlockedLevel;
+         record[pos++] = (byte)unlockedRewardBits;
+
+         for (int level = 0; level < 8; level++) {
+            record[pos++] = (byte)bestLevelRanks[level];
+            record[pos++] = toByte(bestLevelRanks[level] >> 8 & 0xFF);
+            record[pos++] = toByte(bestLevelRanks[level] >> 16 & 0xFF);
+            record[pos++] = toByte(bestLevelRanks[level] >> 24);
+         }
+
+         for (int slot = 0; slot < 40; slot++) {
+            record[pos++] = (byte)bestLevelTimesMs[slot];
+            record[pos++] = toByte(bestLevelTimesMs[slot] >> 8 & 0xFF);
+            record[pos++] = toByte(bestLevelTimesMs[slot] >> 16 & 0xFF);
+            record[pos++] = toByte(bestLevelTimesMs[slot] >> 24);
+         }
+
+         record[pos] = (byte)timeTrialLevelIndex;
+         store.setRecord(1, record, 0, 203);
+      } catch (Exception e) { e.printStackTrace(); } // one line: see the note above saveProgressRecord
+   }
+
+   /** Narrows a value to a byte. Inlined by the original's optimizer. */
+   private static byte toByte(int value) {
+      return (byte)value;
+   }
+
+   /** Reads the progress record written by saveProgressRecord, or creates an empty one. */
+   private static void loadProgressRecord() {
+      try {
+         byte[] record = new byte[203];
+         RecordStore store;
+         if ((store = RecordStore.openRecordStore("sn", true)) != null && store.getNumRecords() > 0) {
+            store.getRecord(1, record, 0);
+            int pos = 0;
+            progressRecordFlagByte0 = (record[pos++] & 255) == 0 ? false : true;
+            progressRecordFlagByte1 = (record[pos++] & 255) == 0 ? false : true;
+            soundEnabled = (record[pos++] & 255) == 0 ? false : true;
+            progressRecordValueByte3 = record[pos++];
+            progressRecordValueByte4 = record[pos++];
+            pos++;
+            progressRecordFlagByte6 = (record[pos++] & 255) == 0 ? false : true;
+            levelIndex = record[pos++];
+            highestUnlockedLevel = record[pos++] & 255;
+            unlockedRewardBits = record[pos++] & 255;
+
+            for (int level = 0; level < 8; level++) {
+               bestLevelRanks[level] = (record[pos++] & 255) + ((record[pos++] & 255) << 8) + ((record[pos++] & 255) << 16) + ((record[pos++] & 255) << 24);
+            }
+
+            for (int slot = 0; slot < 40; slot++) {
+               bestLevelTimesMs[slot] = (record[pos++] & 255) + ((record[pos++] & 255) << 8) + ((record[pos++] & 255) << 16) + ((record[pos++] & 255) << 24);
+            }
+
+            timeTrialLevelIndex = record[pos] & 255;
+         } else {
+            store.addRecord(record, 0, 203);
+         }
+
+         store.closeRecordStore();
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+   }
+
+   /** Clears all progress: levels, ranks, best times and emeralds (settings are kept). */
+   private static void resetProgress() {
+      levelIndex = -1;
+      highestUnlockedLevel = 0;
+      timeTrialLevelIndex = -1;
+      highestTimeTrialLevel = 0;
+      selectedStageGroup = 0;
+      progressRecordFlagByte6 = false;
+
+      for (int level = 0; level < bestLevelRanks.length; level++) {
+         bestLevelRanks[level] = 0;
+      }
+
+      for (int slot = 0; slot < bestLevelTimesMs.length; slot++) {
+         bestLevelTimesMs[slot] = 0;
+      }
+
+      unlockedRewardBits = 0;
+   }
+
+   /** Tells whether a game was started (levelIndex is set), so the main menu shows "continue". */
+   private static boolean hasSavedLevel() {
+      if (levelIndex >= 0) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /** Draws a text centered at (x, y) in the default palette. The other arguments are ignored. */
+   private void drawCenteredText(int unusedX, int unusedY, String text, int x, int y, int unusedAnchor) {
+      fontSprites[0].setPalette(0);
+      fontSprites[0].drawString(GameLib.graphics, text, x, y, 3);
+   }
+
+   // "hudValuesDirty == true" below: the original compares the flag with 1 (iconst_1; if_icmpne).
+   /**
+    * Draws the level (tile layers and actors in draw order) and, during level play, the HUD: timer,
+    * lives, speed meter, rings, boost (or boss and player health) meter and the countdown gauge.
+    * Then the camera shake, screen overlay, cutscene letterbox bars and the task dialog. Skips the
+    * first two frames after a level starts.
+    */
+   private static void drawLevelAndHud() {
+      if (levelDrawWarmupCounter == 0) {
+         levelDrawWarmupCounter = 1;
+      }
+
+      if (levelDrawWarmupCounter++ < 3 && levelDrawWarmupCounter > 1) {
+         return;
+      }
+
+      // Level: actors in draw order; tile layers 0 and 1 are both drawn just before the first actor
+      // whose layer is above -10 (actors before it are drawn under both). If there is no such
+      // actor, only layer 1 is drawn, after all actors, and layer 0 not at all.
+      levelDrawWarmupCounter = -1;
+      GameLib.setClip(0, viewOffsetY, viewWidth, viewHeight);
+
+      try {
+         boolean layersDrawn = false;
+
+         for (int i = 0; i < actorDrawCount; i++) {
+            Actor actor = actorDrawList[i];
+            if (!layersDrawn && actor.layer > -10) {
+               Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+               Entity.drawLayer(GameLib.graphics, 0, 16, 1);
+               layersDrawn = true;
+            }
+
+            actor.drawActor();
+         }
+
+         if (!layersDrawn) {
+            Entity.drawLayer(GameLib.graphics, 0, 16, 1);
+         }
+
+         if (isDebugFlagSet(DEBUG_SHOW_COLLISION)) {
+            drawCollisionOverlay(cameraX, cameraY);
+         }
+      } catch (Exception e) { e.printStackTrace(); } // one line: see the note above saveProgressRecord
+
+      if (isDebugFlagSet(DEBUG_SHOW_COLLISION)) {
+         Actor.drawPathSegments(GameLib.graphics);
+      }
+
+      GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+      // HUD (only redrawn where a value changed, unless hudValuesDirty).
+      if (!taskDialogVisible && gameState == STATE_LEVEL) {
+         hudSprites.paintAFrame(GameLib.graphics, 14, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+         if (hudBackgroundDirty) {
+            GameLib.setColor(0);
+            GameLib.fillRect(0, 0, GameLib.getScreenWidth(), viewOffsetY);
+            GameLib.fillRect(0, viewOffsetY + viewHeight, GameLib.getScreenWidth(), GameLib.getScreenHeight() - viewOffsetY - viewHeight);
+            if (Actor.bossActor != null) {
+               hudSprites.paintAFrame(GameLib.graphics, 5, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            } else {
+               hudSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            }
+
+            hudBackgroundDirty = false;
+         }
+
+         if (gameState == STATE_LEVEL) {
+            levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
+         }
+
+         if (levelElapsedMs > 599000L) {
+            levelElapsedMs = 599000L;
+         }
+
+         // Timer (capped at 9:59) and lives.
+         levelTimerText = formatElapsedTime(levelElapsedMs);
+         GameLib.setColor(5524879);
+         GameLib.fillRect(70, 7, 45, 8);
+         fontSprites[0].drawString(GameLib.graphics, levelTimerText, 70, 7, 0);
+         if (lastHudLives != Actor.player.params[14] || hudValuesDirty == true) {
+            GameLib.setColor(5524879);
+            GameLib.fillRect(30, 5, 5, 8);
+            fontSprites[0].drawString(GameLib.graphics, "" + Actor.player.params[14], 30, 5, 0);
+            lastHudLives = Actor.player.params[14];
+         }
+
+         // Speed meter.
+         int speedX = Math.abs(Actor.player.velX >> 8);
+         int speedY = Math.abs(Actor.player.velY >> 8);
+         int speedSquared = speedX * speedX + speedY * speedY;
+         int speedBarWidth;
+         if (Actor.bossActor == null) {
+            if ((speedBarWidth = speedSquared * 125 / 484) != lastSpeedMeterWidth || hudValuesDirty == true) {
+               hudSprites.paintAFrame(GameLib.graphics, 10, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               GameLib.graphics.setClip(38, 213, speedBarWidth, 5);
+               hudSprites.paintAFrame(GameLib.graphics, 1, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               lastSpeedMeterWidth = speedBarWidth;
+            }
+         } else if ((hudBarWidthScratch = speedSquared * 80 / 484) != lastSpeedMeterWidth || hudValuesDirty == true) {
+            hudSprites.paintAFrame(GameLib.graphics, 13, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            GameLib.graphics.setClip(38, 213, hudBarWidthScratch, 5);
+            hudSprites.paintAFrame(GameLib.graphics, 8, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            lastSpeedMeterWidth = hudBarWidthScratch;
+         }
+
+         // Ring counter (player params[13]), three digits.
+         if (Actor.player.params[13] >= 999) {
+            Actor.player.params[13] = 999;
+         }
+
+         int[] ringDigits;
+         (ringDigits = new int[3])[0] = Actor.player.params[13] % 10;
+         ringDigits[1] = Actor.player.params[13] / 10 % 10;
+         ringDigits[2] = Actor.player.params[13] / 100;
+         String ringText = "" + ringDigits[2] + ringDigits[1] + ringDigits[0];
+         if (!lastHudCounterText.equals(ringText) || hudValuesDirty == true) {
+            GameLib.graphics.setClip(17, GameLib.getScreenHeight() - 9, 25, 8);
+            hudSprites.paintAFrame(GameLib.graphics, 11, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            fontSprites[0].setPalette(0);
+            fontSprites[0].drawString(GameLib.graphics, ringText, 21, 212, 0);
+            lastHudCounterText = ringText;
+         }
+
+         // Boss fight: boss health and player boost meters; otherwise the long boost meter (params[15]).
+         if (Actor.bossActor != null) {
+            hudBarWidthScratch = 37 * Actor.bossActor.params[1] / 8;
+            if (levelIndex == LAST_LEVEL_INDEX && isBossStage(levelIndex)) {
+               hudBarWidthScratch = 37 * Actor.bossActor.params[1] / 6;
+            }
+
+            if (hudBarWidthScratch != lastOtherActorMeterWidth || hudValuesDirty == true) {
+               GameLib.graphics.setClip(90, 207, 45, 5);
+               hudSprites.paintAFrame(GameLib.graphics, 5, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               GameLib.graphics.setClip(90 + (37 - hudBarWidthScratch), 207, 47, 5);
+               hudSprites.paintAFrame(GameLib.graphics, 6, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               lastOtherActorMeterWidth = hudBarWidthScratch;
+            }
+
+            if ((hudBarWidthScratch = 37 * Actor.player.params[15] / 100) != lastPlayerNarrowMeterWidth || hudValuesDirty == true) {
+               GameLib.graphics.setClip(42, 207, 45, 5);
+               hudSprites.paintAFrame(GameLib.graphics, 5, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               GameLib.graphics.setClip(42, 207, hudBarWidthScratch, 5);
+               hudSprites.paintAFrame(GameLib.graphics, 7, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+               lastPlayerNarrowMeterWidth = hudBarWidthScratch;
+               hudValuesDirty = false;
+            }
+         } else if ((hudBarWidthScratch = 122 * Actor.player.params[15] / 100) != lastPlayerMeterWidth || hudValuesDirty == true) {
+            GameLib.graphics.setClip(42, GameLib.getScreenHeight() - 13, 125, 5);
+            hudSprites.paintAFrame(GameLib.graphics, 12, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            GameLib.graphics.setClip(42, GameLib.getScreenHeight() - 13, hudBarWidthScratch, 5);
+            hudSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            lastPlayerMeterWidth = hudBarWidthScratch;
+            hudValuesDirty = false;
+         }
+
+         // Countdown gauge (player params[20], 20000 = full), shown while it runs down.
+         int countdownBarWidth = 53 * Actor.player.params[20] / 20000;
+         if (Actor.player.params[20] < 20000) {
+            GameLib.graphics.setClip(0, 18, 55, 31);
+            hudSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            GameLib.graphics.setClip(0, 18, countdownBarWidth, 31);
+            hudSprites.paintAFrame(GameLib.graphics, 4, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+         }
+      }
+
+      // Camera shake: flip the offsets every frame.
+      if (cameraShakeElapsedMs < cameraShakeDurationMs) {
+         cameraShakeOffsetX = cameraShakeOffsetX == cameraShakeAmplitudeX ? -cameraShakeAmplitudeX : cameraShakeAmplitudeX;
+         cameraShakeOffsetY = cameraShakeOffsetY == cameraShakeAmplitudeY ? -cameraShakeAmplitudeY : cameraShakeAmplitudeY;
+         cameraShakeElapsedMs = cameraShakeElapsedMs + GameLib.frameDeltaMs;
+      } else {
+         cameraShakeDurationMs = 0;
+         cameraShakeOffsetX = 0;
+         cameraShakeOffsetY = 0;
+      }
+
+      if (screenOverlayState != OVERLAY_OFF) {
+         drawScreenOverlay(GameLib.graphics, screenOverlayAmount);
+      }
+
+      // Cutscene letterbox bars.
+      switch (letterboxState) {
+         case 0:
+            break;
+         case 1:
+         case 4:
+            setSoftKeyLabels(-1, TEXT_SKIP_CUTSCENE, true);
+            GameLib.graphics.setColor(0);
+            GameLib.graphics.setClip(0, 0, viewWidth, GameLib.getScreenHeight());
+            GameLib.graphics.fillRect(0, 0, viewWidth, letterboxTargetHeight << 1);
+            GameLib.graphics.fillRect(0, GameLib.getScreenHeight() - letterboxTargetHeight, viewWidth, letterboxTargetHeight << 1);
+            break;
+         case 3:
+         case 6:
+            if (letterboxBarHeight < letterboxTargetHeight) {
+               letterboxBarHeight++;
+            } else {
+               letterboxState = 1;
+            }
+
+            GameLib.graphics.setColor(0);
+            GameLib.graphics.setClip(0, viewOffsetY, viewWidth, viewHeight);
+            GameLib.graphics.fillRect(0, viewOffsetY, viewWidth, letterboxBarHeight);
+            GameLib.graphics.fillRect(0, viewOffsetY + viewHeight - letterboxBarHeight, viewWidth, letterboxBarHeight);
+            break;
+         case 2:
+         case 5:
+            if (letterboxBarHeight > 0) {
+               letterboxBarHeight--;
+            } else {
+               letterboxState = 0;
+            }
+
+            GameLib.graphics.setColor(0);
+            GameLib.graphics.setClip(0, viewOffsetY, viewWidth, viewHeight);
+            GameLib.graphics.fillRect(0, viewOffsetY, viewWidth, letterboxBarHeight);
+            GameLib.graphics.fillRect(0, viewOffsetY + viewHeight - letterboxBarHeight, viewWidth, letterboxBarHeight);
+      }
+
+      // Cutscene dialog box: grows out of the speaker, or Chip flies in or out first.
+      if (taskDialogVisible) {
+         if (taskRunning && taskDialogVisible && (taskDialogActorFrames >= 16 || dialogSpeakerSlot < 3) && !taskDialogActorLeaving) {
+            if (taskDialogX > 0 && taskDialogY > 0 && taskDialogPage == 0) {
+               taskDialogX = taskDialogX + taskDialogStepX;
+               taskDialogY = taskDialogY + taskDialogStepY;
+               taskDialogWidth += 18;
+               taskDialogHeight += 4;
+            } else {
+               taskDialogX = 0;
+               taskDialogY = 0;
+               taskDialogWidth = 176;
+               taskDialogHeight = 41;
+            }
+         } else if (taskDialogActor != null) {
+            taskDialogActor.xFixed += taskDialogActor.velX;
+            taskDialogActor.yFixed += taskDialogActor.velY;
+            taskDialogActorFrames++;
+            if (taskDialogActorLeaving) {
+               taskDialogActor.setFacingFlipped(true);
+            }
+
+            taskDialogActor.setAnim(0, 6);
+         }
+
+         if (taskDialogActorFrames >= 16 && taskDialogActorLeaving) {
+            if (taskDialogActor != null) {
+               removeActorPermanently(taskDialogActor);
+               taskDialogActor = null;
+            }
+
+            taskDialogWaiting = false;
+            taskDialogVisible = false;
+            taskWaitFrames = 0;
+         } else if ((taskDialogActorFrames >= 16 || dialogSpeakerSlot < 3) && !taskDialogActorLeaving) {
+            drawTaskDialogPanel(taskDialogX, taskDialogY + 3, taskDialogWidth, taskDialogHeight);
+         }
+
+         hudBackgroundDirty = true;
+         hudValuesDirty = true;
+         if (gameState != STATE_LEVEL) {
+            return;
+         }
+
+         hudSprites.paintAFrame(GameLib.graphics, 14, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+      }
+   }
+
+   /**
+    * Draws the task dialog panel with its current page and the blinking continue label. Inlined
+    * by the original's optimizer.
+    */
+   private static void drawTaskDialogPanel(int x, int y, int width, int height) {
+      GameLib.setClip(x, y, width, height);
+      drawRoundedPanel(GameLib.graphics, x, y, width, height, 255);
+      drawRoundedPanel(GameLib.graphics, x + 1, y + 1, width - 3, height - 3, 0);
+      drawRoundedPanel(GameLib.graphics, x + 2, y + 2, width - 5, height - 5, 16777215);
+      if (taskDialogX == 0 && taskDialogY == 0) {
+         int lineSpacing = fontSprites[0].getLineSpacing();
+         fontSprites[0].setLineSpacing(lineSpacing + 2);
+         fontSprites[0].setPalette(1);
+         fontSprites[0].drawString(GameLib.graphics, taskDialogPages[taskDialogPage], x + 6, y + 8, 20);
+         fontSprites[0].setLineSpacing(lineSpacing);
+      }
+
+      if (frameCounter % 4 > 1) {
+         fontSprites[0].drawString(GameLib.graphics, taskDialogContinueLabel, x + width - 3, y + height - 3, 40);
+      }
+
+      GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+   }
+
+   /**
+    * Draws the screen overlay at the given strength (0-100). Inlined by the original's
+    * optimizer.
+    */
+   private static void drawScreenOverlay(Graphics g, int amount) {
+      fillViewOverlay(g, amount, 21);
+   }
+
+   /**
+    * Covers the level view with a color at the given strength (0-100). Inlined by the
+    * original's optimizer.
+    */
+   private static void fillViewOverlay(Graphics g, int amount, int color) {
+      g.setClip(0, viewOffsetY, viewWidth, viewHeight);
+      if (amount != 0) {
+         if (amount == 100) {
+            fillSolidRect(color, getViewLeft(), viewOffsetY, viewWidth, viewHeight);
+         } else {
+            fillTranslucentRect(color, amount, getViewLeft(), viewOffsetY, viewWidth, viewHeight);
+         }
+      }
+   }
+
+   /**
+    * MATCHING AID (not original code): returns the constant 0, the level view's left edge.
+    * Gameloft's optimizer kept this 0 as a stored parameter of the two fill helpers below, but our
+    * ProGuard replay would propagate a literal 0 into them; going through this getter keeps the
+    * original's shape. Behavior is unaffected and the optimizer removes the call.
+    */
+   private static int getViewLeft() {
+      return 0;
+   }
+
+   /** Fills a rectangle with a solid color. Inlined by the original's optimizer. */
+   private static void fillSolidRect(int color, int x, int y, int width, int height) {
+      GameLib.graphics.setColor(color);
+      GameLib.fillRect(x, y, width, height);
+   }
+
+   /**
+    * Fills a rectangle of the level view with a color at the given strength (0-100). Inlined by
+    * the original's optimizer.
+    */
+   private static void fillTranslucentRect(int color, int amount, int x, int y, int width, int height) {
+      GameLib.graphics.setClip(0, viewOffsetY, viewWidth, viewHeight);
+      setRgbColor(amount * 255 / 100 << 24 | color & 16777215);
+      fillClippedRect(x, y, width, height);
+   }
+
+   /**
+    * Draws the collision tile codes over the visible part of the level (debug view). Inlined by
+    * the original's optimizer.
+    */
+   private static void drawCollisionOverlay(int camX, int camY) {
+      int firstCol = camX / 16;
+      int firstRow = (camY + viewOffsetY) / 16;
+      int lastCol = (camX + viewWidth) / 16;
+      int lastRow = (camY + viewHeight + viewOffsetY) / 16;
+      int x = (firstCol << 4) - camX;
+
+      for (int col = firstCol; col <= lastCol; col++) {
+         int y = (firstRow << 4) - camY;
+
+         for (int row = firstRow; row <= lastRow; row++) {
+            drawCollisionTile(x, y);
+            y += 16;
+         }
+
+         x += 16;
+      }
+   }
+
+   /**
+    * Draws one collision tile's outline and code at a screen position (debug view). Inlined by
+    * the original's optimizer.
+    */
+   private static void drawCollisionTile(int x, int y) {
+      int code = getCollisionTileCode((x + cameraX) / 16, (y + cameraY) / 16);
+      GameLib.graphics.setColor(1613039);
+      GameLib.graphics.drawRect(x, y, 16, 16);
+      GameLib.graphics.drawString("" + code, x + 8, y + 8, 0);
+   }
+
+   /**
+    * Draws the options menu: the sound on/off line and, when a game was started and the menu
+    * was not
+    * opened from the pause menu, the reset line.
+    */
+   private static void drawSettingsMenu() {
+      menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+      fontSprites[0].setPalette(0);
+      fontSprites[0].drawString(GameLib.graphics, GameLib.getText(TEXT_OPTIONS).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+      fontSprites[0].setPalette(4);
+      fontSprites[0].drawString(GameLib.graphics, GameLib.getText(TEXT_SOUND).toUpperCase(), GameLib.getScreenWidth() >> 1, Constants.soundOptionLabelYPositions[0], 3);
+
+      for (int option = 0; option <= 1; option++) {
+         String label = null;
+         if (option == 0) {
+            if (!soundEnabled) {
+               StringBuffer buffer = new StringBuffer();
+               StringBuffer soundOffLabel = buffer.append(GameLib.getText(TEXT_SOUND).toUpperCase()).append("  < ");
+               label = soundOffLabel.append(GameLib.getText(TEXT_OFF).toUpperCase()).append(" >").toString();
+            } else {
+               StringBuffer buffer2 = new StringBuffer();
+               StringBuffer soundOnLabel = buffer2.append(GameLib.getText(TEXT_SOUND).toUpperCase()).append("  < ");
+               label = soundOnLabel.append(GameLib.getText(TEXT_ON).toUpperCase()).append(" >").toString();
+            }
+         } else if (option == 1) {
+            label = GameLib.getText(TEXT_RESET_GAME).toUpperCase();
+            if (menuReturnState == STATE_PAUSE_MENU || !hasSavedLevel()) {
+               if (!hasSavedLevel()) {
+                  settingsSelectionIndex = 0;
+               }
+
+               return;
+            }
+         }
+
+         fontSprites[0].setPalette(0);
+         if (option == settingsSelectionIndex) {
+            fontSprites[0].setPalette(1);
+         }
+
+         fontSprites[0].drawString(GameLib.graphics, label, GameLib.getScreenWidth() >> 1, Constants.settingsOptionYPositions[option], 3);
+      }
+   }
+
+   /** Does nothing. Called from Actor; probably a debug hook compiled out of the retail build. */
+   public static void unusedBreakableHitHook(int unused) {
+   }
+
+   /** Splits a text at its newlines (at most 200 lines). */
+   private static String[] splitTextLines(String text) {
+      String[] lines = new String[200];
+      String separator = "\n";
+      text.length();
+      String rest = text;
+      int lineCount = 0;
+
+      for (int i = 0; i < 200; i++) {
+         int newline;
+         if ((newline = rest.indexOf(separator)) != -1) {
+            String line = rest.substring(0, newline);
+            rest = rest.substring(newline + 1);
+            lines[lineCount++] = line;
+         } else {
+            lines[lineCount++] = rest;
+            break;
+         }
+      }
+
+      String[] result = new String[lineCount];
+
+      for (int j = 0; j < lineCount; j++) {
+         result[j] = lines[j];
+      }
+
+      return result;
+   }
+
+   /** Returns a text in upper case. Inlined by the original's optimizer. */
+   private static String getUpperCaseText(int textId) {
+      return GameLib.getText(textId).toUpperCase();
+   }
+
+   /** Fills a text's single "%s0" placeholder. Inlined by the original's optimizer. */
+   private static String formatText(String pattern, String arg) {
+      return formatText(pattern, new String[]{arg});
+   }
+
+   /** Replaces each "%sN" in a pattern with args[N]. Inlined by the original's optimizer. */
+   private static String formatText(String pattern, String[] args) {
+      String result = "";
+      if (pattern.indexOf(37) < 0) {
+         return pattern;
+      }
+
+      int start = 0;
+      int pos = 0;
+
+      do {
+         if ((pos = pattern.indexOf(37, pos)) < 0 || pos == pattern.length() - 1) {
+            result = result + pattern.substring(start);
+            pos = -1;
+         } else {
+            if (pattern.charAt(pos + 1) != 's') {
+               new StringBuffer().append("Invalid string format pattern '").append(pattern).append("'").toString();
+            }
+
+            int digit;
+            if ((digit = pattern.charAt(pos + 2) - '0') >= 0 && digit <= 9) {
+               result = result + pattern.substring(start, pos);
+               result = result + args[digit];
+               pos = start = pos + 3;
+            } else {
+               pos++;
+            }
+         }
+      } while (pos >= 0);
+
+      return result;
+   }
+
+   /**
+    * Runs one phase of the about screen (STATE_CREDITS): the version and copyright text scrolls up;
+    * up and down change the speed and the right soft key returns to the main menu.
+    */
+   private void runCreditsPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         creditsTextLines = splitTextLines(
+            currentWrappedText = formatText(currentWrappedText = getUpperCaseText(TEXT_ABOUT_TEXT), GameLib.midlet.getAppProperty("MIDlet-Version"))
+         );
+         creditsAdvanceRequested = false;
+         if (creditsAdvanceRequested) {
+            setSoftKeyLabels(-1, TEXT_NEXT, false);
+         } else {
+            setSoftKeyLabels(TEXT_BACK, -1, false);
+         }
+
+         fontSprites[0].measureText(currentWrappedText);
+         currentTextHeight = Sprite.getTextHeight();
+         fontSprites[0].setLineSpacing(5);
+         screenStepOrScrollY = GameLib.getScreenHeight() - 28;
+         screenDirty = true;
+         this.showAlternateAboutText = false;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         int unusedZero = 0; // never read: the original stores this 0 too
+         byte scrollStep = 2;
+         if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false) && !creditsAdvanceRequested) {
+            pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+            deferredGameState = STATE_MAIN_MENU;
+            if (!isPrimarySoundPlaying(CHANNEL_MUSIC)) {
+               playGameSound(CHANNEL_MUSIC, SOUND_TITLE_MUSIC, true);
+            }
+
+            requestGameState(STATE_MAIN_MENU);
+            creditsTextLines = null;
+         } else if (isKeyMaskActive(KEYS_DOWN, true)) {
+            scrollStep = 4;
+         } else if (isKeyMaskActive(KEYS_UP, true)) {
+            scrollStep = -2;
+         } else if (creditsAdvanceRequested && isKeyMaskActive(KEYMASK_SOFT_LEFT, false)) {
+            this.showAlternateAboutText = true;
+         }
+
+         if (screenStepOrScrollY + currentTextHeight + 400 > 28) {
+            screenStepOrScrollY -= scrollStep;
+         } else {
+            screenStepOrScrollY = GameLib.getScreenHeight() - 28;
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW) {
+         if (screenDirty || GameLib.justResumed) {
+            GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+            GameLib.setColor(0);
+            GameLib.fillRect(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         }
+
+         if (this.showAlternateAboutText) {
+            GameLib.setClip(0, 28, GameLib.getScreenWidth(), GameLib.getScreenHeight() - 56);
+            GameLib.fillRect(0, 28, GameLib.getScreenWidth(), GameLib.getScreenHeight() - 56);
+            currentWrappedText = getUpperCaseText(TEXT_ALL_LEVELS_FINISHED);
+            currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 40);
+            fontSprites[0].measureText(currentWrappedText);
+            currentTextHeight = Sprite.getTextHeight();
+            fontSprites[0].setPalette(0);
+            fontSprites[0]
+               .drawMultilineString(
+                  GameLib.graphics, currentWrappedText, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() - currentTextHeight >> 1) - 5, 3
+               );
+            currentWrappedText = getUpperCaseText(TEXT_OTHER_GAMES);
+            currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 40);
+            fontSprites[0].measureText(currentWrappedText);
+            currentTextHeight = Sprite.getTextHeight();
+            fontSprites[0].setPalette(0);
+            fontSprites[0]
+               .drawMultilineString(
+                  GameLib.graphics, currentWrappedText, GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() + currentTextHeight >> 1) + 5, 3
+               );
+            GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+            return;
+         }
+
+         if (screenDirty || GameLib.justResumed) {
+            fontSprites[0].drawString(GameLib.graphics, getUpperCaseText(TEXT_ABOUT), GameLib.getScreenWidth() >> 1, 8, 3);
+         }
+
+         GameLib.setClip(0, 28, GameLib.getScreenWidth(), GameLib.getScreenHeight() - 56);
+         GameLib.fillRect(0, 28, GameLib.getScreenWidth(), GameLib.getScreenHeight() - 56);
+         int lineSpacing = fontSprites[0].getLineSpacing();
+         int lineHeight = fontSprites[0].getLineHeight();
+         if (creditsTextLines != null) {
+            for (int line = 0; line < creditsTextLines.length; line++) {
+               if (screenStepOrScrollY + line * (lineHeight + lineSpacing) <= GameLib.getScreenHeight() - 28 && screenStepOrScrollY + line * (lineHeight + lineSpacing) >= 28) {
+                  fontSprites[0].setPalette(0);
+                  fontSprites[0]
+                     .drawString(GameLib.graphics, creditsTextLines[line], GameLib.getScreenWidth() >> 1, screenStepOrScrollY + line * (lineHeight + lineSpacing), 17);
+               }
+            }
+         }
+
+         GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         screenDirty = false;
+      }
+   }
+
+   /**
+    * Decides where to go after the level results: the emerald reward screen if the stage awards an
+    * emerald not yet unlocked, otherwise the next stage's intro, or the ending after the last
+    * stage.
+    */
+   private void advanceStageRoute() {
+      if (nextStageRoute != ROUTE_EMERALD_REWARD
+         && levelRewardAnimationIds[levelIndex][0] > 0
+         && (unlockedRewardBits >> (levelRewardAnimationIds[levelIndex][0] - 17 >> 1) & 1) == 0) {
+         nextStageRoute = ROUTE_EMERALD_REWARD;
+         dispatchStageRoute();
+         return;
+      } else if (levelIndex >= levelTitleTextIds.length - 1) {
+         nextStageRoute = ROUTE_ENDING;
+         dispatchStageRoute();
+         return;
+      } else {
+         levelIndex++;
+         int groupEnd = 0;
+
+         for (int group = 0; group <= selectedStageGroup; group++) {
+            groupEnd += stageGroupTextIds[group].length;
+         }
+
+         if (levelIndex >= groupEnd) {
+            selectedStageGroup++;
+         }
+
+         int row = levelIndex;
+
+         for (int group2 = 0; group2 < selectedStageGroup; group2++) {
+            row -= stageGroupTextIds[group2].length;
+         }
+
+         if ((stageGroupTextIds[selectedStageGroup][row] & MENU_ITEM_DISABLED) == MENU_ITEM_DISABLED) {
+            levelIndex++;
+         }
+
+         if (levelIndex > levelTitleTextIds.length - 1) {
+            nextStageRoute = ROUTE_ENDING;
+            dispatchStageRoute();
+         } else {
+            nextStageRoute = ROUTE_NEXT_STAGE;
+            dispatchStageRoute();
+         }
+      }
+   }
+
+   /** Goes to the screen chosen in nextStageRoute (a ROUTE_ value). */
+   private static void dispatchStageRoute() {
+      switch (nextStageRoute) {
+         case 2:
+            pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+            deferredGameState = STATE_EMERALD_REWARD;
+            return;
+         case 0:
+            requestedLoadKind = LOAD_UNLOAD_LEVEL;
+            deferredGameState = STATE_ENDING;
+            requestGameState(STATE_LOADING);
+            return;
+         case 1:
+            pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+            deferredGameState = STATE_STAGE_INTRO;
+      }
+   }
+
+   /**
+    * Runs one phase of the time attack stage selection (STATE_TIME_ATTACK_SELECT). Stages are
+    * available up to the last one whose emerald was unlocked.
+    */
+   private void runTimeTrialSelectionPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
+         menuTransitionDirection = 1;
+         menuTransitionElapsedMs = 0L;
+         timeTrialMode = true;
+
+         for (int level = 0; level <= highestUnlockedLevel; level++) {
+            if (levelRewardAnimationIds[level][0] >= 0) {
+               if ((unlockedRewardBits >> (levelRewardAnimationIds[level][0] - 17) / 2 & 1) == 0) {
+                  break;
+               }
+
+               highestTimeTrialLevel = level;
+            }
+         }
+
+         if (timeTrialLevelIndex < 0) {
+            timeTrialLevelIndex = 0;
+         }
+
+         if (highestTimeTrialLevel < timeTrialLevelIndex) {
+            timeTrialLevelIndex = highestTimeTrialLevel;
+         }
+
+         selectedStageGroup = getStageGroupForLevel(timeTrialLevelIndex);
+         savedMenuSelectionIndices[MENU_SLOT_TIME_ATTACK_SELECT] = getLevelRowInSelectedGroup(timeTrialLevelIndex);
+         maxSelectableStageGroup = getStageGroupForLevel(highestTimeTrialLevel);
+         initializeStageSelectionMenu();
+         screenDirty = true;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         this.updateStageSelectionMenu();
+         if (isKeyMaskActive(KEYS_SELECT, false) && hasEnabledMenuItems) {
+            levelIndex = timeTrialLevelIndex = getLevelIndexForGroupRow(menuSelectionIndex);
+            pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+            deferredGameState = STATE_TIME_ATTACK_RECORDS;
+         }
+
+         if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+            requestGameState(STATE_MAIN_MENU);
+            timeTrialMode = false;
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
+         drawMenuBackground();
+         drawStageSelectionMenu();
+         GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+         screenDirty = false;
+      }
+   }
+
+   /**
+    * Runs one phase of the time attack records screen (STATE_TIME_ATTACK_RECORDS): shows the five
+    * best times; select starts the run, back returns to the selection.
+    */
+   private static void runTimeTrialRecordPhase(int phase) {
+      if (phase == PHASE_ENTER) {
+         setSoftKeyLabels(TEXT_BACK, TEXT_NEXT, false);
+         ensureTitleBackgroundLoaded();
+         screenDirty = true;
+      }
+
+      if (phase == PHASE_UPDATE) {
+         if (isKeyMaskActive(KEYS_SELECT, false)) {
+            pendingMenuAction = MENU_ACTION_LOAD;
+            deferredGameState = STATE_LEVEL;
+            requestedLoadKind = LOAD_LEVEL;
+         } else if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+            pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+            deferredGameState = STATE_TIME_ATTACK_SELECT;
+         }
+
+         updateMenuTransition(true);
+      }
+
+      if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
+         drawMenuBackground();
+         menuSprites.paintAFrame(GameLib.graphics, 0, 0, GameLib.getScreenWidth() >> 1, 0, 0, 0, 0);
+         int titleTextId;
+         fontSprites[0]
+            .drawString(GameLib.graphics, GameLib.getText(titleTextId = levelTitleTextIds[timeTrialLevelIndex]).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+         int y = 48;
+         fontSprites[0].setPalette(4);
+         fontSprites[0].drawString(GameLib.graphics, GameLib.getText(TEXT_BEST_TIME).toUpperCase(), GameLib.getScreenWidth() >> 1, 48, 3);
+         y += 30;
+
+         for (int place = 0; place < BEST_TIMES_PER_STAGE; place++) {
+            fontSprites[0].setPalette(1);
+            int placeTextId;
+            fontSprites[0].drawString(GameLib.graphics, GameLib.getText(placeTextId = place + TEXT_FIRST_PLACE).toUpperCase(), (GameLib.getScreenWidth() >> 1) - 38, y, 3);
+            fontSprites[0]
+               .drawString(GameLib.graphics, formatRecordTime(bestLevelTimesMs[timeTrialLevelIndex * BEST_TIMES_PER_STAGE + place]), (GameLib.getScreenWidth() >> 1) + 30, y, 3);
+            y += 20;
+         }
+
+         screenDirty = false;
+      }
+   }
+
+   /**
+    * Inserts a time into the time attack stage's five best times. Returns its place (0 to 4), or -1
+    * if it did not make the list or the time is 0 (a failed run).
+    */
+   private static int insertBestLevelTime(long timeMs) {
+      if (timeMs <= 0L) {
+         return -1;
+      } else {
+         int[] newTimes = new int[BEST_TIMES_PER_STAGE];
+         int newPlace = -1;
+         int oldPlace = 0;
+
+         for (int place = 0; place < BEST_TIMES_PER_STAGE; place++) {
+            if ((bestLevelTimesMs[timeTrialLevelIndex * BEST_TIMES_PER_STAGE + oldPlace] > timeMs || bestLevelTimesMs[timeTrialLevelIndex * BEST_TIMES_PER_STAGE + oldPlace] <= 0) && newPlace < 0) {
+               newTimes[place] = (int)timeMs;
+               newPlace = place;
+            } else {
+               newTimes[place] = bestLevelTimesMs[timeTrialLevelIndex * BEST_TIMES_PER_STAGE + oldPlace];
+               oldPlace++;
+            }
+         }
+
+         for (int i = 0; i < BEST_TIMES_PER_STAGE; i++) {
+            bestLevelTimesMs[timeTrialLevelIndex * BEST_TIMES_PER_STAGE + i] = newTimes[i];
+         }
+
+         return newPlace;
+      }
+   }
+
+   /** Returns the zone (stage selection tab) of a level index. */
+   private static int getStageGroupForLevel(int level) {
+      int group = 0;
+      int remaining = level;
+
+      for (int i = 0; i < 3; i++) {
+         if ((remaining -= stageGroupTextIds[i].length) >= 0) {
+             group++;
+         } else {
+            return group;
+         }
+
+      }
+
+      return 3;
+   }
+
+   /** Returns the row of a level index within the selected zone. */
+   private static int getLevelRowInSelectedGroup(int level) {
+      int row = level;
+
+      for (int group = 0; group < selectedStageGroup; group++) {
+         row -= stageGroupTextIds[group].length;
+      }
+
+      return row;
+   }
+
+   /**
+    * Runs one phase of the emerald reward screen (STATE_EMERALD_REWARD): reveals each emerald
+    * the stage
+    * awards and moves it to its slot (see the REWARD_ states), then shows that a time attack stage
+    * was unlocked.
+    */
+   private void runRewardDisplayPhase(int phase) {
+      try {
+         if (phase == PHASE_ENTER) {
+            ensureTitleBackgroundLoaded();
+            setSoftKeyLabels(-1, TEXT_NEXT, false);
+            if (rewardDisplayActor == null) {
+               rewardDisplayActor = new Actor();
+               GameLib.openPack("/7");
+               rewardDisplayActor.sprite = loadSpriteFromPack(6, 511, true, true);
+               GameLib.closePack();
+            }
+
+            rewardDisplayState = REWARD_NEXT;
+            screenDirty = true;
+         }
+
+         if (phase == PHASE_EXIT) {
+            rewardDisplayActor = null;
+         }
+
+         if (phase == PHASE_UPDATE) {
+            if (isKeyMaskActive(KEYMASK_SOFT_LEFT, false) && rewardDisplayState != REWARD_DONE && rewardDisplayState != REWARD_UNLOCK_MESSAGE) {
+               for (int i = 0; i < levelRewardAnimationIds[levelIndex].length; i++) {
+                  if ((unlockedRewardBits >> (levelRewardAnimationIds[levelIndex][i] - 17 >> 1) & 1) == 0) {
+                     unlockedRewardBits = unlockedRewardBits | 1 << (levelRewardAnimationIds[levelIndex][i] - 17 >> 1);
+                  }
+               }
+
+               rewardDisplayState = REWARD_DONE;
+               return;
+            }
+
+            if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false) && rightSoftKeyTextId != -1) {
+               requestedLoadKind = LOAD_UNLOAD_LEVEL;
+               deferredGameState = STATE_MAIN_MENU;
+               requestGameState(STATE_LOADING);
+               titleBackgroundSprite = null;
+               restartMenuMusic = 1;
+               if (!timeTrialMode && levelIndex == highestUnlockedLevel && highestUnlockedLevel < LAST_LEVEL_INDEX) {
+                  highestUnlockedLevel++;
+                  saveProgressRecord();
+               }
+            }
+
+            int slot;
+            switch(rewardDisplayState) {
+                case 3:
+                    for (int i2 = 0; i2 < levelRewardAnimationIds[levelIndex].length; i2++) {
+                        if ((unlockedRewardBits >> (levelRewardAnimationIds[levelIndex][i2] - 17 >> 1) & 1) == 0) {
+                            rewardDisplayState = REWARD_REVEAL;
+                            rewardDisplayActor.setAnim(levelRewardAnimationIds[levelIndex][i2] + 1, 0);
+                            rewardRevealAnimationId = levelRewardAnimationIds[levelIndex][i2] + 1;
+                            return;
+                        }
+                    }
+                    rewardDisplayState = REWARD_DONE;
+                    break;
+                case 0:
+                    if (rewardDisplayActor.getClampedAFrame() == rewardDisplayActor.getAFrameCount() - 1) {
+                        rewardDisplayActor.setAnim(rewardRevealAnimationId, 0);
+                        rewardDisplayState = REWARD_TO_SLOT;
+                        for (slot = 0; slot < rewardSlotAnimationIds.length; slot++) {
+                            rewardSlotX = 28 + slot * 20;
+                            if (rewardSlotAnimationIds[slot] == rewardRevealAnimationId) {
+                                break;
+                            }
+                        }
+                    }
+                    break;
+                case 1:
+                    if (rewardDisplayActor.getClampedAFrame() == rewardDisplayActor.getAFrameCount() - 1) {
+                        unlockedRewardBits = unlockedRewardBits | 1 << (rewardRevealAnimationId - 1 - 17 >> 1);
+                        rewardDisplayState = REWARD_NEXT;
+                    }
+                    break;
+                case 2:
+                    if (isKeyMaskActive(KEYMASK_SOFT_LEFT, false)) {
+                        rewardDisplayState = REWARD_UNLOCK_MESSAGE;
+                        setSoftKeyLabels(-1, TEXT_NEXT, false);
+                    }
+                    break;
+                case 4:
+                    if (isKeyMaskActive(KEYMASK_SOFT_LEFT, false)) {
+                        this.advanceStageRoute();
+                    }
+                }
+
+            rewardDisplayActor.advanceAnimation(GameLib.frameDeltaMs);
+            updateMenuTransition(true);
+         }
+
+         if (phase == PHASE_DRAW) {
+            drawMenuBackground();
+            setRgbColor(COLOR_PANEL);
+            fillClippedRect(0, 58, GameLib.getScreenWidth(), 125);
+            menuSprites.paintAFrame(GameLib.graphics, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            menuSprites.paintAFrame(GameLib.graphics, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 0, 0, 0);
+            fontSprites[0].setPalette(4);
+            fontSprites[0].drawString(GameLib.graphics, GameLib.getText(TEXT_GOT_EMERALD).toUpperCase(), GameLib.getScreenWidth() >> 1, 65, 3);
+            if (rewardDisplayState != REWARD_UNLOCK_MESSAGE) {
+               for (int slot2 = 0; slot2 < rewardSlotAnimationIds.length; slot2++) {
+                  int slotX = 28 + slot2 * 20;
+                  if ((unlockedRewardBits >> slot2 & 1) == 0) {
+                     rewardDisplayActor.sprite.paintAFrame(GameLib.graphics, 31, 0, slotX, 146, 0, 0, 0);
+                  } else {
+                     rewardDisplayActor.sprite.paintAFrame(GameLib.graphics, rewardSlotAnimationIds[slot2], 0, slotX, 146, 0, 0, 0);
+                  }
+               }
+            }
+
+            if (rewardDisplayState == REWARD_REVEAL) {
+               rewardDisplayActor.setPosition(GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1);
+               rewardDisplayActor.paint();
+            } else if (rewardDisplayState == REWARD_TO_SLOT) {
+               rewardDisplayActor.setPosition(rewardSlotX, 146);
+               rewardDisplayActor.paint();
+            } else if (rewardDisplayState == REWARD_DONE) {
+               fontSprites[0].drawString(
+                  GameLib.graphics, GameLib.getText(TEXT_EMERALD_CONGRATULATIONS).toUpperCase(), GameLib.getScreenWidth() >> 1, (GameLib.getScreenHeight() >> 1) - 10, 3
+               );
+            } else if (rewardDisplayState == REWARD_UNLOCK_MESSAGE) {
+               fontSprites[0].drawString(GameLib.graphics, GameLib.getText(TEXT_TIME_ATTACK_UNLOCKED).toUpperCase(), GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() >> 1, 3);
+            }
+         }
+      } catch (Exception e) { e.printStackTrace(); } // one line: see the note above saveProgressRecord
+   }
+
+   /** Creates the game canvas, sets the key repeat mapping and starts in STATE_STARTUP. */
+   Game(Object midletObject, Object displayObject) {
+      super(midletObject, displayObject);
+      int[] unusedTable = new int[]{167, 168, 169, 170, 242, 243, 244, 245};
+      this.showAlternateAboutText = false;
+      this.newTimeRankIndex = -1;
+      this.unusedInstanceFlag = false;
+      GameLib.setKeyMapping(false, 50, 8);
+      GameLib.setKeyMapping(false, 52, 10);
+      GameLib.setKeyMapping(false, 54, 12);
+      GameLib.setKeyMapping(false, 56, 14);
+      GameLib.setKeyMapping(false, 53, 11);
+      unusedDisplay = Display.getDisplay(GloftSOUN.instance);
+      pendingGameState = -1;
+      stateChangePending = false;
+      stateEntryPending = true;
+      frameCounter = 0;
+      stateElapsedMs = 0;
+      gameState = STATE_STARTUP;
+   }
+
+   /** Called by GameLib once per frame. */
+   final void onFrame() {
+      this.runFrame();
+   }
+
+   /**
+    * Clips drawing to a full-height band of the given width centered on the screen.
+    * MATCHING AID (not original code): the int result, always 0, which the caller ignores.
+    * Gameloft's optimizer left a pushed-and-popped constant 0 right after this clip, but our
+    * ProGuard replay would delete a plain unused constant; returning it from this method keeps it,
+    * so the bytecode matches. Behavior is unaffected and the optimizer removes the call.
+    */
+   private static int clipToCenteredWidth(int width) {
+      GameLib.setClip(GameLib.getScreenWidth() - width >> 1, 0, width, GameLib.getScreenHeight());
+      return 0;
+   }
+
+   /**
+    * Runs one frame: input, the state machine, dialogs and frame pacing. Inlined by the
+    * original's optimizer.
+    */
+   private void runFrame() {
+      // Key snapshot: new presses since last frame, then everything held.
+      keysNewlyPressed = ~keysDown & rawKeyMask;
+      keysDown = rawKeyMask;
+      // Level play: the action key turns the cutscene dialog's page; a task may block keys.
+      if (gameState == STATE_LEVEL) {
+         if (taskDialogWaiting && taskRunning && (taskDialogActorFrames >= 16 || taskDialogActor == null) && isKeyMaskActive(KEYS_ACTION, false)) {
+            if (++taskDialogPage >= taskDialogPageCount) {
+               taskWaitFrames = 0;
+               taskDialogWaiting = false;
+               taskDialogVisible = false;
+            }
+
+            rawKeyMask &= ~KEYS_ACTION;
+         }
+
+         if (Player.disabledKeyFramesRemaining > 0) {
+            Player.disabledKeyFramesRemaining--;
+         }
+
+         if (Player.disabledKeyFramesRemaining != 0) {
+            keysDown = keysDown & ~Player.disabledKeyMask;
+            keysNewlyPressed = keysNewlyPressed & ~Player.disabledKeyMask;
+         }
+      }
+
+      // First frame of a new state.
+      if (stateEntryPending) {
+         stateEntryPending = false;
+         frameCounter = 0;
+         stateElapsedMs = 0;
+         this.runStatePhase(PHASE_ENTER);
+      }
+
+      // A dialog is open: it takes the keys, and is drawn over the state's own drawing.
+      if (dialogVisible) {
+         if (dialogKind == 1 && !dialogResultPending && (isKeyMaskActive(KEYS_DOWN, false) || isKeyMaskActive(KEYS_UP, false))) {
+            dialogSelection = (dialogSelection + 1) % 2;
+            screenDirty = true;
+         }
+
+         if (isKeyMaskActive(KEYS_SELECT, false)) {
+            pendingMenuAction = MENU_ACTION_CLOSE_DIALOG;
+            dialogResultPending = true;
+         }
+
+         if (dialogKind == 1 && dialogAllowsCancel && isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+            dialogResultPending = true;
+            pendingMenuAction = MENU_ACTION_CLOSE_DIALOG;
+            dialogSelection = 2;
+         }
+
+         if (GameLib.justResumed) {
+            dialogSelection = 0;
+            screenDirty = true;
+         }
+
+         updateMenuTransition(true);
+         if (screenDirty) {
+            this.runStatePhase(PHASE_DRAW);
+            screenDirty = false;
+            if (dialogVisible) {
+               Graphics g = GameLib.graphics;
+               clipToCenteredWidth(GameLib.getScreenWidth());
+               // Dialog panel: kind 0 is a message, kind 1 a yes/no question.
+               int panelHeight = dialogTextHeight + 32;
+               if (dialogKind == 0) {
+                  setRgbColor(COLOR_PANEL);
+                  fillClippedRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
+                  GameLib.setColor(COLOR_PANEL);
+                  GameLib.drawRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
+                  fontSprites[0].drawMultilineString(g, currentWrappedText, GameLib.getScreenWidth() >> 1, 110, 3);
+               } else if (dialogKind == 1) {
+                  panelHeight += 92;
+                  setRgbColor(COLOR_PANEL);
+                  fillClippedRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
+                  GameLib.setColor(COLOR_PANEL);
+                  GameLib.drawRect(0, 110 - (panelHeight >> 1), 176, panelHeight);
+                  menuSprites.paintAFrame(g, 2, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenWidth() + 12 >> 1, 0, 0, 0);
+                  menuSprites.paintAFrame(g, 3, 0, GameLib.getScreenWidth() >> 1, GameLib.getScreenWidth() + 12 >> 1, 0, 0, 0);
+                  fontSprites[0].setPalette(4);
+                  int textY = 110 - (panelHeight >> 1) + 16 + (dialogTextHeight >> 1);
+                  fontSprites[0].drawMultilineString(g, currentWrappedText, GameLib.getScreenWidth() >> 1, textY + 10, 17);
+                  int buttonY = textY + ((dialogTextHeight >> 1) + 16 + 30 - 10);
+                  fontSprites[0].measureText(GameLib.getText(TEXT_YES).toUpperCase());
+                  byte yesPressedFrame = 0;
+                  byte noPressedFrame = 0;
+                  if (pendingMenuAction == MENU_ACTION_CLOSE_DIALOG && frameCounter % 2 == 1) {
+                     if (dialogSelection == 1) {
+                        yesPressedFrame = 1;
+                     } else {
+                        noPressedFrame = 1;
+                     }
+                  }
+
+                  menuSprites.paintAFrame(g, dialogSelection == 1 ? 15 : 16, yesPressedFrame, GameLib.getScreenWidth() >> 1, buttonY, 0, 0, 0);
+                  fontSprites[0].setPalette(dialogSelection == 1 ? 1 : 0);
+                  fontSprites[0].drawString(g, GameLib.getText(TEXT_YES).toUpperCase(), GameLib.getScreenWidth() >> 1, buttonY + 1, 3);
+                  buttonY += 30;
+                  menuSprites.paintAFrame(g, dialogSelection == 0 ? 15 : 16, noPressedFrame, GameLib.getScreenWidth() >> 1, buttonY, 0, 0, 0);
+                  fontSprites[0].setPalette(dialogSelection == 0 ? 1 : 0);
+                  fontSprites[0].drawString(g, GameLib.getText(TEXT_NO).toUpperCase(), GameLib.getScreenWidth() >> 1, buttonY + 1, 3);
+               }
+
+               if (gameState == STATE_PAUSE_MENU || gameState == STATE_LEVEL_FAILED) {
+                  GameLib.graphics.setColor(0);
+                  GameLib.fillRect(0, GameLib.getScreenHeight() - 16, GameLib.getScreenWidth(), 16);
+                  GameLib.fillRect(0, 0, GameLib.getScreenWidth(), 16);
+               }
+
+               // Draw the dialog's soft keys, then restore the state's own labels.
+               Graphics g2 = GameLib.graphics;
+               int savedLeftTextId = leftSoftKeyTextId;
+               int savedRightTextId = rightSoftKeyTextId;
+               boolean savedSoftKeyFlag = preservedSoftKeyLabelFlag;
+               if (dialogKind == 1) {
+                  if (dialogAllowsCancel) {
+                     setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, true);
+                  } else {
+                     setSoftKeyLabels(-1, TEXT_SELECT, true);
+                  }
+               } else {
+                  setSoftKeyLabels(-1, TEXT_OK, true);
+               }
+
+               drawSoftKeyLabels(g2);
+               setSoftKeyLabels(savedRightTextId, savedLeftTextId, savedSoftKeyFlag);
+            }
+         }
+
+         if (!dialogVisible) {
+            keysDown = 0;
+            keysNewlyPressed = 0;
+            rawKeyMask = 0;
+            this.runStatePhase(PHASE_UPDATE);
+         }
+      } else {
+         this.runStatePhase(PHASE_UPDATE);
+         if (!dialogVisible) {
+            this.runStatePhase(PHASE_DRAW);
+            drawSoftKeyLabels(GameLib.graphics);
+         }
+      }
+
+      // Requested state change: run the old state's exit phase, enter the new state next frame.
+      if (stateChangePending) {
+         this.runStatePhase(PHASE_EXIT);
+         stateChangePending = false;
+         stateEntryPending = true;
+         gameState = pendingGameState;
+         pendingGameState = -1;
+      }
+
+      frameCounter++;
+      stateElapsedMs = stateElapsedMs + GameLib.frameDeltaMs;
+
+      try {
+         // Restart looping music once its length has passed.
+         Entity.updateSound();
+         if (musicLoopStartMs != -1L && System.currentTimeMillis() - musicLoopStartMs > musicDurationSeconds[currentSoundId] * 1000) {
+            releasePrimarySound(CHANNEL_MUSIC);
+            Thread.currentThread();
+            Thread.sleep(10L);
+            playGameSound(0, currentSoundId, true);
+         }
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+
+      if (releasedBeforeFrameMask != 0) {
+         rawKeyMask = 0;
+      }
+
+      releasedBeforeFrameMask = 0;
+   }
+
+   /** Fills the 64 level sprite slots with empty sprites. */
+   private static void initializeSpriteSlots() {
+      int i;
+      if (sprites == null) {
+         sprites = new Sprite[64];
+
+         for (i = 0; i < sprites.length; i++) {
+            sprites[i] = new Sprite();
+         }
+      } else {
+         for (i = 0; i < sprites.length; i++) {
+            sprites[i] = null;
+            sprites[i] = new Sprite();
+         }
+      }
+   }
+
+   /**
+    * Frees the level: actor tables, level sprites, tile layers and actor statics, and clears
+    * the score.
+    */
+   private static void releaseLevelResources() {
+      clearActorTables();
+      Sprite.clearImageCachePool1(1);
+      tilesetSprites = null;
+      sprites = null;
+      Entity.clearLayer(0);
+      Entity.clearLayer(1);
+      Actor.clearStaticActors();
+      Player.resetPlayerStatics();
+      clearActiveCameraRegion();
+      elapsedTimeScore = 0;
+      actorInteractionScore = 0;
+      collectedItemScore = 0;
+      scoredRewardPickupCount = 0;
+      scoredEnemyDefeatCount = 0;
+      totalStageScore = 0;
+      pausePlayerMeterDrain = false;
+      hudBackgroundDirty = true;
+      hudValuesDirty = true;
+   }
+
+   /** Loads the title background sprite if it is not loaded. */
+   private static void ensureTitleBackgroundLoaded() {
+      if (titleBackgroundSprite == null) {
+         GameLib.openPack("/5");
+         titleBackgroundSprite = loadSpriteFromPack(1, 3, true, true);
+         GameLib.closePack();
+      }
+   }
+
+   /** Draws the title background, or black when it is not loaded or a menu load is running. */
+   private static void drawMenuBackground() {
+      if (titleBackgroundSprite != null && requestedLoadKind != LOAD_MENU) {
+         titleBackgroundSprite.paintAFrame(GameLib.graphics, 1, 0, 88, 110, 0, 0, 0);
+         return;
+      } else {
+         GameLib.setColor(0);
+         GameLib.fillRect(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
+      }
+   }
+
+   /** Runs one step of LOAD_UNLOAD_LEVEL (the step number is in screenStepOrScrollY). */
+   private static void unloadLevelStep() {
+      if (screenStepOrScrollY == 1) {
+         levelActorData = null;
+         stopLevelTask();
+         levelTaskData = null;
+         savedPlayerState = null;
+         removedActorIdCount = 0;
+         savedCameraState = null;
+         return;
+      } else if (screenStepOrScrollY == 2) {
+         releaseLevelResources();
+         return;
+      } else if (screenStepOrScrollY == 3) {
+         initializeSpriteSlots();
+         return;
+      } else {
+         if (screenStepOrScrollY == 4) {
+            Entity.clearLayer(0);
+            Entity.clearLayer(1);
+            tilesetSprites = null;
+         }
+      }
+   }
+
+   /** Runs every level unload step at once (used before a level load). */
+   private static void unloadAllLevelSteps() {
+      for (screenStepOrScrollY = 0; screenStepOrScrollY <= 10; screenStepOrScrollY++) {
+         unloadLevelStep();
+      }
+
+      screenStepOrScrollY = 0;
+   }
+
+   /** Tells whether a stage is a day stage with tileset 0. */
+   private static boolean isBaseTilesetStageZero(int stage) {
+      if ((stageTypeFlags[stage] & STAGE_TILESET_MASK) == 0 && !isWerehogStage(stage)) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /**
+    * Tells whether a stage is a boss stage with tileset 1 (bit 1 of the tileset index; 3 would
+    * match too).
+    */
+   private static boolean hasStageFlag1And512(int stage) {
+      if ((stageTypeFlags[stage] & 1) != 0 && isBossStage(stage)) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /** Tells whether a stage is a Werehog (night) stage. */
+   static boolean isWerehogStage(int stage) {
+      if ((stageTypeFlags[stage] & STAGE_FLAG_WEREHOG) != 0) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /**
+    * Tells whether a stage uses tileset 1 (low byte of its stageTypeFlags is 1). Werehog and boss
+    * stages are not excluded; loadLevelMusic tests those first.
+    */
+   private static boolean isTilesetStageOne(int stage) {
+      if ((stageTypeFlags[stage] & STAGE_TILESET_MASK) == 1) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /**
+    * Tells whether a stage uses tileset 2 (low byte of its stageTypeFlags is 2). Werehog and boss
+    * stages are not excluded (the Werehog stage STAGE_FLAG_WEREHOG | 2 matches); loadLevelMusic
+    * tests those first.
+    */
+   private static boolean isTilesetStageTwo(int stage) {
+      if ((stageTypeFlags[stage] & STAGE_TILESET_MASK) == 2) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /** Tells whether a stage uses tileset 3. Inlined by the original's optimizer. */
+   private static boolean isTilesetStageThree(int stage) {
+      if ((stageTypeFlags[stage] & STAGE_TILESET_MASK) == 3) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /** Tells whether a stage is a boss stage. */
+   static boolean isBossStage(int stage) {
+      if ((stageTypeFlags[stage] & STAGE_FLAG_BOSS) != 0) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /**
+    * Tells whether a stage is a boss stage with tileset 2 (bit 2 of the tileset index; 3 would
+    * match too).
+    */
+   static boolean hasStageFlag2And512(int stage) {
+      if ((stageTypeFlags[stage] & 2) != 0 && (stageTypeFlags[stage] & STAGE_FLAG_BOSS) != 0) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /** Unloads every level music track. Inlined by the original's optimizer. */
+   private static void unloadLevelMusic() {
+      for (int sound = 0; sound < SOUND_COUNT; sound++) {
+         if (sound == MUSIC_TILESET0 || sound == MUSIC_WEREHOG || sound == MUSIC_BOSS_TILESET1 || sound == MUSIC_BOSS_TILESET2 || sound == MUSIC_TILESET1 || sound == MUSIC_TILESET2 || sound == SOUND_NONE) {
+            try {
+               Entity.unloadSound(sound);
+            } catch (Exception e) {
+               e.printStackTrace();
+            }
+         }
+      }
+   }
+
+   /**
+    * Loads the current stage's music track from the open sound pack. Inlined by the original's
+    * optimizer.
+    */
+   private static void loadLevelMusic() {
+      try {
+         if (isBaseTilesetStageZero(levelIndex)) {
+            Entity.loadSound("/3", MUSIC_TILESET0);
+         } else if (isWerehogStage(levelIndex)) {
+            Entity.loadSound("/3", MUSIC_WEREHOG);
+         } else if (hasStageFlag1And512(levelIndex)) {
+            Entity.loadSound("/3", MUSIC_BOSS_TILESET1);
+         } else if (hasStageFlag2And512(levelIndex)) {
+            Entity.loadSound("/3", MUSIC_BOSS_TILESET2);
+         } else if (isTilesetStageOne(levelIndex)) {
+            Entity.loadSound("/3", MUSIC_TILESET1);
+         } else if (isTilesetStageTwo(levelIndex)) {
+            Entity.loadSound("/3", MUSIC_TILESET2);
+         }
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+   }
+
+   /**
+    * Runs one step of LOAD_LEVEL (the step number, 0 to 99, is in screenStepOrScrollY). Steps
+    * without
+    * a case do nothing. Order: sprite slots (1), music (2), level pack: actors, paths and tasks
+    * (7 to 12), sprite pack: one sprite per step (13, 20 to 84), tileset pack (87 to 91), level
+    * pack:
+    * tile layers and collision (92 to 95), then the camera, checkpoint and HUD (98, 99).
+    */
+   private void loadLevelStep() {
+      if (screenStepOrScrollY == 1) {
+         initializeSpriteSlots();
+         requiredSpriteMask = 34361835528L;
+         if (!timeTrialMode && highestUnlockedLevel < levelIndex) {
+            highestUnlockedLevel = levelIndex;
+         }
+
+         saveProgressRecord();
+         Sprite.clearImageCachePool1(1);
+         if (isWerehogStage(levelIndex)) {
+            Sprite.createImageCachePool(1, 25);
+            return;
+         } else {
+            Sprite.createImageCachePool(1, 50);
+            return;
+         }
+      } else if (screenStepOrScrollY == 2) {
+         GameLib.openPack("/3");
+         unloadLevelMusic();
+         loadLevelMusic();
+         GameLib.closePack();
+         return;
+      } else if (screenStepOrScrollY == 7) {
+         loadStatusText = "OPEN Level PACK --";
+         GameLib.openPack("/" + (levelPackBaseId + levelIndex));
+         Actor.pathCount = 0;
+         return;
+      } else if (screenStepOrScrollY == 10) {
+         parseLevelActorData(levelActorData = GameLib.readPackEntry(8));
+         buildPathSegments();
+         return;
+      } else if (screenStepOrScrollY == 11) {
+         levelTaskData = GameLib.readPackEntry(9);
+         return;
+      } else if (screenStepOrScrollY == 12) {
+         loadStatusText = "CLOSE Level PACK --";
+         GameLib.closePack();
+         return;
+      } else if (screenStepOrScrollY == 13) {
+         loadStatusText = "OPEN SPRITES PACK --";
+         GameLib.openPack("/7");
+         spriteLoadIndex = 0;
+         return;
+      } else if (screenStepOrScrollY >= 20 && screenStepOrScrollY < 84) {
+         loadStatusText = "SPRITES --" + spriteLoadIndex;
+         if ((requiredSpriteMask & 1L << spriteLoadIndex) != 0L && spriteLoadIndex < 42) {
+            if (spriteLoadIndex == 0 || spriteLoadIndex == 6 || spriteLoadIndex == 4 || spriteLoadIndex == 7 || spriteLoadIndex == 19) {
+               sprites[spriteLoadIndex] = loadSpriteFromPackInto(sprites[spriteLoadIndex], spriteLoadIndex, 1, true, true);
+            } else if (spriteLoadIndex == 12) {
+               sprites[spriteLoadIndex] = loadSpriteFromPackInto(sprites[spriteLoadIndex], spriteLoadIndex, 3, true, true);
+            } else if (spriteLoadIndex == 14) {
+               sprites[spriteLoadIndex] = loadSpriteFromPackInto(sprites[spriteLoadIndex], spriteLoadIndex, 15, true, true);
+            } else if (spriteLoadIndex == 13) {
+               sprites[spriteLoadIndex] = loadSpriteFromPack(sprites[spriteLoadIndex], spriteLoadIndex, 1, false, false);
+            } else if (spriteLoadIndex != 24) {
+               if (spriteLoadIndex == 1
+                  || spriteLoadIndex == 11
+                  || spriteLoadIndex == 23
+                  || spriteLoadIndex == 31
+                  || spriteLoadIndex == 32
+                  || spriteLoadIndex == 33) {
+                  sprites[spriteLoadIndex] = loadSpriteFromPackInto(
+                     sprites[spriteLoadIndex], spriteLoadIndex, isWerehogStage(levelIndex) ? 2 : 1, false, false
+                  );
+                  sprites[spriteLoadIndex].setPalette(isWerehogStage(levelIndex) ? 1 : 0);
+               } else if (spriteLoadIndex == 4) {
+                  if (isWerehogStage(levelIndex)) {
+                     sprites[spriteLoadIndex] = loadSpriteFromPackInto(sprites[spriteLoadIndex], spriteLoadIndex, 1, false, false);
+                  } else {
+                     sprites[spriteLoadIndex] = loadSpriteFromPackInto(sprites[spriteLoadIndex], spriteLoadIndex, 1, false, false);
+                  }
+               } else if (spriteLoadIndex == 15) {
+                  sprites[spriteLoadIndex] = loadSpriteFromPackInto(sprites[spriteLoadIndex], spriteLoadIndex, 3, false, false);
+               } else {
+                  sprites[spriteLoadIndex] = loadSpriteFromPackInto(sprites[spriteLoadIndex], spriteLoadIndex, 1, false, false);
+               }
+            }
+         } else {
+            sprites[spriteLoadIndex] = null;
+         }
+
+         spriteLoadIndex++;
+         return;
+      } else if (screenStepOrScrollY == 84) {
+         loadStatusText = "CLOSE SPRITES PACK --";
+         GameLib.closePack();
+         return;
+      } else if (screenStepOrScrollY == 98) {
+         updateFollowCamera(true);
+         pausePlayerMeterDrain = false;
+         hudBackgroundDirty = true;
+         hudValuesDirty = true;
+         taskDialogVisible = false;
+         letterboxState = 0;
+         sortActorParamsByX(0);
+         return;
+      } else if (screenStepOrScrollY == 99) {
+         cameraLeadX = 0;
+         levelElapsedMs = 0L;
+         Player.clearInputBlock();
+         saveCheckpointState();
+         levelDrawWarmupCounter = 0;
+         return;
+      } else if (screenStepOrScrollY == 87) {
+         (tilesetSprites = new Sprite[2])[1] = new Sprite();
+         tilesetSprites[0] = new Sprite();
+         return;
+      } else if (screenStepOrScrollY == 88) {
+         loadStatusText = "Open TileSet PACK --";
+         int stage = levelIndex;
+         int tileset = stageTypeFlags[stage] & STAGE_TILESET_MASK;
+         GameLib.openPack("/" + (tilesetPackBaseId + tileset));
+         return;
+      } else {
+         if (screenStepOrScrollY != 89) {
+            if (screenStepOrScrollY == 90) {
+               tilesetSprites[1] = loadSpriteFromPack(1, isWerehogStage(levelIndex) ? 2 : 1, true, true);
+               tilesetSprites[1].setPalette(isWerehogStage(levelIndex) ? 1 : 0);
+               tilesetSprites[0] = loadSpriteFromPack(0, isWerehogStage(levelIndex) ? 2 : 1, true, true);
+               tilesetSprites[0].setPalette(isWerehogStage(levelIndex) ? 1 : 0);
+               return;
+            }
+
+            if (screenStepOrScrollY == 91) {
+               loadStatusText = "Close TileSet PACK --";
+               GameLib.closePack();
+               return;
+            }
+
+            if (screenStepOrScrollY == 92) {
+               loadStatusText = "OPEN Level PACK --";
+               GameLib.openPack("/" + (levelPackBaseId + levelIndex));
+               return;
+            }
+
+            if (screenStepOrScrollY == 93) {
+               viewWidth = GameLib.getScreenWidth();
+               viewHeight = GameLib.getScreenHeight() - 32;
+               viewOffsetY = 16;
+               tileLayerEntities = new Entity[3];
+               Entity.initTilemap(viewWidth, viewHeight, 16, 16);
+               (layerEntryPayloads = new byte[6][])[0] = GameLib.readPackEntry(0);
+               layerEntryPayloads[1] = GameLib.readPackEntry(1);
+               layerEntryPayloads[2] = GameLib.readPackEntry(2);
+               layerEntryPayloads[3] = GameLib.readPackEntry(3);
+               layerEntryPayloads[4] = GameLib.readPackEntry(4);
+               layerEntryPayloads[5] = GameLib.readPackEntry(5);
+               collisionTileData = GameLib.readPackEntry(7);
+               return;
+            }
+
+            if (screenStepOrScrollY == 94) {
+               GameLib.closePack();
+               GameLib.gc();
+               return;
+            }
+
+            if (screenStepOrScrollY == 95) {
+               tileLayerEntities[0] = new Entity();
+               Entity.loadLayer(0, layerEntryPayloads[0], layerEntryPayloads[1], layerEntryPayloads[2], tilesetSprites[0], 0, 16, 1, 1);
+               Entity.setLayerScroll(0, 0, 0);
+               tileLayerEntities[1] = new Entity();
+               Entity.loadLayer(1, layerEntryPayloads[3], layerEntryPayloads[4], layerEntryPayloads[5], tilesetSprites[1], 0, 16, 0, 0);
+               Entity.setLayerScroll(1, 0, 0);
+               mapWidthTiles = Entity.getLayerWidth(1) / 16;
+               layerHeightTiles = Entity.getLayerHeight(1) / 16;
+               cameraMaxX = (mapWidthTiles << 4) - viewWidth;
+               cameraMaxY = (layerHeightTiles << 4) - viewHeight;
+               layerEntryPayloads = null;
+               return;
+            }
+
+            if (screenStepOrScrollY == 97) {
+               loadStatusText = "CLOSE Level PACK --";
+               return;
+            }
+
+            loadStatusText = "load Idle";
+         }
+      }
+   }
+
+   /** Adds an actor to the level actor list (at most 40). */
+   static void addLevelActor(Actor actor) {
+      if (levelActorCount < 40) {
+         levelActors[levelActorCount] = actor;
+         usedActorSlot[actor.poolIndex] = (byte)levelActorCount;
+         levelActorCount++;
+         return;
+      } else {
+         System.out.println("Actors number overstep MAX_LEVEL_ACTOR!");
+      }
+   }
+
+   /** Adds an actor to this frame's update list (at most 29). */
+   private static void addActiveActor(Actor actor) {
+      if (activeActorCount < 29) {
+         activeActors[activeActorCount] = actor;
+         activeActorCount++;
+         return;
+      } else {
+         System.out.println("Active Actors number overstep MAX_ACTIVE_ACTOR!");
+      }
+   }
+
+   /**
+    * Removes an actor for good: remembers its id, marks its record RECORD_REMOVED so it is not
+    * created
+    * again, removes it from the level list and frees a dynamic record. Called when an enemy is
+    * destroyed or an item collected.
+    */
+   static void removeActorPermanently(Actor actor) {
+      if (actor == null) {
+         return;
+      }
+      if (actor.uniqueId != -1 && removedActorIdCount < removedActorIds.length) {
+         removedActorIds[removedActorIdCount++] = (short)actor.uniqueId;
+      }
+
+      short[][] records = levelActorParams;
+      if (actor.uniqueId > DYNAMIC_ID_BASE) {
+         records = dynamicActorParams;
+      }
+
+      actor.drawFlags |= DRAW_FLAG_REMOVED;
+      if (actor.dynamicSlot != -1 && records[actor.dynamicSlot] != null) {
+         records[actor.dynamicSlot][0] |= RECORD_REMOVED;
+      }
+
+      removeLevelActor(actor);
+      if (actor.uniqueId > DYNAMIC_ID_BASE) {
+         if (actor.dynamicSlot != -1) {
+            records[actor.dynamicSlot] = null;
+         }
+
+         dynamicActorCount--;
+      }
+
+      if (actor.type == 40 && actor.state == 1 && activeCameraRegionActor == actor) {
+         activeCameraRegionActor.state = 0;
+         activeCameraRegionActor = null;
+         actor.resetCameraBounds();
+      }
+   }
+
+   /**
+    * Removes an actor from the level list and frees its pool slot. Its record loses
+    * RECORD_SPAWNED, so
+    * the actor is created again when the player comes back near it.
+    */
+   private static void removeLevelActor(Actor actor) {
+      if (actor == null) {
+         return;
+      }
+      short[][] records = levelActorParams;
+      if (actor.uniqueId > DYNAMIC_ID_BASE) {
+         records = dynamicActorParams;
+      }
+
+      byte listIndex;
+      if ((listIndex = usedActorSlot[actor.poolIndex]) < 0) {
+         return;
+      }
+      levelActors[listIndex] = levelActors[levelActorCount - 1];
+      if (actor.dynamicSlot != -1 && records[actor.dynamicSlot] != null) {
+         records[actor.dynamicSlot][0] &= ~RECORD_SPAWNED;
+      }
+
+      usedActorSlot[levelActors[listIndex].poolIndex] = listIndex;
+      usedActorSlot[actor.poolIndex] = -1;
+      levelActors[levelActorCount - 1] = null;
+      levelActorCount--;
+      if (actor == Actor.bossActor) {
+         Actor.bossActor = null;
+      }
+
+      if (actor == Actor.bossAuxiliaryActor) {
+         Actor.bossAuxiliaryActor = null;
+      }
+   }
+
+   /**
+    * Removes the level actors that are more than a screen width (plus 16 pixels) away from the
+    * player
+    * horizontally, except the boss, camera regions and other actors that must stay.
+    */
+   private static void cullDistantActors() {
+      int count = levelActorCount;
+
+      for (int i = 0; i < count; i++) {
+         if (i >= levelActorCount) {
+            levelActors[i] = null;
+         } else {
+            Actor actor;
+            if ((actor = levelActors[i]) == null) {
+               System.out.println(" error ");
+            }
+
+            if (actor != activeCameraRegionActor
+               && actor != Actor.bossActor
+               && actor != Actor.bossAuxiliaryActor
+               && actor != Actor.playerLinkActor
+               && actor != Actor.encounterZoneActor
+               && actor.type != 60
+               && actor.type != 58
+               && actor.type != 55
+               && actor.type != 59
+               && actor.type != 1073741824
+               && actor.type != 49
+               && (actor.type != 37 || actor.params[2] != 3)
+               && (actor.type != 65543 || actor.params[2] != 1)
+               && (actor.type != 45 || actor.stateFrameCounter <= 0)) {
+               if (Actor.bossSpawnedHazards != null) {
+                  boolean isSpawnedType58 = false;
+
+                  for (int j = 0; j < Actor.bossSpawnedHazards.length; j++) {
+                     if (actor == Actor.bossSpawnedHazards[j]) {
+                        isSpawnedType58 = true;
+                        break;
+                     }
+                  }
+
+                  if (isSpawnedType58) {
+                     continue;
+                  }
+               }
+
+               int actorX = actor.xFixed;
+               if (Actor.player.xFixed - actorX > viewWidth + 16 << 8 || Actor.player.xFixed - actorX < -(viewWidth + 16 << 8)) {
+                  removeLevelActor(actor);
+               }
+            }
+         }
+      }
+   }
+
+   /**
+    * Reads the level's actor records (level pack entry 8) into levelActorParams and creates the
+    * actor
+    * pool. Each record is a count byte and that many little-endian shorts, stored from index 2
+    * (index
+    * 0 holds the RECORD_ flags, 1 the unique id). The player and path records are spawned at once,
+    * camera regions go to regionActorParams, and repeated items (kind 6) are expanded into copies.
+    */
+   private static void parseLevelActorData(byte[] data) {
+      try {
+         levelActors = new Actor[50];
+         actorPool = new Actor[40];
+         usedActorSlot = new byte[40];
+         regionActorParams = new short[10][];
+
+         for (int i = 0; i < 40; i++) {
+            if (i == 0) {
+               actorPool[i] = new Player();
+            } else {
+               actorPool[i] = new Actor();
+            }
+
+            usedActorSlot[i] = -1;
+         }
+
+         levelRegionRects = new int[regionRectCapacity][];
+         levelActorParams = new short[360][];
+         savedActorRemovedFlags = new byte[360];
+         dynamicActorParams = new short[30][];
+         levelRegionRectCount = 0;
+         nextDynamicActorId = 0;
+         levelActorCount = 0;
+         levelActorParamCount = 0;
+         dynamicActorCount = 0;
+         Actor.updatedDynamicSlot = -1;
+         short pos = 0;
+         rawPathSegmentRecords = null;
+         rawPathSegmentCount = 0;
+
+         int valueCount;
+         short[] record;
+         short kind;
+         while (pos < data.length) {
+            record = new short[(valueCount = data[pos++] & 255) + 2];
+
+            for (int j = 2; j < valueCount + 2; j++) {
+               record[j] = (short)(data[pos++] & 255 | (data[pos++] & 255) << 8);
+            }
+
+            record[1] = (short)(nextDynamicActorId++);
+            record[0] = 0;
+            if (record[2] != RECORD_KIND_CAMERA_REGION) {
+               levelActorParams[levelActorParamCount++] = record;
+            }
+
+            if ((kind = record[2]) == 19 || kind == RECORD_KIND_PLAYER) {
+               spawnLevelActor(record);
+            } else if (kind == 17) {
+               spawnLevelActor(record);
+               record[1] = -1;
+            } else if (kind == RECORD_KIND_PATH_HEADER || kind == RECORD_KIND_PATH_POINT || kind == RECORD_KIND_LEVEL_REGION) {
+               record[0] |= RECORD_REMOVED;
+               spawnLevelActor(record);
+               record[1] = -1;
+            } else if (kind == RECORD_KIND_CAMERA_REGION) {
+               regionActorParams[regionActorCount++] = record;
+            } else if (kind == 20) {
+               record[4] += (record[8] + record[10]) / 2;
+               record[5] += (record[9] + record[11]) / 2;
+               requiredSpriteMask |= 1L << kind;
+            } else {
+               if (kind == 6 && record.length > 7 && record[10] > 0) {
+                  int sourceIndex = levelActorParamCount - 1;
+                  short copyCount = record[10];
+                  record[10] = 0;
+
+                  for (int copy = 0; copy < copyCount; copy++) {
+                     short[] copyRecord = new short[record.length];
+                     short baseX = record[4];
+                     short baseY = record[5];
+                     short stepX = record[11];
+                     short stepY = record[12];
+                     System.arraycopy(record, 0, copyRecord, 0, copyRecord.length);
+                     copyRecord[4] = (short)(baseX + (copy + 1) * stepX);
+                     copyRecord[5] = (short)(baseY + (copy + 1) * stepY);
+                     copyRecord[1] = (short)(nextDynamicActorId++);
+                     levelActorParams[levelActorParamCount++] = copyRecord;
+                  }
+
+                  levelActorParams[sourceIndex][10] = 0;
+               }
+
+               if (kind < 64) {
+                  requiredSpriteMask |= 1L << kind;
+               }
+            }
+         }
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+   }
+
+   /** Returns a free actor pool slot, or -1 (printing the pool) if none is free. */
+   static byte findFreeActorSlot() {
+      for (byte slot = 0; slot < usedActorSlot.length; slot++) {
+         if (usedActorSlot[slot] == -1) {
+            return slot;
+         }
+      }
+
+      System.out.println(" get available act error ");
+
+      for (int i = 0; i < usedActorSlot.length; i++) {
+         System.out
+            .println(
+               " used_actor ["
+                  + i
+                  + "]= "
+                  + usedActorSlot[i]
+                  + "  actor_pool["
+                  + usedActorSlot[i]
+                  + "].type = "
+                  + actorPool[usedActorSlot[i]].type
+                  + " id "
+                  + actorPool[usedActorSlot[i]].actorId
+            );
+      }
+
+      return -1;
+   }
+
+   /**
+    * Creates the actor described by a level record (kind, id, x, y, activation flags, then the
+    * kind's
+    * parameters) and marks the record RECORD_SPAWNED. Path and region records are stored
+    * instead and
+    * return null. {@code dynamicSlot} is the record's index in its table, or -1.
+    */
+   private static Actor instantiateLevelActor(int dynamicSlot, short[] record) {
+      record[0] |= RECORD_SPAWNED;
+      int pos = 2;
+      short kind = record[pos++];
+      int actorId = record[pos++];
+      short x = record[pos++];
+      short y = record[pos++];
+      short activationFlags = record[pos++];
+      short[] actorParams = new short[record.length - 5 - 2];
+
+      for (int i = 0; i < actorParams.length; i++) {
+         actorParams[i] = record[pos++];
+      }
+
+      Actor actor = null;
+      if (kind == RECORD_KIND_CAMERA_REGION && dynamicSlot != -1) {
+         record[0] &= ~RECORD_SPAWNED;
+         return null;
+      } else {
+         if ((record[0] & RECORD_REMOVED) == 0) {
+            byte poolSlot = findFreeActorSlot();
+            if (kind == RECORD_KIND_PLAYER_ALT || kind == RECORD_KIND_PLAYER) {
+               poolSlot = 0;
+            }
+
+            if (poolSlot != -1) {
+               (actor = actorPool[poolSlot]).resetActor();
+               actor.poolIndex = poolSlot;
+               actor.dynamicSlot = (short)dynamicSlot;
+               actor.uniqueId = record[1];
+            }
+         }
+
+         if (actor == null && (record[0] & RECORD_REMOVED) == 0) {
+            System.out.println(" error no available actor");
+            actor = new Actor();
+         }
+
+         // Record kind -> Actor runtime type (see docs/objects.md); kinds without a case create nothing.
+         switch (kind) {
+            case RECORD_KIND_PLAYER:
+            case RECORD_KIND_PLAYER_ALT:
+               (Actor.player = (Player)actor).initPlayer(196608, x, y, actorParams[0] != 0, kind);
+               break;
+            // Path records: the activation word holds the path flags (header) or segment flags (vertex).
+            case RECORD_KIND_PATH_HEADER:
+               addRawPathSegment(new int[]{actorId, 0, activationFlags & '\uffff', x, y, actorParams[0]});
+               return null;
+            case RECORD_KIND_PATH_POINT:
+               addRawPathSegment(new int[]{actorId, 1, activationFlags & '\uffff', x, y, actorParams[0]});
+               return null;
+            case 102:
+               Actor.initActor(actor, 37, -1, x, y, actorParams);
+               break;
+            case 103:
+               Actor.initActor(actor, 38, -1, x, y, actorParams);
+               break;
+            case 104:
+               Actor.initActor(actor, 39, -1, x, y, actorParams);
+               break;
+            case 1:
+            case 37:
+               Actor.initActor(actor, 65537, kind, x, y, actorParams);
+               break;
+            case RECORD_KIND_LEVEL_REGION:
+               levelRegionRects[levelRegionRectCount] = new int[4];
+               levelRegionRects[levelRegionRectCount][0] = (x + 8) / 16 << 4 << 8;
+               levelRegionRects[levelRegionRectCount][1] = (y + 8) / 16 << 4 << 8;
+               levelRegionRects[levelRegionRectCount][2] = (x + actorParams[0] + 8) / 16 << 4 << 8;
+               levelRegionRects[levelRegionRectCount][3] = (y + actorParams[1] + 8) / 16 << 4 << 8;
+               levelRegionRectCount++;
+               return null;
+            case RECORD_KIND_CAMERA_REGION:
+               Actor.initActor(actor, 40, kind, x, y, actorParams);
+
+               break;
+            case 40:
+               Actor.initActor(actor, Integer.MIN_VALUE, kind, x, y, actorParams);
+               actor.flags |= 270336;
+               break;
+            case 4:
+               Actor.initActor(actor, 65542, kind, x, y, actorParams);
+               break;
+            case 39:
+               Actor.initActor(actor, 65548, kind, x, y, actorParams);
+               break;
+            case 38:
+               Actor.initActor(actor, 65545, kind, x, y, actorParams);
+               break;
+            case 6:
+               Actor.initActor(actor, 65543, kind, x, y, actorParams);
+               if (actor.params[7] > 0) {
+                  for (int copy = 0; copy < actor.params[7]; copy++) {
+                     short[] copyParams;
+                     (copyParams = new short[6])[0] = (short)(actor.drawFlags & 1);
+                     copyParams[1] = (short)actor.params[0];
+                     copyParams[2] = actor.layer;
+                     Actor copyActor;
+                     (copyActor = Actor.createDynamicActor(
+                           65543, 6, (actor.xFixed >> 8) + (copy + 1) * actor.params[8], (actor.yFixed >> 8) + (copy + 1) * actor.params[9], copyParams
+                        ))
+                        .drawFlags = actor.drawFlags;
+                     copyActor.setActivationFlags(activationFlags);
+                  }
+
+                  levelActorParams[actor.dynamicSlot][10] = 0;
+               }
+               break;
+            case 11:
+               if (actorParams[1] == 20 || actorParams[1] == 21) {
+                  Actor.initActor(actor, Integer.MIN_VALUE, kind, x, y, actorParams);
+                  actor.flags |= 270336;
+               } else {
+                  Actor.initActor(actor, 65538, kind, x, y, actorParams);
+                  actor.flags |= 495;
+               }
+               break;
+            case 5:
+            case 7:
+            case 8:
+            case 15:
+            case 16:
+            case 18:
+            case 22:
+            case 23:
+            case 24:
+            case 32:
+            case 33:
+               if (kind == 7 && actorParams[1] == 3) {
+                  Actor.initActor(actor, 52, kind, x, y, actorParams);
+               } else {
+                  Actor.initActor(actor, Integer.MIN_VALUE, kind, x, y, actorParams);
+               }
+
+               if (kind == 5 && actorParams[1] == 2) {
+                  actor.flags |= 524704;
+               }
+               break;
+            case 36:
+               Actor.initActor(actor, Integer.MIN_VALUE, kind, x, y, actorParams);
+               actor.flags |= 524704;
+               break;
+            case 9:
+               Actor.initActor(actor, 41, kind, x, y, actorParams);
+               break;
+            case 10:
+               Actor.initActor(actor, 42, kind, x, y, actorParams);
+               break;
+            case 12:
+               Actor.initActor(actor, 44, kind, x, y, actorParams);
+               break;
+            case 13:
+               Actor.initActor(actor, 45, kind, x, y, actorParams);
+               break;
+            case 17:
+               Actor.initActor(actor, 65547, kind, x, y, actorParams);
+               break;
+            case 20:
+               Actor.initActor(actor, 48, kind, x, y, actorParams);
+               break;
+            case 25:
+               Actor.initActor(actor, 50, kind, x, y, actorParams);
+               break;
+            case 27:
+               Actor.initActor(actor, 53, kind, x, y, actorParams);
+               actor.flags |= 480;
+               break;
+            case 28:
+               Actor.initActor(actor, 54, kind, x, y, actorParams);
+               break;
+            case 34:
+               Actor.initActor(actor, 62, kind, x, y, actorParams);
+               break;
+            case 31:
+               Actor.initActor(actor, 56, kind, x, y, actorParams);
+               break;
+            case 14:
+               Actor.bossActor = Actor.initActor(actor, 65539, kind, x, y, actorParams);
+               break;
+            case 30:
+               if (actorParams[1] == 25) {
+                  Actor.initActor(actor, 61, kind, x, y, actorParams);
+               } else {
+                  (Actor.bossActor = Actor.initActor(actor, 55, kind, x, y, actorParams)).createBossAuxiliaryActor();
+               }
+               break;
+            case 26:
+               Actor.initActor(actor, 51, kind, x, y, actorParams);
+               break;
+            case 2:
+            case 3:
+            case 21:
+            case 29:
+            case 35:
+            case 41:
+            case 42:
+            case 43:
+            case 44:
+            case 45:
+            case 46:
+            case 47:
+            case 48:
+            case 49:
+            case 50:
+            case 51:
+            case 52:
+            case 53:
+            case 54:
+            case 55:
+            case 56:
+            case 57:
+            case 58:
+            case 59:
+            case 60:
+            case 61:
+            case 62:
+            case 63:
+            case 64:
+            case 65:
+            case 66:
+            case 67:
+            case 68:
+            case 69:
+            case 70:
+            case 71:
+            case 72:
+            case 73:
+            case 74:
+            case 75:
+            case 76:
+            case 77:
+            case 78:
+            case 79:
+            case 80:
+            case 81:
+            case 82:
+            case 83:
+            case 84:
+            case 85:
+            case 86:
+            case 87:
+            case 88:
+            case 89:
+            case 90:
+            case 91:
+            case 92:
+            case 93:
+            case 94:
+            case 95:
+            case 96:
+            case 97:
+            case 98:
+            case 99:
+            default:
+               return null;
+         }
+
+         actor.setActivationFlags(activationFlags);
+         actor.actorId = (short)actorId;
+         assignActorSprite(kind, actor);
+         return actor;
+      }
+   }
+
+   /**
+    * Gives the actor the sprite slot of its level record's kind (not its runtime Actor.type,
+    * which differs for many kinds) and marks that sprite as needed; does nothing if recordKind is
+    * not below sprites.length. Inlined by the original's optimizer.
+    */
+   private static void assignActorSprite(int recordKind, Actor actor) {
+      if (recordKind < sprites.length) {
+         actor.sprite = sprites[recordKind];
+         requiredSpriteMask |= 1L << recordKind;
+      }
+   }
+
+   /** Sorts the level records by x, so scanLevelActors can binary-search them. */
+   private static void sortActorParamsByX(int unused) {
+      for (int i = 0; i < levelActorParamCount - 1; i++) {
+         for (int j = i; j < levelActorParamCount; j++) {
+            if (levelActorParams[i][4] > levelActorParams[j][4]) {
+               short[] swap = levelActorParams[i];
+               levelActorParams[i] = levelActorParams[j];
+               levelActorParams[j] = swap;
+            }
+         }
+      }
+   }
+
+   /** Returns the 2-bit collision code of a tile (4 tiles per byte); outside the map, 1 (solid). */
+   static int getCollisionTileCode(int tileX, int tileY) {
+      if (tileX < 0 || tileX >= mapWidthTiles || tileY < 0 || tileY >= layerHeightTiles) {
+         return 1;
+      }
+      int tileIndex = tileX + tileY * mapWidthTiles;
+
+      try {
+         int shift = tileIndex % 4 << 1;
+         return (collisionTileData[tileIndex / 4] & 3 << shift) >> shift;
+      } catch (Exception e) {
+         e.printStackTrace();
+         return 0;
+      }
+   }
+
+   /**
+    * Inserts an actor into a list at an index, shifting the next {@code count - index} entries
+    * down.
+    */
+   private static void insertActorIntoList(Actor[] list, Actor actor, int index, int count) {
+      if (index >= 0 && index < list.length) {
+         for (int i = count; i > index; i--) {
+            list[i] = list[i - 1];
+         }
+
+         list[index] = actor;
+      }
+   }
+
+   /** Returns the level actor with the given actor id (from its record), or null. */
+   public static Actor findLevelActorById(int actorId) {
+      if (actorId < 0) {
+         return null;
+      } else {
+         for (int i = 0; i < levelActorCount; i++) {
+            Actor actor;
+            if ((actor = levelActors[i]) != null && actor.actorId == actorId) {
+               return actor;
+            }
+         }
+
+         return null;
+      }
+   }
+
+   /** Inserts an actor into this frame's draw list, ordered by layer, then by x (at most 24). */
+   private static void insertActorInDrawOrder(Actor actor) {
+      if (actorDrawCount >= 24) {
+         System.out.println("out of index: s_actorDrawList!");
+         return;
+      } else {
+         for (int i = 0; i < actorDrawCount; i++) {
+            if (isDrawnBefore(actor, actorDrawList[i])) {
+               insertActorIntoList(actorDrawList, actor, i, actorDrawCount);
+               actorDrawCount++;
+               return;
+            }
+         }
+
+         insertActorIntoList(actorDrawList, actor, actorDrawCount, actorDrawCount);
+         actorDrawCount++;
+      }
+   }
+
+   /**
+    * Whether the actor belongs in front of the listed one in draw order. Inlined by the
+    * original's optimizer.
+    */
+   private static boolean isDrawnBefore(Actor actor, Actor listed) {
+      if (actor.layer == listed.layer) {
+         return actor.xFixed >= listed.xFixed;
+      }
+      return actor.layer < listed.layer;
+   }
+
+   /** Tells whether an actor is updated this frame, from its visibility and draw flags. */
+   public static boolean shouldUpdateActor(Actor actor) {
+      if ((actor.drawFlags & DRAW_FLAG_REMOVED) != 0) {
+         return false;
+      } else if (actor.visibilityFlags == 0) {
+         return false;
+      } else {
+         if ((actor.drawFlags & 1073741824) != 0) {
+             return true;
+         } else {
+             if ((actor.drawFlags & 2097152) != 0 && ((actor.visibilityFlags & 2) != 0 || (actor.drawFlags & 4194304) != 0)) {
+                 return true;
+             } else {
+                 return false;
+             }
+         }
+      }
+   }
+
+   /** Tells whether an actor is drawn this frame, from its visibility and draw flags. */
+   private static boolean shouldDrawActor(Actor actor) {
+       if ((actor.drawFlags & DRAW_FLAG_REMOVED) != 0) {
+           return false;
+       } else if (actor.visibilityFlags == 0) {
+           return false;
+       } else if ((actor.drawFlags & -2147483648) != 0) {
+           return true;
+       } else {
+           if (!((actor.drawFlags & 2097152) == 0 && actor.type != 44 || (actor.visibilityFlags & 1) == 0 && (actor.drawFlags & 4194304) == 0)) {
+               return true;
+           } else {
+               if (actor.type == 65547) {
+                   return true;
+               } else {
+                   return false;
+               }
+           }
+       }
+   }
+
+   /**
+    * Spawns the actor described by a parameter record that has no dynamic slot. Inlined by the
+    * original's optimizer.
+    */
+   private static void spawnLevelActor(short[] params) {
+      instantiateLevelActor(-1, params);
+   }
+
+   /**
+    * Binary-searches the x-sorted actor records for the player's position and spawns the
+    * records in view around it. Inlined by the original's optimizer.
+    */
+   private static void scanLevelActors(short[][] params, int count) {
+      int low = 0;
+      int high = count - 1;
+      int index = count >> 1;
+      int probes = 0;
+      int foundIndex = -1;
+
+      short[] record = null;
+
+      label345:
+      do {
+         probes++;
+         if ((record = params[index]) != null) {
+            if (foundIndex == -1) {
+               int recordX = record[4] << 8;
+               if (Actor.player.xFixed - recordX > viewWidth << 8) {
+                  index = ((low = index) + high) / 2;
+               } else if (Actor.player.xFixed - recordX < -(viewWidth << 8)) {
+                  high = index;
+                  index = (low + high) / 2;
+               } else {
+                  foundIndex = index;
+               }
+            } else {
+               int recordX2 = record[4] << 8;
+               int recordY = record[5] << 8;
+               boolean inRangeLeft = recordX2 - Actor.player.xFixed > -(viewWidth << 8);
+               if (Actor.encounterZoneActor != null) {
+                  int leftLimit = Actor.player.xFixed - (viewWidth << 8);
+                  inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit ? Actor.encounterZoneActor.params[0] : leftLimit);
+               }
+
+               while (inRangeLeft) {
+                  if (record[2] != RECORD_KIND_CAMERA_REGION
+                     && recordY - Actor.player.yFixed > -(viewHeight << 8)
+                     && recordY - Actor.player.yFixed < viewHeight << 8
+                     && (record[0] & RECORD_REMOVED) == 0
+                     && (record[0] & RECORD_SPAWNED) == 0) {
+                     Actor spawned = instantiateLevelActor(index, record);
+                     spawned = null;
+                  }
+
+                  if (--index < 0) {
+                     break;
+                  }
+
+                  if ((record = params[index]) != null) {
+                     recordX2 = record[4] << 8;
+                     recordY = record[5] << 8;
+                  }
+
+                  inRangeLeft = recordX2 - Actor.player.xFixed > -(viewWidth << 8);
+                  if (Actor.encounterZoneActor != null) {
+                     int leftLimit2 = Actor.player.xFixed - (viewWidth << 8);
+                     inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit2 ? Actor.encounterZoneActor.params[0] : leftLimit2);
+                  }
+               }
+
+               int index2 = foundIndex;
+               short[] record2;
+               int recordX3 = (record2 = params[index2])[4] << 8;
+               int recordY2 = record2[5] << 8;
+               boolean inRangeRight = recordX3 - Actor.player.xFixed < viewWidth << 8;
+               if (Actor.encounterZoneActor != null) {
+                  int rightLimit = Actor.player.xFixed + (viewWidth << 8);
+                  inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit ? Actor.encounterZoneActor.params[2] : rightLimit);
+               }
+
+               while (inRangeRight) {
+                  if (record2[2] != RECORD_KIND_CAMERA_REGION
+                     && recordY2 - Actor.player.yFixed > -(viewHeight << 8)
+                     && recordY2 - Actor.player.yFixed < viewHeight << 8
+                     && (record2[0] & RECORD_REMOVED) == 0
+                     && (record2[0] & RECORD_SPAWNED) == 0) {
+                     Actor spawned = instantiateLevelActor(index2, record2);
+                     spawned = null;
+                  }
+
+                  if (++index2 > count - 1) {
+                     break label345;
+                  }
+
+                  if ((record2 = params[index2]) != null) {
+                     recordX3 = record2[4] << 8;
+                     recordY2 = record2[5] << 8;
+                  }
+
+                  inRangeRight = recordX3 - Actor.player.xFixed < viewWidth << 8;
+                  if (Actor.encounterZoneActor != null) {
+                     int rightLimit2 = Actor.player.xFixed + (viewWidth << 8);
+                     inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit2 ? Actor.encounterZoneActor.params[2] : rightLimit2);
+                  }
+               }
+               break;
+            }
+         } else {
+            index++;
+         }
+      } while (probes < count);
+   }
+
+   /** Rebuilds the actor lists and updates the actors. See updateActorLists. */
+   private static void updateActorListsAndActors() {
+      updateActorLists();
+   }
+
+   /**
+    * Rebuilds the draw and update lists, spawning nearby actors, then updates and animates the
+    * active ones. Inlined by the original's optimizer.
+    */
+   private static void updateActorLists() {
+      try {
+         actorDrawCount = 0;
+         activeActorCount = 0;
+         if (taskRunning) {
+            if (taskSkipEnabled && isKeyMaskActive(KEYMASK_SOFT_LEFT, true)) {
+               skipLevelTask();
+               clearKeyMask(KEYMASK_ALL);
+            } else {
+               for (int slot = 39; slot >= 0; slot--) {
+                  Actor taskActor;
+                  if ((taskActor = taskActors[slot]) != null) {
+                     taskActor.updateVisibility();
+                     if (shouldDrawActor(taskActor)) {
+                        insertActorInDrawOrder(taskActor);
+                     }
+                  }
+               }
+            }
+         }
+
+         // Spawn camera regions the player is inside, then level and dynamic records near the player.
+         if (GameLib.frameCount % actorScanFrameInterval == 0) {
+            if (regionActorCount > 0) {
+               for (int i = 0; i < regionActorCount; i++) {
+                  short[] region;
+                  if ((region = regionActorParams[i]) != null) {
+                     int regionX = region[4] << 8;
+                     int regionY = region[5] << 8;
+                     int regionWidth = region[7] << 8;
+                     int regionHeight = region[8] << 8;
+                     if (Actor.player.xFixed < regionX + regionWidth
+                        && Actor.player.xFixed > regionX
+                        && Actor.player.yFixed < regionY + regionHeight
+                        && Actor.player.yFixed > regionY
+                        && (region[0] & RECORD_REMOVED) == 0
+                        && (region[0] & RECORD_SPAWNED) == 0) {
+                        spawnLevelActor(region);
+                     }
+                  }
+               }
+            }
+
+            scanLevelActors(levelActorParams, levelActorParamCount);
+
+            if (dynamicActorCount > 0) {
+               for (int slot2 = 0; slot2 < 30; slot2++) {
+                  short[] record;
+                  if ((record = dynamicActorParams[slot2]) != null) {
+                     int recordX = record[4] << 8;
+                     int recordY = record[5] << 8;
+                     if (recordX - Actor.player.xFixed < viewWidth << 8
+                        && recordY - Actor.player.yFixed > -(viewHeight << 8)
+                        && recordY - Actor.player.yFixed < viewHeight << 8
+                        && (record[0] & RECORD_REMOVED) == 0
+                        && (record[0] & RECORD_SPAWNED) == 0) {
+                        instantiateLevelActor(slot2, record);
+                     }
+                  }
+               }
+            }
+
+            // Build the draw and update lists from the level actors.
+            insertActorInDrawOrder(Actor.player);
+            addActiveActor(Actor.player);
+
+            for (int i2 = 0; i2 < levelActorCount; i2++) {
+               Actor actor;
+               if ((actor = levelActors[i2]) != null && actor != Actor.player) {
+                  actor.updateVisibility();
+                  if (actor.type == 1073741824 || actor.type == 49 || actor.type == 58 || actor.type == 37 && actor.params[2] == 3) {
+                     actor.visibilityFlags |= 1;
+                     actor.visibilityFlags |= 2;
+                  }
+
+                  if (shouldDrawActor(actor)) {
+                     insertActorInDrawOrder(actor);
+                  }
+
+                  if ((actor.drawFlags & DRAW_FLAG_REMOVED) == 0
+                     && (
+                        shouldUpdateActor(actor)
+                           || actor == Actor.bossActor
+                           || actor == activeCameraRegionActor
+                           || actor == Actor.bossAuxiliaryActor
+                           || actor.type == 40
+                           || actor.type == 65543 && actor.params[2] == 1
+                           || actor.type == 45 && actor.stateFrameCounter > 0
+                     )) {
+                     if (actor == Actor.bossActor
+                        || actor == activeCameraRegionActor
+                        || actor == Actor.bossAuxiliaryActor
+                        || actor.type == 40
+                        || actor.type == 65543 && actor.params[2] == 1
+                        || actor.type == 45 && actor.stateFrameCounter > 0) {
+                        actor.visibilityFlags |= 2;
+                     }
+
+                     addActiveActor(actor);
+                  }
+               }
+            }
+         }
+
+         // Update the actors (generic sprites last), then advance the animations.
+         for (int i3 = 0; i3 < activeActorCount; i3++) {
+            Actor activeActor;
+            if ((activeActor = activeActors[i3]).type != Integer.MIN_VALUE) {
+               activeActor.updateActor();
+            }
+         }
+
+         for (int i4 = 0; i4 < activeActorCount; i4++) {
+            Actor activeActor2;
+            if ((activeActor2 = activeActors[i4]).type == Integer.MIN_VALUE) {
+               activeActor2.updateActor();
+            }
+         }
+
+         for (int i5 = 0; i5 < activeActorCount; i5++) {
+            if ((activeActors[i5] != Actor.player || activeActors[i5].state != 7)
+               && activeActors[i5].type != 42
+               && activeActors[i5].type != 43
+               && activeActors[i5].type != 47
+               && activeActors[i5].type != 57) {
+               activeActors[i5].advanceAnimation(GameLib.frameDeltaMs);
+            }
+         }
+
+         // Fade the screen overlay.
+         switch (screenOverlayState) {
+            case OVERLAY_FADING_OUT:
+               if (screenOverlayAmount > 0) {
+                  screenOverlayAmount--;
+               } else {
+                  screenOverlayState = OVERLAY_OFF;
+               }
+               break;
+            case OVERLAY_FADING_IN:
+               if (screenOverlayAmount < 60) {
+                  screenOverlayAmount++;
+               } else {
+                  screenOverlayState = OVERLAY_ON;
+               }
+         }
+      } catch (Exception e) {
+         e.printStackTrace();
+      }
+   }
+
+   /** Clamps a value to [min, max]. */
+   private static int clampInt(int value, int min, int max) {
+      return Math.min(Math.max(value, min), max);
+   }
+
+   /**
+    * Returns how far the camera moves this frame toward a target {@code distance} pixels away:
+    * large
+    * distances move 16 or 22 pixels, medium ones 70%, small ones 1 pixel.
+    */
+   private static int getSmoothedCameraDelta(int distance) {
+      byte sign;
+      if (distance > 0) {
+         sign = 1;
+      } else if (distance == 0) {
+         sign = 0;
+      } else {
+         sign = -1;
+      }
+
+      int step;
+      if ((step = distance * sign) > 44) {
+         step = 22;
+      } else if (step >= 22) {
+         step = 16;
+      } else if (step >= 6) {
+         step = step * 70 / 100 + 1;
+      } else if (step > 1) {
+         step = 1;
+      }
+
+      return step * sign;
+   }
+
+   /**
+    * MATCHING AID (not original code): does nothing for the 0 it is called with; the check only
+    * stops the optimizer from dropping the argument as unused. Gameloft's optimizer kept an unused
+    * constant 0 at the start of updateFollowCamera, but our ProGuard replay would delete it;
+    * passing
+    * it to this method keeps it, so the bytecode matches. Behavior is unaffected and the optimizer
+    * removes the call.
+    */
+   private static void ignoreInt(int value) {
+      if (value != 0) {
+         throw new IllegalArgumentException();
+      }
+   }
+
+   /**
+    * Tells whether none of the keys in a mask is newly pressed (or held). Inlined by the
+    * original's optimizer.
+    */
+   private static boolean isKeyMaskUp(int mask, boolean pressed) {
+      if (pressed) {
+          if ((mask & keysDown) == 0) {
+              return true;
+          } else {
+              return false;
+          }
+      } else {
+          if ((mask & keysNewlyPressed) == 0) {
+              return true;
+          } else {
+              return false;
+          }
+      }
+   }
+
+   /**
+    * Moves the camera to follow the player (or a point between the player and its linked
+    * actor), with
+    * a look-ahead in the running direction and the camera shake. Smooth in Werehog and boss stages,
+    * direct otherwise or when {@code snap} is set; always kept within the camera bounds.
+    */
+   private static void updateFollowCamera(boolean snap) {
+      byte leadDistance = 32;
+      ignoreInt(0);
+      int targetYFixed = Actor.player.yFixed;
+      int targetXFixed;
+      if (cameraCatchupXFixed8 == 0) {
+         cameraCatchupXFixed8 = 0;
+         if (Actor.playerLinkActor != null
+            && Actor.playerLinkActor.state != 0
+            && GameLib.abs(Actor.player.xFixed - Actor.playerLinkActor.xFixed) > GameLib.getScreenWidth() / 5 << 8) {
+            targetXFixed = Actor.player.xFixed / 5 + (Actor.playerLinkActor.xFixed << 2) / 5;
+            targetYFixed = (Actor.player.yFixed >> 1) + (Actor.playerLinkActor.yFixed >> 1);
+         } else {
+            targetXFixed = Actor.player.xFixed;
+         }
+      } else {
+         startCameraShake(0, 3, 4);
+         if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
+            if (cameraCatchupXFixed8 - Actor.player.xFixed < 0) {
+               cameraCatchupXFixed8 = cameraCatchupXFixed8 + Actor.player.velX + 6656;
+            }
+
+            if (cameraCatchupXFixed8 - Actor.player.xFixed > 0) {
+               cameraCatchupXFixed8 = cameraCatchupXFixed8 + Actor.player.velX - 6656;
+            }
+         }
+
+         targetXFixed = Actor.player.xFixed;
+         if (Math.abs(cameraCatchupXFixed8 - Actor.player.xFixed) <= 6656 && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
+            cameraCatchupXFixed8 = 0;
+         }
+      }
+
+      if (isKeyMaskUp(KEYS_ACTION, true)) {
+         cameraCatchupLatched = false;
+      }
+
+      int leadTarget;
+      if (Actor.player.state == 2) {
+         if (Actor.player.params[0] < 0) {
+            leadDistance = -32;
+         }
+
+         leadTarget = leadDistance * Actor.player.pathSpeedFixed / 5120;
+      } else {
+         if ((Actor.player.drawFlags & 1) != 0) {
+            leadDistance = -32;
+         }
+
+         leadTarget = leadDistance * Math.abs(Actor.player.velX) / 5120;
+      }
+
+      if (cameraLeadX != leadTarget) {
+         if (cameraLeadX < leadTarget) {
+            cameraLeadX += 4;
+         }
+
+         if (cameraLeadX > leadTarget) {
+            cameraLeadX -= 4;
+         }
+
+         if (Math.abs(cameraLeadX - leadTarget) <= 4) {
+            cameraLeadX = leadTarget;
+         }
+      }
+
+      int wantedX = (targetXFixed >> 8) - (viewWidth >> 1) + cameraLeadX + cameraShakeOffsetX;
+      int wantedY = (targetYFixed >> 8) - (viewHeight << 1) / 3 + cameraShakeOffsetY;
+      if (isWerehogStage(levelIndex) && (Actor.player.getAnim() == 239 || Actor.player.getAnim() == 240)) {
+         wantedY += Actor.player.bbox[3] - Actor.player.bbox[1] >> 8;
+      }
+
+      if ((
+            isWerehogStage(levelIndex)
+               || isBossStage(levelIndex)
+                  && Actor.bossActor != null
+                  && Actor.bossActor.state != 15
+                  && Actor.bossActor.state != 14
+                  && Actor.bossActor.state != 16
+                  && Actor.bossActor.state != 19
+                  && Actor.bossActor.state != 28
+               || Actor.cameraSmoothingCountdown-- > 0
+         )
+         && !snap) {
+         int clampedX = clampInt(wantedX, cameraMinX, cameraMaxX);
+         cameraX = cameraX + getSmoothedCameraDelta(clampedX - cameraX);
+         int clampedY = clampInt(wantedY, cameraMinY, cameraMaxY);
+         cameraY = cameraY + getSmoothedCameraDelta(clampedY - cameraY);
+      } else {
+         cameraX = wantedX;
+         cameraY = wantedY;
+      }
+
+      if (cameraX > cameraMaxX) {
+         cameraX = cameraMaxX;
+      }
+
+      if (cameraY > cameraMaxY) {
+         cameraY = cameraMaxY;
+      }
+
+      if (cameraX < cameraMinX) {
+         cameraX = cameraMinX;
+      }
+
+      if (cameraY < cameraMinY) {
+         cameraY = cameraMinY;
+      }
+   }
+
+   /** Starts a camera shake of the given amplitude in pixels for a number of frames. */
+   public static void startCameraShake(int amplitudeX, int amplitudeY, int frames) {
+      cameraShakeElapsedMs = 0;
+      cameraShakeDurationMs = frames * GameLib.frameDeltaMs;
+      cameraShakeAmplitudeX = amplitudeX;
+      cameraShakeAmplitudeY = amplitudeY;
+   }
+
+   /** Called by the system when a key goes down: sets its KEYMASK_ bit. */
+   protected final void keyPressed(int keyCode) {
+      rawKeyMask = rawKeyMask | mapKeyCodeToMask(keyCode);
+   }
+
+   /** Called by the system for key repeats; ignored. */
+   protected final void keyRepeated(int keyCode) {
+   }
+
+   /**
+    * Called by the system when a key goes up: records the digit for the debug codes and clears the
+    * key's bit (at the end of the frame if the key was not seen yet, so short presses count).
+    */
+   protected final void keyReleased(int keyCode) {
+      debugKeyHistory[debugKeyHistoryIndex] = keyCode - KEY_NUM0;
+      if (keyCode == KEY_POUND) {
+         debugCodeSubmitPending = true;
+      }
+
+      if (++debugKeyHistoryIndex >= debugKeyHistory.length) {
+         debugKeyHistoryIndex = 0;
+      }
+
+      int mask = mapKeyCodeToMask(keyCode);
+      if ((keysDown & mask) != 0) {
+         rawKeyMask &= ~mask;
+         return;
+      } else {
+         releasedBeforeFrameMask |= mask;
+      }
+   }
+
+   /**
+    * Maps a key code to its KEYMASK_ bit. Negative codes are the usual phone codes for the
+    * d-pad and
+    * soft keys (-1 up, -2 down, -3 left, -4 right, -5 fire, -6 left soft, -7 right soft); their
+    * positive values map the same.
+    */
+   private static int mapKeyCodeToMask(int keyCode) {
+      if (keyCode < 0) {
+         keyCode = -keyCode;
+      }
+
+      // keyCode is positive here, so the negative labels never match; 1 to 7 are the negated
+      // phone codes of the d-pad and soft keys.
+      switch(keyCode) {
+          case KEY_NUM1:
+              return KEYMASK_NUM1;
+          case KEY_NUM2:
+              return KEYMASK_NUM2;
+          case KEY_NUM3:
+              return KEYMASK_NUM3;
+          case KEY_NUM4:
+              return KEYMASK_NUM4;
+          case KEY_NUM5:
+              return KEYMASK_NUM5;
+          case KEY_NUM6:
+              return KEYMASK_NUM6;
+          case KEY_NUM7:
+              return KEYMASK_NUM7;
+          case KEY_NUM8:
+              return KEYMASK_NUM8;
+          case KEY_NUM9:
+              return KEYMASK_NUM9;
+          case KEY_STAR:
+              return KEYMASK_STAR;
+          case KEY_NUM0:
+              return KEYMASK_NUM0;
+          case KEY_POUND:
+              return KEYMASK_POUND;
+          case -1:
+          case 1:
+              return KEYMASK_UP;
+          case -2:
+          case 2:
+              return KEYMASK_DOWN;
+          case -3:
+          case 3:
+              return KEYMASK_LEFT;
+          case -4:
+          case 4:
+              return KEYMASK_RIGHT;
+          case -5:
+          case 5:
+              return KEYMASK_FIRE;
+          case -6:
+          case 6:
+              return KEYMASK_SOFT_LEFT;
+          case -7:
+          case 7:
+              return KEYMASK_SOFT_RIGHT;
+          case 0:
+          case 8:
+          case 9:
+          case 10:
+          case 11:
+          case 12:
+          case 13:
+          case 14:
+          case 15:
+          case 16:
+          case 17:
+          case 18:
+          case 19:
+          case 20:
+          case 21:
+          case 22:
+          case 23:
+          case 24:
+          case 25:
+          case 26:
+          case 27:
+          case 28:
+          case 29:
+          case 30:
+          case 31:
+          case 32:
+          case 33:
+          case 34:
+          case 36:
+          case 37:
+          case 38:
+          case 39:
+          case 40:
+          case 41:
+          case 43:
+          case 44:
+          case 45:
+          case 46:
+          case 47:
+          default:
+              return 0; // not a game key
+          }
+   }
+
+   /** Tells whether any key was newly pressed this frame. */
+   public static boolean hasNewKeyInput(boolean unusedFlag) {
+      if (keysNewlyPressed != 0) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /**
+    * Tells whether a key in the mask is down: held at all when {@code held} is true, or newly
+    * pressed
+    * this frame when it is false (see the field notes on keysDown and keysNewlyPressed).
+    */
+   public static boolean isKeyMaskActive(int mask, boolean held) {
+      if (held) {
+          if ((mask & keysDown) != 0) {
+              return true;
+          } else {
+              return false;
+          }
+      } else {
+          if ((mask & keysNewlyPressed) != 0) {
+              return true;
+          } else {
+              return false;
+          }
+      }
+   }
+
+   /** Forgets the keys in the mask, so they count as released until pressed again. */
+   public static void clearKeyMask(int mask) {
+      keysDown &= ~mask;
+      keysNewlyPressed &= ~mask;
+      rawKeyMask &= ~mask;
+   }
+
+   /**
+    * Stores one path record ({id, 0 = header / 1 = vertex, flags word, x, y, next id}) for
+    * buildPathSegments.
+    */
+   private static void addRawPathSegment(int[] segment) {
+      if (rawPathSegmentRecords == null) {
+         rawPathSegmentRecords = new int[600][];
+         rawPathSegmentCount = 0;
+      }
+
+      if (rawPathSegmentCount < rawPathSegmentRecords.length) {
+         rawPathSegmentRecords[rawPathSegmentCount++] = segment;
+         return;
+      } else {
+         System.out.println("_segment_raw_data out of index!! ");
+      }
+   }
+
+   /**
+    * Links the path records into paths and builds Actor.pathData, one path per header record: the
+    * header's flags word (path flags), the segment count, the bounding box (padded by 48 pixels),
+    * the vertices from the header's next record on (the header's own x, y are not used), the
+    * segment lengths and each segment's flags word (from its first vertex).
+    */
+   private static void buildPathSegments() {
+      for (int i = 0; i < rawPathSegmentCount; i++) {
+         if (rawPathSegmentRecords[i][5] != -1) {
+            int nextIndex = -1;
+
+            for (int j = 0; j < rawPathSegmentCount; j++) {
+               if (rawPathSegmentRecords[j][0] == rawPathSegmentRecords[i][5]) {
+                  nextIndex = j;
+                  break;
+               }
+            }
+
+            rawPathSegmentRecords[i][5] = nextIndex;
+         }
+      }
+
+      for (int start = 0; start < rawPathSegmentCount; start++) {
+         if (rawPathSegmentRecords[start][1] == 0) {
+            int pointCount = 0;
+            int point = 0;
+
+            for (point = start; rawPathSegmentRecords[point][5] != -1; point = rawPathSegmentRecords[point][5]) {
+               pointCount++;
+            }
+
+            int pathLength = 6 + (pointCount << 1) + (pointCount - 1) + (pointCount - 1);
+            Actor.pathData[Actor.pathCount] = new int[pathLength];
+            int[] path;
+            (path = Actor.pathData[Actor.pathCount])[0] = rawPathSegmentRecords[start][2];
+            path[1] = pointCount - 1;
+            int pos = 6;
+            int point2 = rawPathSegmentRecords[start][5];
+
+            for (int k = 0; k < pointCount; k++) {
+               path[pos++] = rawPathSegmentRecords[point2][3] << 8;
+               path[pos++] = rawPathSegmentRecords[point2][4] << 8;
+               point2 = rawPathSegmentRecords[point2][5];
+            }
+
+            for (int point3 = rawPathSegmentRecords[start][5]; point3 != -1 && rawPathSegmentRecords[point3][5] != -1; point3 = rawPathSegmentRecords[point3][5]) {
+               int next;
+               if ((next = rawPathSegmentRecords[point3][5]) != -1) {
+                  int x1 = rawPathSegmentRecords[point3][3];
+                  int y1 = rawPathSegmentRecords[point3][4];
+                  int x2 = rawPathSegmentRecords[next][3];
+                  int y2 = rawPathSegmentRecords[next][4];
+                  path[pos++] = Actor.approxDistance(x1 - x2, y1 - y2) << 8;
+               }
+            }
+
+            int point4;
+            if ((point4 = rawPathSegmentRecords[start][5]) != -1) {
+               while (rawPathSegmentRecords[point4][5] != -1) {
+                  path[pos++] = rawPathSegmentRecords[point4][2];
+                  point4 = rawPathSegmentRecords[point4][5];
+               }
+
+               int pathIndex = Actor.pathCount;
+               int[] path2;
+               (path2 = Actor.pathData[pathIndex])[2] = Integer.MAX_VALUE;
+               path2[3] = Integer.MAX_VALUE;
+               path2[4] = 0;
+               path2[5] = 0;
+               int segmentCount = Actor.getPathSegmentCount(pathIndex);
+
+               for (int p = 6; p < (segmentCount << 1) + 2 + 6; p += 2) {
+                  int px = path2[p];
+                  int py = path2[p + 1];
+                  if (px < path2[2]) {
+                     path2[2] = px;
+                  }
+
+                  if (px > path2[4]) {
+                     path2[4] = px;
+                  }
+
+                  if (py < path2[3]) {
+                     path2[3] = py;
+                  }
+
+                  if (py > path2[5]) {
+                     path2[5] = py;
+                  }
+               }
+
+               path2[2] -= 12288;
+               path2[4] += 12288;
+               path2[3] -= 12288;
+               path2[5] += 12288;
+               Actor.pathCount++;
+            }
+         }
+      }
+
+      rawPathSegmentRecords = null;
+      rawPathSegmentCount = 0;
+   }
+
+   /** Returns the index of the level region rectangle that contains the actor, or -1. */
+   static final int findContainingLevelRegion(Actor actor) {
+      for (int i = 0; i < levelRegionRectCount; i++) {
+         if (Actor.pointInRect(actor.xFixed, actor.yFixed, levelRegionRects[i])) {
+            return i;
+         }
+      }
+
+      return -1;
+   }
+
+   /**
+    * Checks the digits typed before # against the debug codes, toggling a DEBUG_ flag on a
+    * match, and
+    * draws the frames-per-second and memory overlays when enabled.
+    */
+   private static void updateDebugInputAndOverlay() {
+      if (debugCodeSubmitPending) {
+         debugCodeInput = "";
+
+         for (int i = 0; i < debugKeyHistoryIndex - 1; i++) {
+            debugCodeInput = debugCodeInput + Integer.toString(debugKeyHistory[i]);
+         }
+
+         debugKeyHistoryIndex = 0;
+         debugCodeSubmitPending = false;
+      }
+
+      for (int code = 0; code < debugCodeStrings.length; code++) {
+         if (debugCodeInput.equals(debugCodeStrings[code])) {
+            debugFlags ^= 1 << code;
+            debugCodeInput = "";
+         }
+      }
+
+      if (isDebugFlagSet(DEBUG_SHOW_FPS)) {
+         Graphics g;
+         (g = GameLib.graphics).setColor(0);
+         g.fillRect(0, 0, viewWidth, 24);
+         g.setColor(16711680);
+         int frameMs = Math.max(1, GameLib.frameDeltaMs);
+         g.drawString("fps: " + (1000 / frameMs + (1000 % frameMs >= frameMs / 2 ? 1 : 0)), 2, 2, 0);
+      }
+
+      if (isDebugFlagSet(DEBUG_SHOW_MEMORY)) {
+         Graphics g2 = GameLib.graphics;
+         long totalKb = Runtime.getRuntime().totalMemory() / 1024L;
+         long freeKb = Runtime.getRuntime().freeMemory() / 1024L;
+         g2.drawString("U:" + (totalKb - freeKb) + " T:" + totalKb + " F:" + freeKb, viewWidth - 2, 2, 24);
+      }
+   }
+
+   /** Tells whether a DEBUG_ flag is on. */
+   public static final boolean isDebugFlagSet(int flag) {
+      if ((debugFlags & 1 << flag) != 0) {
+          return true;
+      } else {
+          return false;
+      }
+   }
+
+   /** Saves a checkpoint: the player's state, which records were removed and the camera state. */
+   public static void saveCheckpointState() {
+      savedLevelIndex = levelIndex;
+      savedPlayerState = Actor.player.saveState();
+
+      for (int i = 0; i < 360; i++) {
+         if (levelActorParams[i] != null && (levelActorParams[i][0] & RECORD_REMOVED) != 0) {
+            savedActorRemovedFlags[i] = 1;
+         }
+      }
+
+      savedCameraState = null;
+      (savedCameraState = new int[9])[0] = cameraMode;
+      savedCameraState[1] = cameraX;
+      savedCameraState[2] = cameraY;
+      savedCameraState[3] = checkpointCameraSlot3Value;
+      savedCameraState[4] = checkpointCameraSlot4Value;
+      savedCameraState[6] = cameraMaxX;
+      savedCameraState[8] = cameraMaxY;
+      savedCameraState[5] = cameraMinX;
+      savedCameraState[7] = cameraMinY;
+      playGameSound(CHANNEL_EFFECTS, SOUND_NONE, false);
+   }
+
+   /**
+    * Leaves the active camera region, restoring the camera bounds, and stops the camera
+    * catch-up.
+    */
+   static void clearActiveCameraRegion() {
+      if (activeCameraRegionActor != null) {
+         activeCameraRegionActor.state = 0;
+         activeCameraRegionActor.resetCameraBounds();
+         activeCameraRegionActor = null;
+      }
+
+      cameraCatchupXFixed8 = 0;
+   }
+
+   /** Drops the level's actor lists, records and pool. */
+   private static void clearActorTables() {
+      activeActors = new Actor[30];
+      activeActorCount = 0;
+      actorDrawList = new Actor[25];
+      actorDrawCount = 0;
+      levelActors = null;
+      levelActorCount = 0;
+      levelActorParams = null;
+      savedActorRemovedFlags = null;
+      levelActorParamCount = 0;
+      actorPool = null;
+      usedActorSlot = null;
+      regionActorCount = 0;
+      regionActorParams = null;
+   }
+
+   /**
+    * Removes the level actors after the player (keeping the player's linked actor). Inlined by
+    * the original's optimizer.
+    */
+   private static void removeActorsAbovePlayer() {
+      int index = levelActorCount;
+
+      while (levelActors[index - 1] != Actor.player) {
+         try {
+            if (levelActors[index - 1] == Actor.playerLinkActor) {
+               index--;
+               continue;
+            }
+
+            removeLevelActor(levelActors[index - 1]);
+            index--;
+         } catch (Exception e) {
+            e.printStackTrace();
+            break;
+         }
+      }
+   }
+
+   /**
+    * Restarts the level: with RESTART_FULL, recreates every actor from the records and saves a new
+    * checkpoint; with RESTART_CHECKPOINT, puts the player and camera back at the last
+    * checkpoint and
+    * brings back the actors removed since.
+    */
+   static void restartLevelState(int mode) {
+      hudBackgroundDirty = true;
+      hudValuesDirty = true;
+      if (taskRunning) {
+         skipLevelTask();
+      }
+
+      if (mode == RESTART_FULL) {
+         clearActorTables();
+         clearActiveCameraRegion();
+         Actor.clearStaticActors();
+         parseLevelActorData(levelActorData);
+         sortActorParamsByX(0);
+         saveCheckpointState();
+         levelDrawWarmupCounter = 0;
+      } else if (mode == RESTART_CHECKPOINT) {
+         removeActorsAbovePlayer();
+
+         activeCameraRegionActor = null;
+         Actor.encounterZoneActor = null;
+         if (savedLevelIndex == levelIndex) {
+            if (Actor.player != null && savedPlayerState != null) {
+               Actor.player.loadState(savedPlayerState);
+               Actor.player.params[20] = 20000;
+               Actor.player.state = 0;
+               Actor.player.stateArg = 0;
+               Actor.player.setAnim(0, 0);
+               Actor.player.tileCollisionResults = new byte[3][8];
+            }
+
+            // Bring back the actors removed since the checkpoint, and reset the camera regions.
+            if (Actor.updatedDynamicSlot != -1) {
+               levelActorParams[Actor.updatedDynamicSlot][8] = 0;
+            }
+
+            for (int i = 0; i < 360; i++) {
+               short[] record;
+               if (levelActorParams[i] != null && ((record = levelActorParams[i])[0] & RECORD_REMOVED) != 0 && savedActorRemovedFlags[i] == 0) {
+                  record[0] &= ~RECORD_REMOVED;
+               }
+            }
+
+            for (int j = 0; j < 10; j++) {
+               if (regionActorParams[j] != null) {
+                  short[] region;
+                  (region = regionActorParams[j])[0] = 0;
+               }
+            }
+
+            if (savedCameraState == null) {
+               System.out.println("error _savedParam = null");
+            } else {
+               cameraMode = savedCameraState[0];
+               cameraX = savedCameraState[1];
+               cameraY = savedCameraState[2];
+               checkpointCameraSlot3Value = savedCameraState[3];
+               checkpointCameraSlot4Value = savedCameraState[4];
+               cameraMaxX = savedCameraState[6];
+               cameraMaxY = savedCameraState[8];
+               cameraMinX = savedCameraState[5];
+               cameraMinY = savedCameraState[7];
+            }
+         }
+      }
+
+      updateActorListsAndActors();
+      Player.clearInputBlock();
+      updateFollowCamera(true);
+      actorScanFrameInterval = 1;
+      stopPrimarySound(CHANNEL_MUSIC);
+      releasePrimarySound(CHANNEL_MUSIC);
+   }
+
+   /**
+    * Starts a level task (cutscene script) from level pack entry 9. Returns false for a
+    * negative index.
+    */
+   static boolean startLevelTask(int taskIndex) {
+      String message = "StartTask(" + taskIndex + ")";
+      System.out.println(message);
+      if (!taskRunning) {
+         taskRunning = true;
+         taskFastForward = false;
+      }
+
+      if (taskIndex < 0) {
+         taskScanIndex = -1;
+         taskCameraTargetXFixed8 = 0;
+         taskCameraTargetYFixed8 = 0;
+         taskCameraMoveFrames = 0;
+         return false;
+      } else {
+         taskScanIndex = 0;
+         taskStartOffset = 1;
+
+         for (taskEndOffset = GameLib.readShortLE(levelTaskData, taskStartOffset);
+            taskScanIndex < taskIndex;
+            taskEndOffset = GameLib.readShortLE(levelTaskData, taskStartOffset)
+         ) {
+            taskScanIndex++;
+            taskStartOffset += 2 + taskEndOffset;
+         }
+
+         taskStartOffset += 2;
+         String message2 = "TaskLength: " + taskEndOffset + " bytes";
+         System.out.println(message2);
+         taskEndOffset = taskEndOffset + taskStartOffset;
+         taskInstructionOffset = taskStartOffset;
+         taskInstructionCount = 0;
+         taskWaitFrames = 0;
+         taskCameraTargetXFixed8 = 0;
+         taskCameraTargetYFixed8 = 0;
+         taskCameraMoveFrames = 0;
+         taskActors = new Actor[40];
+         taskAnimationBases = new int[32];
+         taskCameraXFixed8 = cameraX << 8;
+         taskCameraYFixed8 = cameraY << 8;
+         taskSkipEnabled = false;
+         return true;
+      }
+   }
+
+   /** Ends the running level task. */
+   static void stopLevelTask() {
+      if (!taskRunning) {
+          return;
+      }
+      String message = "StopTask()";
+      System.out.println(message);
+      taskRunning = false;
+      hudBackgroundDirty = true;
+      hudValuesDirty = true;
+      taskActors = null;
+      taskAnimationBases = null;
+      taskSkipEnabled = false;
+      cameraMode = CAMERA_FOLLOW;
+   }
+
+   /** Runs the rest of the level task at once (fast forward), then ends it. */
+   private static void skipLevelTask() {
+      taskFastForward = true;
+
+      do {
+         hudBackgroundDirty = true;
+         hudValuesDirty = true;
+         stepLevelTask();
+
+         for (int slot = 39; slot >= 0; slot--) {
+            Actor actor;
+            if ((actor = taskActors[slot]) != null) {
+               actor.advanceAnimation(GameLib.frameDeltaMs);
+            }
+         }
+      } while (taskInstructionOffset < taskEndOffset && taskInstructionCount != 0);
+
+      if (taskFastForward && taskDialogActor != null) {
+         removeActorPermanently(taskDialogActor);
+         taskDialogActor = null;
+      }
+
+      stopLevelTask();
+   }
+
+   /** Runs a task script event. Inlined by the original's optimizer. */
+   private static void triggerTaskEvent(int group, int event) {
+      String message = "TriggerEvent(" + group + ", " + event + ")...";
+      System.out.println(message);
+      if (group == TASK_EVENT_PLAYER_CONTROL) {
+         switch (event) {
+            case 0:
+               Player.disabledKeyMask = 0;
+               Player.disabledKeyFramesRemaining = 0;
+               break;
+            case 1:
+               Player.disabledKeyMask = 294910;
+               Player.disabledKeyFramesRemaining = -1;
+               clearKeyMask(KEYMASK_ALL);
+               Actor.player.setFacingRelativeSpeed(0, true);
+               break;
+            case 2:
+               Actor.player.drawFlags &= -8388609;
+               break;
+            case 3:
+               Actor.player.drawFlags |= 8388608;
+               Actor.player.velX = 0;
+               Actor.player.velY = 0;
+               break;
+            case 4:
+               Player.disabledKeyMask = 0;
+               Actor.player.drawFlags &= -8388609;
+               break;
+            case 5:
+               Actor.player.freezeControlUpdate();
+               break;
+            case 6:
+               Actor.player.resumeControlUpdate();
+         }
+      } else if (group == TASK_EVENT_LETTERBOX) {
+         switch (event) {
+            case 0:
+               letterboxState = 0;
+               letterboxTargetHeight = 0;
+               letterboxBarHeight = 0;
+               break;
+            case 4:
+               letterboxTargetHeight = 16;
+               letterboxState = 4;
+               letterboxBarHeight = 16;
+               break;
+            case 1:
+               letterboxTargetHeight = 70;
+               letterboxState = 1;
+               letterboxBarHeight = 70;
+               break;
+            case 5:
+               letterboxTargetHeight = 16;
+               letterboxState = 5;
+               break;
+            case 2:
+               letterboxTargetHeight = 70;
+               letterboxState = 2;
+               break;
+            case 6:
+               letterboxTargetHeight = 16;
+               letterboxState = 3;
+               break;
+            case 3:
+               letterboxTargetHeight = 70;
+               letterboxState = 3;
+               break;
+         }
+      } else if (group == TASK_EVENT_ACTIVATE_ACTOR) {
+         setSoftKeyLabels(-1, -1, true);
+         hudValuesDirty = true;
+         hudBackgroundDirty = true;
+         Actor actor;
+         if ((actor = findLevelActorById(event)) != null) {
+            actor.activate();
+         }
+      } else if (group == TASK_EVENT_DEACTIVATE_ACTOR) {
+         Actor actor2;
+         if ((actor2 = findLevelActorById(event)) != null) {
+            actor2.deactivate();
+         }
+      } else if (group == TASK_EVENT_OVERLAY_ON) {
+         screenOverlayState = OVERLAY_ON;
+         screenOverlayAmount = 80;
+      } else if (group == TASK_EVENT_OVERLAY_FADE_OUT) {
+         screenOverlayState = OVERLAY_FADING_OUT;
+      } else if (group == TASK_EVENT_OVERLAY_FADE_IN) {
+         screenOverlayState = OVERLAY_FADING_IN;
+      } else if (group == TASK_EVENT_CAMERA_MODE) {
+         cameraMode = event;
+         cameraLeadX = 0;
+         hudBackgroundDirty = true;
+         hudValuesDirty = true;
+      } else if (group == TASK_EVENT_MOVE_PLAYER) {
+         Player.moveToTaskActorPosition(event);
+      } else if (group == TASK_EVENT_BOSS_TO_MARKER) {
+         Actor.positionBossAtMarker(event);
+      } else if (group == TASK_EVENT_ALLOW_SKIP) {
+         if (event == 0) {
+            taskSkipEnabled = false;
+            setSoftKeyLabels(-1, -1, true);
+         } else if (event == 1) {
+            taskSkipEnabled = true;
+            setSoftKeyLabels(-1, TEXT_SKIP_CUTSCENE, true);
+         }
+      } else if (group == TASK_EVENT_PLAYER_PARAM19) {
+         if (event == 0) {
+            Actor.player.params[19] = 1;
+         } else if (event == 1) {
+            Actor.player.params[19] = 0;
+         }
+      } else if (group == TASK_EVENT_REMOVE_ACTOR) {
+         Actor actor3;
+         if ((actor3 = findLevelActorById(event)) != null) {
+            removeActorPermanently(actor3);
+         }
+      } else if (group == TASK_EVENT_PAUSE_COUNTDOWN) {
+         if (event == 0) {
+            pausePlayerMeterDrain = false;
+         } else if (event == 1) {
+            hudValuesDirty = true;
+            hudBackgroundDirty = true;
+            pausePlayerMeterDrain = true;
+         }
+      } else if (group == TASK_EVENT_CAMERA_SHAKE) {
+         startCameraShake(0, 3, event);
+      } else if (group == TASK_EVENT_FORCE_TOWARD_FACING) {
+         Actor.player.forceTowardFacingInputForFrames(event);
+      } else if (group == TASK_EVENT_SONIC_SAYS) {
+         showTaskDialog(1, event);
+      } else if (group == TASK_EVENT_EGGMAN_SAYS) {
+         showTaskDialog(2, event);
+      } else if (group == TASK_EVENT_CHIP_SAYS) {
+         showTaskDialog(3, event);
+      } else if (group == TASK_EVENT_DIALOG_WAIT) {
+         taskDialogWaitFrames = taskWaitFrames = event;
+         taskDialogWaiting = true;
+      } else if (group == TASK_EVENT_DIALOG_END) {
+         if (taskDialogActor != null) {
+            taskDialogActorLeaving = true;
+            taskDialogActor.velX = -taskDialogActor.velX;
+            taskDialogActor.velY = -taskDialogActor.velY;
+            taskDialogActorFrames = 0;
+            taskWaitFrames = taskDialogWaitFrames;
+            taskDialogWaiting = true;
+            taskDialogVisible = true;
+         } else {
+            taskDialogVisible = false;
+         }
+      }
+   }
+
+   /**
+    * Runs the level task for one frame: moves the task camera, animates the task actors, then reads
+    * instructions (TASK_OP_ values, see docs/formats/level-tasks.md) until one waits or the
+    * task ends.
+    */
+   private static void stepLevelTask() {
+      if (taskInstructionOffset == taskEndOffset && taskWaitFrames == 0) {
+         stopLevelTask();
+         return;
+      } else {
+         if (taskCameraMoveFrames > 0) {
+            taskCameraXFixed8 = ((taskCameraMoveFrames - 1) * taskCameraXFixed8 + taskCameraTargetXFixed8) / taskCameraMoveFrames;
+            taskCameraYFixed8 = ((taskCameraMoveFrames - 1) * taskCameraYFixed8 + taskCameraTargetYFixed8) / taskCameraMoveFrames;
+            taskCameraMoveFrames--;
+         }
+
+         for (int slot = 0; slot < 40; slot++) {
+            Actor actor;
+            if ((actor = taskActors[slot]) != null && (actor.drawFlags & 536870912) == 0) {
+               actor.advanceAnimation(GameLib.frameDeltaMs);
+               actor.applyParamDisplacement();
+               if ((actor.drawFlags & 134217728) != 0 && actor.hasAnimationCompleted()) {
+                  actor.moveWithCollisionChecks();
+                  actor.aframeOffsetXFixed = 0;
+                  actor.aframeOffsetYFixed = 0;
+               }
+            }
+         }
+
+         // Read instructions until one waits (returns) or the task ends.
+         endOfScript: {
+            do {
+               if (taskDialogWaiting && taskWaitFrames <= 0 && taskDialogVisible && !taskFastForward) {
+                  taskWaitFrames = taskDialogWaitFrames;
+               }
+
+               if (taskWaitFrames > 0) {
+                  taskWaitFrames--;
+                  return;
+               }
+
+               if (taskDialogWaiting) {
+                  taskDialogWaiting = false;
+                  taskDialogVisible = false;
+               }
+
+               if (taskInstructionOffset >= taskEndOffset) {
+                  break endOfScript;
+               }
+
+               int instructionStart = taskInstructionOffset;
+               byte opcode = levelTaskData[taskInstructionOffset++];
+               taskInstructionCount++;
+               switch (opcode) {
+                  case TASK_OP_CAMERA_MOVE:
+                     short cameraX2 = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     short cameraY2 = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     int moveFrames = levelTaskData[taskInstructionOffset++] & 255;
+                     String log = "Camera.MoveTo(" + cameraX2 + ", " + cameraY2 + ", " + moveFrames + ");";
+                     System.out.println(log);
+                     taskCameraTargetXFixed8 = cameraX2 << 8;
+                     taskCameraTargetYFixed8 = cameraY2 << 8;
+                     if (moveFrames == 0) {
+                        taskCameraXFixed8 = taskCameraTargetXFixed8;
+                        taskCameraYFixed8 = taskCameraTargetYFixed8;
+                     }
+
+                     taskCameraMoveFrames = moveFrames;
+                     break;
+                  case TASK_OP_SPRITE_NEW:
+                     int newSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     int unusedValue = levelTaskData[taskInstructionOffset++] & 255;
+                     int spriteIndex = levelTaskData[taskInstructionOffset++] & 255;
+                     short newX = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     short newY = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     int newLayer = levelTaskData[taskInstructionOffset++] & 255;
+                     String log2 = "Sprite[" + newSlot + "].New(" + unusedValue + ", " + spriteIndex + ", " + newX + ", " + newY + ", " + newLayer + ");";
+                     System.out.println(log2);
+                     taskActors[newSlot] = new Actor(spriteIndex, newX, newY, newLayer);
+                     break;
+                  case TASK_OP_SPRITE_DELETE:
+                     int deleteSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     String log3 = "Sprite[" + deleteSlot + "].Delete();";
+                     System.out.println(log3);
+                     taskActors[deleteSlot] = null;
+                     break;
+                  case TASK_OP_ADD_FLAGS:
+                     int addSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     int addFlags = GameLib.readIntLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 4;
+                     String log4 = "Sprite[" + addSlot + "].AddFlags(0x" + Integer.toHexString(addFlags) + ");";
+                     System.out.println(log4);
+                     taskActors[addSlot].drawFlags |= addFlags;
+                     break;
+                  case TASK_OP_REMOVE_FLAGS:
+                     int removeSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     int removeFlags = GameLib.readIntLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 4;
+                     String log5 = "Sprite[" + removeSlot + "].RemoveFlags(0x" + Integer.toHexString(removeFlags) + ");";
+                     System.out.println(log5);
+                     taskActors[removeSlot].drawFlags &= ~removeFlags;
+                     break;
+                  case TASK_OP_SET_ANIM_FRAME:
+                     int frameSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     int animIndex;
+                     if ((animIndex = levelTaskData[taskInstructionOffset++] & 255) == 255) {
+                        animIndex = -1;
+                     }
+
+                     int aframeIndex;
+                     if ((aframeIndex = levelTaskData[taskInstructionOffset++] & 255) == 255) {
+                        aframeIndex = -1;
+                     }
+
+                     String log6 = "Sprite[" + frameSlot + "].SetModule(" + animIndex + ", " + aframeIndex + ");";
+                     System.out.println(log6);
+                     if (animIndex >= 0 || aframeIndex >= 0) {
+                        ((Entity)taskActors[frameSlot]).setAnim(animIndex, 0);
+                        taskActors[frameSlot].setAFrame(aframeIndex);
+                        taskActors[frameSlot].aframeTimer = -1;
+                     } else {
+                        taskActors[frameSlot].aframeTimer = 0;
+                     }
+                     break;
+                  case TASK_OP_SET_ANIM:
+                     int animSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     int anim = levelTaskData[taskInstructionOffset++] & 255;
+                     String log7 = "Sprite[" + animSlot + "].SetAnim(" + anim + ");";
+                     System.out.println(log7);
+                     taskActors[animSlot].setAnim(anim, 0);
+                     break;
+                  case TASK_OP_SET_ANIM_EX:
+                     int animExSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     int animOffset = levelTaskData[taskInstructionOffset++] & 255;
+                     int baseSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     String log8 = "Sprite[" + animExSlot + "].SetAnimEx(" + animOffset + ", " + baseSlot + ");";
+                     System.out.println(log8);
+                     taskActors[animExSlot].setAnim(animOffset + taskAnimationBases[baseSlot], 0);
+                     break;
+                  case TASK_OP_APPLY_ANIM_OFFSET:
+                     int moveSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     String log9 = "Sprite[" + moveSlot + "].ApplyAnimOff();";
+                     System.out.println(log9);
+                     taskActors[moveSlot].moveWithCollisionChecks();
+                     break;
+                  case TASK_OP_SET_POS:
+                     int posSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     short posX = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     short posY = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     String log10 = "Sprite[" + posSlot + "].SetPos(" + posX + ", " + posY + ");";
+                     System.out.println(log10);
+                     taskActors[posSlot].xFixed = posX << 8;
+                     taskActors[posSlot].yFixed = posY << 8;
+                     break;
+                  case TASK_OP_SET_PALETTE:
+                     int paletteSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     int palette = levelTaskData[taskInstructionOffset++] & 255;
+                     String log11 = "Sprite[" + paletteSlot + "].SetPalette(" + palette + ");";
+                     System.out.println(log11);
+                     taskActors[paletteSlot].stateArg = palette;
+                     break;
+                  case TASK_OP_WAIT_END_ANIM:
+                     int waitSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     String log12 = "WaitEndAnim(" + waitSlot + ");";
+                     System.out.println(log12);
+                     if (!taskActors[waitSlot].hasAnimationCompleted() && !taskFastForward) {
+                        taskInstructionOffset = instructionStart;
+                        taskInstructionCount--;
+                        return;
+                     }
+                     break;
+                  case TASK_OP_WAIT:
+                     int waitFrames = levelTaskData[taskInstructionOffset++] & 255;
+                     String log13 = "Wait(" + waitFrames + ");";
+                     System.out.println(log13);
+                     taskWaitFrames = waitFrames;
+                     break;
+                  case TASK_OP_EVENT:
+                     int eventGroup = levelTaskData[taskInstructionOffset++] & 255;
+                     int eventArg = levelTaskData[taskInstructionOffset++] & 255;
+                     String log14 = "Event(" + eventGroup + ", " + eventArg + ");";
+                     System.out.println(log14);
+                     triggerTaskEvent(eventGroup, eventArg);
+                     break;
+                  case TASK_OP_SET_ANIM_BASE:
+                     int baseIndex = levelTaskData[taskInstructionOffset++] & 255;
+                     int baseValue = levelTaskData[taskInstructionOffset++] & 255;
+                     String log15 = "SetAnimBase(" + baseIndex + ", " + baseValue + ");";
+                     System.out.println(log15);
+                     taskAnimationBases[baseIndex] = baseValue;
+                     break;
+                  case TASK_OP_SET_PARAMS:
+                     int paramSlot = levelTaskData[taskInstructionOffset++] & 255;
+                     short param0 = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     short param1 = GameLib.readShortLE(levelTaskData, taskInstructionOffset);
+                     taskInstructionOffset += 2;
+                     if (taskActors[paramSlot].params == null) {
+                        taskActors[paramSlot].params = new int[2];
+                     }
+
+                     taskActors[paramSlot].params[0] = param0 << 8;
+                     taskActors[paramSlot].params[1] = param1 << 8;
+                     break;
+                  case 12:
+                  case 13:
+                  case 14:
+                  case 15:
+                  case 16:
+                  case 17:
+                  case 18:
+                  case 19:
+                  case 20:
+                  case 28:
+                  case 32:
+                  case 34:
+                  case 35:
+                  case 36:
+                  case 37:
+                  case 38:
+                  case 39:
+                  case 40:
+                  case 44:
+                  case 45:
+                  default:
+                     String log16 = "ERROR !!! (Instr: " + taskInstructionCount + ",  OpCodePos: " + taskInstructionOffset + "/" + taskEndOffset + ")";
+                     System.out.println(log16);
+                     break;
+               }
+            } while (taskInstructionOffset != taskEndOffset);
+
+            String log17 = "--- END ---";
+            System.out.println(log17);
+            return;
+         }
+      }
+   }
+
+   /**
+    * Opens a cutscene dialog box: speaker 1 is Sonic (or the Werehog), 2 Eggman and 3 Chip, who
+    * flies
+    * in. The box grows out of the speaker; the text is split into pages of two lines.
+    */
+   private static void showTaskDialog(int speaker, int textId) {
+      dialogSpeakerSlot = speaker;
+      dialogMessageTextId = textId;
+      taskDialogVisible = true;
+      taskDialogActorLeaving = false;
+      if (dialogSpeakerSlot < 3 && taskActors[dialogSpeakerSlot] != null) {
+         taskDialogX = (taskActors[dialogSpeakerSlot].xFixed >> 8) - Entity.getScrollX(1);
+         taskDialogY = (taskActors[dialogSpeakerSlot].yFixed >> 8) - (Entity.getScrollY(1) - viewOffsetY) - 7;
+         if (taskDialogX > 88) {
+            taskDialogX -= 48;
+         }
+      } else if (dialogSpeakerSlot == 3) {
+         if (taskDialogActor == null) {
+            (taskDialogActor = Actor.createDynamicActor(68, 41, Actor.player.xFixed >> 8, (Actor.player.yFixed >> 8) - 20, null)).velX = 512;
+            taskDialogActor.velY = -512;
+            taskDialogActor.layer = Actor.player.layer;
+            taskDialogActor.drawFlags |= -1073741824;
+            taskDialogActor.setAnim(1, 6);
+            taskDialogActorFrames = 0;
+         } else {
+            taskDialogActorFrames = 16;
+         }
+
+         taskDialogX = (taskDialogActor.xFixed >> 8) - Entity.getScrollX(1);
+         taskDialogY = (taskDialogActor.yFixed >> 8) - (Entity.getScrollY(1) - viewOffsetY) - 7;
+         if (taskDialogX > 88) {
+            taskDialogX -= 48;
+         }
+      }
+
+      taskDialogStepX = (0 - taskDialogX) / 7;
+      taskDialogStepY = (0 - taskDialogY) / 7;
+      taskDialogWidth = 48;
+      taskDialogHeight = 7;
+      int messageTextId = dialogMessageTextId;
+      String text = "\\4" + GameLib.getText(TEXT_SPEAKER_SONIC).toUpperCase() + " \\1" + GameLib.getText(messageTextId).toUpperCase();
+      if (dialogSpeakerSlot == 1 && (Player.abilityFlags & 1) != 0) {
+         text = "\\4" + GameLib.getText(TEXT_SPEAKER_WEREHOG).toUpperCase() + " \\1" + GameLib.getText(messageTextId).toUpperCase();
+      } else if (dialogSpeakerSlot == 2) {
+         text = "\\4" + GameLib.getText(TEXT_SPEAKER_EGGMAN).toUpperCase() + " \\1" + GameLib.getText(messageTextId).toUpperCase();
+      } else if (dialogSpeakerSlot == 3) {
+         text = "\\4" + GameLib.getText(TEXT_SPEAKER_CHIP).toUpperCase() + " \\1" + GameLib.getText(messageTextId).toUpperCase();
+      }
+
+      currentWrappedText = text;
+      currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 10);
+      int pageStart = 0;
+      int searchPos = 0;
+      int lineCount = 0;
+
+      do {
+         lineCount++;
+         if ((searchPos = currentWrappedText.indexOf(10, searchPos)) < 0 || searchPos == currentWrappedText.length() - 1) {
+            searchPos = -1;
+         } else {
+            searchPos++;
+         }
+      } while (searchPos >= 0);
+
+      int pageCount;
+      String[] pages = new String[pageCount = (lineCount >> 1) + lineCount % 2];
+
+      for (int i = 0; i < pageCount; i++) {
+         pages[i] = "";
+      }
+
+      int lineEnd = 0;
+
+      for (int page = 0; page < pageCount; page++) {
+         int pageLines = 0;
+
+         do {
+            pageLines++;
+            if ((lineEnd = currentWrappedText.indexOf(10, lineEnd)) < 0 || lineEnd == currentWrappedText.length() - 1) {
+               lineEnd = currentWrappedText.length();
+               pages[page] += currentWrappedText.substring(pageStart, lineEnd);
+               pageLines = 2;
+            } else {
+               pages[page] += currentWrappedText.substring(pageStart, lineEnd) + '\n';
+               pageStart = ++lineEnd;
+            }
+         } while (pageLines < 2);
+      }
+
+      taskDialogPages = pages;
+      taskDialogPage = 0;
+      taskDialogPageCount = taskDialogPages.length;
+   }
+
+   /** Draws a filled panel with rounded corners in a color, line by line. */
+   private static void drawRoundedPanel(Graphics g, int x, int y, int width, int height, int color) {
+       boolean unusedFlag = false;
+       int lineColor = color;
+       boolean unusedFlag2 = false;
+       int savedColor = g.getColor();
+       for (int row = 0; row < height; row++) {
+           byte inset = 0;
+           if (row == 0 || row == height - 1) {
+               inset = 5;
+           }
+           if (row == 1 || row == height - 2) {
+               inset = 3;
+           }
+           if (row == 2 || row == height - 3) {
+               inset = 2;
+           }
+           if (row == 3 || row == height - 4) {
+               inset = 1;
+           }
+           if (row == 4 || row == height - 5) {
+               inset = 1;
+           }
+           if (row == 0) {
+               g.setColor(lineColor);
+               g.drawLine(x + inset, y, x + width - inset, y);
+           } else if (row == height - 1) {
+               g.setColor(lineColor);
+               g.drawLine(x + inset, y + row, x + width - inset, y + row);
+           } else {
+               g.setColor(lineColor);
+               g.drawLine(x + inset, y + row, x + inset + 1, y + row);
+               g.drawLine(x + inset + 2, y + row, x + width - inset - 2, y + row);
+               g.setColor(lineColor);
+               g.drawLine(x + width - inset - 1, y + row, x + width - inset, y + row);
+           }
+       }
+       g.setColor(savedColor);
+   }
+
+   /**
+    * Adds an id with a 3000 ms timer to the three timed slots, dropping the oldest when all are
+    * used.
+    * Nothing reads the slots; probably a leftover of on-screen messages.
+    */
+   static void queueTimedId(int id, int unused) {
+      int[][] slots = new int[][]{{-1, 0}, {-1, 0}, {-1, 0}};
+      int used = 0;
+
+      for (int i = 0; i < timedIdSlots.length; i++) {
+         if (timedIdSlots[i][0] != -1) {
+            slots[used] = timedIdSlots[i];
+            used++;
+         }
+      }
+
+      timedIdSlots = slots;
+      if (used == timedIdSlots.length) {
+         int k = 0;
+
+         for (int j = 1; j < timedIdSlots.length; j++) {
+            slots[k] = timedIdSlots[j];
+            k++;
+         }
+
+         slots[k][0] = id;
+         slots[k][1] = 3000;
+         timedIdSlots = slots;
+      } else {
+         timedIdSlots[used][0] = id;
+         timedIdSlots[used][1] = 3000;
+      }
+   }
+
+   /** Formats a time as "m : ss : hh" (minutes, seconds, hundredths). */
+   private static String formatElapsedTime(long timeMs) {
+      long minutes = timeMs / 1000L / 60L;
+      long seconds = timeMs / 1000L - minutes * 60L;
+      long hundredths = (timeMs - seconds * 1000L - minutes * 60L * 1000L) / 10L;
+      String secondsText;
+      if (seconds < 10L) {
+         secondsText = "0" + seconds;
+      } else {
+         secondsText = "" + seconds;
+      }
+
+      return minutes + " : " + secondsText + " : " + hundredths;
+   }
+
+   /** Formats a best time, or dashes when there is none. */
+   private static String formatRecordTime(long timeMs) {
+      String emptyText = "--  :  --  :  --";
+      if (timeMs <= 0L) {
+          return emptyText;
+      } else {
+          return formatElapsedTime(timeMs);
+      }
+   }
+
+   /**
+    * Called when the player reaches the goal: goes to the level results, or to the time attack
+    * result.
+    */
+   static void onLevelCompleted() {
+      timeTrialFailed = false;
+      resultTimeMs = levelElapsedMs;
+      if (timeTrialMode) {
+         requestedLoadKind = LOAD_UNLOAD_LEVEL;
+         deferredGameState = STATE_TIME_ATTACK_RESULT;
+         requestGameState(STATE_LOADING);
+         return;
+      } else {
+         stopPrimarySound(CHANNEL_MUSIC);
+         releasePrimarySound(CHANNEL_MUSIC);
+         requestGameState(STATE_LEVEL_RESULTS);
+      }
+   }
+
+   /**
+    * Called when the player has no lives left: goes to the level failed screen, or to the time
+    * attack
+    * result.
+    */
+   static void onLevelFailed() {
+      timeTrialFailed = true;
+      resultTimeMs = 0L;
+      if (timeTrialMode) {
+         requestedLoadKind = LOAD_UNLOAD_LEVEL;
+         deferredGameState = STATE_TIME_ATTACK_RESULT;
+         requestGameState(STATE_LOADING);
+         return;
+      } else {
+         stopPrimarySound(CHANNEL_MUSIC);
+         releasePrimarySound(CHANNEL_MUSIC);
+         playGameSound(CHANNEL_MUSIC, SOUND_LEVEL_FAILED, false);
+         requestGameState(STATE_LEVEL_FAILED);
+      }
+   }
+}
