@@ -14,6 +14,7 @@ import unleashed.android.Viewport;
  * presses ({@link TouchTracker}). Holding PAUSE for {@link #LONG_PRESS_MS} asks to edit the layout.
  * UI thread only.
  */
+@SuppressLint("ViewConstructor") // made in code only
 public final class TouchControlsView extends View implements TouchTracker.Listener {
     /** Holding PAUSE this long opens the layout editor. */
     public static final long LONG_PRESS_MS = 700;

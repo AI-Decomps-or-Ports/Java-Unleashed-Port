@@ -15,6 +15,7 @@ import unleashed.android.Viewport;
  * dark checkerboard, the controls on top, a toolbar ( - + RESET CANCEL SAVE ). Drag a control to move
  * it; pinch with a second finger, or use - / +, to resize the selected one.
  */
+@SuppressLint("ViewConstructor") // made in code only
 public final class TouchLayoutEditorView extends View {
     /** What the editor's buttons do. */
     public interface Actions {
