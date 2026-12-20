@@ -56,6 +56,8 @@ public final class ReachabilityWalker {
     private final List<StageObject> movers = new ArrayList<StageObject>();
     private final List<StageObject> switches = new ArrayList<StageObject>();
     private boolean[] firedInAir;
+    /** Marker launcher for arcs that leave a ride (they do not catch a rail again at once). */
+    private static final StageObject RIDE = new StageObject(StageObject.Kind.OTHER, 0, 0, -1, null);
     /** Platform objects' tops (centre x, top y): walker-only ground, not in the collision map. */
     private final List<int[]> platformTops = new ArrayList<int[]>();
 
@@ -389,22 +391,16 @@ public final class ReachabilityWalker {
                 }
             }
         }
-        // Scripted paths: ride from either end to the other, then land or jump off the end
+        // Scripted paths: ride from either end to the other, then land or jump off the end;
+        // standing next to a rail or water run anywhere along it catches it too
         List<StagePath> paths = stage.scriptedPaths();
         for (int i = 0; i < paths.size(); i++) {
             StagePath p = paths.get(i);
             int last = p.xs.length - 1;
-            for (int end = 0; end <= last; end += last) {
-                int other = last - end;
-                if (Math.abs(p.xs[end] - x) <= 24 && Math.abs(p.ys[end] - y) <= 32) {
-                    int ex = p.xs[other], ey = p.ys[other];
-                    int dir = Integer.signum(ex - p.xs[other == 0 ? 1 : last - 1]);
-                    push(s, ex, ey, layer, queue);
-                    for (int vx = -12; vx <= 12; vx += 4) {
-                        arc(s, ex, ey - 1, layer, vx, -20, G, queue);
-                    }
-                    arc(s, ex, ey - 1, layer, dir * 14, -6, G, queue);
-                }
+            boolean atEnd = (Math.abs(p.xs[0] - x) <= 24 && Math.abs(p.ys[0] - y) <= 32)
+                    || (Math.abs(p.xs[last] - x) <= 24 && Math.abs(p.ys[last] - y) <= 32);
+            if (atEnd || (p.behavior != StageObject.BEHAVIOR_CORKSCREW && nearPolyline(p, x, y, 12))) {
+                ride(s, p, layer, queue);
             }
         }
     }
@@ -416,6 +412,20 @@ public final class ReachabilityWalker {
      */
     private void arc(int s, int x0, int y0, int layer, double vx, double vy, double g, ArrayDeque<Integer> queue) {
         arc(s, x0, y0, layer, vx, vy, g, queue, null);
+    }
+
+    /** Rides a scripted path: the walker can come off at either end, landing or jumping. */
+    private void ride(int s, StagePath p, int layer, ArrayDeque<Integer> queue) {
+        int last = p.xs.length - 1;
+        for (int end = 0; end <= last; end += last) {
+            int ex = p.xs[end], ey = p.ys[end];
+            int dir = Integer.signum(ex - p.xs[end == 0 ? 1 : last - 1]);
+            push(s, ex, ey, layer, queue);
+            for (int vx = -12; vx <= 12; vx += 4) {
+                arc(s, ex, ey - 1, layer, vx, -20, G, queue, RIDE);
+            }
+            arc(s, ex, ey - 1, layer, dir * 14, -6, G, queue, RIDE);
+        }
     }
 
     /** Whether the body with feet at (x, y) touches the object's box (grown by {@code grow}); 24 px box if it has none. */
@@ -477,6 +487,7 @@ public final class ReachabilityWalker {
     }
 
     private void arc(int s, int x0, int y0, int layer, double vx, double vy, double g, ArrayDeque<Integer> queue, StageObject launcher) {
+        boolean riding = launcher == RIDE;
         double x = x0, y = y0;
         int dir = vx > 0 ? 1 : vx < 0 ? -1 : 0;
         if (blocked(x0, y0, layer)) {
@@ -506,6 +517,14 @@ public final class ReachabilityWalker {
                             && touches(o, ix, iy, 2)) {
                         fireInAir(s, o, o.x, o.y, layer, queue);
                         return;
+                    }
+                }
+                if (sy > 0 && !riding) {
+                    for (StagePath sp : stage.scriptedPaths()) {
+                        if (sp.behavior != StageObject.BEHAVIOR_CORKSCREW && nearPolyline(sp, ix, iy, 4)) {
+                            ride(s, sp, layer, queue);
+                            return;
+                        }
                     }
                 }
                 if (blocked(ix, iy, layer)) {

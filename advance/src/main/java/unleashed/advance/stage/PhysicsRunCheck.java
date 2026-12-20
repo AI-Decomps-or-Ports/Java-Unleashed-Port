@@ -43,6 +43,16 @@ public final class PhysicsRunCheck {
     }
 
     public static Result run(Stage stage, int maxFrames) {
+        return run(stage, maxFrames, null);
+    }
+
+    /**
+     * Like {@link #run(Stage, int)}, but steers along {@code route} (feet points, such as the
+     * ReachabilityWalker's route to the goal): it holds the direction of the route point a little
+     * ahead of the furthest one reached, and jumps when that point is clearly higher. This tests
+     * whether the real engine can follow what the crude walker found.
+     */
+    public static Result run(Stage stage, int maxFrames, List<int[]> route) {
         Result res = new Result();
         Tuning t = Tuning.advance();
         Player p = new Player(t);
@@ -93,7 +103,7 @@ public final class PhysicsRunCheck {
         int respawnX = start.x, respawnY = start.y;
         int dir = 1;
         int[] moverCooldown = new int[movers.size()];
-        int jumpHold = 0, dashPhase = 0, boostHold = 0, backOff = 0, tries = 0;
+        int jumpHold = 0, dashPhase = 0, boostHold = 0, backOff = 0, tries = 0, routeAt = 0;
         int anchorX = start.x, anchorY = start.y, anchorFrame = 0;
         int riding = -1;
         double rideAt = 0;
@@ -123,6 +133,22 @@ public final class PhysicsRunCheck {
                 }
             }
             // ---- bot input
+            if (route != null && route.size() > 1) {
+                int cx = p.x(), cy = p.y();
+                for (int k = routeAt; k < Math.min(route.size(), routeAt + 80); k++) {
+                    int[] q = route.get(k);
+                    if (Math.abs(q[0] - cx) <= 24 && Math.abs(q[1] - cy) <= 32) {
+                        routeAt = k;
+                    }
+                }
+                int[] target = route.get(Math.min(route.size() - 1, routeAt + 8));
+                if (Math.abs(target[0] - cx) > 4 && backOff == 0) {
+                    dir = target[0] > cx ? 1 : -1;
+                }
+                if (p.isOnGround() && jumpHold == 0 && dashPhase == 0 && target[1] < cy - 24) {
+                    jumpHold = 20;
+                }
+            }
             int buttons = (backOff > 0 ? -dir : dir) > 0 ? Buttons.RIGHT : Buttons.LEFT;
             if (jumpHold > 0) {
                 buttons |= Buttons.JUMP;
@@ -264,7 +290,12 @@ public final class PhysicsRunCheck {
                     case 1: dashPhase = 40; break;
                     case 2: boostHold = 90; jumpHold = 0; break;
                     case 3: backOff = 50; break;
-                    default: dir = -dir; tries = 0; break;
+                    default:
+                        if (route == null) {
+                            dir = -dir;
+                        }
+                        tries = 0;
+                        break;
                 }
             }
             if (backOff > 0) {
