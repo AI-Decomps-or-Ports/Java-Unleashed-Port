@@ -170,19 +170,24 @@ public final class ControllerInput {
         return oldBits;
     }
 
-    private static float flat(InputDevice device, MotionEvent e, int axis) {
+    private static InputDevice.MotionRange range(InputDevice device, MotionEvent e, int axis) {
         if (device == null) {
-            return 0f;
+            return null;
         }
-        InputDevice.MotionRange range = device.getMotionRange(axis, e.getSource());
-        return range == null ? 0f : range.getFlat();
+        InputDevice.MotionRange r = device.getMotionRange(axis, e.getSource());
+        if (r == null) {
+            r = device.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK);
+        }
+        return r;
+    }
+
+    private static float flat(InputDevice device, MotionEvent e, int axis) {
+        InputDevice.MotionRange r = range(device, e, axis);
+        return r == null ? 0f : r.getFlat();
     }
 
     private static float centered(MotionEvent e, InputDevice device, int axis) {
-        if (device != null && device.getMotionRange(axis, e.getSource()) == null) {
-            return 0f;
-        }
-        float v = e.getAxisValue(axis);
+        float v = e.getAxisValue(axis); // 0 if the device has no such axis
         return Math.abs(v) > flat(device, e, axis) ? v : 0f;
     }
 

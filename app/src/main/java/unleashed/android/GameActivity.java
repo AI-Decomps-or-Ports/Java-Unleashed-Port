@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -32,7 +33,7 @@ import unleashed.port.Port;
  * fields and starts once per process, so when the game screen closes the process ends and the next
  * game starts clean. The launcher stays in the main process.
  */
-public final class GameActivity extends Activity {
+public final class GameActivity extends Activity implements InputManager.InputDeviceListener {
     private static final String TAG = "UnleashedGame";
     /** Our own small state file (the launcher's "display" / "input" files are only read here). */
     private static final String STATE_PREFS = "game_screen";
@@ -73,6 +74,11 @@ public final class GameActivity extends Activity {
 
         router = new InputRouter(GameActivity::sendToGame);
         controllers = new ControllerInput(router, settings.keyMap, this::leaveGame);
+
+        InputManager im = (InputManager) getSystemService(Context.INPUT_SERVICE);
+        if (im != null) {
+            im.registerInputDeviceListener(this, null);
+        }
 
         createTouchControls();
         startGame();
@@ -185,6 +191,31 @@ public final class GameActivity extends Activity {
         return super.dispatchGenericMotionEvent(event);
     }
 
+    @Override
+    public void onInputDeviceAdded(int deviceId) {
+        onControllersChanged();
+    }
+
+    @Override
+    public void onInputDeviceRemoved(int deviceId) {
+        // A controller went away while keys were held: let go of everything.
+        router.releaseAll();
+        controllers.reset();
+        onControllersChanged();
+    }
+
+    @Override
+    public void onInputDeviceChanged(int deviceId) {
+        onControllersChanged();
+    }
+
+    /**
+     * A controller or keyboard was connected or disconnected. TODO(helper 4): with touch "auto",
+     * show or hide the touch controls here ({@link #touchControlsWanted()}).
+     */
+    private void onControllersChanged() {
+    }
+
     /** Held Back or double Back: back to the launcher. */
     private void leaveGame() {
         backToLauncher();
@@ -257,6 +288,10 @@ public final class GameActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        InputManager im = (InputManager) getSystemService(Context.INPUT_SERVICE);
+        if (im != null && router != null) {
+            im.unregisterInputDeviceListener(this);
+        }
         if (isFinishing() && host != null && host.isAttachedTo(this)) {
             // The game can't be restarted in this process (static state): end the ":game" process.
             host.onDestroy();
