@@ -13,6 +13,8 @@ import javax.microedition.lcdui.Graphics;
 import javax.microedition.lcdui.Image;
 import unleashed.advance.stage.CollisionMap;
 import unleashed.advance.stage.GameData;
+import unleashed.advance.stage.OriginalSprite;
+import unleashed.advance.stage.Pack;
 import unleashed.advance.stage.Stage;
 import unleashed.advance.stage.StageLoader;
 import unleashed.advance.stage.StageObject;
@@ -103,9 +105,59 @@ public final class Sa2Export {
         g.setColor(fill);
         g.fillRect(0, 0, w, h);
         stage.drawLayer(g, layer, 0, 0, w, h);
+        if (layer == 1) {
+            drawStatics(g, stage);
+        }
         int[] px = new int[w * h];
         img.getRGB(px, 0, w, 0, 0, w, h);
         return px;
+    }
+
+    /**
+     * Static original sprites that Advance 2 has nothing for are baked into the stage layer:
+     * decorations (vines, arrow signs, the END sign, pillar marks) and the checkpoint posts, in
+     * their first frame, as the runner draws them (sprite pack /7, entry = original kind).
+     */
+    static void drawStatics(Graphics g, Stage stage) {
+        Pack objects;
+        try {
+            objects = Pack.open("/7");
+        } catch (IOException e) {
+            return;
+        }
+        java.util.Map<Integer, OriginalSprite> cache = new java.util.HashMap<>();
+        for (StageObject o : stage.objects()) {
+            if (o.kind != StageObject.Kind.DECORATION && o.kind != StageObject.Kind.CHECKPOINT) {
+                continue;
+            }
+            int kind = o.originalKind;
+            if (kind <= 0 || kind >= 42 || kind >= objects.size()) {
+                continue;
+            }
+            OriginalSprite s = cache.get(kind);
+            if (s == null && !cache.containsKey(kind)) {
+                try {
+                    byte[] data = objects.entry(kind);
+                    if (data.length > 0) {
+                        s = OriginalSprite.load(data, 1);
+                        s.setPalette(0);
+                    }
+                } catch (RuntimeException e) {
+                    s = null;
+                }
+                cache.put(kind, s);
+            }
+            if (s == null) {
+                continue;
+            }
+            int anim = Math.max(0, o.originalAnim);
+            if (anim >= s.animCount()) {
+                anim = 0;
+            }
+            if (s.animCount() > 0 && s.aframeCount(anim) > 0) {
+                s.paintAFrame(g, anim, 0, o.x, o.y, o.originalFlip ? 1 : 0);
+            }
+        }
     }
 
     /** The background layer repeats in x; finds its period (a multiple of 16 px, at most 1024). */
