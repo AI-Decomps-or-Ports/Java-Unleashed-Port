@@ -16,14 +16,29 @@ final class LauncherMusic {
     static final int TITLE_MUSIC = 0;
 
     private MediaPlayer player;
+    /** The track the player holds (-1: none). */
+    private int playerTrack = -1;
+    private boolean playerLoops;
 
-    /** Starts (or resumes) the music if the game data is there; quietly does nothing otherwise. */
+    /** Starts (or resumes) the title music if the game data is there; quietly does nothing otherwise. */
     void start(File gameDir, File cacheDir) {
+        start(gameDir, cacheDir, TITLE_MUSIC, true, 0.6f);
+    }
+
+    /**
+     * Starts (or resumes) entry {@code track} of the sound pack (extras: the launcher music choice
+     * and the sound test), looping or once, at {@code volume} (0..1). Another track replaces the
+     * one playing. Quietly does nothing without the game data.
+     */
+    void start(File gameDir, File cacheDir, int track, boolean loop, float volume) {
         try {
+            if (player != null && (playerTrack != track || playerLoops != loop)) {
+                release();
+            }
             if (player == null) {
-                File mid = new File(cacheDir, "launcher-title.mid");
+                File mid = new File(cacheDir, track == TITLE_MUSIC ? "launcher-title.mid" : "launcher-track" + track + ".mid");
                 if (!mid.isFile()) {
-                    byte[] data = packEntry(gameDir, SOUND_PACK, TITLE_MUSIC);
+                    byte[] data = packEntry(gameDir, SOUND_PACK, track);
                     if (data == null) return;
                     try (FileOutputStream o = new FileOutputStream(mid)) {
                         o.write(data);
@@ -31,14 +46,33 @@ final class LauncherMusic {
                 }
                 MediaPlayer p = new MediaPlayer();
                 p.setDataSource(mid.getPath());
-                p.setLooping(true);
-                p.setVolume(0.6f, 0.6f);
+                p.setLooping(loop);
                 p.prepare();
                 player = p;
+                playerTrack = track;
+                playerLoops = loop;
             }
-            if (!player.isPlaying()) player.start();
+            player.setVolume(volume, volume);
+            if (!player.isPlaying()) {
+                if (!loop) player.seekTo(0);
+                player.start();
+            }
         } catch (IOException | RuntimeException e) {
             release();
+        }
+    }
+
+    /** The track loaded in the player, or -1. */
+    int track() {
+        return player == null ? -1 : playerTrack;
+    }
+
+    /** True while a sound plays. */
+    boolean isPlaying() {
+        try {
+            return player != null && player.isPlaying();
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 
@@ -59,6 +93,7 @@ final class LauncherMusic {
                 // nothing else to do
             }
             player = null;
+            playerTrack = -1;
         }
     }
 
@@ -66,6 +101,10 @@ final class LauncherMusic {
     static void forget(File cacheDir) {
         //noinspection ResultOfMethodCallIgnored
         new File(cacheDir, "launcher-title.mid").delete();
+        for (int t = 0; t < 10; t++) {
+            //noinspection ResultOfMethodCallIgnored
+            new File(cacheDir, "launcher-track" + t + ".mid").delete();
+        }
     }
 
     /**

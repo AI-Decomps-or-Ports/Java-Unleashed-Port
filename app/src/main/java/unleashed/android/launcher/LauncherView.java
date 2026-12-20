@@ -34,15 +34,26 @@ final class LauncherView extends View {
 
         /** Launcher music should start or stop (setting changed, game data installed or removed). */
         void musicChanged();
+
+        /** Extras sound test: plays track {@code track} of the game's sounds; -1 goes back to the launcher music. */
+        default void playTrack(int track) {}
+
+        /** Extras sound test: the track playing now, or -1. */
+        default int playingTrack() {
+            return -1;
+        }
     }
 
     static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5;
+    /** Extras (docs/EXTRAS.md): the EXTRAS screen and its sound test (LauncherExtras). */
+    static final int S_EXTRAS = 6, S_SOUND_TEST = 7;
     static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2;
 
     final Ui ui;
     final Actions actions;
     final File gameDir;
     final SharedPreferences display, input, launcher;
+    final LauncherExtras extras;
     final String version;
 
     int screen;
@@ -80,6 +91,7 @@ final class LauncherView extends View {
         display = ctx.getSharedPreferences("display", Context.MODE_PRIVATE);
         input = ctx.getSharedPreferences("input", Context.MODE_PRIVATE);
         launcher = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE);
+        extras = new LauncherExtras(this, ctx.getSharedPreferences(unleashed.android.ExtrasSettings.FILE, Context.MODE_PRIVATE));
         screen = GameFile.installed(gameDir) ? S_HOME : S_SETUP;
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -126,6 +138,7 @@ final class LauncherView extends View {
     private void handleBack() {
         if (modal != M_NONE) modal = M_NONE;
         else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
+        else if (screen == S_EXTRAS || screen == S_SOUND_TEST) extras.back();
         else if (screen == S_WORK) jobCancel = true;
         else actions.quit();
     }
@@ -166,6 +179,8 @@ final class LauncherView extends View {
             case S_OPTIONS: screenOptions(); break;
             case S_CONTROLS: screenControls(); break;
             case S_CREDITS: screenCredits(); break;
+            case S_EXTRAS: extras.screenExtras(); break;
+            case S_SOUND_TEST: extras.screenSoundTest(); break;
             default: break;
         }
     }
@@ -467,12 +482,13 @@ final class LauncherView extends View {
         background();
         header("MAIN MENU");
         // the menu on the right, like the game's main menu
-        float bw = 360, bh = 56, gap = 22, x = right() - bw - 20, y = 110;
-        menuArrows(x + bw / 2, y - 10, y + 4 * (bh + gap) - gap + 10);
+        float bw = 360, bh = 52, gap = 17, x = right() - bw - 20, y = 104;
+        menuArrows(x + bw / 2, y - 10, y + 5 * (bh + gap) - gap + 10);
         if (button(x, y, bw, bh, "PLAY", true, true)) actions.play();
         if (button(x, y + (bh + gap), bw, bh, "OPTIONS")) screen = S_OPTIONS;
-        if (button(x, y + 2 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
-        if (button(x, y + 3 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
+        if (button(x, y + 2 * (bh + gap), bw, bh, "EXTRAS")) screen = S_EXTRAS;
+        if (button(x, y + 3 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
+        if (button(x, y + 4 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
         // what's installed, on the left
         float pw = Math.min(520, x - 80);
         if (pw > 300) {

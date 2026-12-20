@@ -73,7 +73,9 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
             music.release();
             LauncherMusic.forget(getCacheDir());
         } else if (on && resumed) {
-            music.start(game, getCacheDir());
+            // extras: the chosen launcher track and the music volume
+            unleashed.android.ExtrasSettings x = unleashed.android.ExtrasSettings.load(this);
+            music.start(game, getCacheDir(), x.launcherTrack, true, 0.6f * x.musicVolume / 100f);
         } else {
             music.pause();
         }
@@ -132,6 +134,28 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
         } catch (RuntimeException e) {
             view.error("COULDN'T START THE GAME", String.valueOf(e.getMessage()));
         }
+    }
+
+    @Override
+    public void playTrack(int track) {
+        File game = new File(getFilesDir(), "game");
+        if (track == LauncherExtras.TRACK_SILENCE) {
+            music.release();
+            return;
+        }
+        if (track < 0 || !GameFile.installed(game)) {
+            music.release();
+            musicChanged();
+            return;
+        }
+        unleashed.android.ExtrasSettings x = unleashed.android.ExtrasSettings.load(this);
+        float vol = Math.max(0.15f, 0.8f * x.musicVolume / 100f);
+        music.start(game, getCacheDir(), track, unleashed.android.ExtrasSettings.isMusic(track), vol);
+    }
+
+    @Override
+    public int playingTrack() {
+        return music.isPlaying() ? music.track() : -1;
     }
 
     @Override

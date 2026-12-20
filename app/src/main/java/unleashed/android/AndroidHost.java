@@ -32,6 +32,8 @@ public final class AndroidHost implements Host {
     private final int width;
     private final AudioEngine audio;
     private ManifestProperties manifest;
+    /** The port's own sound effects (extras), or null when they are off. */
+    private final SfxPlayer sfx;
 
     public AndroidHost(Activity activity, GameView view, int width) {
         this.activity = activity;
@@ -40,6 +42,10 @@ public final class AndroidHost implements Host {
         this.gameDir = gameDir(activity);
         this.savesDir = new File(activity.getFilesDir(), SAVES_DIR);
         this.audio = new AudioEngine(activity.getCacheDir());
+        // Extras (docs/EXTRAS.md): hand the EXTRAS screen's switches to the game before it starts
+        ExtrasSettings extras = ExtrasSettings.load(activity);
+        extras.apply();
+        this.sfx = SfxPlayer.startIfWanted(activity, extras);
     }
 
     /** The system recreated the game screen: frames and exit go to the new one. */
@@ -154,15 +160,24 @@ public final class AndroidHost implements Host {
     /** The activity went to the background: silence every sound. */
     void onPause() {
         audio.suspend();
+        if (sfx != null) {
+            sfx.pause();
+        }
     }
 
     /** The activity came back. */
     void onResume() {
         audio.resume();
+        if (sfx != null) {
+            sfx.resume();
+        }
     }
 
     /** The activity is closing: free all sounds. */
     void onDestroy() {
         audio.shutdown();
+        if (sfx != null) {
+            sfx.release();
+        }
     }
 }
