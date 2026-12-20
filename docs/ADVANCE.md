@@ -465,7 +465,10 @@ our Unleashed moves. Tests: `UnleashedTuningTest`.
 - In the whole game: `-Dunleashed.advance.test=goal|fail|bot` (desktop only) jumps to the goal after
   2 s, loses every life, or lets the bot play, to check the hand-off to results and the story.
 - `AdvanceStageTest` (object logic on synthetic stages with the original art; skipped without the
-  jar), `SessionTest` (keys).
+  jar), `SessionTest` (keys), `RouteRecordingTest` (the route proofs), `ChunkCacheTest`, `LevelTasksTest`.
+- `desktop route-search --jar game.jar --level n --explore --all-checkpoints --out /tmp/...` finds a route
+  (see "Polish pass"); `--simplify`, `--verify` and `--robust [--shift n]` take `--from rec`.
+- `desktop advance ... --perf [--no-chunks]`: draw time per frame (and by part) and the camera look-ahead.
 
 ### Status after the first runner pass (desktop, bot)
 - The whole hand-off works on desktop: menu, story, a day stage in Advance, the results (time, trick and
@@ -480,3 +483,69 @@ our Unleashed moves. Tests: `UnleashedTuningTest`.
   finished; a human play-test is the real check.
 - Not done then: tutorial texts, water physics, the Time Attack ghost and best-time banner (all done
   in the polish pass below), music in the stand-alone desktop runner, the optional sprite pack loader.
+
+### Polish pass (route proofs, behaviour from the original's code, performance)
+**Route proofs.** Every day stage can be finished on the Advance engine through every checkpoint without
+losing a life. `RouteRecordingTest` replays one button recording per stage
+(`advance/src/test/resources/unleashed/advance/routes/level<n>.rec`: update numbers and button letters only,
+format in `InputRecording`) and checks CLEARED, every checkpoint and no death (skipped without the jar):
+
+| Stage | Recording | Stage clock | Button changes | Closed-loop slack (3 / 6 updates off) |
+| --- | --- | --- | --- | --- |
+| 0 Chun-Nan 1 | 1313 updates | 0:21.66 | 27 | 100% / 100% |
+| 2 Apotos 1 | 2635 | 0:43.91 | 69 | 92% / 88% |
+| 3 Apotos 2 | 6582 | 1:49.70 | 169 | 83% / 79% |
+| 5 Spagonia 1 | 2813 | 0:46.88 | 81 | 79% / 83% |
+
+The recordings were found by `desktop route-search --explore --all-checkpoints` (Go-Explore: an archive of
+the fastest state reaching each 32 px cell, layer and speed band, with deep copies of the whole runner,
+`StateCopy`; inputs are held for 10 updates, a sixth of a second, from run / boost / jump / roll / spin dash
+choices) and simplified (`--simplify`: button changes that make no difference dropped). A search-made route
+is not a human's: its open-loop timing is often frame-exact (shifting one change breaks what follows, because
+the rest of the recording stays fixed). So `--robust` measures closed-loop slack the way a person plays: each
+button change made 3 (or 6) updates early or late, then a short search (300 tries, about 15 s of play) must
+get back onto the route (a place it reaches 2 s later, with as many checkpoints) or to the goal without a
+death. The misses cluster at real platforming: spike pits hopped on moving or crumbling platforms (Apotos 1
+start and its water), the underwater section of Apotos 2, the swing and ring chains of Spagonia 1.
+Tools: `desktop advance --rec file` replays a recording (shots, sheet, trail, `--log`), `route-search
+--verify` checks one, `--beam` is an older route-following beam search.
+
+**Fixed on the way** (each blocked or bent a route; all from the original's code):
+- Apotos 2 could not be finished: the shafts into its water are plugged by stepping stones (moving
+  platforms, variant 3) with 6 px gaps. The original's stones crumble 1.6 s after they are stood on
+  (touched animation 4, no collision rectangle on its last frame); now they do here too.
+- Spagonia 1 could not get every checkpoint: checkpoints were touched around their point as if it were the
+  post's foot; the post hangs 45 px down from it (its sprite box), so the floor-level one at (1123, 499) was
+  out of reach. Now the box is used, as the original's actor contact.
+- The player could leave the stage sideways or fall under it (a launch or a ride ending outside); it is now
+  kept inside and dies below.
+- Boost rings, swings, enemies, item boxes and water as listed under Objects above.
+
+**Feel changes** (no `Tuning.unleashed()` value changed; new: `Tuning.underwater`):
+- Camera look-ahead up to 3/8 of the view and twice as fast while growing (numbers under Camera).
+- Springs and dash panels: checked against the original; their conversion already keeps the original's
+  heights (apex v^2 / 4 px for v px per tick at 2 px per tick squared; ours within the frame step, about 7%)
+  and the original skips air drag and its 7 px per tick cap above that speed, which `launchWithoutDrag`
+  matches. Lifts (8 px per tick, 2 x duration), moving platforms (speed, wait) were already the original's.
+- Swings: +-75 degrees at a constant speed and the original's release (was a +-50 degree sine with a
+  tangential throw). Boost-ring chains fly straight (were gravity arcs). Enemies charge (they only patrolled).
+
+**Performance** (`desktop advance --perf`, 528 x 220, route recordings; `--no-chunks` for the tile path):
+
+| | before | after |
+| --- | --- | --- |
+| JIT desktop, mean draw | 0.21-0.22 ms (median 0.20-0.23) | 0.09-0.14 ms |
+| `-Xint` (slow phone stand-in), mean draw | 7.0-7.1 ms | 1.4-1.7 ms |
+| `-Xint`, HUD / stage tiles / background | 3.0 / 0.56 / 1.29 ms | 0.19-0.23 / 0.17-0.23 / 0.17-0.21 ms |
+
+What did it: the HUD's fixed parts (the bars, drawn as many clipped repeats on wide screens) cached per
+screen size; the two tile layers drawn from 128 px chunks (LRU of 64, made over black and white to keep the
+tiles' transparency exactly; `ChunkCacheTest` checks the same picture); and in the shim (same pixels, the
+Classic hashes of `:desktop:test` pass) images whose pixels are all fully opaque or fully transparent are
+copied a whole opaque run at a time, and `fillRect` copies its first row instead of filling each one.
+
+**For the device play-test:** human timing at the closed-loop misses above (are the spike hops over
+crumbling stones in Apotos 1 and 2 fair at 176 wide?); the water feel (SPG's floatiness vs the original's
+gentler 0.8 x gravity); non-blocking dialogs over the timer for their few seconds; the Advance ghost and
+best-time banner (unit-tested and drawn on desktop, not seen in a real Time Attack menu run); chunk and HUD
+caches' memory on old phones (4 MB of chunks); frame time on a real slow phone.
