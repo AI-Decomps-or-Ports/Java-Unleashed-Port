@@ -151,3 +151,20 @@ desktop/build/install/desktop/bin/desktop --jar game.jar --script sb.txt --fixed
 `--hashes file` writes "frame seconds sha1" per presented frame (SHA-1 of the size and the RGB
 pixels): hashes only, so they may be committed; frames may not. The Classic regression test
 (`gradle :desktop:test`, `desktop/src/test`) is built on this.
+
+**Classic regression test.** `gradle :desktop:test` runs the scripts in
+`desktop/src/test/resources/regression/` (`lv1.txt`: boot, menu, New Game, story, Chun-Nan act 1 and about
+21 s of play, at 176 and at 489 wide; `menus.txt`: options, help, about, with sound on) with
+`--fixed-clock --gameplay classic`, no extras, no enhancements and the original 16 fps, each in its own
+JVM, and compares the frame count, a hash over all frame hashes and the frame on screen at every second
+with `expected-hashes.txt`. A failure says from which second on the frames differ and how to reproduce
+the run. It skips without the game jar (`-Dunleashed.gameJar=`, `UNLEASHED_GAME_JAR`, or
+/home/claude/gamefiles/game.jar), as on CI. After an intended change to what Classic draws, regenerate
+the hashes with `gradle :desktop:test -PregenHashes` and commit the file.
+
+Checked against the retail jar in FreeJ2ME (play.sh with lv1.txt, frames matched with
+`match_frames.py`): the title, main menu, story and controls screens are pixel-identical to frames of
+the fixed-clock run; in play, the closest frames differ only in the HUD timer's digits (FreeJ2ME's
+timer runs on its wall clock) for the first ~10 s, after which FreeJ2ME's key timing (±1 update)
+sends the two runs along slightly different paths. The loading tip differs: the game picks it with
+its `Random`, seeded with the time when its loop starts, which the fixed clock pins.
