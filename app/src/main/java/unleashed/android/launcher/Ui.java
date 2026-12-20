@@ -11,24 +11,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A tiny immediate-mode UI over an Android Canvas, in the style of the Sonic Advance PC launcher:
- * every frame the screen draws its widgets and asks "was this clicked?". Coordinates are in a
- * virtual screen 540 units tall (as wide as the phone's aspect needs), scaled to the real screen.
- * Works with touch, and with a D-pad / controller through a focus ring (arrows move, A presses).
+ * A tiny immediate-mode UI over an Android Canvas: every frame the screen draws its widgets and asks
+ * "was this clicked?". Coordinates are in a virtual screen 540 units tall (as wide as the phone's
+ * aspect needs). The launcher draws into a half-size bitmap without anti-aliasing and scales it up
+ * with sharp pixels, so it looks like the game's own pixel-art menus. Works with touch, and with a
+ * D-pad / controller (arrows move the yellow selection, A presses).
  */
 final class Ui {
-    // colours in the spirit of the Sonic Advance launcher: bright blue checkerboard, deep blue
-    // bands, yellow-orange lettering with a dark outline
-    static final int K_BG = 0x1A2DA8, K_DEEP = 0x0A1460, K_PANEL = 0x16248C, K_BTN = 0x2448C8;
-    static final int K_SAND = 0xFFD400, K_CORAL = 0xF0501E, K_TEXT2 = 0xE6F4FF, K_MUTED = 0x9FC4F2;
-    static final int K_GREEN = 0x5CE68C, K_CHECK_A = 0x5CB4EE, K_CHECK_B = 0xA6DCFA;
+    // the game's own menu colours: azure bars and buttons with a light bevel and a navy outline,
+    // a pale cyan panel, a yellow frame on the selected item, over a deep indigo night sky
+    static final int K_AZURE = 0x03A1FB, K_AZURE_DK = 0x1878D8, K_AZURE_DK2 = 0x104FAB, K_BEVEL = 0x76BDFE;
+    static final int K_NAVY = 0x020662, K_INK = 0x181858, K_PALE = 0xB4EDFF, K_YELLOW = 0xF8EA04;
+    static final int K_TEXT_Y = 0xFDF24C, K_NIGHT = 0x010333, K_VIOLET = 0x301088, K_VIOLET2 = 0x4830B0;
+    static final int K_LILAC = 0x8068E8, K_PINK = 0xF070C8, K_RED = 0xE83030, K_GREEN = 0x30C860;
 
-    static final int F_REG = 0, F_SEMI = 1, F_BOLD = 2, F_BOLDIT = 3, F_SAIRA = 4;
+    static final int F_REG = 0, F_BOLD = 1;
     static final int IC_CHECK = 0, IC_CLOSE = 1, IC_GEAR = 2, IC_BACK = 3, IC_PLAY = 4, IC_REFRESH = 5,
             IC_PAD = 6, IC_INFO = 7, IC_FILE = 8, IC_TRASH = 9;
 
-    final Typeface[] fonts = new Typeface[5];
-    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Typeface[] fonts = new Typeface[2];
+    final Paint paint = new Paint(); // no anti-aliasing: crisp pixels like the game
     Canvas c;
     float vw = 960, vh = 540, scale = 1, offX, offY;
 
@@ -50,10 +52,7 @@ final class Ui {
     private int pendingMove = -1;
 
     Ui(AssetManager assets) {
-        String[] files = {
-            "fonts/ChakraPetch-Regular.ttf", "fonts/ChakraPetch-SemiBold.ttf", "fonts/ChakraPetch-Bold.ttf",
-            "fonts/ChakraPetch-BoldItalic.ttf", "fonts/SairaCondensed-ExtraBold.ttf",
-        };
+        String[] files = {"fonts/Silkscreen-Regular.ttf", "fonts/Silkscreen-Bold.ttf"};
         for (int i = 0; i < files.length; i++) {
             try {
                 fonts[i] = Typeface.createFromAsset(assets, files[i]);
@@ -63,16 +62,20 @@ final class Ui {
         }
     }
 
-    /** Starts a frame: fits the 540-tall virtual screen onto the real one. */
-    void begin(Canvas canvas, int w, int h) {
+    /**
+     * Starts a frame on {@code canvas} ({@code w} x {@code h} pixels); {@code viewH} is the real
+     * view's height, for turning touches into virtual coordinates.
+     */
+    void begin(Canvas canvas, int w, int h, int viewH) {
         c = canvas;
-        scale = h / 540f;
+        float draw = h / 540f;
+        scale = viewH / 540f;
         vh = 540;
-        vw = w / scale;
+        vw = w / draw;
         offX = 0;
         offY = 0;
         c.save();
-        c.scale(scale, scale);
+        c.scale(draw, draw);
         lastFocusables.clear();
         lastFocusables.addAll(focusables);
         focusables.clear();
@@ -241,6 +244,7 @@ final class Ui {
     }
 
     private void font(int f, float size, float spacing) {
+        paint.setAntiAlias(false);
         paint.setTypeface(fonts[f]);
         paint.setTextSize(size);
         paint.setLetterSpacing(spacing / size);
@@ -259,18 +263,18 @@ final class Ui {
         c.drawText(s, x, y + size * 0.98f, paint);
     }
 
-    /** Outlined lettering like the game menus' text: a dark outline all round, then the colour. */
-    void outlined(int f, float size, float x, float y, int argb, String s, float spacing, float ow) {
+    /**
+     * Outlined lettering like the game menus' text: the letters drawn in {@code ink} one step in
+     * each of the 8 directions (ow = step size, 2 = one bitmap pixel), then in the colour.
+     */
+    void outlined(int f, float size, float x, float y, int argb, String s, float spacing, float ow, int ink) {
         font(f, size, spacing);
         float base = y + size * 0.98f;
-        paint.setColor(rgb(K_DEEP));
-        paint.setStyle(Paint.Style.FILL_AND_STROKE);
-        paint.setStrokeJoin(Paint.Join.ROUND);
-        paint.setStrokeWidth(ow * 2);
-        c.drawText(s, x + ow, base + ow * 2, paint);
-        c.drawText(s, x, base, paint);
         paint.setStyle(Paint.Style.FILL);
-        paint.setStrokeWidth(0);
+        paint.setColor(rgb(ink));
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (dx != 0 || dy != 0) c.drawText(s, x + dx * ow, base + dy * ow, paint);
         paint.setColor(argb);
         c.drawText(s, x, base, paint);
     }
@@ -308,9 +312,10 @@ final class Ui {
 
     /** Simple line icons, centred on (cx, cy). */
     void icon(int id, float cx, float cy, float s, int argb) {
+        paint.setAntiAlias(false);
         paint.setColor(argb);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(s * 0.14f);
+        paint.setStrokeWidth(Math.max(2, Math.round(s * 0.14f / 2) * 2));
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         float h = s / 2;
