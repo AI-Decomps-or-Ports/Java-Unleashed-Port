@@ -552,6 +552,397 @@ public final class Editor {
         return true;
     }
 
+    // =================================================================== many objects
+
+    /** Objects picked one by one (Shift-click, or the phone's MULTI): align, distribute, move together. */
+    public final List<DocObject> picked = new ArrayList<DocObject>();
+
+    /** Adds an object to the picked ones, or takes it out again if it is in. */
+    public void togglePicked(DocObject o) {
+        if (o == null) return;
+        if (!picked.remove(o)) picked.add(o);
+        selectedObject = o;
+    }
+
+    /** The objects the many-object tools work on: the picked ones, else those in the rectangle, else the selected one. */
+    public List<DocObject> selectedObjects() {
+        List<DocObject> out = new ArrayList<DocObject>();
+        for (DocObject o : picked) if (sectionOf(o) != null) out.add(o);
+        if (!out.isEmpty()) return out;
+        if (selection != null) {
+            int left = selection[0] * 16, top = selection[1] * 16, right = (selection[2] + 1) * 16, bottom = (selection[3] + 1) * 16;
+            for (Section s : doc.sections) {
+                for (DocObject o : s.objects) {
+                    int x = s.px() + o.x, y = s.py() + o.y;
+                    if (x >= left && x < right && y > top && y <= bottom) out.add(o);
+                }
+            }
+            if (!out.isEmpty()) return out;
+        }
+        if (selectedObject != null && sectionOf(selectedObject) != null) out.add(selectedObject);
+        return out;
+    }
+
+    /** {x, y} of an object in stage pixels. */
+    public int[] stagePos(DocObject o) {
+        Section s = sectionOf(o);
+        return s == null ? null : new int[] {s.px() + o.x, s.py() + o.y};
+    }
+
+    public enum Align { LEFT, CENTRE, RIGHT, TOP, MIDDLE, BOTTOM }
+
+    /** Lines objects up by their base points (one undo step). Snap is not applied. */
+    public void align(List<DocObject> objs, Align a) {
+        if (objs.size() < 2) return;
+        int min = Integer.MAX_VALUE, max = Integer.MIN_VALUE;
+        boolean xAxis = a == Align.LEFT || a == Align.CENTRE || a == Align.RIGHT;
+        for (DocObject o : objs) {
+            int[] p = stagePos(o);
+            int v = xAxis ? p[0] : p[1];
+            min = Math.min(min, v);
+            max = Math.max(max, v);
+        }
+        int target = a == Align.LEFT || a == Align.TOP ? min : a == Align.RIGHT || a == Align.BOTTOM ? max : (min + max) / 2;
+        int keep = snap;
+        snap = 1;
+        history.begin("align");
+        try {
+            for (DocObject o : objs) {
+                int[] p = stagePos(o);
+                if (xAxis) move(o, target - p[0], 0);
+                else move(o, 0, target - p[1]);
+            }
+        } finally {
+            history.end();
+            snap = keep;
+        }
+    }
+
+    /** Spaces objects evenly between the first and the last (by x, or by y), one undo step. */
+    public void distribute(List<DocObject> objs, boolean horizontal) {
+        if (objs.size() < 3) return;
+        List<DocObject> sorted = new ArrayList<DocObject>(objs);
+        final boolean h = horizontal;
+        java.util.Collections.sort(sorted, (a, b) -> Integer.compare(stagePos(a)[h ? 0 : 1], stagePos(b)[h ? 0 : 1]));
+        int first = stagePos(sorted.get(0))[h ? 0 : 1], last = stagePos(sorted.get(sorted.size() - 1))[h ? 0 : 1];
+        int keep = snap;
+        snap = 1;
+        history.begin("distribute");
+        try {
+            for (int i = 1; i < sorted.size() - 1; i++) {
+                int want = first + Math.round((last - first) * i / (float) (sorted.size() - 1));
+                int[] p = stagePos(sorted.get(i));
+                if (h) move(sorted.get(i), want - p[0], 0);
+                else move(sorted.get(i), 0, want - p[1]);
+            }
+        } finally {
+            history.end();
+            snap = keep;
+        }
+    }
+
+    /** Moves several objects by (dx, dy) pixels together (one undo step). */
+    public void moveAll(List<DocObject> objs, int dx, int dy) {
+        history.begin("move objects");
+        try {
+            for (DocObject o : objs) move(o, dx, dy);
+        } finally {
+            history.end();
+        }
+    }
+
+    /** Deletes several objects (one undo step). */
+    public void deleteAll(List<DocObject> objs) {
+        history.begin("delete objects");
+        try {
+            for (DocObject o : new ArrayList<DocObject>(objs)) {
+                Section s = sectionOf(o);
+                if (s != null) removeObject(s, o);
+            }
+        } finally {
+            history.end();
+        }
+        picked.removeAll(objs);
+        if (objs.contains(selectedObject)) selectedObject = null;
+    }
+
+    /**
+     * Places a palette entry at every stage point of a list (a ring line, arc or circle), as one
+     * undo step. Points outside every section are skipped. Returns how many were placed.
+     */
+    public int placeAll(Palettes.ObjectEntry e, List<int[]> points) {
+        int n = 0;
+        history.begin("place " + points.size() + " x " + e.name);
+        try {
+            for (int[] p : points) if (place(e, p[0], p[1]) != null) n++;
+        } finally {
+            history.end();
+        }
+        selectedObject = null;
+        return n;
+    }
+
+    // =================================================================== paths (ground lines)
+
+    /** A path hit: the section, the path, the vertex (or -1) and the segment (or -1) under a point. */
+    public static final class PathHit {
+        public final Section section;
+        public final DocPath path;
+        public final int vertex, segment;
+
+        PathHit(Section section, DocPath path, int vertex, int segment) {
+            this.section = section;
+            this.path = path;
+            this.vertex = vertex;
+            this.segment = segment;
+        }
+    }
+
+    /** The path vertex (preferred) or segment within {@code radius} px of stage pixel (x, y), or null. */
+    public PathHit pathAt(int x, int y, int radius) {
+        PathHit best = null;
+        double bestD = radius + 0.5;
+        for (int pass = 0; pass < 2; pass++) {
+            for (Section s : doc.sections) {
+                for (DocPath p : s.paths) {
+                    for (int i = 0; i < p.points(); i++) {
+                        double vx = s.px() + p.xs[i], vy = s.py() + p.ys[i];
+                        if (pass == 0) {
+                            double d = Math.hypot(x - vx, y - vy);
+                            if (d < bestD) { bestD = d; best = new PathHit(s, p, i, -1); }
+                        } else if (i + 1 < p.points()) {
+                            double d = segDist(x, y, vx, vy, s.px() + p.xs[i + 1], s.py() + p.ys[i + 1]);
+                            if (d < bestD) { bestD = d; best = new PathHit(s, p, -1, i); }
+                        }
+                    }
+                }
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    static double segDist(double px, double py, double x0, double y0, double x1, double y1) {
+        double dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+        double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / l2));
+        return Math.hypot(px - (x0 + t * dx), py - (y0 + t * dy));
+    }
+
+    /** Adds a path (stage pixels) to the section under its first point. Returns it (section-relative), or null. */
+    public DocPath addPath(DocPath stagePath) {
+        if (stagePath.points() < 2) return null;
+        Section s = doc.sectionAt(Math.floorDiv(stagePath.xs[0], 16), Math.floorDiv(stagePath.ys[0], 16));
+        if (s == null) s = doc.sectionAtColumn(Math.floorDiv(stagePath.xs[0], 16));
+        if (s == null) return null;
+        final DocPath p = stagePath.copy();
+        p.shift(-s.px(), -s.py());
+        p.id = s.nextPathId();
+        final Section sec = s;
+        history.apply("add ground line", new History.Change() {
+            @Override public void redo() { sec.paths.add(p); }
+            @Override public void undo() { sec.paths.remove(p); }
+        });
+        return p;
+    }
+
+    public void removePath(final Section s, final DocPath p) {
+        final int index = s.paths.indexOf(p);
+        if (index < 0) return;
+        history.apply("delete line", new History.Change() {
+            @Override public void redo() { s.paths.remove(p); }
+            @Override public void undo() { s.paths.add(Math.min(index, s.paths.size()), p); }
+        });
+    }
+
+    private void setPathPoints(String label, final DocPath p, final int[] xs, final int[] ys, final int[] f) {
+        final int[] ox = p.xs, oy = p.ys, of = p.segFlags;
+        history.apply(label, new History.Change() {
+            @Override public void redo() { p.xs = xs; p.ys = ys; p.segFlags = f; }
+            @Override public void undo() { p.xs = ox; p.ys = oy; p.segFlags = of; }
+        });
+    }
+
+    /** Moves vertex {@code i} of a path to stage pixel (x, y). */
+    public void moveVertex(Section s, DocPath p, int i, int x, int y) {
+        int nx = x - s.px(), ny = y - s.py();
+        if (p.xs[i] == nx && p.ys[i] == ny) return;
+        int[] xs = p.xs.clone(), ys = p.ys.clone();
+        xs[i] = nx;
+        ys[i] = ny;
+        setPathPoints("move point", p, xs, ys, p.segFlags.clone());
+    }
+
+    /** Inserts a vertex at stage pixel (x, y) into segment {@code seg} (between points seg and seg + 1). Returns its index. */
+    public int insertVertex(Section s, DocPath p, int seg, int x, int y) {
+        int n = p.points();
+        int[] xs = new int[n + 1], ys = new int[n + 1], f = new int[n];
+        for (int i = 0, j = 0; i <= n; i++) {
+            if (i == seg + 1) {
+                xs[i] = x - s.px();
+                ys[i] = y - s.py();
+                continue;
+            }
+            xs[i] = p.xs[j];
+            ys[i] = p.ys[j];
+            j++;
+        }
+        for (int i = 0; i < n; i++) {
+            // both halves of the split segment keep its flags
+            f[i] = p.segFlags.length == 0 ? 0 : p.segFlags[Math.min(p.segFlags.length - 1, i <= seg ? i : i - 1)];
+        }
+        setPathPoints("add point", p, xs, ys, f);
+        return seg + 1;
+    }
+
+    /** Deletes vertex {@code i}; a path left with one point is deleted. */
+    public void deleteVertex(Section s, DocPath p, int i) {
+        int n = p.points();
+        if (n <= 2) {
+            removePath(s, p);
+            return;
+        }
+        int[] xs = new int[n - 1], ys = new int[n - 1], f = new int[n - 2];
+        for (int k = 0, j = 0; k < n; k++) {
+            if (k == i) continue;
+            xs[j] = p.xs[k];
+            ys[j] = p.ys[k];
+            j++;
+        }
+        for (int k = 0, j = 0; k < n - 1; k++) {
+            if (k == (i == n - 1 ? n - 2 : i)) continue; // the segment that starts at the point (the last one's: the one before it)
+            if (j < f.length) f[j++] = p.segFlags[k];
+        }
+        setPathPoints("delete point", p, xs, ys, f);
+    }
+
+    // =================================================================== flip
+
+    /** The shape a painted cell gets when mirrored left to right. */
+    static int mirrorShape(int sh) {
+        switch (sh) {
+            case Shapes.SLOPE_UP: return Shapes.SLOPE_DOWN;
+            case Shapes.SLOPE_DOWN: return Shapes.SLOPE_UP;
+            case Shapes.SLOPE_UP_LOW: return Shapes.SLOPE_DOWN_LOW;
+            case Shapes.SLOPE_DOWN_LOW: return Shapes.SLOPE_UP_LOW;
+            case Shapes.SLOPE_UP_HIGH: return Shapes.SLOPE_DOWN_HIGH;
+            case Shapes.SLOPE_DOWN_HIGH: return Shapes.SLOPE_UP_HIGH;
+            default: return sh;
+        }
+    }
+
+    /** An object mirrored inside a box {@code width} px wide (x from 0): position, facing, direction, boxes. */
+    static void mirrorObject(DocObject o, int width) {
+        o.x = width - o.x;
+        int v = o.param(1, 0);
+        switch (o.kind) {
+            case 1: case 37: {
+                if (o.params.length > 2) o.params[2] = -o.params[2];
+                int[][] map = {{16, 20}, {17, 19}, {21, 23}, {24, 28}, {25, 27}, {29, 31}, {33, 35}, {37, 39}};
+                boolean swapped = false;
+                for (int[] m : map) {
+                    if (v == m[0]) { o.params[1] = m[1]; swapped = true; }
+                    else if (v == m[1]) { o.params[1] = m[0]; swapped = true; }
+                }
+                // dash panels (and symmetric pieces) face by their mirror flag
+                if (!swapped && v >= 40 && v <= 47 && o.params.length > 0) o.params[0] = o.params[0] != 0 ? 0 : 1;
+                break;
+            }
+            case 4: case 38: case 39:
+                if (o.params.length > 4) o.params[2] = -(o.params[2] + o.params[4]);
+                if (o.params.length > 0) o.params[0] = o.params[0] != 0 ? 0 : 1;
+                break;
+            case 27:
+                if (o.params.length > 3) o.params[1] = -(o.params[1] + o.params[3]);
+                break;
+            case 12:
+                if (o.param(3, 0) == 0 && o.params.length > 6) o.params[6] = -o.params[6];
+                break;
+            case 102: case 103: case 105: case 106:
+                o.x -= o.param(0, 0);
+                break;
+            case DocObject.SWITCH:
+                if (o.params.length > 3) { int r = o.params[2]; o.params[2] = o.params[3]; o.params[3] = r; }
+                break;
+            default:
+                if (o.canFlip() && o.params.length > 0) o.params[0] = o.params[0] != 0 ? 0 : 1;
+                else if (o.canFlip()) o.params = new int[] {1};
+                break;
+        }
+    }
+
+    /** A path mirrored inside a box {@code width} px wide: x mirrored and the points reversed (the solid side stays right of travel). */
+    static void mirrorPath(DocPath p, int width) {
+        int n = p.points();
+        int[] xs = new int[n], ys = new int[n], f = new int[Math.max(0, n - 1)];
+        for (int i = 0; i < n; i++) {
+            xs[i] = width - p.xs[n - 1 - i];
+            ys[i] = p.ys[n - 1 - i];
+        }
+        for (int k = 0; k < n - 1; k++) f[k] = k < p.segFlags.length ? p.segFlags[n - 2 - k] : 0;
+        p.xs = xs;
+        p.ys = ys;
+        p.segFlags = f;
+    }
+
+    /** Mirrors a clip left to right. */
+    static Clip mirror(Clip c) {
+        Clip m = new Clip(c.cols, c.rows);
+        for (int y = 0; y < c.rows; y++) {
+            for (int x = 0; x < c.cols; x++) {
+                int k = x + y * c.cols, j = (c.cols - 1 - x) + y * c.cols;
+                m.tiles[j] = c.tiles[k];
+                m.flips[j] = c.tiles[k] >= 0 ? c.flips[k] ^ 1 : c.flips[k];
+                m.coll[j] = mirrorShape(c.coll[k]);
+            }
+        }
+        int w = c.cols * 16;
+        for (DocObject o : c.objects) {
+            DocObject k = o.copy();
+            mirrorObject(k, w);
+            m.objects.add(k);
+        }
+        for (DocPath p : c.paths) {
+            DocPath k = p.copy();
+            mirrorPath(k, w);
+            m.paths.add(k);
+        }
+        return m;
+    }
+
+    /** Mirrors the selection left to right in place: tiles, ground, objects and lines (one undo step). */
+    public boolean flipSelection() {
+        if (selection == null) return false;
+        Clip keep = clip;
+        history.begin("flip");
+        try {
+            Clip c = cut(true);
+            pasteClip(mirror(c), selection[0], selection[1]);
+        } finally {
+            history.end();
+        }
+        clip = keep;
+        return true;
+    }
+
+    // =================================================================== stamps
+
+    /** The selection as a named stamp (ids, positions and params only). */
+    public Stamp stampFromSelection(String name) {
+        if (selection == null) return null;
+        return new Stamp(name, cut(false), false);
+    }
+
+    /** Pastes a stamp with its top-left at stage tile (tx, ty) (one undo step) and selects it. */
+    public void pasteStamp(Stamp st, int tx, int ty) {
+        history.begin("stamp " + st.name);
+        try {
+            pasteClip(st.clip, tx, ty);
+        } finally {
+            history.end();
+        }
+        select(tx, ty, tx + st.clip.cols - 1, ty + st.clip.rows - 1);
+    }
+
     // =================================================================== sections
 
     /** Adds a section (Sections.Mode) before or after section {@code index}, joined to its edge. */
@@ -596,6 +987,79 @@ public final class Editor {
             @Override public void redo() { s.oy += dy; d.normalize(); }
             @Override public void undo() { restore(d, before); }
         });
+    }
+
+    /**
+     * Makes a section longer or shorter: {@code left} / {@code right} tiles more (or fewer, if
+     * negative) on each side. A new section is rebuilt with its contents kept in place (things
+     * cut off go); the sections beside it move to make room or close up. A section that imports
+     * an original level keeps the import's size (format v2 has no crop): growing it adds a RUNWAY
+     * section on that side instead, and shrinking is refused. Returns what happened, for the status line.
+     */
+    public String extendSection(Section s, int left, int right) {
+        final StageDoc d = doc;
+        int index = d.sections.indexOf(s);
+        if (index < 0 || left == 0 && right == 0) return "NOTHING TO DO";
+        if (s.imported != null) {
+            if (left < 0 || right < 0) return "AN IMPORTED ORIGINAL KEEPS ITS SIZE: SELECT AND DELETE PARTS OF IT INSTEAD";
+            history.begin("extend section");
+            try {
+                if (right > 0) addSection(index, true, Sections.Mode.RUNWAY, right);
+                if (left > 0) addSection(d.sections.indexOf(s), false, Sections.Mode.RUNWAY, left);
+            } finally {
+                history.end();
+            }
+            return "ADDED A RUNWAY (THE ORIGINAL KEEPS ITS SIZE)";
+        }
+        final int cols = s.cols + left + right;
+        if (cols < 4) return "TOO SHORT";
+        final Section n = new Section(s.id, s.name, cols, s.rows);
+        n.ox = s.ox - left;
+        n.oy = s.oy;
+        for (int y = 0; y < s.rows; y++) {
+            for (int x = 0; x < s.cols; x++) {
+                int nx = x + left;
+                if (nx < 0 || nx >= cols) continue;
+                int i = x + y * s.cols, j = nx + y * cols;
+                n.tiles[j] = s.tiles[i];
+                n.flips[j] = s.flips[i];
+                n.coll[j] = s.coll[i];
+            }
+        }
+        int dx = left * 16, w = cols * 16;
+        for (DocObject o : s.objects) {
+            DocObject k = o.copy();
+            k.x += dx;
+            if (k.x >= 0 && k.x <= w) n.objects.add(k);
+        }
+        for (DocPath p : s.paths) {
+            DocPath k = p.copy();
+            k.shift(dx, 0);
+            boolean inside = false;
+            for (int i = 0; i < k.points(); i++) inside |= k.xs[i] >= 0 && k.xs[i] <= w;
+            if (inside) n.paths.add(k);
+        }
+        final Object[][] before = origins(d);
+        final Section old = s;
+        final int oldLeft = s.ox, oldRight = s.ox + s.cols;
+        history.apply("extend section", new History.Change() {
+            @Override public void redo() {
+                int i = d.sections.indexOf(old);
+                for (Section o : d.sections) {
+                    if (o == old) continue;
+                    if (o.ox >= oldRight) o.ox += right;
+                    else if (o.ox + o.cols <= oldLeft) o.ox -= left;
+                }
+                d.sections.set(i, n);
+                d.normalize();
+            }
+            @Override public void undo() {
+                d.sections.set(d.sections.indexOf(n), old);
+                restore(d, before);
+            }
+        });
+        if (selectedObject != null && sectionOf(selectedObject) == null) selectedObject = null;
+        return "SECTION IS NOW " + cols + " TILES (" + cols * 16 + " PX)";
     }
 
     public void renameSection(final Section s, final String name) {

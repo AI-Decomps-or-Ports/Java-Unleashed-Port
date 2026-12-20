@@ -102,24 +102,64 @@ public final class DocFormat {
         return m;
     }
 
-    /** True if {@code now} is {@code base} with some entries left out (same order); fills the ids left out. */
-    private static boolean onlyRemoved(List<DocObject> now, List<DocObject> base, List<Object> removed) {
+    /**
+     * How {@code now} differs from {@code base} as removals and additions (format version 2): the
+     * base entries kept are matched in order; the others are removed (their ids go to {@code removed})
+     * and every entry of {@code now} that isn't a kept base entry goes to {@code added}. Returns false
+     * if the kept ones changed their order (then the list is written in full).
+     */
+    private static boolean diffObjects(List<DocObject> now, List<DocObject> base, List<Object> removed, List<DocObject> added) {
+        boolean[] kept = new boolean[now.size()];
         int j = 0;
         for (DocObject b : base) {
-            if (j < now.size() && now.get(j).sameAs(b)) j++;
-            else removed.add((long) b.id);
+            int k = j;
+            while (k < now.size() && !now.get(k).sameAs(b)) k++;
+            if (k < now.size()) {
+                kept[k] = true;
+                j = k + 1;
+            } else {
+                removed.add((long) b.id);
+            }
         }
-        return j == now.size();
+        for (int i = 0; i < now.size(); i++) {
+            if (kept[i]) continue;
+            // an added entry before a kept one would come out after it: only a change of order
+            for (int k = i + 1; k < now.size(); k++) if (kept[k]) return false;
+            added.add(now.get(i));
+        }
+        // an id added must not clash with a base id that stays (ids are matched by removeObjects)
+        java.util.Set<Integer> stay = new java.util.HashSet<Integer>();
+        for (int i = 0; i < now.size(); i++) if (kept[i]) stay.add(now.get(i).id);
+        for (DocObject a : added) if (stay.contains(a.id)) return false;
+        return true;
     }
 
-    private static boolean onlyRemovedPaths(List<DocPath> now, List<DocPath> base, List<Object> removed) {
+    private static boolean diffPaths(List<DocPath> now, List<DocPath> base, List<Object> removed, List<DocPath> added) {
+        boolean[] kept = new boolean[now.size()];
         int j = 0;
         for (DocPath b : base) {
-            if (j < now.size() && now.get(j).sameAs(b)) j++;
-            else removed.add((long) b.id);
+            int k = j;
+            while (k < now.size() && !now.get(k).sameAs(b)) k++;
+            if (k < now.size()) {
+                kept[k] = true;
+                j = k + 1;
+            } else {
+                removed.add((long) b.id);
+            }
         }
-        return j == now.size();
+        java.util.Set<Integer> stay = new java.util.HashSet<Integer>();
+        for (int i = 0; i < now.size(); i++) if (kept[i]) stay.add(now.get(i).id);
+        for (int i = 0; i < now.size(); i++) {
+            if (kept[i]) continue;
+            for (int k = i + 1; k < now.size(); k++) if (kept[k]) return false;
+            if (stay.contains(now.get(i).id)) return false;
+            added.add(now.get(i));
+        }
+        return true;
     }
+
+    /** True if this build's {@link StageDescription} reads version 2 (addObjects / addPaths). */
+    static final boolean HAVE_V2 = StageDescription.VERSION >= 2;
 
     /**
      * The document as a stage description. {@code full}: every section with all its data (for
@@ -129,7 +169,7 @@ public final class DocFormat {
         doc.normalize();
         Map<String, Object> root = new LinkedHashMap<String, Object>();
         root.put("format", StageDescription.FORMAT);
-        root.put("version", (long) StageDescription.VERSION);
+        root.put("version", 1L); // raised to 2 below if a section uses addObjects / addPaths
         root.put("name", doc.name == null ? "" : doc.name);
         if (doc.music >= 0) root.put("music", (long) doc.music);
         root.put("tileset", (long) doc.tileset);
@@ -189,16 +229,31 @@ public final class DocFormat {
                 m.put("tileEdits", tileEdits);
                 m.put("collisionEdits", collEdits);
                 List<Object> removed = new ArrayList<Object>();
-                if (onlyRemoved(objs, imp.objects, removed)) {
+                List<DocObject> added = new ArrayList<DocObject>();
+                if (diffObjects(objs, imp.objects, removed, added) && (added.isEmpty() || HAVE_V2)) {
                     m.put("removeObjects", removed);
+                    if (!added.isEmpty()) {
+                        List<Object> al = new ArrayList<Object>();
+                        for (DocObject o : added) al.add(object(o));
+                        m.put("addObjects", al);
+                        root.put("version", 2L);
+                    }
                 } else {
                     List<Object> ol = new ArrayList<Object>();
                     for (DocObject o : objs) ol.add(object(o));
                     m.put("objects", ol);
                 }
                 List<Object> removedPaths = new ArrayList<Object>();
-                if (painted.isEmpty() && onlyRemovedPaths(s.paths, imp.paths, removedPaths)) {
+                List<DocPath> addedPaths = new ArrayList<DocPath>();
+                if (diffPaths(s.paths, imp.paths, removedPaths, addedPaths) && (addedPaths.isEmpty() && painted.isEmpty() || HAVE_V2)) {
                     m.put("removePaths", removedPaths);
+                    addedPaths.addAll(painted);
+                    if (!addedPaths.isEmpty()) {
+                        List<Object> al = new ArrayList<Object>();
+                        for (DocPath p : addedPaths) al.add(path(p));
+                        m.put("addPaths", al);
+                        root.put("version", 2L);
+                    }
                 } else {
                     List<Object> pl = new ArrayList<Object>();
                     for (DocPath p : s.paths) pl.add(path(p));
