@@ -632,8 +632,9 @@ final class EditorApp {
     static String report(Validator.Report r) {
         StringBuilder b = new StringBuilder();
         b.append(r.ok() ? "READY TO PLAY" : "FIX THESE FIRST").append("\n\n");
-        b.append(String.format(Locale.ROOT, "SIZE %d x %d PX (SA2 MAX %d; LARGEST ACT %d x %d)%n", r.widthPx, r.heightPx, Validator.MAX_PX, Validator.KNOWN_W, Validator.KNOWN_H));
+        b.append(String.format(Locale.ROOT, "SIZE %d x %d PX (REDUX MAX %d; LARGEST SA2 ACT %d x %d)%n", r.widthPx, r.heightPx, Validator.MAX_PX, Validator.KNOWN_W, Validator.KNOWN_H));
         if (r.tiles8 >= 0) b.append(String.format(Locale.ROOT, "8x8 TILES ABOUT %d OF %d%n8x8 COLLISION SHAPES ABOUT %d OF %d%n", r.tiles8, Validator.MAX_TILES, r.shapes8, Validator.MAX_SHAPES));
+        if (r.colours >= 0) b.append(String.format(Locale.ROOT, "COLOURS ABOUT %d (STAGE + BACKGROUND; %d WITH THE SPRITES)%n", r.colours, Validator.MAX_COLOURS));
         if (r.walk != null) b.append("WALKER: ").append(r.goalReached ? "REACHES THE GOAL" : "DOESN'T REACH THE GOAL").append('\n');
         b.append('\n');
         if (r.issues.isEmpty()) b.append("NO PROBLEMS FOUND.\n");

@@ -307,8 +307,8 @@ standing on it in the physics engine (feet = top solid row) is at vertex y + 1.
   springs on touch, scripted paths, platform tops, loop shortcuts). `PhysicsRunCheck`: the real
   `Player` with a simple bot, and `runLoops` (every loop run at 7, 9, 11 px per frame).
 - `StageLoaderTest` (advance/src/test) runs all of this when the jar is there and skips otherwise.
-- The stage editor (docs/EDITOR.md) builds its stages through `StageBuilder` with these same rules;
-  `desktop sa2-export --doc file.stage.json` exports an edited stage like an original.
+- The stage editor (docs/EDITOR.md) saves stage descriptions and builds them with
+  `StageDescription.toLevel` + `StageLoader.load(LevelData)`; `sa2-export --stage` exports them.
 
 ### Findings for the physics and the runner (from running the real Player on these maps)
 - 10 of the 11 loops are run by the real Player from a 5-7 px/frame start (`runLoops`); the 11th
