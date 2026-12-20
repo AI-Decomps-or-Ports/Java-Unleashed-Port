@@ -34,7 +34,7 @@ jobs:
       # The pure Java modules' tests. Tests that need the player's game jar (stage loading, the Classic
       # regression hashes) skip themselves here, as CI has no game files.
       - name: Module tests
-        run: gradle :shim:test :game:test :advance:test :desktop:test
+        run: gradle :shim:test :game:test :advance:test :editor:test :desktop:test
 
       - name: Name the APK after the commit
         run: |
