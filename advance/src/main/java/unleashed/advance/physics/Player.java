@@ -804,6 +804,39 @@ public final class Player {
         events |= PlayerEvent.DIED;
     }
 
+    /** Shifts the body by (dx, dy) Q8 without collision checks (carried by a moving platform). */
+    public void moveBy(int dx, int dy) {
+        cx += dx;
+        cy += dy;
+    }
+
+    /**
+     * Scripted motion (rails, corkscrews, lifts, swings): puts the feet at (feetX, feetY) Q8 in the
+     * air with velocity (vx, vy) Q8, curled or not, without collision checks. Rings, energy, layer,
+     * invulnerability and the boost are kept; homing, the air dash and the air boost float end and
+     * the air actions are re-armed. The next {@link #update} carries on from there as a normal
+     * airborne player (the runner skips update while it drives the player).
+     */
+    public void setAirborne(int feetX, int feetY, int vx, int vy, boolean curled) {
+        if (dead) return;
+        if (onGround) leaveGround(0, 0);
+        if (curled != this.curled) setCurled(curled);
+        ground = Ground.RUN;
+        cx = feetX;
+        cy = feetY - (hr() << 8);
+        this.vx = clamp(vx, t.speedCap);
+        this.vy = clamp(vy, t.speedCap);
+        if (vx != 0) facingLeft = vx < 0;
+        homingId = -1; airDashTimer = 0; airBoostFloat = 0;
+        jumped = springPose = launchPose = false;
+        noDrag = false; hurt = false;
+        airActionUsed = false;
+        airBoostUsed = false;
+    }
+
+    /** Turns the player to face left or right. */
+    public void setFacingLeft(boolean left) { facingLeft = left; }
+
     /** Collision layer 0 or 1 (LAYER_SWITCH objects call this). */
     public void setLayer(int layer) { this.layer = layer & 1; }
     public int layer() { return layer; }

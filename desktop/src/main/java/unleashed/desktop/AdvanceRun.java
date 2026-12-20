@@ -1,0 +1,176 @@
+package unleashed.desktop;
+
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import javax.imageio.ImageIO;
+import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.Image;
+import unleashed.advance.game.AdvanceSession;
+import unleashed.advance.game.AdvanceStage;
+import unleashed.advance.game.Bot;
+import unleashed.advance.physics.Player;
+import unleashed.advance.stage.GameData;
+import unleashed.advance.stage.ReachabilityWalker;
+import unleashed.port.Gameplay;
+
+/**
+ * Plays one Advance day stage without the rest of the game, update by update (deterministic), with
+ * the bot or a key script, and saves screenshots (game art: under /tmp only).
+ *
+ * <pre>
+ * desktop advance --jar game.jar --level n [--script file | --bot | --bot-route] [--out /tmp/dir]
+ *         [--size WxH] [--frames n] [--shot-every n] [--shots f1,f2,...] [--sheet] [--debug] [--start x,y]
+ * </pre>
+ * Script times are seconds of game time (60 updates a second), with the play.sh commands
+ * {@code key}, {@code hold}, {@code down}, {@code up} and {@code shot}. Without a script the bot plays.
+ */
+final class AdvanceRun {
+    private AdvanceRun() {}
+
+    static void main(String[] args) throws Exception {
+        System.setProperty("java.awt.headless", "true");
+        String jar = null, script = null, out = "/tmp/advance-run";
+        int level = 0, w = 176, h = 220, maxFrames = 60 * 60 * 3, every = 0;
+        boolean route = false, sheet = false;
+        List<Integer> shots = new ArrayList<>();
+        int startX = -1, startY = -1;
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--jar": case "--data": jar = args[++i]; break;
+                case "--level": level = Integer.parseInt(args[++i]); break;
+                case "--script": script = args[++i]; break;
+                case "--bot": break;
+                case "--bot-route": route = true; break;
+                case "--out": out = args[++i]; break;
+                case "--frames": maxFrames = Integer.parseInt(args[++i]); break;
+                case "--shot-every": every = Integer.parseInt(args[++i]); break;
+                case "--shots": for (String s : args[++i].split(",")) shots.add(Integer.parseInt(s.trim())); break;
+                case "--sheet": sheet = true; break;
+                case "--debug": Gameplay.debugOverlay = true; break;
+                case "--start": { String[] p = args[++i].split(","); startX = Integer.parseInt(p[0]); startY = Integer.parseInt(p[1]); break; }
+                case "--size": {
+                    String[] wh = args[++i].toLowerCase(Locale.ROOT).split("x");
+                    w = Integer.parseInt(wh[0]);
+                    h = Integer.parseInt(wh[1]);
+                    break;
+                }
+                default: throw new IllegalArgumentException("unknown option " + args[i]);
+            }
+        }
+        File outDir = new File(out).getCanonicalFile();
+        if (!outDir.getPath().startsWith("/tmp/")) throw new IllegalArgumentException("screenshots contain game art: --out must be under /tmp");
+        outDir.mkdirs();
+        GameData.installPath(new File(jar));
+        List<String> log = new ArrayList<>();
+        AdvanceSession session = AdvanceSession.start(level, 3, true);
+        unleashed.port.Extras.sounds = e -> log.add(unleashed.port.Extras.SFX_NAMES[e]);
+        unleashed.port.Extras.soundEffects = true;
+        AdvanceStage stage = session.stage();
+        if (startX >= 0) teleport(stage, startX, startY);
+        Bot bot = null;
+        List<Script.Step> steps = null;
+        if (script != null) {
+            steps = Script.parse(new File(script));
+        } else {
+            List<int[]> r = route ? new ReachabilityWalker(stage.stage()).run().route : null;
+            bot = new Bot(stage, r);
+        }
+        Image img = Image.createImage(w, h);
+        Graphics g = img.getGraphics();
+        List<BufferedImage> sheetImgs = new ArrayList<>();
+        List<String> sheetNames = new ArrayList<>();
+        int step = 0;
+        List<long[]> releases = new ArrayList<>(); // frame, key code
+        int deaths = 0, lastLives = stage.lives();
+        int maxX = 0;
+        long t0 = System.nanoTime();
+        for (int f = 0; f < maxFrames && session.status() == Gameplay.RUNNING; f++) {
+            if (steps != null) {
+                while (step < steps.size() && steps.get(step).time * 60 <= f) {
+                    Script.Step s = steps.get(step++);
+                    switch (s.command) {
+                        case "key": session.keyEvent(Keys.code(s.arg), true); releases.add(new long[] {f + 15, Keys.code(s.arg)}); break;
+                        case "hold": session.keyEvent(Keys.code(s.arg), true); releases.add(new long[] {f + Math.round(s.seconds * 60), Keys.code(s.arg)}); break;
+                        case "down": session.keyEvent(Keys.code(s.arg), true); break;
+                        case "up": session.keyEvent(Keys.code(s.arg), false); break;
+                        case "shot": session.draw(g, w, h, 256); save(img, new File(outDir, s.arg + ".png"), sheetImgs, sheetNames, s.arg, sheet); break;
+                        default: break;
+                    }
+                }
+                for (int i = releases.size() - 1; i >= 0; i--) {
+                    if (releases.get(i)[0] <= f) { session.keyEvent((int) releases.get(i)[1], false); releases.remove(i); }
+                }
+                session.tick();
+            } else {
+                stage.step(bot.buttons());
+            }
+            if (stage.lives() < lastLives) deaths++;
+            lastLives = stage.lives();
+            maxX = Math.max(maxX, stage.player().x());
+            if ((every > 0 && f % every == 0) || shots.contains(f)) {
+                session.draw(g, w, h, 256);
+                String name = String.format(Locale.ROOT, "f%05d", f);
+                save(img, new File(outDir, name + ".png"), sheetImgs, sheetNames, name + " x" + stage.player().x() + " y" + stage.player().y(), sheet);
+            }
+        }
+        session.draw(g, w, h, 256);
+        save(img, new File(outDir, "last.png"), sheetImgs, sheetNames, "last", sheet);
+        double secs = (System.nanoTime() - t0) / 1e9;
+        Player p = stage.player();
+        String st = session.status() == Gameplay.CLEARED ? "CLEARED" : session.status() == Gameplay.FAILED ? "FAILED" : "running";
+        System.out.printf(Locale.ROOT, "level %d %s: %s after %d updates (%.1f s game time, %.1f s to compute), time %s, rings %d, lives %d (deaths %d), enemies %d, items %d, end (%d,%d), max x %d%n",
+                level, stage.stage().name(), st, stage.frames(), stage.frames() / 60.0, secs, fmt(stage.timeMs()), stage.rings(), stage.lives(), deaths,
+                stage.enemies(), stage.items(), p.x(), p.y(), maxX);
+        java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
+        for (String s : log) counts.merge(s, 1, Integer::sum);
+        System.out.println("  sounds: " + counts);
+        if (sheet && !sheetImgs.isEmpty()) writeSheet(sheetImgs, sheetNames, new File(outDir, "sheet.png"));
+    }
+
+    private static void teleport(AdvanceStage stage, int x, int y) throws Exception {
+        java.lang.reflect.Method m = AdvanceStage.class.getDeclaredMethod("teleport", int.class, int.class);
+        m.setAccessible(true);
+        m.invoke(stage, x, y);
+    }
+
+    private static String fmt(long ms) {
+        return String.format(Locale.ROOT, "%d:%02d.%02d", ms / 60000, ms / 1000 % 60, ms % 1000 / 10);
+    }
+
+    private static void save(Image img, File f, List<BufferedImage> sheet, List<String> names, String label, boolean keep) throws Exception {
+        int w = img.getWidth(), h = img.getHeight();
+        int[] px = new int[w * h];
+        img.getRGB(px, 0, w, 0, 0, w, h);
+        BufferedImage b = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        b.setRGB(0, 0, w, h, px, 0, w);
+        ImageIO.write(b, "png", f);
+        if (keep) {
+            sheet.add(b);
+            names.add(label);
+        }
+    }
+
+    static void writeSheet(List<BufferedImage> imgs, List<String> names, File f) throws Exception {
+        int w = imgs.get(0).getWidth(), h = imgs.get(0).getHeight();
+        int cols = Math.max(1, Math.min(4, 1100 / (w + 4))), rows = (imgs.size() + cols - 1) / cols;
+        BufferedImage s = new BufferedImage(cols * (w + 4), rows * (h + 16), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = s.createGraphics();
+        g.setColor(new Color(40, 40, 50));
+        g.fillRect(0, 0, s.getWidth(), s.getHeight());
+        g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+        for (int i = 0; i < imgs.size(); i++) {
+            int x = i % cols * (w + 4), y = i / cols * (h + 16);
+            g.drawImage(imgs.get(i), x, y + 14, null);
+            g.setColor(Color.WHITE);
+            g.drawString(names.get(i), x + 2, y + 11);
+        }
+        ImageIO.write(s, "png", f);
+        System.out.println("  sheet " + f);
+    }
+}
