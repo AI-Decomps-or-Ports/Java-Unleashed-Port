@@ -53,7 +53,6 @@ final class LauncherView extends View {
     final Actions actions;
     final File gameDir;
     final SharedPreferences display, input, launcher;
-    final LauncherExtras extras;
     final String version;
 
     int screen;
@@ -74,6 +73,9 @@ final class LauncherView extends View {
     volatile boolean jobCancel;
     volatile String jobError = "";
 
+    /** The EXTRAS screen and its sound test (docs/EXTRAS.md). */
+    final LauncherExtras extras;
+
     /** Gameplay footage or art for the background; null = the drawn night sky. */
     Bitmap background;
 
@@ -91,11 +93,11 @@ final class LauncherView extends View {
         display = ctx.getSharedPreferences("display", Context.MODE_PRIVATE);
         input = ctx.getSharedPreferences("input", Context.MODE_PRIVATE);
         launcher = ctx.getSharedPreferences("launcher", Context.MODE_PRIVATE);
-        extras = new LauncherExtras(this, ctx.getSharedPreferences(unleashed.android.ExtrasSettings.FILE, Context.MODE_PRIVATE));
         screen = GameFile.installed(gameDir) ? S_HOME : S_SETUP;
         setFocusable(true);
         setFocusableInTouchMode(true);
         blit.setFilterBitmap(false);
+        extras = new LauncherExtras(this, ctx.getSharedPreferences(unleashed.android.ExtrasSettings.FILE, Context.MODE_PRIVATE));
     }
 
     void toast(String s) {
