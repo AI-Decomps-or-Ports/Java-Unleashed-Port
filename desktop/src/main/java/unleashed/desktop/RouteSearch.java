@@ -52,7 +52,7 @@ final class RouteSearch {
         System.setProperty("java.awt.headless", "true");
         String jar = null, out = "/tmp/route-search", from = null;
         int level = 0, beam = 48, macro = 10, maxFrames = 12000;
-        boolean verify = false, explore = false;
+        boolean verify = false, explore = false, robust = false, simplifyOnly = false;
         long seed = 1;
         int iters = 400000;
         for (int i = 0; i < args.length; i++) {
@@ -65,6 +65,9 @@ final class RouteSearch {
                 case "--from": from = args[++i]; break;
                 case "--out": out = args[++i]; break;
                 case "--verify": verify = true; break;
+                case "--robust": robust = true; break;
+                case "--simplify": simplifyOnly = true; break;
+                case "--shift": robustShift = Integer.parseInt(args[++i]); break;
                 case "--explore": explore = true; break;
                 case "--all-checkpoints": allCheckpoints = true; break;
                 case "--seed": seed = Long.parseLong(args[++i]); break;
@@ -79,6 +82,18 @@ final class RouteSearch {
         final int lvl = level;
         final AdvanceStage pristine = new AdvanceStage(StageLoader.load(lvl), Tuning.unleashed(), 3, null);
         java.util.concurrent.Callable<AdvanceStage> fresh = () -> StateCopy.of(pristine);
+        if (simplifyOnly) {
+            InputRecording rec = InputRecording.read(new FileInputStream(from));
+            if (!clears(fresh, rec.perFrame())) { System.out.println("the recording does not finish the stage" + (allCheckpoints ? " through every checkpoint" : "")); return; }
+            rec = simplify(fresh, rec);
+            save(new File(outDir, "level" + level + ".rec"), rec, "level " + level + ": " + rec.changes.size() + " button changes");
+            slack(fresh, rec);
+            return;
+        }
+        if (robust) {
+            robustness(fresh, InputRecording.read(new FileInputStream(from)), macro, seed);
+            return;
+        }
         if (verify) {
             InputRecording rec = InputRecording.read(new FileInputStream(from));
             AdvanceStage s = fresh.call();
@@ -347,6 +362,99 @@ final class RouteSearch {
         Files.write(f.toPath(), b.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    static int robustShift = 3;
+
+    private static long placeKey(AdvanceStage s) {
+        Player p = s.player();
+        return (((long) (p.x() >> 5) * 64 + (p.y() >> 5)) * 2 + p.layer()) * 16 + s.checkpointsReached();
+    }
+
+    /**
+     * Closed-loop timing slack, the way a person plays: each button change is made 3 updates early
+     * and 3 late, and from there a short search (at most 300 tries of a few inputs, about 15 s of
+     * play) has to get back onto the route (a place the route reaches at least 2 s later, with as
+     * many checkpoints) or to the goal, without losing a life. Reports how many of the mistakes can
+     * be made good.
+     */
+    static void robustness(java.util.concurrent.Callable<AdvanceStage> fresh, InputRecording rec, int macro, long seed) throws Exception {
+        int[] pf = rec.perFrame();
+        AdvanceStage s = fresh.call();
+        int lives0 = s.lives();
+        Map<Long, Integer> firstAt = new HashMap<>();
+        List<AdvanceStage> snaps = new ArrayList<>(); // a copy every 30 updates
+        for (int f = 0; f < pf.length && !s.reachedGoal(); f++) {
+            if (f % 30 == 0) snaps.add(StateCopy.of(s));
+            s.step(pf[f]);
+            firstAt.putIfAbsent(placeKey(s), f);
+        }
+        int ok = 0, total = 0;
+        StringBuilder bad = new StringBuilder();
+        java.util.Random rnd = new java.util.Random(seed);
+        for (int i = 1; i < rec.changes.size(); i++) {
+            int f0 = rec.changes.get(i)[0];
+            for (int d : new int[] {-robustShift, robustShift}) {
+                int nf = f0 + d;
+                if (nf <= rec.changes.get(i - 1)[0] || (i + 1 < rec.changes.size() && nf >= rec.changes.get(i + 1)[0])) continue;
+                total++;
+                int[] alt = pf.clone();
+                int b = rec.changes.get(i)[1], before = rec.changes.get(i - 1)[1];
+                for (int f = Math.min(f0, nf); f < Math.max(f0, nf); f++) alt[f] = d < 0 ? b : before;
+                int start = Math.min(f0, nf);
+                AdvanceStage t = StateCopy.of(snaps.get(start / 30));
+                for (int f = start / 30 * 30; f < start; f++) t.step(pf[f]);
+                // play the mistake, then the recording on as it was for half a second
+                boolean dead = false;
+                int until = Math.min(pf.length, Math.max(f0, nf) + 30);
+                int f = start;
+                for (; f < until && !t.reachedGoal(); f++) {
+                    t.step(alt[f]);
+                    if (t.lives() < lives0) { dead = true; break; }
+                }
+                boolean good = !dead && rejoin(t, f, f0 + 120, firstAt, lives0, macro, rnd);
+                if (good) ok++;
+                else bad.append(' ').append(f0).append(d < 0 ? "-" : "+").append(robustShift);
+            }
+        }
+        System.out.printf(Locale.ROOT, "closed-loop slack: %d of %d button changes made %d updates early or late are made good by a short search (%.0f%%)%n",
+                ok, total, robustShift, 100.0 * ok / Math.max(1, total));
+        if (bad.length() > 0) System.out.println("  not made good:" + bad);
+    }
+
+    /** A small Go-Explore from {@code s} (at update {@code frame}) to a route place first reached at {@code after} or later. */
+    private static boolean rejoin(AdvanceStage s, int frame, int after, Map<Long, Integer> firstAt, int lives0, int macro, java.util.Random rnd) {
+        if (s.reachedGoal()) return true;
+        Integer at = firstAt.get(placeKey(s));
+        if (at != null && at >= after) return true;
+        List<AdvanceStage> pool = new ArrayList<>();
+        List<Integer> poolFrames = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        pool.add(s);
+        poolFrames.add(frame);
+        seen.add(placeKey(s));
+        for (int it = 0; it < 300; it++) {
+            int k = rnd.nextInt(pool.size());
+            if (rnd.nextInt(3) > 0) k = Math.max(0, pool.size() - 1 - rnd.nextInt(Math.min(pool.size(), 8))); // mostly the newest places
+            AdvanceStage t = StateCopy.of(pool.get(k));
+            int f = poolFrames.get(k);
+            int a = rnd.nextInt(ACTIONS.length);
+            for (int m = 0; m < 6; m++) {
+                if (rnd.nextInt(4) == 0) a = rnd.nextInt(ACTIONS.length);
+                for (int j = 0; j < macro; j++) {
+                    t.step(ACTIONS[a]);
+                    f++;
+                    if (t.lives() < lives0 || t.player().isDead()) { m = 99; break; }
+                    if (t.reachedGoal()) return true;
+                }
+                if (m == 99) break;
+                long key = placeKey(t);
+                Integer r = firstAt.get(key);
+                if (r != null && r >= after) return true;
+                if (seen.add(key)) { pool.add(StateCopy.of(t)); poolFrames.add(f); }
+            }
+        }
+        return false;
+    }
+
     static boolean clears(java.util.concurrent.Callable<AdvanceStage> fresh, int[] pf) throws Exception {
         AdvanceStage s = fresh.call();
         int lives = s.lives();
@@ -354,7 +462,7 @@ final class RouteSearch {
             s.step(pf[f]);
             if (s.lives() < lives) return false;
         }
-        return s.reachedGoal();
+        return s.reachedGoal() && (!allCheckpoints || s.checkpointsReached() >= s.checkpointCount());
     }
 
     /** Drops button changes that make no difference to finishing (greedy, a few passes). */

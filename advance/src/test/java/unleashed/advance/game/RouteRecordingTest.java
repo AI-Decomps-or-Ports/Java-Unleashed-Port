@@ -48,10 +48,15 @@ public class RouteRecordingTest {
         Assume.assumeTrue("game jar missing", haveJar);
         InputRecording rec = recording(level);
         AdvanceStage s = new AdvanceStage(StageLoader.load(level), Tuning.unleashed(), 3, null);
-        int status = rec.play(s, AdvanceStage.GOAL_FRAMES + 10);
+        int[] b = rec.perFrame();
+        for (int f = 0; f < b.length + AdvanceStage.GOAL_FRAMES + 10 && s.status() == AdvanceStage.RUNNING; f++) {
+            s.step(f < b.length ? b[f] : 0);
+            assertTrue("level " + level + ": no death (update " + f + " at " + s.player().x() + "," + s.player().y() + ")", !s.player().isDead());
+        }
+        int status = s.status();
         assertEquals("level " + level + " ends cleared (frames " + s.frames() + ", at " + s.player().x() + "," + s.player().y() + ")",
                 AdvanceStage.CLEARED, status);
-        assertEquals("no life lost", 3, s.lives());
+        assertTrue("no life lost", s.lives() >= 3);
         assertEquals("every checkpoint", s.checkpointCount(), s.checkpointsReached());
         assertTrue(s.frames() <= rec.end + AdvanceStage.GOAL_FRAMES + 10);
     }
