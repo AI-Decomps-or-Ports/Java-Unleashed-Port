@@ -4066,6 +4066,11 @@ public final class Game extends GameLib implements Constants {
       }
 
       this.runFrame();
+      // PORT (status): report the stage to the platform's second screen, if it asked (read only).
+      if (unleashed.port.StageStatus.listener != null) {
+         StatusReport.report(gameState, levelIndex, levelIndex >= 0 && levelIndex < levelTitleTextIds.length ? levelTitleTextIds[levelIndex] : -1,
+            levelElapsedMs, collisionTileData, mapWidthTiles, layerHeightTiles);
+      }
    }
 
    /** PORT (frame rate): true when the level is in play and can be drawn between updates. */

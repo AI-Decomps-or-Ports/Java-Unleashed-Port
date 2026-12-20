@@ -90,29 +90,49 @@ public final class DuoView extends View {
         }
     }
 
+    /** Least size of one stage tile on the map, in frame pixels (thinner would drop platforms). */
+    static final float MIN_TILE = 4;
+
     private void drawMap(float x, float y, float w, float h, long now) {
         int[] src = GameStatus.map;
         int sw = GameStatus.mapWidth, sh = GameStatus.mapHeight;
+        int stW = GameStatus.stageWidth, stH = GameStatus.stageHeight;
         float sx = x, sy = y, dw = w, dh = h;
+        boolean scrolls = false;
         if (src != null && sw > 0 && sh > 0 && src.length >= sw * sh) {
             if (src != mapSource) {
                 mapBitmap = Bitmap.createBitmap(src, sw, sh, Bitmap.Config.ARGB_8888);
                 mapSource = src;
             }
-            // fit the whole stage in the frame, keeping its shape
-            float sc = Math.min(w / sw, h / sh);
+            // The whole stage if a tile stays big enough; otherwise the whole height (if it fits)
+            // with the map scrolling sideways to keep the player in the middle.
+            float sc = Math.min(h / sh, Math.max(Math.min(w / sw, h / sh), MIN_TILE));
             dw = sw * sc;
             dh = sh * sc;
-            sx = x + (w - dw) / 2;
             sy = y + (h - dh) / 2;
-            ui.c.drawBitmap(mapBitmap, new Rect(0, 0, sw, sh), new Rect((int) sx, (int) sy, (int) (sx + dw), (int) (sy + dh)), sharp);
+            if (dw <= w) {
+                sx = x + (w - dw) / 2;
+            } else {
+                scrolls = true;
+                float px = stW > 0 ? dw * GameStatus.playerX / stW : 0;
+                sx = x - Math.max(0, Math.min(dw - w, px - w / 2));
+            }
+            ui.clip(x, y, w, h);
+            ui.c.drawBitmap(mapBitmap, new Rect(0, 0, sw, sh),
+                    new Rect(Math.round(sx), Math.round(sy), Math.round(sx + dw), Math.round(sy + dh)), sharp);
+            ui.noclip();
         }
-        int stW = GameStatus.stageWidth, stH = GameStatus.stageHeight;
         if (stW > 0 && stH > 0) {
             float px = sx + dw * GameStatus.playerX / stW, py = sy + dh * GameStatus.playerY / stH;
             boolean blink = (now / 250) % 2 == 0;
             ui.rect(px - 8, py - 8, 16, 16, rgb(K_NAVY));
             ui.rect(px - 6, py - 6, 12, 12, rgb(blink ? K_TEXT_Y : K_AZURE));
+            if (scrolls) {
+                // How far along the stage: a bar under the map.
+                float f = Math.max(0, Math.min(1, GameStatus.playerX / (float) stW));
+                ui.rect(x, y + h - 8, w, 8, rgba(K_NAVY, 200));
+                ui.rect(x, y + h - 6, w * f, 4, rgb(K_TEXT_Y));
+            }
         }
     }
 

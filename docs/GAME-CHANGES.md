@@ -126,6 +126,7 @@ way down (no pixel is stretched). Menus and dialogs are centered.
 | `Game.updateWideCamera` (new), called from `updateLevelFrame` and `updateFollowCamera` | Makes `cameraX`, the camera of the picture: centered on the original view and moved further in the running direction (`cameraLeadX * extra / 176`), so the player stays at the same part of the screen as in the original. It is kept within the camera bounds and the map. A camera region narrower than the screen (`cameraMaxX < cameraMinX`) is centered. It also fills `logicViewRect`. | The wider picture shows more of the level with more look-ahead in a speed game, and never past the level's edges. |
 | `Game.logicViewRect` (new); `Actor.updateBossFlyBy`, `updateScrollingBoss`, `updateScrollingBossEncounterStates`; `Player.keepInsideUpdateRect` | These use `logicViewRect` (the original 176-pixel view) in place of `updateRect`. | Boss movement and the "keep the player on screen" rule in boss fights stay as in the original. `updateRect` is now the whole wider view, and the rest of the game uses it, so actors become visible, are updated and leave the screen where the wider picture shows them. |
 | `Actor.updateScrollingBoss` (arena edges `params[21]`, `[22]`), the boss's `params[16]` (state 17), `params[24]` (state 27) | Worked out from `Game.logicCameraX` and the 176-pixel view width. | These are boss logic positions relative to the screen; they stay the same as the original's. |
+| `Actor.drawActor` (player, while the final boss is in state 17: the target marker, `sprites[35]` anim 0) | Clipped to where the original 176-pixel view is in the picture (x from `logicCameraX - cameraX`, 176 wide). | The boss stores the marker's x as `params[16]`, relative to the camera, and the original then subtracts the camera again when drawing it, so it lands at the player's x minus twice the camera: usually left of the original screen, so the original never showed it. In widescreen that place is inside the picture (at 489 wide: x 88, left of the original view at 142-318; on 176 it is at -54). Clipped, it shows exactly as much as on the original's screen. Checked with a test-only build that forced the grab attack (desktop runner, 176 and 489). |
 | `Game.updateLevelFrame` (`nearRect`) | The margin around the view in which actors are updated is the original's 123 pixels (`BASE_WIDTH * 70 / 100`) instead of 70% of the view width. | Actors start moving at the same distance from the screen edge as in the original, also vertically. |
 | `Game.updateFollowCamera` (linked actor) | The "far from the linked actor" distance is `BASE_WIDTH / 5`, not the screen width / 5. | Part of the original camera logic. |
 | `Game.parseLevelActorData`, the reset after a level (`activeActors`, `actorDrawList`), `addLevelActor`, `addActiveActor`, `insertActorInDrawOrder` | The level actor list (50), actor pool (40), active list (30) and draw list (25) are scaled by width / 176; the limits checks use the array lengths. | More actors are on a wider screen at once; with the original sizes some would not be spawned, updated or drawn. (At 528 the pool is 120, within the `byte` slot numbers.) |
@@ -165,3 +166,52 @@ wraps to the wider screen; the yes/no dialogs keep their 156-pixel wrap.
 - Pick the width so the screen fills the display at 220 lines: `round(220 * displayWidth / displayHeight)`,
   e.g. 391 for 16:9, 489 for 20:9; anything from 176 to 528 works (wider is cut to 528). The height must be 220.
 - The width is fixed when the game starts (`startGameLoop`); changing it needs a restart.
+
+## Enhancements
+
+Optional changes to how the game plays, chosen in the launcher's Options ("Enhancements"), all off by
+default. With an option off, the game does exactly what the original does: each hook below either
+returns the original's value or only changes the hook class's own counters, which the game never reads.
+
+The options live in `Enhancements.java` (new). The app sets them by reflection before the game starts
+(`Class.forName("Enhancements").getMethod("setFasterSpinDash", boolean.class).invoke(null, true)`);
+desktop and FreeJ2ME runs can use the system property `unleashed.fastspindash=true`.
+
+### Faster spin dash
+
+**The original.** Crouching from standing (`ANIM_CROUCH`, then `ANIM_SPIN_DASH_CHARGE` while down is
+held) and letting go launches a spin dash at `SPIN_DASH_SPEED` (4076/256 px per update, about 16 px),
+through `applyMeteredSpeedBoost` (one unit of boost energy), however long it was charged. Crouching while
+already moving rolls instead, with no launch speed.
+
+**With the option.** Each update the charge is held adds 292 to the launch speed, up to 5824
+(`MAX_SPEED_BOOST`, the boost's top running speed, about 23 px per update; reached after 6 updates of
+charge, about 0.4 s after the charge pose shows). A quick release still launches at the original 4076.
+The cap keeps the speed where the game's own friction and top-speed rules apply as usual (above
+`maxMoveSpeedFixed` the ground friction does nothing), and it stays below `BOOST_SPEED` (7168), which
+`applyMeteredSpeedBoost` treats specially at zero energy.
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `Enhancements.java` (new) | The options, the charge counter and the launch speed. | Keeps the new code out of the decomp's files. |
+| `Player.java`, ground state update (crouch finished, `setAnim(ANIM_SPIN_DASH_CHARGE)`) | Calls `Enhancements.spinDashChargeStarted()` (resets the counter). | Start of the charge. |
+| `Player.java`, ground state update, `case ANIM_SPIN_DASH_CHARGE` | Release: `applyMeteredSpeedBoost(Enhancements.spinDashSpeed(SPIN_DASH_SPEED))` (the argument itself when off). Still held: `Enhancements.spinDashCharging()` (counts only when on). | The launch speed. |
+
+**Checked (desktop runner, first stage, temporary logging since removed).** Off: launch 4076, then
+3908, 3740, ... per update while rolling, the same as before the change. On, with down held 1.5 s:
+launch 5824, then 5656, 5488, ... (the same friction of 168 per update). On, held 0.5 s (one update
+of charge): 4368.
+
+## Status for the second screen
+
+The Android app's second screen (Retroid Pocket Duo) shows the stage's map, the player's place, time,
+rings and lives. The game reports them through the shim's `unleashed.port.StageStatus` (not MIDP; see
+docs/SHIM.md) after each update. The hook only reads the game's state, and does nothing unless the
+platform has set `StageStatus.listener` (the app sets it only while a second screen is shown).
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `StatusReport.java` (new) | Fills a `StageStatus` from the values Game passes and from `Actor.player` (`params[13]` rings, `params[14]` lives, `xFixed`/`yFixed` position), the stage size from the map size in tiles, the stage title from `GameLib.getText` (only when the title changes); active in `STATE_LEVEL` and `STATE_PAUSE_MENU`. Passes the game's collision array itself (read only, never copied or changed). | Keeps the new code out of the decomp's files. |
+| `Game.onFrame` | After `runFrame`, if `StageStatus.listener != null`: `StatusReport.report(gameState, levelIndex, levelTitleTextIds[levelIndex] or -1, levelElapsedMs, collisionTileData, mapWidthTiles, layerHeightTiles)`. | Game's private fields are passed in, so no field's access changes. |
+
+Only on updates (16 a second, also in smooth mode, where the in-between frames do not call `onFrame`).

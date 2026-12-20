@@ -16,6 +16,7 @@ import unleashed.port.Port;
  * DesktopMain --jar game.jar | --data folder
  *             [--script file] [--out folder] [--offset seconds] [--size WxH]
  *             [--frames folder] [--storage folder] [--end seconds] [--window [--scale n]]
+ *             [--status]
  * </pre>
  *
  * Script lines (the format of the FreeJ2ME playtest script, play.sh), times in seconds from the
@@ -26,6 +27,7 @@ import unleashed.port.Port;
  * &lt;t&gt; shot &lt;name&gt;           save the latest frame as &lt;out&gt;/&lt;name&gt;.png
  * &lt;t&gt; pause | resume | stop    Port.pause() / resume() / stop() (not in play.sh)
  * </pre>
+ * {@code --status} prints what the game reports for a second screen ({@link StatusLog}).
  * Key names as FreeJ2ME maps them by default (see {@link Keys}). {@code --offset} (default 3.5)
  * is how long after the game starts the script's time 0 is: play.sh launches FreeJ2ME 4 seconds
  * before its time 0, and FreeJ2ME's own start-up takes about half a second of that (measured from
@@ -48,6 +50,7 @@ public final class DesktopMain {
         int width = 176;
         int height = 220;
         boolean window = false;
+        boolean status = false;
         int scale = 2;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
@@ -61,6 +64,7 @@ public final class DesktopMain {
                 case "--offset": offset = Double.parseDouble(args[++i]); break;
                 case "--end": end = Double.parseDouble(args[++i]); break;
                 case "--window": window = true; break;
+                case "--status": status = true; break;
                 case "--scale": scale = Integer.parseInt(args[++i]); break;
                 case "--size": {
                     String[] wh = args[++i].toLowerCase(Locale.ROOT).split("x");
@@ -78,6 +82,9 @@ public final class DesktopMain {
         File storageDir = storage != null ? new File(storage) : Files.createTempDirectory("unleashed-rms").toFile();
         File outDir = new File(out);
         outDir.mkdirs();
+        if (status) {
+            unleashed.port.StageStatus.listener = new StatusLog(outDir);
+        }
         GameFiles files = jar != null ? GameFiles.fromJar(new File(jar)) : GameFiles.fromFolder(new File(data));
         DesktopHost host = new DesktopHost(files, width, height, storageDir,
                 frames != null ? new File(frames) : null);

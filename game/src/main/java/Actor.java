@@ -2910,6 +2910,23 @@ public class Actor extends Entity {
       }
 
       if (this.type == TYPE_PLAYER && bossActor != null && bossActor.state == 17) {
+         // PORT (widescreen): params[16] is relative to the original's camera and drawn relative to
+         // it once more, as in the original (so it lands left of the original view, usually off its
+         // screen). Clip it to where the original 176-pixel view is in the wider picture, so the
+         // same part of it shows as on the original's screen.
+         boolean wide = Game.wideExtra() > 0;
+         int clipX = 0;
+         int clipY = 0;
+         int clipW = 0;
+         int clipH = 0;
+         if (wide) {
+            clipX = GameLib.graphics.getClipX();
+            clipY = GameLib.graphics.getClipY();
+            clipW = GameLib.graphics.getClipWidth();
+            clipH = GameLib.graphics.getClipHeight();
+            GameLib.graphics.clipRect(Game.logicCameraX - Game.cameraX, 0, GameLib.getScreenWidth() - Game.wideExtra(), GameLib.getScreenHeight());
+         }
+
          Game.sprites[35]
             .paintAFrame(
                GameLib.graphics,
@@ -2921,6 +2938,9 @@ public class Actor extends Entity {
                0,
                0
             );
+         if (wide) {
+            GameLib.graphics.setClip(clipX, clipY, clipW, clipH);
+         }
       }
 
       if (this.type == TYPE_SCROLLING_BOSS && this.state == 21) {

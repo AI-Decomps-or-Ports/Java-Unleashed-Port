@@ -2368,6 +2368,8 @@ final class Player extends Actor {
                   }
                } else if (this.hasAnimationCompleted() && hasAbilityFlag(ABILITY_SPIN_DASH)) {
                   this.setAnim(ANIM_SPIN_DASH_CHARGE, ANIM_KEEP_MOTION);
+                  // PORT (enhancements): the charge starts (Enhancements, faster spin dash).
+                  Enhancements.spinDashChargeStarted();
                }
                break;
             case ANIM_WALK:
@@ -2406,11 +2408,15 @@ final class Player extends Actor {
                Game.playGameSound(1, -1, false);
                if (!Game.isKeyMaskActive(super.params[P_CROUCH_KEYS], true)) {
                   if (super.params[P_SPIN_DASH_PENDING] == 1) {
-                     this.applyMeteredSpeedBoost(SPIN_DASH_SPEED);
+                     // PORT (enhancements): SPIN_DASH_SPEED unless the faster spin dash is on.
+                     this.applyMeteredSpeedBoost(Enhancements.spinDashSpeed(SPIN_DASH_SPEED));
                      super.params[P_SPIN_DASH_PENDING] = 0;
                   }
 
                   this.setAnim(ANIM_SPIN, ANIM_KEEP_MOTION);
+               } else {
+                  // PORT (enhancements): one more update of charge (counted only with the option on).
+                  Enhancements.spinDashCharging();
                }
                break;
             case 69:

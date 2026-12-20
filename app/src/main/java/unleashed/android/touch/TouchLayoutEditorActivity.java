@@ -62,6 +62,7 @@ public final class TouchLayoutEditorActivity extends Activity implements TouchLa
         String saved = TouchControls.savedLayout(this);
         view = new TouchLayoutEditorView(this, saved, settings.touchOpacity,
                 (w, h) -> viewportFor(settings, vpExtra, screenExtra, w, h), this);
+        view.setRoundStyle(settings.touchRound);
         setContentView(view);
         view.requestFocus();
     }

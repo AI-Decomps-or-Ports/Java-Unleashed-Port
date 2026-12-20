@@ -48,6 +48,12 @@ public final class TouchControlsView extends View implements TouchTracker.Listen
         invalidate();
     }
 
+    /** The Round touch style (vector ring and bubbles) instead of the classic pixel-art one. */
+    public void setRoundStyle(boolean on) {
+        painter.setRound(on);
+        invalidate();
+    }
+
     public void setVibrate(boolean on) {
         vibrate = on;
     }

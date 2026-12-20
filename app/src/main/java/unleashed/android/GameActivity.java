@@ -66,6 +66,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         root.setBackgroundColor(Color.BLACK);
         gameView = new GameView(this);
         gameView.setScaling(settings.smooth, settings.integerScale);
+        gameView.setUpscale(settings.upscale);
         root.addView(gameView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         touchOverlay = new FrameLayout(this);
@@ -119,11 +120,22 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         }
     }
 
+    /** The Enhancements options (game/Enhancements, default package, hence reflection). */
+    private void applyEnhancements() {
+        try {
+            Class.forName("Enhancements").getMethod("setFasterSpinDash", boolean.class)
+                    .invoke(null, settings.fastSpinDash);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Log.w(TAG, "enhancements not available in this build", e);
+        }
+    }
+
     private void startGame() {
         try {
             if (host == null) {
                 host = new AndroidHost(this, gameView, settings.width);
                 applyFrameRate(settings.fps);
+                applyEnhancements();
                 Port.start(host);
             } else {
                 // The system recreated this screen while the game kept running in this process.

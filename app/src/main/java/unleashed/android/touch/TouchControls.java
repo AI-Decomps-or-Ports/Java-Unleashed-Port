@@ -39,6 +39,7 @@ public final class TouchControls {
         view.setId(R.id.touch_controls);
         view.setOpacity(settings.touchOpacity);
         view.setVibrate(settings.vibrate);
+        view.setRoundStyle(settings.touchRound);
         view.setSavedLayout(savedLayout(activity));
         view.setViewport(gameView.viewport());
         view.setOnEditRequested(this::openEditor);

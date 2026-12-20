@@ -13,7 +13,8 @@ import android.view.WindowManager;
 /**
  * The second screen on dual-screen handhelds (the Retroid Pocket Duo's bottom screen): shows the
  * stage map with the player's position, the time, rings and lives. Appears when a second display
- * is there (also if it is connected later) and goes away with it. Does nothing on a phone.
+ * is there (also if it is connected later) and goes away with it. Does nothing on a phone. While
+ * it is shown, the game reports its stage through {@link StatusBridge} into {@link GameStatus}.
  */
 public final class DuoScreen implements DisplayManager.DisplayListener {
     private final Activity activity;
@@ -46,6 +47,8 @@ public final class DuoScreen implements DisplayManager.DisplayListener {
             try {
                 p.show();
                 shown = p;
+                // Only now does the game report its stage (StageStatus is ignored with no listener).
+                unleashed.port.StageStatus.listener = new StatusBridge();
             } catch (WindowManager.InvalidDisplayException | IllegalStateException e) {
                 shown = null; // the display went away while we were opening on it
             }
@@ -62,6 +65,8 @@ public final class DuoScreen implements DisplayManager.DisplayListener {
 
     private void dismiss() {
         if (shown != null) {
+            unleashed.port.StageStatus.listener = null;
+            GameStatus.clear();
             try {
                 shown.dismiss();
             } catch (RuntimeException ignored) {
