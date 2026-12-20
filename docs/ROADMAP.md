@@ -7,6 +7,8 @@ Private repo AI-Decomps-or-Ports/Unleashed-Advance-2-Redux. Stage polish, music,
 Unleashed moves. Not published until step 4.
 
 ## 2. The main port (this repo: the full Java game on Android), then a public release
+Why public: to show that the public decomp (Java-Unleashed-Decomp) really works. Once it's out, the
+decomp's README "Verified and works" section can link to it and drop "real-device testing not done".
 - [ ] Bug fixes until flawless (device play-tests on the owner's phone and Retroid Pocket Duo)
 - [ ] AI disclosure warning in the launcher, plus a note asking YouTubers and anyone showcasing the
       game to disclose that it was made with AI too
