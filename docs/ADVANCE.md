@@ -37,3 +37,16 @@ Acceleration, top speed, friction, slope gravity, jump arc and variable jump hei
 spin dash, the Advance 2 boost mode at top speed, and Unleashed's own ring-energy boost and homing
 attack. All of these are tunable constants in one class (`physics.Tuning`). The owner signs off by
 play-testing on a device.
+
+## Optional sprite pack (for the runner helper)
+The original game has no rolling, spin-dash charge, skid or look-up frames for Sonic, so the
+runner draws those moves with the nearest original frames. The owner found a fan sprite set:
+"JAVA UNLEASHED SONIC IN S3A.I.R." (GameBanana mod 666301, by MC SONIC; sprites by Ichika Modding,
+extra sprites by SuperPuckMan64). It extends Java Unleashed Sonic with full Sonic 3 A.I.R.-style
+animations. Its license is CC BY-NC-ND 4.0, and "using parts in another mod" needs the author's
+permission. So:
+- never commit it, never bundle it in the APK;
+- support it only as an optional pack that the player adds themselves (like the game jar), loaded at
+  run time, with a clean fallback to the original frames;
+- credit the authors in the launcher credits whenever it is loaded.
+The owner will ask the authors for permission. Until then this stays a design note.
