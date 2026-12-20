@@ -3203,7 +3203,7 @@ public final class Game extends GameLib implements Constants {
             if (hudBarWidthScratch != lastOtherActorMeterWidth || hudValuesDirty == true) {
                GameLib.graphics.setClip(90 + (wideExtra() >> 1), 207, 45 + wideExtra() - (wideExtra() >> 1), 5);
                paintHud(GameLib.graphics, 5);
-               GameLib.graphics.setClip(90 + wideExtra() + (37 - hudBarWidthScratch), 207, 47, 5);
+               GameLib.graphics.setClip(90 + wideExtra() + (37 - hudBarWidthScratch), 207, 47 + wideExtra() - (wideExtra() >> 1), 5);
                paintHud(GameLib.graphics, 6);
                lastOtherActorMeterWidth = hudBarWidthScratch;
             }
@@ -7069,10 +7069,27 @@ public final class Game extends GameLib implements Constants {
 
    /** Widescreen: the original screen width; layouts made for it are centered or spread. */
    private static final int BASE_WIDTH = 176;
-   /** Widescreen: the alpha (0-255) of the black laid over the mirrored art at the sides. */
-   private static final int WIDE_SIDE_DIM_ALPHA = 0xB0;
+   /** Widescreen: the alpha (0-255) of the black laid over the mirrored art next to the picture. */
+   private static final int WIDE_SIDE_DIM_ALPHA = 0x90;
+   /** Widescreen: the alpha the black over the mirrored art reaches further out. */
+   private static final int WIDE_SIDE_DIM_MAX_ALPHA = 0xF0;
+   /** Widescreen: how many pixels out from the picture the black reaches WIDE_SIDE_DIM_MAX_ALPHA. */
+   private static final int WIDE_SIDE_DIM_RAMP = 110;
    /** Widescreen: a strip of translucent black for dimming the sides (made on first use). */
    private static javax.microedition.lcdui.Image wideDimImage;
+
+   /** Widescreen: the clip saved by paintSpread and by drawTitleArt (x, y, width, height). */
+   private static int[] wideSpreadClip = new int[4];
+   private static int[] wideTitleClip = new int[4];
+
+   /** Widescreen: stores the clip of {@code g} in {@code clip} (x, y, width, height) and returns it. */
+   private static int[] saveClip(Graphics g, int[] clip) {
+      clip[0] = g.getClipX();
+      clip[1] = g.getClipY();
+      clip[2] = g.getClipWidth();
+      clip[3] = g.getClipHeight();
+      return clip;
+   }
 
    /** Widescreen: how many pixels the screen is wider than the original 176 (0 on the original). */
    static int wideExtra() {
@@ -7178,7 +7195,7 @@ public final class Game extends GameLib implements Constants {
          sprite.paintAFrame(g, anim, 0, x, y, 0, 0, 0);
          return;
       }
-      int[] clip = new int[]{g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight()};
+      int[] clip = saveClip(g, wideSpreadClip);
       int middle = cut1 < cut2 ? extra >> 1 : extra;
       paintClippedPiece(g, sprite, anim, x, y, -1000, cut1, y0, y1, clip);
       paintRepeatedColumns(g, sprite, anim, x, y, cut1, 0, period, cut1, cut1 + middle, y0, y1, clip);
@@ -7239,13 +7256,13 @@ public final class Game extends GameLib implements Constants {
       }
       int width = GameLib.getScreenWidth();
       int height = GameLib.getScreenHeight();
-      int[] clip = new int[]{g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight()};
+      int[] clip = saveClip(g, wideTitleClip);
       paintClippedPiece(g, titleBackgroundSprite, anim, center + 88, 110, center, center + BASE_WIDTH, 0, height, clip);
       // Mirrored copies (flip X) end at the picture's left edge and start at its right edge.
       paintFlippedPiece(g, center - 88, 0, center, clip);
       paintFlippedPiece(g, center + BASE_WIDTH + 88, center + BASE_WIDTH, width, clip);
-      dimWideSides(g, 0, center, clip);
-      dimWideSides(g, center + BASE_WIDTH, width, clip);
+      dimWideSides(g, 0, center, clip, true);
+      dimWideSides(g, center + BASE_WIDTH, width, clip, false);
       g.setClip(clip[0], clip[1], clip[2], clip[3]);
    }
 
@@ -7259,24 +7276,36 @@ public final class Game extends GameLib implements Constants {
       }
    }
 
-   /** Widescreen: lays translucent black over screen columns x0..x1-1 (within the clip). */
-   private static void dimWideSides(Graphics g, int x0, int x1, int[] clip) {
+   /**
+    * Widescreen: lays translucent black over screen columns x0..x1-1 (within the clip), darker
+    * further from the picture: {@code fromRight} when the picture is right of the columns.
+    */
+   private static void dimWideSides(Graphics g, int x0, int x1, int[] clip, boolean fromRight) {
       int left = Math.max(x0, clip[0]);
       int right = Math.min(x1, clip[0] + clip[2]);
       if (left >= right) {
          return;
       }
-      int height = GameLib.getScreenHeight();
       if (wideDimImage == null) {
-         int[] pixels = new int[32 * height];
-         for (int i = 0; i < pixels.length; i++) {
-            pixels[i] = WIDE_SIDE_DIM_ALPHA << 24;
+         // One 20-row strip, BASE_WIDTH wide, for the right side (darker to the right).
+         int[] pixels = new int[BASE_WIDTH * 20];
+         for (int x = 0; x < BASE_WIDTH; x++) {
+            int alpha = Math.min(WIDE_SIDE_DIM_MAX_ALPHA, WIDE_SIDE_DIM_ALPHA + x * (WIDE_SIDE_DIM_MAX_ALPHA - WIDE_SIDE_DIM_ALPHA) / WIDE_SIDE_DIM_RAMP);
+            for (int y = 0; y < 20; y++) {
+               pixels[y * BASE_WIDTH + x] = alpha << 24;
+            }
          }
-         wideDimImage = javax.microedition.lcdui.Image.createRGBImage(pixels, 32, height, true);
+         wideDimImage = javax.microedition.lcdui.Image.createRGBImage(pixels, BASE_WIDTH, 20, true);
       }
       g.setClip(left, clip[1], right - left, clip[3]);
-      for (int x = x0; x < x1; x += 32) {
-         g.drawImage(wideDimImage, x, 0, 20);
+      int height = GameLib.getScreenHeight();
+      for (int y = 0; y < height; y += 20) {
+         if (fromRight) {
+            // Mirrored strip (transform 2 = TRANS_MIRROR), ending at x1.
+            g.drawRegion(wideDimImage, 0, 0, BASE_WIDTH, 20, 2, x1 - BASE_WIDTH, y, 20);
+         } else {
+            g.drawImage(wideDimImage, x0, y, 20);
+         }
       }
    }
 }

@@ -3023,15 +3023,17 @@ public class Actor extends Entity {
          }
       }
 
+      // Widescreen: params[8] and params[12] are x positions on the 176-pixel screen; centered.
+      int boardX = this.params[8] + Game.wideCenter();
       if (super.sprite != null) {
-         super.sprite.paintAFrame(GameLib.graphics, 2, 0, this.params[8], this.params[9], 0, 0, 0);
+         super.sprite.paintAFrame(GameLib.graphics, 2, 0, boardX, this.params[9], 0, 0, 0);
       }
 
       int ones = this.params[7] % 10;
       int tens = this.params[7] / 10;
       if (Game.sprites[22] != null) {
-         Game.sprites[22].paintAFrame(GameLib.graphics, ones + 12, 0, this.params[8] + 9, this.params[9] + 13, 0, 0, 0);
-         Game.sprites[22].paintAFrame(GameLib.graphics, tens + 12, 0, this.params[8] - 9, this.params[9] + 13, 0, 0, 0);
+         Game.sprites[22].paintAFrame(GameLib.graphics, ones + 12, 0, boardX + 9, this.params[9] + 13, 0, 0, 0);
+         Game.sprites[22].paintAFrame(GameLib.graphics, tens + 12, 0, boardX - 9, this.params[9] + 13, 0, 0, 0);
       }
 
       if (this.params[15] == 1) {
@@ -3047,10 +3049,10 @@ public class Actor extends Entity {
 
          int followOffset = 0;
          if (this.params[13] >= 100) {
-            followOffset = player.posX - this.params[12] >> 2;
+            followOffset = player.posX - (this.params[12] + Game.wideCenter()) >> 2;
          }
 
-         super.sprite.paintAFrame(GameLib.graphics, 3, frame, this.params[12] + followOffset, this.params[13], 0, 0, 0);
+         super.sprite.paintAFrame(GameLib.graphics, 3, frame, this.params[12] + Game.wideCenter() + followOffset, this.params[13], 0, 0, 0);
          this.params[14]++;
          if (this.params[14] >= 6) {
             this.params[14] = 0;
