@@ -1,0 +1,169 @@
+package unleashed.desktop;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import javax.imageio.ImageIO;
+import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.Image;
+import unleashed.advance.stage.CollisionMap;
+import unleashed.advance.stage.GameData;
+import unleashed.advance.stage.Stage;
+import unleashed.advance.stage.StageLoader;
+import unleashed.advance.stage.StageObject;
+import unleashed.advance.stage.StagePath;
+
+/**
+ * Exports one Advance stage in a neutral form for the Sonic Advance 2 Redux converter
+ * (Unleashed-Advance-2-Redux, tools/unleashed/sa2convert.py), which turns it into an SA2 act.
+ *
+ * <pre>
+ * desktop sa2-export --jar game.jar --level n --out dir
+ * </pre>
+ * Writes into {@code dir} (a git-ignored build folder or /tmp; the files are the player's own game
+ * data, made at build time, and must never be committed):
+ * <ul>
+ * <li>{@code fg.png}: the stage layer (layer 1), whole stage, RGBA (transparent where nothing is drawn);</li>
+ * <li>{@code bg.png}: the background layer (layer 0) over its own repeat width x the stage height;</li>
+ * <li>{@code coll0.bin}, {@code coll1.bin}: one byte per pixel, row-major, 0 empty, 1 solid, 2 top only
+ *     (CollisionMap values), for the Advance layers 0 and 1;</li>
+ * <li>{@code stage.txt}: line-based description: {@code stage}, {@code object} and {@code path} lines
+ *     (format in {@link #writeText}).</li>
+ * </ul>
+ */
+public final class Sa2Export {
+    private Sa2Export() {}
+
+    public static void main(String[] args) throws Exception {
+        System.setProperty("java.awt.headless", "true");
+        String jar = null;
+        String out = null;
+        int level = 0;
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--jar":
+                case "--data": jar = args[++i]; break;
+                case "--level": level = Integer.parseInt(args[++i]); break;
+                case "--out": out = args[++i]; break;
+                default: throw new IllegalArgumentException("unknown option " + args[i]);
+            }
+        }
+        if (jar == null || out == null) {
+            throw new IllegalArgumentException("usage: sa2-export --jar game.jar --level n --out dir");
+        }
+        File outDir = new File(out);
+        outDir.mkdirs();
+        GameData.installPath(new File(jar));
+        Stage stage = StageLoader.load(level);
+        int w = stage.width(), h = stage.height();
+        ImageIO.write(renderLayer(stage, 1, w, h), "png", new File(outDir, "fg.png"));
+        int bgw = backgroundRepeatWidth(stage, h);
+        ImageIO.write(renderLayer(stage, 0, bgw, h), "png", new File(outDir, "bg.png"));
+        CollisionMap map = stage.collision();
+        for (int layer = 0; layer < 2; layer++) {
+            byte[] px = new byte[w * h];
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    px[x + y * w] = (byte) map.solid(x, y, layer);
+                }
+            }
+            try (OutputStream o = new FileOutputStream(new File(outDir, "coll" + layer + ".bin"))) {
+                o.write(px);
+            }
+        }
+        writeText(stage, bgw, new File(outDir, "stage.txt"));
+        System.out.printf(Locale.ROOT, "exported level %d \"%s\" %dx%d (background repeat %d px), %d objects, %d scripted paths to %s%n",
+                level, stage.name(), w, h, bgw, stage.objects().size(), stage.scriptedPaths().size(), outDir);
+    }
+
+    /**
+     * Draws a layer twice, over black and over white, and keeps a pixel only where both agree,
+     * so pixels the tiles do not cover come out transparent.
+     */
+    static BufferedImage renderLayer(Stage stage, int layer, int w, int h) {
+        int[] a = draw(stage, layer, w, h, 0x000000);
+        int[] b = draw(stage, layer, w, h, 0xFFFFFF);
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        int[] px = new int[w * h];
+        for (int i = 0; i < px.length; i++) {
+            px[i] = (a[i] & 0xFFFFFF) == (b[i] & 0xFFFFFF) ? 0xFF000000 | a[i] : 0;
+        }
+        img.setRGB(0, 0, w, h, px, 0, w);
+        return img;
+    }
+
+    private static int[] draw(Stage stage, int layer, int w, int h, int fill) {
+        Image img = Image.createImage(w, h);
+        Graphics g = img.getGraphics();
+        g.setColor(fill);
+        g.fillRect(0, 0, w, h);
+        stage.drawLayer(g, layer, 0, 0, w, h);
+        int[] px = new int[w * h];
+        img.getRGB(px, 0, w, 0, 0, w, h);
+        return px;
+    }
+
+    /** The background layer repeats in x; finds its period (a multiple of 16 px, at most 1024). */
+    static int backgroundRepeatWidth(Stage stage, int h) {
+        int probe = 1024 + 1024;
+        int[] px = draw(stage, 0, probe, h, 0x000000);
+        for (int p = 16; p <= 1024; p += 16) {
+            boolean same = true;
+            for (int y = 0; y < h && same; y++) {
+                for (int x = 0; x + p < probe && same; x++) {
+                    if (px[x + y * probe] != px[x + p + y * probe]) {
+                        same = false;
+                    }
+                }
+            }
+            if (same) {
+                return p;
+            }
+        }
+        return 1024;
+    }
+
+    /**
+     * stage.txt lines, fields separated by spaces:
+     * <pre>
+     * stage &lt;level&gt; &lt;width&gt; &lt;height&gt; &lt;bg repeat width&gt; &lt;music id&gt; &lt;name with _ for spaces&gt;
+     * object &lt;KIND&gt; &lt;x&gt; &lt;y&gt; &lt;originalKind&gt; &lt;originalAnim&gt; &lt;flip 0/1&gt; &lt;boxX&gt; &lt;boxY&gt; &lt;boxW&gt; &lt;boxH&gt; &lt;param count&gt; params...
+     * path &lt;scripted|ground&gt; &lt;behavior&gt; &lt;original flags&gt; &lt;point count&gt; x,y,segflags ...
+     * </pre>
+     */
+    static void writeText(Stage stage, int bgw, File f) throws IOException {
+        try (PrintWriter p = new PrintWriter(f, StandardCharsets.UTF_8.name())) {
+            p.printf(Locale.ROOT, "stage %d %d %d %d %d %s%n", stage.levelIndex(), stage.width(), stage.height(), bgw,
+                    stage.musicId(), stage.name().replace(' ', '_'));
+            for (StageObject o : stage.objects()) {
+                StringBuilder sb = new StringBuilder();
+                sb.append(String.format(Locale.ROOT, "object %s %d %d %d %d %d %d %d %d %d %d", o.kind.name(), o.x, o.y,
+                        o.originalKind, o.originalAnim, o.originalFlip ? 1 : 0, o.boxX, o.boxY, o.boxW, o.boxH,
+                        o.params.length));
+                for (int v : o.params) {
+                    sb.append(' ').append(v);
+                }
+                p.println(sb);
+            }
+            writePaths(p, "scripted", stage.scriptedPaths());
+            writePaths(p, "ground", stage.groundPaths());
+        }
+    }
+
+    private static void writePaths(PrintWriter p, String tag, java.util.List<StagePath> paths) {
+        for (StagePath sp : paths) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(String.format(Locale.ROOT, "path %s %d %d %d", tag, sp.behavior, sp.originalPathFlags, sp.xs.length));
+            for (int i = 0; i < sp.xs.length; i++) {
+                int sf = sp.segmentFlags != null && i < sp.segmentFlags.length ? sp.segmentFlags[i] : 0;
+                sb.append(' ').append(sp.xs[i]).append(',').append(sp.ys[i]).append(',').append(sf);
+            }
+            p.println(sb);
+        }
+    }
+}
