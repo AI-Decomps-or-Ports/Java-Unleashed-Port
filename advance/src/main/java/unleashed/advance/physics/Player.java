@@ -46,7 +46,11 @@ public final class Player {
         for (int i = 0; i < 256; i++) SIN[i] = (int) Math.round(4096.0 * StrictMath.sin(i * Math.PI / 128.0));
     }
 
-    private final Tuning t;
+    /** The tuning in effect: {@link #land}, or {@link #water} while under water. */
+    private Tuning t;
+    private final Tuning land;
+    private Tuning water;
+    private boolean underwater;
     private CollisionMap map;
 
     // Body
@@ -98,9 +102,35 @@ public final class Player {
 
     public Player(Tuning tuning) {
         this.t = tuning == null ? Tuning.advance() : tuning;
+        this.land = this.t;
     }
 
-    public Tuning tuning() { return t; }
+    public Tuning tuning() { return land; }
+
+    /** Whether the player is under water (the runner sets it from the stage's water regions). */
+    public boolean isUnderwater() { return underwater; }
+
+    /**
+     * Enters or leaves the water (SPG: under water acceleration, friction and top speed are halved,
+     * gravity drops to 0.0625 of 0.21875, jumps to 3.5 of 6.5, see {@link Tuning#underwater}).
+     * Diving in from the air halves the horizontal and quarters the vertical speed; leaving the
+     * water while rising doubles the rise (SPG), at most to the land jump speed plus half.
+     */
+    public void setUnderwater(boolean in) {
+        if (in == underwater) return;
+        underwater = in;
+        if (in) {
+            if (water == null) water = Tuning.underwater(land);
+            t = water;
+            if (!onGround && !dead) {
+                vx /= 2;
+                vy /= 4;
+            }
+        } else {
+            t = land;
+            if (!onGround && !dead && vy < 0) vy = Math.max(vy * 2, -(land.jumpSpeed * 3 / 2));
+        }
+    }
 
     // ===================================================================== lifecycle
 

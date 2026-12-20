@@ -821,4 +821,47 @@ public class PlayerTest {
             assertTrue("frame " + i + " right " + right[i] + " left " + left, Math.abs(right[i] - left) <= 256);
         }
     }
+
+    // ------------------------------------------------------------------ water
+
+    private int jumpHeight() {
+        int y0 = p.y(), top = y0;
+        step(JUMP);
+        while (!p.isOnGround()) { step(JUMP); top = Math.min(top, p.y()); }
+        return y0 - top;
+    }
+
+    @Test
+    public void underwaterRunsAtHalfSpeedAndJumpsAsHighButSlower() {
+        setup(flat(), 100, FLOOR);
+        int landJump = jumpHeight();
+        p.setUnderwater(true);
+        assertTrue(p.isUnderwater());
+        steps(600, RIGHT);
+        assertEquals("top speed halved", t.topSpeed / 2, p.groundSpeed());
+        steps(200, 0);
+        int air = 0, y0 = p.y(), top = y0;
+        step(JUMP);
+        while (!p.isOnGround()) { step(JUMP); top = Math.min(top, p.y()); air++; }
+        int waterJump = y0 - top;
+        // SPG: 3.5^2 / 0.0625 vs 6.5^2 / 0.21875: about the same height, about twice the air time
+        assertTrue("water jump " + waterJump + " vs land " + landJump, Math.abs(waterJump - landJump) <= landJump / 6);
+        assertTrue("slower: " + air + " frames", air > 2 * landJump / 3);
+        png("underwater-jump");
+    }
+
+    @Test
+    public void divingInSlowsAndLeavingWhileRisingDoubles() {
+        setup(flat(), 100, FLOOR);
+        steps(100, RIGHT);
+        step(JUMP);
+        int vx = p.velX();
+        p.setUnderwater(true);
+        assertEquals(vx / 2, p.velX());
+        steps(5, JUMP);
+        int vy = p.velY();
+        assertTrue(vy < 0);
+        p.setUnderwater(false);
+        assertEquals(vy * 2, p.velY());
+    }
 }

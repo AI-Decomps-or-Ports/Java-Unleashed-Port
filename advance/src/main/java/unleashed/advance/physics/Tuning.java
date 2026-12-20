@@ -15,7 +15,7 @@ package unleashed.advance.physics;
  * <p>Fields are public and mutable so a debug menu can tweak them live; use {@link #advance()} or
  * {@link #rush()} for a fresh preset.
  */
-public final class Tuning {
+public final class Tuning implements Cloneable {
     /** Q8 helper: {@code q(4.875)} = 1248. */
     public static int q(double v) { return (int) Math.round(v * 256.0); }
 
@@ -211,6 +211,46 @@ public final class Tuning {
         t.boostStartMin = 20;
         t.boostKickSpeed = q(7.0);
         return t;
+    }
+
+    /** A copy of every value (arrays copied too). */
+    public Tuning copy() {
+        try {
+            Tuning c = (Tuning) clone();
+            c.ringAcceleration = ringAcceleration.clone();
+            c.ringTierStart = ringTierStart.clone();
+            c.spinDashSpeeds = spinDashSpeeds.clone();
+            c.boostModeThreshold = boostModeThreshold.clone();
+            return c;
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /**
+     * Under water, from the land tuning {@code t}, with the Sonic Physics Guide's ratios
+     * ("Underwater" section; S1-S3K): acceleration, deceleration, friction, top speed and rolling
+     * friction halved (air acceleration follows the running acceleration); gravity 0.0625 instead
+     * of 0.21875 (x 2/7); jump 3.5 instead of 6.5 and the early-release cap 2 instead of 4; the
+     * hurt knockback halved. Springs, the spin dash, the homing attack and the Unleashed boost
+     * are unchanged (the boost is how the original's water sections are crossed fast).
+     */
+    public static Tuning underwater(Tuning t) {
+        Tuning w = t.copy();
+        for (int i = 0; i < w.ringAcceleration.length; i++) w.ringAcceleration[i] = Math.max(1, t.ringAcceleration[i] / 2);
+        w.deceleration = t.deceleration / 2;
+        w.friction = Math.max(1, t.friction / 2);
+        w.topSpeed = t.topSpeed / 2;
+        w.boostModeTopSpeed = t.boostModeTopSpeed / 2;
+        w.rollFriction = Math.max(1, t.rollFriction / 2);
+        w.gravity = Math.max(1, t.gravity * 2 / 7);
+        w.risingGravity = Math.max(1, t.risingGravity * 2 / 7);
+        w.jumpSpeed = t.jumpSpeed * 7 / 13;
+        w.jumpReleaseSpeed = t.jumpReleaseSpeed / 2;
+        w.hurtSpeedX = t.hurtSpeedX / 2;
+        w.hurtSpeedY = t.hurtSpeedY / 2;
+        w.hurtGravity = Math.max(1, t.hurtGravity * 2 / 7);
+        return w;
     }
 
     /** The default: Sonic Advance 2 numbers plus our Unleashed moves. */

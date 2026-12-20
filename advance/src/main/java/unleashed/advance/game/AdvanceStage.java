@@ -883,11 +883,16 @@ public final class AdvanceStage {
         }
     }
 
-    /** Water (air countdown) and camera regions. */
+    private int waterTop = Integer.MIN_VALUE;
+    /** Air used per update under water: the original takes two thirds of the frame time (Player.updateTimedRegionCountdown), so its 20000 lasts 30 s. */
+    static final int AIR_DRAIN = 1000 * 2 / 3 / 60;
+
+    /** Water (air countdown, water physics) and camera regions. */
     private void checkRegions() {
         int cx = player.centerX(), cy = player.centerY();
         boolean inWater = false;
         int[] region = null;
+        if (!player.isUnderwater()) waterTop = Integer.MIN_VALUE;
         for (Thing t : touchers) {
             StageObject o = t.o;
             if (o.kind != Kind.OTHER) continue;
@@ -896,12 +901,17 @@ public final class AdvanceStage {
             int w = o.param(1, 0), h = o.param(2, 0);
             boolean in = cx >= o.x - w / 2 && cx < o.x + w / 2 && cy >= o.y - h && cy < o.y;
             if (!in) continue;
-            if (beh == StageObject.BEHAVIOR_WATER) inWater = true;
+            if (beh == StageObject.BEHAVIOR_WATER) { inWater = true; waterTop = o.y - h; }
             else region = new int[] {o.x - w / 2, o.y - h, o.x + w / 2, o.y};
         }
         camera.region = region;
+        if (inWater != player.isUnderwater() && !player.isDead()) {
+            // the original's splash (player sprite animation 165) at the surface, on the way in and out
+            if (waterTop != Integer.MIN_VALUE) effect(Art.SONIC, 165, player.x(), waterTop);
+        }
+        player.setUnderwater(inWater && !player.isDead());
         if (inWater && ride != RIDE_LIFT && !player.isDead()) {
-            air -= 1000 / 60;
+            air -= AIR_DRAIN;
             if (air < 0) {
                 air = 0;
                 log("drowned");
