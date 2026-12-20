@@ -40,8 +40,8 @@ final class Credits {
     }
 
     /**
-     * The version line: app name, version, flavor and the git commit it was built from, e.g.
-     * "UNLEASHED ADVANCE 0.1 - ADVANCE BUILD - COMMIT 1EDA588". A missing commit (built without git) shows
+     * The version line: app name, version, an optional build kind and the git commit it was built from,
+     * e.g. "SONIC UNLEASHED 0.1 - COMMIT 1EDA588". A missing commit (built without git) shows
      * as "UNKNOWN".
      */
     static String versionLine(String appName, String versionName, String flavor, String commit) {

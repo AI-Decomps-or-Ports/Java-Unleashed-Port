@@ -43,12 +43,13 @@ public class CreditsTest {
                 Credits.versionLine("Sonic Unleashed", "0.1", "classic", ""));
         assertEquals("SONIC UNLEASHED 0.1 - CLASSIC BUILD - COMMIT UNKNOWN",
                 Credits.versionLine("Sonic Unleashed", "0.1", "classic", null));
+        assertEquals("SONIC UNLEASHED 0.1 - COMMIT 1EDA588",
+                Credits.versionLine("Sonic Unleashed", "0.1", null, "1eda588"));
     }
 
     @Test
     public void buildConfigCarriesTheCommit() {
         assertTrue(BuildConfig.GIT_COMMIT, BuildConfig.GIT_COMMIT.equals("unknown")
                 || BuildConfig.GIT_COMMIT.matches("[0-9a-f]{4,40}"));
-        assertTrue(BuildConfig.FLAVOR.equals("classic") || BuildConfig.FLAVOR.equals("advance"));
     }
 }
