@@ -1,0 +1,50 @@
+// The Android app: launcher, game screen, controller/touch input, sound, saves.
+plugins { id 'com.android.application' }
+
+// The game module compiles only once the shim (javax.microedition.*) is complete. Until then the app
+// builds against :shim alone (Host, SoundPlayer and the Port stub), so everything in app/ can be
+// compiled and linted. After the shim lands, set this to true (or pass -PwithGame=true) so the APK
+// contains the game code.
+def withGame = (findProperty('withGame') ?: 'false').toString().toBoolean()
+
+android {
+    namespace 'unleashed.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'unleashed.port.android'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds false
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    if (withGame) {
+        implementation project(':game') // brings :shim
+    } else {
+        implementation project(':shim')
+    }
+    testImplementation 'junit:junit:4.13.2'
+}

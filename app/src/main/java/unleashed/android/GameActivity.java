@@ -1,0 +1,315 @@
+package unleashed.android;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import unleashed.android.input.ControllerInput;
+import unleashed.android.input.InputRouter;
+import unleashed.android.launcher.LauncherActivity;
+import unleashed.port.Port;
+
+/**
+ * The game screen: fullscreen, landscape, the game's frames in a {@link GameView}, keys from
+ * keyboards and controllers, and a {@link #touchOverlay()} layer above the game for touch controls.
+ *
+ * <p>It runs in its own process (":game", see the manifest): the game keeps its state in static
+ * fields and starts once per process, so when the game screen closes the process ends and the next
+ * game starts clean. The launcher stays in the main process.
+ */
+public final class GameActivity extends Activity {
+    private static final String TAG = "UnleashedGame";
+    /** Our own small state file (the launcher's "display" / "input" files are only read here). */
+    private static final String STATE_PREFS = "game_screen";
+
+    /** The game's host; one per process, as the game itself (see the class comment). */
+    private static AndroidHost host;
+
+    private Settings settings;
+    private GameView gameView;
+    private FrameLayout touchOverlay;
+    private InputRouter router;
+    private ControllerInput controllers;
+    private boolean pausedGame;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (!AndroidHost.hasGameData(this)) {
+            Toast.makeText(this, R.string.game_data_missing, Toast.LENGTH_LONG).show();
+            backToLauncher();
+            return;
+        }
+        settings = Settings.load(this);
+        setUpWindow();
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        gameView = new GameView(this);
+        gameView.setScaling(settings.smooth, settings.integerScale);
+        root.addView(gameView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        touchOverlay = new FrameLayout(this);
+        touchOverlay.setId(R.id.touch_overlay);
+        root.addView(touchOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        gameView.requestFocus();
+
+        router = new InputRouter(GameActivity::sendToGame);
+        controllers = new ControllerInput(router, settings.keyMap, this::leaveGame);
+
+        createTouchControls();
+        startGame();
+        showBackHintOnce();
+    }
+
+    private void startGame() {
+        try {
+            if (host == null) {
+                host = new AndroidHost(this, gameView, settings.width);
+                Port.start(host);
+            } else {
+                // The system recreated this screen while the game kept running in this process.
+                host.attach(this, gameView);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "the game could not start", t);
+            if (host != null) {
+                host.onDestroy();
+                host = null;
+            }
+            Toast.makeText(this, getString(R.string.game_start_failed, String.valueOf(t.getMessage())),
+                    Toast.LENGTH_LONG).show();
+            backToLauncher();
+        }
+    }
+
+    /**
+     * Where helper 4's on-screen touch controls go. They are added to {@link #touchOverlay()} and
+     * press keys with {@link #sendKey}. Settings: {@link Settings#touch} ("auto" = only when
+     * {@link #touchControlsWanted()}), {@link Settings#touchOpacity}, {@link Settings#vibrate}.
+     */
+    private void createTouchControls() {
+        // TODO(helper 4): build the touch overlay here when touchControlsWanted().
+    }
+
+    /** The layer above the game view for touch controls (a FrameLayout filling the screen). */
+    public FrameLayout touchOverlay() {
+        return touchOverlay;
+    }
+
+    /** The game view (its {@link GameView#viewport()} says where the picture is). */
+    public GameView gameView() {
+        return gameView;
+    }
+
+    /** The settings read when the screen opened. */
+    public Settings settings() {
+        return settings;
+    }
+
+    /** True if touch controls should be shown: "on", or "auto" without a controller or keyboard. */
+    public boolean touchControlsWanted() {
+        if (Settings.TOUCH_ON.equals(settings.touch)) {
+            return true;
+        }
+        if (Settings.TOUCH_OFF.equals(settings.touch)) {
+            return false;
+        }
+        return !ControllerInput.hasPhysicalController();
+    }
+
+    /**
+     * Presses ({@code down}) or releases a game key (MIDP code, see
+     * {@link unleashed.android.input.MidpKeys}). For touch controls; merges with controller input,
+     * so both holding the same key don't release each other. Any thread.
+     */
+    public void sendKey(int midpCode, boolean down) {
+        if (router == null) {
+            return;
+        }
+        long source = InputRouter.touchSource(midpCode);
+        if (down) {
+            router.press(source, midpCode);
+        } else {
+            router.release(source);
+        }
+    }
+
+    private static void sendToGame(int midpCode, boolean down) {
+        if (host == null) {
+            return;
+        }
+        try {
+            if (down) {
+                Port.keyPressed(midpCode);
+            } else {
+                Port.keyReleased(midpCode);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "key not delivered", e);
+        }
+    }
+
+    // ---- Keys and controllers ----
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (controllers != null && controllers.onKeyEvent(event)) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (controllers != null && controllers.onGenericMotionEvent(event)) {
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** Held Back or double Back: back to the launcher. */
+    private void leaveGame() {
+        backToLauncher();
+    }
+
+    private void backToLauncher() {
+        Intent i = new Intent(this, LauncherActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(i);
+        finish();
+    }
+
+    /** Called by {@link AndroidHost#exit} (the game quit). */
+    void onGameExit() {
+        backToLauncher();
+    }
+
+    // ---- Lifecycle ----
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (host == null) {
+            return;
+        }
+        hideSystemBars();
+        gameView.setRunning(true);
+        host.onResume();
+        if (pausedGame) {
+            pausedGame = false;
+            try {
+                Port.resume();
+            } catch (RuntimeException e) {
+                Log.w(TAG, "resume failed", e);
+            }
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (host == null) {
+            return;
+        }
+        router.releaseAll();
+        controllers.reset();
+        gameView.setRunning(false);
+        host.onPause();
+        if (!pausedGame) {
+            pausedGame = true;
+            try {
+                Port.pause();
+            } catch (RuntimeException e) {
+                Log.w(TAG, "pause failed", e);
+            }
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            hideSystemBars();
+        } else if (router != null) {
+            router.releaseAll(); // keys going up while a dialog has focus never reach us
+            controllers.reset();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (isFinishing() && host != null && host.isAttachedTo(this)) {
+            // The game can't be restarted in this process (static state): end the ":game" process.
+            host.onDestroy();
+            host = null;
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }
+    }
+
+    // ---- Window ----
+
+    private void setUpWindow() {
+        Window w = getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+        }
+        hideSystemBars();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void hideSystemBars() {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN);
+        }
+    }
+
+    private void showBackHintOnce() {
+        if (host == null) {
+            return;
+        }
+        SharedPreferences p = getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE);
+        if (!p.getBoolean("back_hint_shown", false)) {
+            p.edit().putBoolean("back_hint_shown", true).apply();
+            Toast.makeText(this, R.string.hold_back_to_quit, Toast.LENGTH_LONG).show();
+        }
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="game_view" type="id" />
+    <!-- FrameLayout over the game view; the touch controls (helper 4) add their views here. -->
+    <item name="touch_overlay" type="id" />
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Controllers (Retroid Pocket built-in controls, Bluetooth pads) and keyboards are optional. -->
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:isGame="true"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Unleashed">
+
+        <!-- Placeholder: Claude replaces LauncherActivity with the real launcher. -->
+        <activity
+            android:name="unleashed.android.launcher.LauncherActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The game screen, in its own process so each game starts clean (the game keeps static state).
+             Back is handled as a key (pause; hold or press twice to leave), so predictive back is off. -->
+        <activity
+            android:name="unleashed.android.GameActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:enableOnBackInvokedCallback="false"
+            android:exported="false"
+            android:process=":game"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Unleashed.Game" />
+    </application>
+</manifest>
