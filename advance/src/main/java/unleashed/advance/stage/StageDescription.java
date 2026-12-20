@@ -16,7 +16,8 @@ import java.util.Map;
  */
 public final class StageDescription {
     public static final String FORMAT = "unleashed-stage";
-    public static final int VERSION = 1;
+    /** Newest version this code reads: 1, and 2 (v1 plus a section's {@code addObjects} / {@code addPaths}, paths joined at seams). */
+    public static final int VERSION = 2;
 
     private StageDescription() {}
 
@@ -30,7 +31,7 @@ public final class StageDescription {
         LevelData d = LevelData.load(level);
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("format", FORMAT);
-        root.put("version", (long) VERSION);
+        root.put("version", 1L); // describe() writes nothing newer than version 1
         Stage st = StageLoader.loadAny(level);
         root.put("name", st.name());
         root.put("music", (long) st.musicId());
@@ -151,6 +152,8 @@ public final class StageDescription {
         java.util.Arrays.fill(tiles, (byte) 255);
         byte[] coll = new byte[(cols * rows + 3) / 4];
         List<short[]> records = new ArrayList<>();
+        List<int[][]> allPaths = new ArrayList<>();
+        List<Integer> pathSection = new ArrayList<>();
         int nextId = 1;
         for (Sec s : list) {
             for (int y = 0; y < s.rows; y++) {
@@ -174,22 +177,28 @@ public final class StageDescription {
                 records.add(c);
             }
             for (int[][] p : s.paths) {
-                // header {100, id, x, y, flags, first vertex}, vertices {101, id, x, y, segFlags, next}
-                int head = nextId++;
-                int firstV = nextId;
-                int n = p.length - 1;
-                records.add(new short[] {(short) LevelData.KIND_PATH_HEADER, (short) head, (short) (p[1][0] + ox), (short) (p[1][1] + oy),
-                        (short) p[0][0], (short) firstV});
-                for (int k = 0; k < n; k++) {
-                    int id = nextId++;
-                    records.add(new short[] {(short) LevelData.KIND_PATH_POINT, (short) id, (short) (p[1 + k][0] + ox), (short) (p[1 + k][1] + oy),
-                            (short) p[1 + k][2], (short) (k + 1 < n ? id + 1 : -1)});
-                }
+                int[][] q = new int[p.length][];
+                q[0] = p[0].clone();
+                for (int k = 1; k < p.length; k++) q[k] = new int[] {p[k][0] + ox, p[k][1] + oy, p[k][2]};
+                allPaths.add(q);
+                pathSection.add(list.indexOf(s));
             }
             for (int[] sw : s.switches) {
                 // layer switches are kept as pseudo records (kind -2) that StageLoader turns into LAYER_SWITCH objects
                 records.add(new short[] {(short) LevelData.KIND_LAYER_SWITCH, (short) nextId++, (short) (sw[0] + ox), (short) (sw[1] + oy), 0,
                         (short) sw[2], (short) sw[3], (short) sw[4], (short) sw[5], (short) sw[6]});
+            }
+        }
+        for (int[][] p : list.size() > 1 ? joinAtSeams(allPaths, pathSection) : allPaths) {
+            // header {100, id, x, y, flags, first vertex}, vertices {101, id, x, y, segFlags, next}
+            int head = nextId++;
+            int firstV = nextId;
+            int n = p.length - 1;
+            records.add(new short[] {(short) LevelData.KIND_PATH_HEADER, (short) head, (short) p[1][0], (short) p[1][1], (short) p[0][0], (short) firstV});
+            for (int k = 0; k < n; k++) {
+                int id = nextId++;
+                records.add(new short[] {(short) LevelData.KIND_PATH_POINT, (short) id, (short) p[1 + k][0], (short) p[1 + k][1], (short) p[1 + k][2],
+                        (short) (k + 1 < n ? id + 1 : -1)});
             }
         }
         // background: given, or the first import's
@@ -307,17 +316,7 @@ public final class StageDescription {
         if (s.coll == null) s.coll = filled(s.cols, s.rows, 0);
         if (m.containsKey("paths")) {
             s.paths.clear();
-            for (Object o : (List<Object>) m.get("paths")) {
-                Map<String, Object> p = (Map<String, Object>) o;
-                List<Object> pts = (List<Object>) p.get("points");
-                int[][] a = new int[pts.size() + 1][];
-                a[0] = new int[] {num(p, "flags", 0), num(p, "id", 0)};
-                for (int i = 0; i < pts.size(); i++) {
-                    List<Object> q = (List<Object>) pts.get(i);
-                    a[i + 1] = new int[] {((Number) q.get(0)).intValue(), ((Number) q.get(1)).intValue(), q.size() > 2 ? ((Number) q.get(2)).intValue() : 0};
-                }
-                s.paths.add(a);
-            }
+            for (Object o : (List<Object>) m.get("paths")) s.paths.add(path((Map<String, Object>) o));
         }
         if (m.containsKey("objects")) {
             s.objects.clear();
@@ -346,7 +345,69 @@ public final class StageDescription {
             int id = ((Number) o).intValue();
             s.paths.removeIf(p -> p[0][1] == id);
         }
+        // version 2: additions after the import and the removals (so a few new objects don't
+        // need the whole imported list written out)
+        for (Object o : listOr(m, "addObjects")) s.objects.add(record((Map<String, Object>) o));
+        for (Object o : listOr(m, "addPaths")) s.paths.add(path((Map<String, Object>) o));
         return s;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int[][] path(Map<String, Object> p) {
+        List<Object> pts = (List<Object>) p.get("points");
+        int[][] a = new int[pts.size() + 1][];
+        a[0] = new int[] {num(p, "flags", 0), num(p, "id", 0)};
+        for (int i = 0; i < pts.size(); i++) {
+            List<Object> q = (List<Object>) pts.get(i);
+            a[i + 1] = new int[] {((Number) q.get(0)).intValue(), ((Number) q.get(1)).intValue(), q.size() > 2 ? ((Number) q.get(2)).intValue() : 0};
+        }
+        return a;
+    }
+
+    /** Segment flags that make a path something other than plain ground (rail, corkscrew, upside down). */
+    private static final int SEG_NOT_GROUND = 0x100 | 0x200 | 0x8000;
+    /** Path flags that make a path something other than plain ground (bar, water run, tube, never attach). */
+    private static final int PATH_NOT_GROUND = 0x800 | 0x1000 | 0x2000 | 0x4000;
+
+    private static boolean plainGround(int[][] p) {
+        if ((p[0][0] & PATH_NOT_GROUND) != 0) return false;
+        for (int i = 1; i < p.length - 1; i++) if ((p[i][2] & SEG_NOT_GROUND) != 0) return false;
+        return true;
+    }
+
+    /**
+     * Ground paths of different sections that meet end to start (within 2 px, stage pixels) become
+     * one path, so the build rounds the corner at the seam as it does inside a path. Version 2.
+     */
+    static List<int[][]> joinAtSeams(List<int[][]> paths, List<Integer> sectionOf) {
+        List<int[][]> out = new ArrayList<>(paths);
+        List<Integer> sec = new ArrayList<>(sectionOf);
+        boolean joined = true;
+        while (joined) {
+            joined = false;
+            for (int i = 0; i < out.size() && !joined; i++) {
+                int[][] a = out.get(i);
+                if (a.length < 3 || !plainGround(a)) continue;
+                int[] end = a[a.length - 1];
+                for (int j = 0; j < out.size(); j++) {
+                    int[][] b = out.get(j);
+                    if (j == i || sec.get(j).equals(sec.get(i)) || b.length < 3 || !plainGround(b)) continue;
+                    if (((a[0][0] ^ b[0][0]) & 0x800F) != 0) continue;
+                    if (Math.abs(b[1][0] - end[0]) > 2 || Math.abs(b[1][1] - end[1]) > 2) continue;
+                    int[][] c = new int[a.length + b.length - 2][];
+                    System.arraycopy(a, 0, c, 0, a.length - 1);
+                    // the joint takes b's first segment flags
+                    c[a.length - 1] = new int[] {end[0], end[1], b[1][2]};
+                    System.arraycopy(b, 2, c, a.length, b.length - 2);
+                    out.set(i, c);
+                    out.remove(j);
+                    sec.remove(j);
+                    joined = true;
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     @SuppressWarnings("unchecked")
