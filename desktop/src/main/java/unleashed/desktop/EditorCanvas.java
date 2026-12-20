@@ -400,9 +400,8 @@ final class EditorCanvas extends JPanel {
                 int[] r = o.region();
                 int bx = s.px(), by = s.py();
                 if (r != null) {
-                    Color col = o.kind == Kind.GOAL ? new Color(0xFFD020) : o.kind == Kind.LAYER_SWITCH ? new Color(0x50FFA0)
-                            : o.kind == Kind.HAZARD ? new Color(0xF040F0) : o.param(0, -1) == StageObject.BEHAVIOR_WATER ? new Color(0x3090FF)
-                            : new Color(0xA0A0C0);
+                    Color col = o.isGoal() ? new Color(0xFFD020) : o.kind == DocObject.SWITCH ? new Color(0x50FFA0)
+                            : o.kind == 105 ? new Color(0x3090FF) : new Color(0xA0A0C0);
                     int x = toScreenX(bx + r[0]), y = toScreenY(by + r[1]), x2 = toScreenX(bx + r[2]), y2 = toScreenY(by + r[3]);
                     g.setColor(new Color(col.getRed(), col.getGreen(), col.getBlue(), 40));
                     g.fillRect(x, y, x2 - x, y2 - y);
@@ -415,9 +414,10 @@ final class EditorCanvas extends JPanel {
                     g.setColor(new Color(0xFF60A0));
                     g.drawRect(x - 4, y - 8, 8, 8);
                 }
-                if (o.kind == Kind.ENEMY) {
-                    int x = toScreenX(bx + o.param(2, o.x)), y = toScreenY(by + o.param(3, o.y));
-                    int x2 = toScreenX(bx + o.param(4, o.x)), y2 = toScreenY(by + o.param(5, o.y));
+                if (o.type() == Kind.ENEMY) {
+                    // patrol box: p2 / p3 relative left / top, p4 / p5 size
+                    int x = toScreenX(bx + o.x + o.param(2, 0)), y = toScreenY(by + o.y + o.param(3, 0));
+                    int x2 = toScreenX(bx + o.x + o.param(2, 0) + o.param(4, 0)), y2 = toScreenY(by + o.y + o.param(3, 0) + o.param(5, 0));
                     g.setColor(new Color(255, 80, 80, 120));
                     g.drawRect(Math.min(x, x2), Math.min(y, y2), Math.abs(x2 - x), Math.abs(y2 - y));
                 }

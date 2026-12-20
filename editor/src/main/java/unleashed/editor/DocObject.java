@@ -1,122 +1,141 @@
 package unleashed.editor;
 
-import unleashed.advance.stage.StageObject;
+import unleashed.advance.stage.LevelData;
 import unleashed.advance.stage.StageObject.Kind;
 
 /**
- * A placed object, as a {@link StageObject} with positions relative to its section: kind, the
- * base (feet) centre, the kind's params (docs/ADVANCE.md, "Objects"), and the original sprite it
- * is drawn with (pack "/7" entry {@link #sprite}, animation {@link #anim}). Params that are
- * positions (an enemy's patrol box, a goal region, a crusher's rectangle) are section-relative
- * too, see {@link #coordParams}.
+ * A placed object: one original actor record {@code {kind, id, x, y, activation, params...}}, as
+ * the stage description format stores it (docs/STAGE-FORMAT.md, "Objects"), with positions
+ * relative to its section. Extra layer switches are kept as the format's pseudo record kind
+ * {@link #SWITCH} with params {w, h, right, left, grounded}. The helpers here read a record the
+ * way the Advance loader maps it (docs/ADVANCE.md, "Objects"): what kind of object it is, the
+ * sprite and animation it is drawn with, its region.
  */
 public final class DocObject {
-    public Kind kind;
-    public int x, y;
-    /** The original runtime type (StageObject.originalType). */
-    public int type;
-    public int[] params;
-    /** StageObject.originalKind (its sprite in pack "/7"), -1 none. */
-    public int sprite = -1;
-    /** StageObject.originalAnim, -1 none. */
-    public int anim = -1;
-    public boolean flip;
-    /** StageObject.originalId: checkpoints are ordered by it; -1 none. */
-    public int id = -1;
+    /** A layer switch (the format's "layerSwitches"): (x, y) bottom centre, params {w, h, right, left, grounded}. */
+    public static final int SWITCH = LevelData.KIND_LAYER_SWITCH;
 
-    public DocObject(Kind kind, int x, int y, int type, int[] params) {
+    public int kind, id, x, y, activation;
+    public int[] params;
+
+    public DocObject(int kind, int x, int y, int[] params) {
         this.kind = kind;
         this.x = x;
         this.y = y;
-        this.type = type;
         this.params = params == null ? new int[0] : params;
     }
 
     public DocObject copy() {
-        DocObject o = new DocObject(kind, x, y, type, params.clone());
-        o.sprite = sprite;
-        o.anim = anim;
-        o.flip = flip;
+        DocObject o = new DocObject(kind, x, y, params.clone());
         o.id = id;
+        o.activation = activation;
         return o;
     }
 
     public int param(int i, int otherwise) {
-        return i < params.length ? params[i] : otherwise;
+        return i >= 0 && i < params.length ? params[i] : otherwise;
     }
 
-    /**
-     * Indices of the params that are x positions ({@code [0]}) and y positions ({@code [1]}): they
-     * move with the object.
-     */
-    public static int[][] coordParams(Kind kind, int[] params) {
+    public boolean sameAs(DocObject o) {
+        return o != null && kind == o.kind && id == o.id && x == o.x && y == o.y && activation == o.activation
+                && java.util.Arrays.equals(params, o.params);
+    }
+
+    public boolean isStart() {
+        return kind == 0 || kind == 19;
+    }
+
+    public boolean isGoal() {
+        return kind == 102 && param(2, -1) == 3;
+    }
+
+    /** What the Advance loader makes of the record. */
+    public Kind type() {
+        int v = param(1, 0);
         switch (kind) {
-            case ENEMY: return new int[][] {{2, 4}, {3, 5}};
-            case GOAL: return new int[][] {{0, 2}, {1, 3}};
-            case PLATFORM:
-                if (params.length > 0 && params[0] == StageObject.PLATFORM_CRUSHER) return new int[][] {{1, 3}, {2, 4}};
-                return new int[][] {{}, {}};
-            case LAYER_SWITCH: return new int[][] {{5}, {6}};
-            default: return new int[][] {{}, {}};
+            case SWITCH: return Kind.LAYER_SWITCH;
+            case 0: case 19: return Kind.PLAYER_START;
+            case 1: case 37: return v >= 32 && v <= 39 ? Kind.BOOST_RING : v >= 40 && v <= 47 ? Kind.DASH_PANEL : Kind.SPRING;
+            case 4: case 38: case 39: return Kind.ENEMY;
+            case 6: return v == 8 ? Kind.RING : v == 0 || v == 3 || v == 6 || v == 10 || v == 13 ? Kind.ITEM_BOX : Kind.DECORATION;
+            case 7: return v == 3 ? Kind.OTHER : Kind.DECORATION;
+            case 5: case 8: case 15: case 16: case 18: case 22: case 23: case 24: case 32: case 33: case 36: case 41: return Kind.DECORATION;
+            case 12: case 13: case 27: return Kind.PLATFORM;
+            case 26: return Kind.CHECKPOINT;
+            case 28: return Kind.HAZARD;
+            case 102: return isGoal() ? Kind.GOAL : Kind.OTHER;
+            default: return Kind.OTHER;
         }
     }
 
-    /** Moves the object and its position params by (dx, dy) pixels. */
-    public void shift(int dx, int dy) {
-        x += dx;
-        y += dy;
-        int[][] c = coordParams(kind, params);
-        for (int i : c[0]) if (i < params.length && params[i] != -1) params[i] += dx;
-        for (int i : c[1]) if (i < params.length && params[i] != -1) params[i] += dy;
+    /** Sprite pack "/7" entry it is drawn with (Sonic, 0, for the start), or -1. */
+    public int sprite() {
+        if (isStart()) return 0;
+        return kind > 0 && kind < 42 ? kind : -1;
     }
 
-    /** A StageObject at stage position (section left + x, section top + y). */
-    public StageObject toStage(int dx, int dy) {
-        DocObject m = copy();
-        m.shift(dx, dy);
-        StageObject o = new StageObject(kind, m.x, m.y, type, m.params);
-        o.originalKind = sprite;
-        o.originalAnim = anim;
-        o.originalFlip = flip;
-        o.originalId = id;
-        return o;
+    /** Animation of the sprite (the loader's originalAnim rules; the runner's for enemies and swings). */
+    public int anim() {
+        switch (kind) {
+            case 0: case 19: case 4: case 38: case 39: case 10: return 0;
+            case 12: return param(0, 0);
+            case 7: return param(1, 0) == 3 ? 3 : param(1, 0);
+            default: return param(1, 0);
+        }
     }
 
-    /** From a stage object at stage position, made relative to a section at (dx, dy) pixels. */
-    public static DocObject fromStage(StageObject s, int dx, int dy) {
-        DocObject o = new DocObject(s.kind, s.x, s.y, s.originalType, s.params.clone());
-        o.sprite = s.originalKind;
-        o.anim = s.originalAnim;
-        o.flip = s.originalFlip;
-        o.id = s.originalId;
-        o.shift(-dx, -dy);
-        return o;
+    /** Drawn mirrored (record p0 != 0; for the start: facing left). */
+    public boolean flipped() {
+        if (kind == 12 || kind == SWITCH || kind >= 100) return false;
+        return param(0, 0) != 0;
     }
 
-    /** A region's rectangle {left, top, right, bottom} relative to the section, or null if it is not a region. */
+    /** Whether the record has a mirror / facing flag in p0. */
+    public boolean canFlip() {
+        return kind != 12 && kind != 13 && kind != SWITCH && kind < 100 && kind >= 0;
+    }
+
+    /** Extra copies (rings in a row: kind 6, p3 copies, p4 / p5 step), or 0. */
+    public int copies() {
+        return kind == 6 && param(3, 0) > 0 ? param(3, 0) : 0;
+    }
+
+    /** A region's rectangle {left, top, right, bottom} (section-relative), or null if it is not a region. */
     public int[] region() {
         switch (kind) {
-            case GOAL: return new int[] {param(0, x), param(1, y), param(2, x), param(3, y)};
-            case LAYER_SWITCH: return new int[] {x - param(0, 16) / 2, y - param(1, 64), x + param(0, 16) / 2, y};
-            case HAZARD:
-                if (param(0, 0) == StageObject.HAZARD_DEADLY_FLOOR) return new int[] {x - param(1, 16) / 2, y - param(2, 16), x + param(1, 16) / 2, y};
-                return null;
-            case OTHER: {
-                int b = param(0, -1);
-                if (b == StageObject.BEHAVIOR_WATER || b == StageObject.BEHAVIOR_CAMERA_REGION) {
-                    return new int[] {x - param(1, 0) / 2, y - param(2, 0), x + param(1, 0) / 2, y};
-                }
-                if (b == StageObject.BEHAVIOR_TRIGGER && param(3, 0) > 0) {
-                    return new int[] {x - param(3, 0) / 2, y - param(4, 0), x + param(3, 0) / 2, y};
-                }
-                return null;
+            case 102: case 103: case 105: case 106:
+                return new int[] {x, y, x + param(0, 0), y + param(1, 0)};
+            case SWITCH: {
+                int w = param(0, 16), h = param(1, 80);
+                return new int[] {x - w / 2, y - h, x + w / 2, y};
             }
             default: return null;
         }
     }
 
+    /** The record (positions moved by (dx, dy)) with a new id. */
+    short[] toRecord(int newId, int dx, int dy) {
+        short[] r = new short[5 + params.length];
+        r[0] = (short) kind;
+        r[1] = (short) newId;
+        r[2] = (short) (x + dx);
+        r[3] = (short) (y + dy);
+        r[4] = (short) activation;
+        for (int i = 0; i < params.length; i++) r[5 + i] = (short) params[i];
+        return r;
+    }
+
+    static DocObject fromRecord(short[] r) {
+        int[] p = new int[Math.max(0, r.length - 5)];
+        for (int i = 0; i < p.length; i++) p[i] = r[5 + i];
+        DocObject o = new DocObject(r[0], r.length > 2 ? r[2] : 0, r.length > 3 ? r[3] : 0, p);
+        o.id = r.length > 1 ? r[1] : 0;
+        o.activation = r.length > 4 ? r[4] & 0xFFFF : 0;
+        return o;
+    }
+
     @Override
     public String toString() {
-        return kind + "@" + x + "," + y;
+        return "kind " + kind + "@" + x + "," + y;
     }
 }

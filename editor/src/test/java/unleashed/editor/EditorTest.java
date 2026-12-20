@@ -44,12 +44,12 @@ public class EditorTest {
 
     static byte[] save(StageDoc d) throws Exception {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
-        DocFormat.V1.write(d, o);
+        DocFormat.write(d, o);
         return o.toByteArray();
     }
 
     static StageDoc load(byte[] b) throws Exception {
-        return DocFormat.readAny(new ByteArrayInputStream(b));
+        return DocFormat.read(new ByteArrayInputStream(b));
     }
 
     static void assertSameStage(Stage want, Stage got) {
@@ -75,6 +75,7 @@ public class EditorTest {
             assertEquals(what, p.y, q.y);
             assertEquals(what, java.util.Arrays.toString(p.params), java.util.Arrays.toString(q.params));
             assertEquals(what, p.originalKind, q.originalKind);
+            assertEquals(what, p.originalType, q.originalType);
             assertEquals(what, p.originalAnim, q.originalAnim);
             assertEquals(what, p.originalFlip, q.originalFlip);
             assertEquals(what, p.boxX + "," + p.boxY + "," + p.boxW + "," + p.boxH, q.boxX + "," + q.boxY + "," + q.boxW + "," + q.boxH);
@@ -97,6 +98,9 @@ public class EditorTest {
             StageDoc back = load(f);
             assertSameStage(want, DocBuilder.build(back));
             assertTrue("saving again gives the same file", java.util.Arrays.equals(f, save(back)));
+            String text = new String(f, "UTF-8");
+            assertFalse("an unchanged original is saved as its import only", text.contains("\"tiles\"") || text.contains("\"objects\"") || text.contains("\"paths\""));
+            assertTrue(text.contains("\"import\""));
         }
     }
 
@@ -113,7 +117,7 @@ public class EditorTest {
         }
         List<Palettes.ObjectEntry> objs = Palettes.objects();
         java.util.Set<Kind> kinds = java.util.EnumSet.noneOf(Kind.class);
-        for (Palettes.ObjectEntry e : objs) kinds.add(e.template.kind);
+        for (Palettes.ObjectEntry e : objs) kinds.add(e.template.type());
         for (Kind k : new Kind[] {Kind.PLAYER_START, Kind.RING, Kind.SPRING, Kind.DASH_PANEL, Kind.BOOST_RING, Kind.ITEM_BOX,
                 Kind.ENEMY, Kind.CHECKPOINT, Kind.GOAL, Kind.LAYER_SWITCH, Kind.HAZARD, Kind.PLATFORM, Kind.DECORATION, Kind.OTHER}) {
             assertTrue("palette has " + k, kinds.contains(k));
@@ -142,22 +146,29 @@ public class EditorTest {
         e.paint(5, 9);
         Stage s = DocBuilder.build(d);
         assertEquals(CollisionMap.SOLID, s.collision().solid(3 * 16 + 8, 10 * 16 + 8, 0));
-        int expect = 0, got = 0;
+        int got = 0;
         for (int py = 0; py < 16; py++) {
             for (int px = 0; px < 16; px++) {
-                if (shapes.pixel(slope, px, py, 0, 0) != CollisionMap.EMPTY) expect++;
                 if (s.collision().solid(5 * 16 + px, 9 * 16 + py, 0) != CollisionMap.EMPTY) got++;
             }
         }
-        assertTrue(expect > 0);
-        assertEquals(expect, got);
+        assertTrue("the slope tile brought its ground (" + shapes.pieces(slope, 0).length + " pieces)", got > 20);
         // a drawn slope shape on the collision layer
         e.layer = Editor.Layer.COLLISION;
         e.collisionShape = Shapes.SLOPE_UP;
         e.paint(8, 9);
         s = DocBuilder.build(d);
         assertEquals(CollisionMap.EMPTY, s.collision().solid(8 * 16 + 1, 9 * 16 + 2, 0));
-        assertEquals(CollisionMap.SOLID, s.collision().solid(8 * 16 + 14, 9 * 16 + 2, 0));
+        assertTrue(s.collision().solid(8 * 16 + 14, 9 * 16 + 2, 0) != CollisionMap.EMPTY);
+        // saved as code 0 plus a ground path, and painted again when read back
+        String text = new String(save(d), "UTF-8");
+        assertTrue(text.contains("editorShapes"));
+        assertTrue(text.contains("" + DocPath.GENERATED_ID));
+        StageDoc back = load(save(d));
+        assertEquals(Shapes.SLOPE_UP, back.sections.get(0).coll(8, 9));
+        assertEquals(Shapes.TILE, back.sections.get(0).coll(5, 9));
+        assertTrue("generated paths are not kept as the section's own", back.sections.get(0).paths.isEmpty());
+        assertSameStage(s, DocBuilder.build(back));
     }
 
     @Test
@@ -178,7 +189,7 @@ public class EditorTest {
         e.paint(3, 3);
         e.layer = Editor.Layer.STAGE;
         Palettes.ObjectEntry ring = null;
-        for (Palettes.ObjectEntry o : Palettes.objects()) if (o.template.kind == Kind.RING) ring = o;
+        for (Palettes.ObjectEntry o : Palettes.objects()) if (o.template.type() == Kind.RING) ring = o;
         DocObject r = e.place(ring, 300, 400);
         assertNotNull(r);
         e.move(r, 40, -16);
@@ -219,7 +230,9 @@ public class EditorTest {
         Section copy = e.addSection(1, true, Sections.Mode.COPY, 0);
         assertEquals(3, d.sections.size());
         assertEquals(run.ox + run.cols, copy.ox);
-        assertEquals("the copy has no start or goal", 0, countKind(copy, Kind.PLAYER_START) + countKind(copy, Kind.GOAL));
+        int sg = 0;
+        for (DocObject o : copy.objects) if (o.isStart() || o.isGoal()) sg++;
+        assertEquals("the copy has no start or goal", 0, sg);
         Validator.Report q = Validator.quick(d);
         assertTrue(q.issues.toString(), q.ok());
         Stage s = DocBuilder.build(d);
@@ -227,13 +240,14 @@ public class EditorTest {
         // the runway is ground the walker can stand on
         assertEquals(CollisionMap.EMPTY, s.collision().solid(run.px() + 40, run.py() + newFloor - 1, 0));
         assertTrue(s.collision().solid(run.px() + 40, run.py() + newFloor, 0) != CollisionMap.EMPTY);
+        // a copy of the imported original is the same import again (the file stays free of the level's data)
+        Section again = e.addSection(0, false, Sections.Mode.COPY, 0);
+        assertTrue(again.imported != null);
+        String text = new String(save(d), "UTF-8");
+        assertFalse(text.contains("\"objects\": [\n        {\"kind\": 6"));
+        assertEquals(4, d.sections.size());
     }
 
-    static int countKind(Section s, Kind k) {
-        int n = 0;
-        for (DocObject o : s.objects) if (o.kind == k) n++;
-        return n;
-    }
 
     @Test
     public void validation() throws Exception {

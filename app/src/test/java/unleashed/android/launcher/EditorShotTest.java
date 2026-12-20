@@ -130,7 +130,7 @@ public class EditorShotTest {
         shot(v, "phone-2-objects");
 
         // the inspector on a spring
-        for (Section s : v.editor.doc().sections) for (DocObject o : s.objects) if (o.kind == Kind.SPRING && v.editor.selectedObject == null) {
+        for (Section s : v.editor.doc().sections) for (DocObject o : s.objects) if (o.type() == Kind.SPRING && v.editor.selectedObject == null) {
             v.selectObject(o);
             v.zoom = 4;
             v.centreOn(s.px() + o.x, s.py() + o.y - 60);
@@ -201,7 +201,7 @@ public class EditorShotTest {
         assertEquals(before + 1, v.editor.history.steps());
         // place an object with the object tool, then long-press it to open the inspector
         v.tool = EditorView.T_OBJECT;
-        for (Palettes.ObjectEntry e : Palettes.objects()) if (e.template.kind == Kind.RING) v.objectBrush = e;
+        for (Palettes.ObjectEntry e : Palettes.objects()) if (e.template.type() == Kind.RING) v.objectBrush = e;
         float[] r = at(v, 200, 120);
         touch(v, MotionEvent.ACTION_DOWN, r[0], r[1]);
         touch(v, MotionEvent.ACTION_UP, r[0], r[1]);

@@ -4,27 +4,54 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One piece of a stage: a grid of 16 px cells (stage tile id, flips, collision shape) with its own
- * objects and paths, placed at ({@link #ox}, {@link #oy}) tiles in the stage. Positions of objects
- * and paths are pixels relative to the section's top-left corner, so a section moves and copies
- * as one piece. Sections are joined edge to edge (StageDoc's add-section operations).
+ * One section of a stage description (docs/STAGE-FORMAT.md, "Section"): a grid of 16 px cells
+ * (tile id, flip bits, collision shape) with its own objects, paths and layer switches, placed at
+ * ({@link #ox}, {@link #oy}) tiles. Positions inside are section-relative, so a section moves and
+ * copies as one piece. A section can import an original level: then it is saved as that import
+ * plus the edits made to it ({@link #imported}), so the file holds no copy of the level.
  */
 public final class Section {
+    /** Unique in the file. */
+    public String id;
     public String name;
-    /** Position in the stage, in tiles. */
+    /** Position in the stage, in tiles (the format's "at"). */
     public int ox, oy;
     /** Size in tiles. */
     public final int cols, rows;
     /** Stage-layer tile id per cell, -1 empty; row-major. */
     public final int[] tiles;
-    /** Flip bits per cell (1 x, 2 y, 4 rotate, as the original's flags). */
+    /** Flip bits per cell (1 x, 2 y, 4 rotate). */
     public final int[] flips;
     /** Collision shape per cell, a {@link Shapes} code. */
     public final int[] coll;
+    /** Objects (actor records) and extra layer switches ({@link DocObject#SWITCH}). */
     public final List<DocObject> objects = new ArrayList<DocObject>();
+    /** The section's own paths (not the ones made from painted ground). */
     public final List<DocPath> paths = new ArrayList<DocPath>();
+    /** The original level this section imports, or null. */
+    public Imported imported;
 
-    public Section(String name, int cols, int rows) {
+    /** What an import gave, to save only the differences. */
+    public static final class Imported {
+        public final int level;
+        final int[] tiles, flips, coll;
+        final List<DocObject> objects;
+        final List<DocPath> paths;
+
+        Imported(int level, Section s) {
+            this.level = level;
+            tiles = s.tiles.clone();
+            flips = s.flips.clone();
+            coll = s.coll.clone();
+            objects = new ArrayList<DocObject>();
+            for (DocObject o : s.objects) objects.add(o.copy());
+            paths = new ArrayList<DocPath>();
+            for (DocPath p : s.paths) paths.add(p.copy());
+        }
+    }
+
+    public Section(String id, String name, int cols, int rows) {
+        this.id = id;
         this.name = name;
         this.cols = cols;
         this.rows = rows;
@@ -50,7 +77,6 @@ public final class Section {
         return inside(cx, cy) ? coll[cx + cy * cols] : Shapes.EMPTY;
     }
 
-    /** Left / top edge of the section in stage pixels. */
     public int px() {
         return ox * 16;
     }
@@ -67,9 +93,22 @@ public final class Section {
         return rows * 16;
     }
 
-    /** A deep copy (objects and paths too). */
-    public Section copy(String newName) {
-        Section s = new Section(newName, cols, rows);
+    /** One more than the largest object id (ids only need to be unique inside a section). */
+    public int nextObjectId() {
+        int id = 1;
+        for (DocObject o : objects) id = Math.max(id, o.id + 1);
+        return id;
+    }
+
+    public int nextPathId() {
+        int id = 1;
+        for (DocPath p : paths) id = Math.max(id, p.id + 1);
+        return Math.min(id, DocPath.GENERATED_ID - 1);
+    }
+
+    /** A deep copy (an imported section stays an import of the same level, with the same edits). */
+    public Section copy(String newId, String newName) {
+        Section s = new Section(newId, newName, cols, rows);
         s.ox = ox;
         s.oy = oy;
         System.arraycopy(tiles, 0, s.tiles, 0, tiles.length);
@@ -77,6 +116,7 @@ public final class Section {
         System.arraycopy(coll, 0, s.coll, 0, coll.length);
         for (DocObject o : objects) s.objects.add(o.copy());
         for (DocPath p : paths) s.paths.add(p.copy());
+        s.imported = imported;
         return s;
     }
 }

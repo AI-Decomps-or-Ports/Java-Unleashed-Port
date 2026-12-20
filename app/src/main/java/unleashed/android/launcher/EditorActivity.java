@@ -131,7 +131,7 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         File f = new File(stagesDir(this), name);
         File tmp = new File(f.getPath() + ".tmp");
         try (OutputStream out = new FileOutputStream(tmp)) {
-            DocFormat.V1.write(doc, out);
+            DocFormat.write(doc, out);
         } catch (Exception e) {
             view.toast("COULDN'T SAVE: " + e.getMessage());
             return null;
@@ -157,7 +157,7 @@ public final class EditorActivity extends Activity implements EditorView.Host {
     @Override
     public StageDoc open(String name) {
         try (InputStream in = new FileInputStream(new File(stagesDir(this), name))) {
-            StageDoc d = DocFormat.readAny(in);
+            StageDoc d = DocFormat.read(in);
             getSharedPreferences("editor", MODE_PRIVATE).edit().putString("last", name).apply();
             return d;
         } catch (Exception e) {
@@ -198,7 +198,7 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != IMPORT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         try (InputStream in = getContentResolver().openInputStream(data.getData())) {
-            StageDoc d = DocFormat.readAny(in);
+            StageDoc d = DocFormat.read(in);
             String name = save(d, null);
             view.openDoc(d, name);
         } catch (Exception e) {

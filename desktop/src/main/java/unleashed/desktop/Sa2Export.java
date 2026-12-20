@@ -25,11 +25,8 @@ import unleashed.advance.stage.StagePath;
  * (Unleashed-Advance-2-Redux, tools/unleashed/sa2convert.py), which turns it into an SA2 act.
  *
  * <pre>
- * desktop sa2-export --jar game.jar --level n --out dir
- * desktop sa2-export --jar game.jar --doc stage.stage.json --out dir
+ * desktop sa2-export --jar game.jar (--level n | --stage description.json) --out dir
  * </pre>
- * With {@code --doc} it exports a stage made in the stage editor (docs/EDITOR.md) instead of an
- * original level; the {@code stage} line's level is then the document's source level.
  * Writes into {@code dir} (a git-ignored build folder or /tmp; the files are the player's own game
  * data, made at build time, and must never be committed):
  * <ul>
@@ -48,7 +45,7 @@ public final class Sa2Export {
         System.setProperty("java.awt.headless", "true");
         String jar = null;
         String out = null;
-        String docFile = null;
+        String stageFile = null;
         int level = 0;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -56,7 +53,7 @@ public final class Sa2Export {
                 case "--data": jar = args[++i]; break;
                 case "--level": level = Integer.parseInt(args[++i]); break;
                 case "--out": out = args[++i]; break;
-                case "--doc": docFile = args[++i]; break;
+                case "--stage": stageFile = args[++i]; break; // a stage description (docs/STAGE-FORMAT.md)
                 default: throw new IllegalArgumentException("unknown option " + args[i]);
             }
         }
@@ -67,11 +64,11 @@ public final class Sa2Export {
         outDir.mkdirs();
         GameData.installPath(new File(jar));
         Stage stage;
-        if (docFile != null) {
-            try (java.io.InputStream in = new java.io.FileInputStream(docFile)) {
-                stage = unleashed.editor.DocBuilder.build(unleashed.editor.DocFormat.readAny(in));
-            }
-            level = stage.levelIndex();
+        if (stageFile != null) {
+            String text = new String(java.nio.file.Files.readAllBytes(new File(stageFile).toPath()), StandardCharsets.UTF_8);
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> root = (java.util.Map<String, Object>) unleashed.advance.stage.Json.parse(text);
+            stage = StageLoader.load(unleashed.advance.stage.StageDescription.toLevel(root));
         } else {
             stage = StageLoader.load(level);
         }
@@ -92,8 +89,9 @@ public final class Sa2Export {
             }
         }
         writeText(stage, bgw, new File(outDir, "stage.txt"));
+        writeSprites(stage, new File(outDir, "sprites"));
         System.out.printf(Locale.ROOT, "exported level %d \"%s\" %dx%d (background repeat %d px), %d objects, %d scripted paths to %s%n",
-                level, stage.name(), w, h, bgw, stage.objects().size(), stage.scriptedPaths().size(), outDir);
+                stage.levelIndex(), stage.name(), w, h, bgw, stage.objects().size(), stage.scriptedPaths().size(), outDir);
     }
 
     /**
@@ -171,6 +169,82 @@ public final class Sa2Export {
                 s.paintAFrame(g, anim, 0, o.x, o.y, o.originalFlip ? 1 : 0);
             }
         }
+    }
+
+    /** Original sprite kinds whose animations the SA2 build may draw instead of Advance 2's. */
+    static final int[] SPRITE_KINDS = {1, 4, 6, 10, 12, 13, 26, 37, 38, 39};
+
+    /**
+     * Every animation frame of the object sprites the stage uses (SPRITE_KINDS), for the SA2
+     * build's Java-sprite objects: sprites/k&lt;kind&gt;_a&lt;anim&gt;.png (frames side by side, RGBA) and
+     * sprites/sprites.txt: {@code frame <kind> <anim> <index> <x in strip> <width> <height>
+     * <originX> <originY> <ms>}, origin = where the object's point is inside the frame.
+     */
+    static void writeSprites(Stage stage, File dir) throws IOException {
+        dir.mkdirs();
+        java.util.Set<Integer> used = new java.util.TreeSet<>();
+        for (StageObject o : stage.objects()) {
+            for (int k : SPRITE_KINDS) {
+                if (o.originalKind == k) used.add(k);
+            }
+        }
+        Pack objects = Pack.open("/7");
+        try (PrintWriter p = new PrintWriter(new File(dir, "sprites.txt"), StandardCharsets.UTF_8.name())) {
+            for (int kind : used) {
+                if (kind >= objects.size()) continue;
+                byte[] data = objects.entry(kind);
+                if (data.length == 0) continue;
+                OriginalSprite s = OriginalSprite.load(data, 1);
+                s.setPalette(0);
+                int[] b = new int[4];
+                for (int anim = 0; anim < s.animCount(); anim++) {
+                    int n = s.aframeCount(anim);
+                    if (n == 0) continue;
+                    int[][] bounds = new int[n][];
+                    int total = 0, maxH = 1;
+                    for (int f = 0; f < n; f++) {
+                        s.aframeBounds(anim, f, 0, b);
+                        bounds[f] = b.clone();
+                        int w = Math.max(1, b[2] - b[0]), h = Math.max(1, b[3] - b[1]);
+                        total += w;
+                        maxH = Math.max(maxH, h);
+                    }
+                    int[] black = drawStrip(s, anim, bounds, total, maxH, 0x000000);
+                    int[] white = drawStrip(s, anim, bounds, total, maxH, 0xFFFFFF);
+                    BufferedImage img = new BufferedImage(total, maxH, BufferedImage.TYPE_INT_ARGB);
+                    for (int i = 0; i < black.length; i++) {
+                        black[i] = (black[i] & 0xFFFFFF) == (white[i] & 0xFFFFFF) ? 0xFF000000 | black[i] : 0;
+                    }
+                    img.setRGB(0, 0, total, maxH, black, 0, total);
+                    ImageIO.write(img, "png", new File(dir, "k" + kind + "_a" + anim + ".png"));
+                    int x = 0;
+                    for (int f = 0; f < n; f++) {
+                        int w = Math.max(1, bounds[f][2] - bounds[f][0]), h = Math.max(1, bounds[f][3] - bounds[f][1]);
+                        p.printf(Locale.ROOT, "frame %d %d %d %d %d %d %d %d %d%n", kind, anim, f, x, w, h, -bounds[f][0], -bounds[f][1],
+                                s.aframeTimeMs(anim, f));
+                        x += w;
+                    }
+                }
+            }
+        }
+    }
+
+    private static int[] drawStrip(OriginalSprite s, int anim, int[][] bounds, int w, int h, int fill) {
+        Image img = Image.createImage(w, h);
+        Graphics g = img.getGraphics();
+        g.setColor(fill);
+        g.fillRect(0, 0, w, h);
+        int x = 0;
+        for (int f = 0; f < bounds.length; f++) {
+            int fw = Math.max(1, bounds[f][2] - bounds[f][0]);
+            g.setClip(x, 0, fw, h);
+            s.paintAFrame(g, anim, f, x - bounds[f][0], -bounds[f][1], 0);
+            x += fw;
+        }
+        g.setClip(0, 0, w, h);
+        int[] px = new int[w * h];
+        img.getRGB(px, 0, w, 0, 0, w, h);
+        return px;
     }
 
     /** The background layer repeats in x; finds its period (a multiple of 16 px, at most 1024). */

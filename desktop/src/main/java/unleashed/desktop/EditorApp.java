@@ -116,7 +116,7 @@ final class EditorApp {
         StageDoc doc;
         if (open != null) {
             try (InputStream in = new FileInputStream(open)) {
-                doc = DocFormat.readAny(in);
+                doc = DocFormat.read(in);
             }
         } else {
             doc = StageDoc.fromOriginal(level);
@@ -150,8 +150,8 @@ final class EditorApp {
     }
 
     private static Integer[] shapeValues() {
-        Integer[] v = new Integer[Shapes.COUNT];
-        for (int i = 0; i < v.length; i++) v[i] = i;
+        Integer[] v = new Integer[Shapes.LIST.length];
+        for (int i = 0; i < v.length; i++) v[i] = Shapes.LIST[i];
         return v;
     }
 
@@ -243,6 +243,7 @@ final class EditorApp {
         bar.add(toggle("COLLISION", false, on -> { canvas.showCollision = on; canvas.repaint(); }));
         bar.add(toggle("LAYERS", false, on -> { canvas.showLayers = on; canvas.repaint(); }));
         bar.add(toggle("GRID", true, on -> { canvas.showGrid = on; canvas.repaint(); }));
+        bar.add(toggle("SNAP 8", true, on -> { editor.snap = on ? 8 : 1; showStatus(on ? "OBJECTS SNAP TO 8 PX (THE SA2 BUILD'S GRID)" : "OBJECTS MOVE BY THE PIXEL"); }));
         bar.add(new JLabel("  "));
         bar.add(button("CHECK", this::check));
         bar.add(button("PLAY (P: FROM MOUSE)", () -> playFrom(-1, -1)));
@@ -281,7 +282,7 @@ final class EditorApp {
         left.setPreferredSize(new Dimension(300, 200));
 
         // right: palettes and the inspector
-        tileGrid.onPick = t -> { editor.brushTile = t; if (canvas.tool != EditorCanvas.Tool.BRUSH && canvas.tool != EditorCanvas.Tool.FILL) setTool(EditorCanvas.Tool.BRUSH); setLayerQuiet(0); showStatus("TILE " + t + " (GROUND: " + Shapes.NAMES[editor.shapeFor(t)] + ")"); };
+        tileGrid.onPick = t -> { editor.brushTile = t; if (canvas.tool != EditorCanvas.Tool.BRUSH && canvas.tool != EditorCanvas.Tool.FILL) setTool(EditorCanvas.Tool.BRUSH); setLayerQuiet(0); showStatus("TILE " + t + " (GROUND: " + Shapes.name(editor.shapeFor(t)) + ")"); };
         bgGrid.onPick = t -> { editor.brushTile = t; if (canvas.tool != EditorCanvas.Tool.BRUSH && canvas.tool != EditorCanvas.Tool.FILL) setTool(EditorCanvas.Tool.BRUSH); setLayerQuiet(1); showStatus("BACKGROUND TILE " + t); };
         shapeList.setCellRenderer(new EditorPalettes.ShapeRenderer());
         shapeList.setFont(font);
@@ -290,7 +291,7 @@ final class EditorApp {
             editor.collisionShape = shapeList.getSelectedValue();
             setLayerQuiet(2);
             if (canvas.tool != EditorCanvas.Tool.BRUSH && canvas.tool != EditorCanvas.Tool.FILL) setTool(EditorCanvas.Tool.BRUSH);
-            if (!canvas.showCollision) showStatus("SHAPE " + Shapes.NAMES[editor.collisionShape] + " (TURN ON SHOW COLLISION TO SEE IT)");
+            if (!canvas.showCollision) showStatus("SHAPE " + Shapes.name(editor.collisionShape) + " (TURN ON SHOW COLLISION TO SEE IT)");
         });
         objectList.setCellRenderer(new EditorPalettes.ObjectRenderer());
         objectList.setFont(font);
@@ -425,7 +426,8 @@ final class EditorApp {
             inspectorTitle.setText(Palettes.name(o) + "  AT " + (s.px() + o.x) + "," + (s.py() + o.y) + "  (" + s.name + ")");
             params.set(o, s);
             flipBox.setEnabled(true);
-            flipBox.setSelected(o.kind == Kind.PLAYER_START ? o.param(0, 0) != 0 : o.flip);
+            flipBox.setSelected(o.flipped());
+            flipBox.setEnabled(o.canFlip());
         } finally {
             refreshing = false;
         }
@@ -561,7 +563,7 @@ final class EditorApp {
         JFileChooser fc = chooser();
         if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
         try (InputStream in = new FileInputStream(fc.getSelectedFile())) {
-            editor.open(DocFormat.readAny(in));
+            editor.open(DocFormat.read(in));
             file = fc.getSelectedFile();
             savedVersion = editor.version();
             canvas.renderer.clear();
@@ -602,10 +604,10 @@ final class EditorApp {
 
     void saveTo(File f) {
         try (OutputStream out = new FileOutputStream(f)) {
-            DocFormat.V1.write(editor.doc(), out);
+            DocFormat.write(editor.doc(), out);
             savedVersion = editor.version();
             updateTitle();
-            showStatus("SAVED " + f.getName() + " (" + DocFormat.V1.name() + ")");
+            showStatus("SAVED " + f.getName() + " (" + DocFormat.NAME + ")");
         } catch (Exception e) {
             JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't save", JOptionPane.ERROR_MESSAGE);
         }
@@ -642,7 +644,7 @@ final class EditorApp {
     /** Test-play from stage pixel (x, y), or the stage's start if x &lt; 0. */
     private void playFrom(int x, int y) {
         Validator.Report q = Validator.quick(editor.doc());
-        if (!q.ok() && editor.doc().all(Kind.PLAYER_START).isEmpty() && x < 0) {
+        if (!q.ok() && editor.doc().starts().isEmpty() && x < 0) {
             showStatus("NO PLAYER START: PRESS P OVER THE STAGE TO PLAY FROM THE MOUSE");
             return;
         }
@@ -744,7 +746,7 @@ final class EditorApp {
         // zoom in on the start with the collision view
         onUi(() -> {
             canvas.zoomIndex = 4;
-            List<Object[]> st = editor.doc().all(Kind.PLAYER_START);
+            List<Object[]> st = editor.doc().starts();
             Section s = (Section) st.get(0)[0];
             DocObject o = (DocObject) st.get(0)[1];
             canvas.centreOn(s.px() + o.x - 120, s.py() + o.y - 40);
@@ -766,7 +768,7 @@ final class EditorApp {
         // select a spring: the inspector
         onUi(() -> {
             canvas.showLayers = false;
-            for (Section s : editor.doc().sections) for (DocObject o : s.objects) if (o.kind == Kind.SPRING && editor.selectedObject == null) {
+            for (Section s : editor.doc().sections) for (DocObject o : s.objects) if (o.type() == Kind.SPRING && editor.selectedObject == null) {
                 editor.selectedObject = o;
                 canvas.centreOn(s.px() + o.x, s.py() + o.y - 30);
             }
@@ -799,7 +801,7 @@ final class EditorApp {
             for (int k = 0; k < 3; k++) for (int x = 0; x < 6; x++) editor.paint(run.ox + 10 + k * 12 + x, run.oy + floorRow - 4 - k * 2);
             editor.history.end();
             Palettes.ObjectEntry ring = null;
-            for (Palettes.ObjectEntry e : Palettes.objects()) if (e.template.kind == Kind.RING) ring = e;
+            for (Palettes.ObjectEntry e : Palettes.objects()) if (e.template.type() == Kind.RING) ring = e;
             for (int k = 0; k < 5; k++) editor.place(ring, run.px() + 10 * 16 + k * 24, run.py() + (floorRow - 5) * 16);
             editor.selectedObject = null;
             canvas.zoomIndex = 2;

@@ -19,7 +19,6 @@ import javax.swing.JComponent;
 import javax.swing.JList;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
-import unleashed.advance.stage.CollisionMap;
 import unleashed.editor.Art;
 import unleashed.editor.DocObject;
 import unleashed.editor.Palettes;
@@ -94,7 +93,7 @@ final class EditorPalettes {
             int i = e.getY() / CELL * COLS + e.getX() / CELL;
             if (i < 0 || i >= tiles.size()) return null;
             Palettes.TileEntry t = tiles.get(i);
-            return "TILE " + t.tile + (layer == 1 ? "  GROUND: " + Shapes.NAMES[t.shape] : "") + "  USED " + t.uses + "x";
+            return "TILE " + t.tile + (layer == 1 ? "  GROUND: " + Shapes.name(t.shape) : "") + "  USED " + t.uses + "x";
         }
 
         @Override
@@ -144,22 +143,13 @@ final class EditorPalettes {
 
     /** A picture of a collision shape (for the shapes list). */
     static ImageIcon shapeIcon(int shape) {
+        BufferedImage small = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        small.setRGB(0, 0, 16, 16, Shapes.picture(shape), 0, 16);
         BufferedImage b = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
-        for (int py = 0; py < 16; py++) {
-            for (int px = 0; px < 16; px++) {
-                int a = Shapes.pixel(shape, px, py, 0, 0), c = Shapes.pixel(shape, px, py, 1, 0);
-                int col = shape == Shapes.TILE ? (px + py) % 4 == 0 ? 0xFF30E0FF : 0 : colour(a, c);
-                if (shape == Shapes.DEADLY) col = 0xFFF030F0;
-                for (int k = 0; k < 4; k++) if (col != 0) b.setRGB(px * 2 + (k & 1), py * 2 + (k >> 1), col | 0xFF000000);
-            }
-        }
+        Graphics2D g = b.createGraphics();
+        g.drawImage(small, 0, 0, 32, 32, null);
+        g.dispose();
         return new ImageIcon(b);
-    }
-
-    private static int colour(int a, int b) {
-        if (a == CollisionMap.EMPTY && b == CollisionMap.EMPTY) return 0;
-        if (a == b) return a == CollisionMap.SOLID ? 0xFFE03030 : 0xFFF8E030;
-        return b == CollisionMap.EMPTY ? 0xFFFF8C00 : 0xFF28FF28;
     }
 
     static final class ShapeRenderer extends DefaultListCellRenderer {
@@ -167,7 +157,7 @@ final class EditorPalettes {
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel, boolean focus) {
             super.getListCellRendererComponent(list, value, index, sel, focus);
             int shape = (Integer) value;
-            setText(Shapes.NAMES[shape] + (shape == Shapes.TILE ? " (THE TILE'S OWN)" : ""));
+            setText(Shapes.name(shape) + (shape == Shapes.TILE ? " (THE TILE'S OWN)" : ""));
             setIcon(shapeIcon(shape));
             style(this, sel);
             return this;
@@ -209,7 +199,7 @@ final class EditorPalettes {
             g.setColor(new Color(0xFF60A0));
             g.drawRect(1, 1, 13, 13);
             g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
-            g.drawString(o.kind.name().substring(0, 1), 4, 12);
+            g.drawString(o.type().name().substring(0, 1), 4, 12);
             g.dispose();
             w = h = 16;
         }

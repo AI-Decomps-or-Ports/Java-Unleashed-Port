@@ -22,12 +22,14 @@ import unleashed.advance.stage.StageObject.Kind;
 public final class Validator {
     private Validator() {}
 
-    /** SA2 stage sizes are u16 pixels (and u16 metatile maps). */
-    public static final int MAX_PX = 65535;
+    /** SA2 interactables keep positions in s16: the real ceiling each way (docs/UNLEASHED-STAGES.md, "Stage size"). */
+    public static final int MAX_PX = 32767;
     /** The largest SA2 act (Leaf Forest 1): known to work in Redux. */
     public static final int KNOWN_W = 19776, KNOWN_H = 3072;
     /** An SA2 act's tile limit (10-bit tile index) and the converter's collision shape limit. */
     public static final int MAX_TILES = 1024, MAX_SHAPES = 1024;
+    /** Colours of stage, background and sprites together in the PC build's per-pixel path. */
+    public static final int MAX_COLOURS = 255;
 
     public static final class Issue {
         public final boolean error;
@@ -52,7 +54,7 @@ public final class Validator {
         public final List<Issue> issues = new ArrayList<Issue>();
         public int widthPx, heightPx;
         /** Deep check only; -1 otherwise. */
-        public int tiles8 = -1, shapes8 = -1;
+        public int tiles8 = -1, shapes8 = -1, colours = -1;
         public boolean goalReached;
         public boolean[] sectionReached;
         public ReachabilityWalker.Result walk;
@@ -75,13 +77,13 @@ public final class Validator {
         doc.normalize();
         r.widthPx = doc.widthTiles() * 16;
         r.heightPx = doc.heightTiles() * 16;
-        List<Object[]> starts = doc.all(Kind.PLAYER_START), goals = doc.all(Kind.GOAL);
+        List<Object[]> starts = doc.starts(), goals = doc.goals();
         if (starts.isEmpty()) r.issues.add(new Issue(true, "No PLAYER START: place one.", null));
         if (starts.size() > 1) r.issues.add(new Issue(false, starts.size() + " PLAYER STARTs: the first one is used.", null));
         if (goals.isEmpty()) r.issues.add(new Issue(true, "No GOAL: place one.", null));
         if (goals.size() > 1) r.issues.add(new Issue(false, goals.size() + " GOALs: the first one ends the stage.", null));
         if (r.widthPx > MAX_PX || r.heightPx > MAX_PX) {
-            r.issues.add(new Issue(true, String.format(Locale.ROOT, "Stage is %d x %d px: SA2 stages can be at most %d px each way.", r.widthPx, r.heightPx, MAX_PX), null));
+            r.issues.add(new Issue(true, String.format(Locale.ROOT, "Stage is %d x %d px: the Redux build allows at most %d px each way.", r.widthPx, r.heightPx, MAX_PX), null));
         } else if (r.widthPx > KNOWN_W || r.heightPx > KNOWN_H) {
             r.issues.add(new Issue(false, String.format(Locale.ROOT, "Stage is %d x %d px, bigger than SA2's largest act (%d x %d): may not convert.",
                     r.widthPx, r.heightPx, KNOWN_W, KNOWN_H), null));
@@ -132,7 +134,13 @@ public final class Validator {
                         w.closestX, w.closestY), null));
             }
         }
-        r.tiles8 = countTiles(stage, doc);
+        Set<Integer> colours = new HashSet<Integer>();
+        r.tiles8 = countTiles(stage, doc, colours);
+        countBackground(stage, colours);
+        r.colours = colours.size();
+        if (r.colours > MAX_COLOURS) {
+            r.issues.add(new Issue(false, String.format(Locale.ROOT, "About %d colours in the stage and background: the Redux build allows %d with the sprites.", r.colours, MAX_COLOURS), null));
+        }
         r.shapes8 = countShapes(stage.collision());
         if (r.tiles8 > MAX_TILES) {
             r.issues.add(new Issue(false, String.format(Locale.ROOT, "About %d different 8x8 tiles: an SA2 act holds %d (reuse tiles more).", r.tiles8, MAX_TILES), null));
@@ -147,7 +155,7 @@ public final class Validator {
      * Different 8 x 8 cells of the drawn stage layer with the decorations and checkpoint posts the
      * converter bakes into it (sa2-export), counting X/Y flips as the same: an estimate of the SA2 tiles.
      */
-    static int countTiles(Stage stage, StageDoc doc) {
+    static int countTiles(Stage stage, StageDoc doc, Set<Integer> colours) {
         final int c = 128;
         Image img = Image.createImage(c, c);
         Graphics g = img.getGraphics();
@@ -161,7 +169,7 @@ public final class Validator {
                 stage.drawLayer(g, 1, cx, cy, c, c);
                 for (Section s : doc.sections) {
                     for (DocObject o : s.objects) {
-                        if (o.kind != Kind.DECORATION && o.kind != Kind.CHECKPOINT) continue;
+                        if (o.type() != Kind.DECORATION && o.type() != Kind.CHECKPOINT) continue;
                         int x = s.px() + o.x - cx, y = s.py() + o.y - cy;
                         if (x < -300 || y < -300 || x > c + 300 || y > c + 300) continue;
                         Art.paintObject(g, o, x, y);
@@ -176,7 +184,10 @@ public final class Validator {
                             for (int x = 0; x < 8; x++) {
                                 int v = px[tx + x + (ty + y) * c] & 0xFFFFFF;
                                 cell[x + y * 8] = v;
-                                if (v != 0xFF00FF) empty = false;
+                                if (v != 0xFF00FF) {
+                                    empty = false;
+                                    colours.add(v);
+                                }
                             }
                         }
                         if (!empty) seen.add(canonical(cell));
@@ -185,6 +196,23 @@ public final class Validator {
             }
         }
         return seen.size();
+    }
+
+    /** Colours of the background layer (one repeat). */
+    static void countBackground(Stage stage, Set<Integer> colours) {
+        final int c = 128;
+        Image img = Image.createImage(c, c);
+        Graphics g = img.getGraphics();
+        int[] px = new int[c * c];
+        for (int cy = 0; cy < stage.height(); cy += c) {
+            for (int cx = 0; cx < 1024; cx += c) {
+                g.setColor(0xFF00FF);
+                g.fillRect(0, 0, c, c);
+                stage.drawLayer(g, 0, cx, cy, c, c);
+                img.getRGB(px, 0, c, 0, 0, c, c);
+                for (int v : px) if ((v & 0xFFFFFF) != 0xFF00FF) colours.add(v & 0xFFFFFF);
+            }
+        }
     }
 
     /** Different 8 x 8 collision cells (both layers' values; flips count as the same). */

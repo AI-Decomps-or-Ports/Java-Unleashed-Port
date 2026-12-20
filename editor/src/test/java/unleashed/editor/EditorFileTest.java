@@ -13,7 +13,6 @@ import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import unleashed.advance.stage.StageLoader;
-import unleashed.advance.stage.StageObject.Kind;
 
 /**
  * Stage files hold no game data: only ids, positions, params and names. Every original day stage
@@ -30,9 +29,10 @@ public class EditorFileTest {
     }
 
     static final Set<String> KEYS = new HashSet<String>(Arrays.asList(
-            "format", "version", "name", "sourceLevel", "tileset", "background", "cols", "rows", "tiles", "flips", "sections",
-            "x", "y", "collision", "objects", "paths", "kind", "type", "sprite", "anim", "flip", "id", "params", "flags", "points"));
-    static final Set<String> TEXT_KEYS = new HashSet<String>(Arrays.asList("format", "name", "kind"));
+            "format", "version", "name", "music", "tileset", "background", "cols", "rows", "tiles", "sections", "id", "at", "import", "level",
+            "collision", "paths", "objects", "layerSwitches", "tileEdits", "collisionEdits", "removeObjects", "removePaths",
+            "kind", "x", "y", "activation", "params", "flags", "points", "note", "editorShapes", "w", "h", "right", "left", "grounded"));
+    static final Set<String> TEXT_KEYS = new HashSet<String>(Arrays.asList("format", "name", "id", "note"));
 
     @Test
     public void filesHoldOnlyIdsPositionsAndParams() throws Exception {
@@ -45,7 +45,7 @@ public class EditorFileTest {
             e.addSection(1, true, Sections.Mode.COPY, 0);
             byte[] file = EditorTest.save(d);
             String text = new String(file, StandardCharsets.UTF_8);
-            Object root = Json.parse(text);
+            Object root = unleashed.advance.stage.Json.parse(text);
             int[] counts = new int[2];
             check(root, null, counts);
             assertTrue("level " + level + " numbers " + counts[0], counts[0] > 1000);
@@ -67,14 +67,11 @@ public class EditorFileTest {
             assertTrue("text only under format / name / kind, not " + key, TEXT_KEYS.contains(key));
             String s = (String) v;
             assertTrue("short text: " + s, s.length() <= 48);
-            if ("kind".equals(key)) Kind.valueOf(s);
-            if ("format".equals(key)) assertEquals(DocFormat.JsonV1.FORMAT, s);
+            if ("format".equals(key)) assertEquals(unleashed.advance.stage.StageDescription.FORMAT, s);
             counts[1]++;
         } else if (v instanceof Long) {
             long n = (Long) v;
-            // "type" is the original's runtime actor type id (65537, 196608, Integer.MIN_VALUE, ...)
-            if ("type".equals(key)) assertTrue(n >= Integer.MIN_VALUE && n <= Integer.MAX_VALUE);
-            else assertTrue("small numbers only (" + key + " " + n + ")", Math.abs(n) <= 1 << 20);
+            assertTrue("small numbers only (" + key + " " + n + ")", Math.abs(n) <= 1 << 20);
             counts[0]++;
         } else {
             throw new AssertionError("unexpected value " + v + " under " + key);

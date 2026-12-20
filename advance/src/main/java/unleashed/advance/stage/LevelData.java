@@ -22,6 +22,8 @@ public final class LevelData {
     /** Record kinds of path data (Game.RECORD_KIND_PATH_HEADER / _POINT). */
     public static final int KIND_PATH_HEADER = 100;
     public static final int KIND_PATH_POINT = 101;
+    /** Not an original kind: a layer switch from a stage description (StageDescription). */
+    public static final int KIND_LAYER_SWITCH = -2;
 
     public final int levelIndex;
     public final int tileset;
@@ -34,6 +36,8 @@ public final class LevelData {
     public final List<short[]> records = new ArrayList<short[]>();
     /** Paths built like Game.buildPathSegments. */
     public final List<Path> paths = new ArrayList<Path>();
+    /** The stage's name from a stage description (null: the original's zone and act). */
+    public String name;
 
     /** One original path: a polyline the player can be snapped to. */
     public static final class Path {
@@ -77,29 +81,20 @@ public final class LevelData {
         buildPaths();
     }
 
-    /**
-     * Level data made by a tool (the stage editor) instead of read from a level pack: tile ids
-     * and flips of both layers, 2-bit collision codes for layer 1's grid (packed like entry 7),
-     * paths, and no records. {@code levelIndex} is the original level it is based on (its
-     * tasks, music and palette); {@code tileset} the tileset its tile ids refer to.
-     */
-    public static LevelData custom(int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags,
-            byte[] collisionPacked, List<Path> paths) {
-        return new LevelData(levelIndex, tileset, cols, rows, tiles, tileFlags, collisionPacked, paths);
-    }
-
-    private LevelData(int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags,
-            byte[] collisionPacked, List<Path> paths) {
+    /** A level made from a stage description (StageDescription.toLevel). */
+    LevelData(int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags, byte[] collisionPacked,
+            List<short[]> records) {
         this.levelIndex = levelIndex;
         this.tileset = tileset;
-        for (int i = 0; i < 2; i++) {
-            this.cols[i] = cols[i];
-            this.rows[i] = rows[i];
-            this.tiles[i] = tiles[i];
-            this.tileFlags[i] = tileFlags[i];
+        for (int l = 0; l < 2; l++) {
+            this.cols[l] = cols[l];
+            this.rows[l] = rows[l];
+            this.tiles[l] = tiles[l];
+            this.tileFlags[l] = tileFlags[l];
         }
         this.collisionPacked = collisionPacked;
-        this.paths.addAll(paths);
+        this.records.addAll(records);
+        buildPaths();
     }
 
     public static LevelData load(int levelIndex) throws IOException {

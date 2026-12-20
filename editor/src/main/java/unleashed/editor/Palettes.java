@@ -9,9 +9,7 @@ import java.util.Map;
 import java.util.TreeSet;
 import unleashed.advance.stage.LevelData;
 import unleashed.advance.stage.OriginalSprite;
-import unleashed.advance.stage.StageBuilder;
 import unleashed.advance.stage.StageLoader;
-import unleashed.advance.stage.StageObject;
 import unleashed.advance.stage.StageObject.Kind;
 
 /**
@@ -48,7 +46,8 @@ public final class Palettes {
         /** A new object at section position (x, y). */
         public DocObject at(int x, int y) {
             DocObject o = template.copy();
-            o.shift(x, y);
+            o.x += x;
+            o.y += y;
             return o;
         }
     }
@@ -99,21 +98,33 @@ public final class Palettes {
         return new TileEntry(id, layer, layer == 1 ? TileShapes.of(tileset).defaultShape(id) : Shapes.EMPTY, 0);
     }
 
-    /** Every object kind the day stages use (and a few the editor adds), in kind order. */
+    /** Every object kind the day stages use (and the layer switch), in kind order. */
     public static synchronized List<ObjectEntry> objects() {
         if (objects != null) return objects;
         Map<String, ObjectEntry> byKey = new LinkedHashMap<String, ObjectEntry>();
-        // made-up ones first, so a stage always has these
-        add(byKey, "PLAYER START", obj(Kind.PLAYER_START, 196608, 0, -1, new int[] {0}));
-        add(byKey, "GOAL", obj(Kind.GOAL, 37, -1, -1, new int[] {-48, -128, 48, 0}));
-        add(byKey, "LAYER SWITCH", obj(Kind.LAYER_SWITCH, -1, -1, -1, new int[] {16, 80, 0, 1, 0, -1, -1}));
-        add(byKey, "DEADLY FLOOR", obj(Kind.HAZARD, -1, -1, -1, new int[] {StageObject.HAZARD_DEADLY_FLOOR, 32, 16}));
+        add(byKey, "PLAYER START", new DocObject(0, 0, 0, new int[] {0}));
+        // the goal region: placed by its bottom centre
+        add(byKey, "GOAL", new DocObject(102, -48, -128, new int[] {96, 128, 3}));
+        add(byKey, "LAYER SWITCH", new DocObject(DocObject.SWITCH, 0, 0, new int[] {16, 80, 0, 1, 0}));
         for (int level : StageLoader.DAY_STAGES) {
-            for (StageObject s : StageBuilder.recordObjects(level)) {
-                if (!placeable(s)) continue;
-                DocObject o = DocObject.fromStage(s, 0, 0);
-                o.shift(-o.x, -o.y);
-                o.id = -1;
+            LevelData d = StageDoc.level(level);
+            for (short[] r : d.records) {
+                int k = r[0];
+                if (k == LevelData.KIND_PATH_HEADER || k == LevelData.KIND_PATH_POINT || k == 104 || k == 103) continue;
+                DocObject o = DocObject.fromRecord(r);
+                if (o.type() == Kind.OTHER && k != 10 && k != 105 && k != 106 && !(k == 7 && o.param(1, 0) == 3)) continue;
+                if (k == 102 && !o.isGoal()) continue;
+                int[] reg = o.region();
+                if (reg != null) {
+                    o.x = -(reg[2] - reg[0]) / 2;
+                    o.y = -(reg[3] - reg[1]);
+                } else {
+                    o.x = 0;
+                    o.y = 0;
+                }
+                o.id = 0;
+                o.activation = 0;
+                if (k == 6 && o.params.length > 3) o.params[3] = 0; // one ring, not a row
                 add(byKey, label(o), o);
             }
         }
@@ -121,31 +132,15 @@ public final class Palettes {
         Collections.sort(list, new Comparator<ObjectEntry>() {
             @Override
             public int compare(ObjectEntry a, ObjectEntry b) {
-                int k = a.template.kind.ordinal() - b.template.kind.ordinal();
+                int k = a.template.type().ordinal() - b.template.type().ordinal();
                 if (k != 0) return k;
-                k = a.template.sprite - b.template.sprite;
+                k = a.template.kind - b.template.kind;
                 if (k != 0) return k;
-                return a.template.anim - b.template.anim;
+                return a.template.anim() - b.template.anim();
             }
         });
         objects = Collections.unmodifiableList(list);
         return objects;
-    }
-
-    private static DocObject obj(Kind k, int type, int sprite, int anim, int[] params) {
-        DocObject o = new DocObject(k, 0, 0, type, params);
-        o.sprite = sprite;
-        o.anim = anim;
-        return o;
-    }
-
-    private static boolean placeable(StageObject s) {
-        if (s.kind == Kind.OTHER) {
-            int b = s.param(0, -1);
-            return b == StageObject.BEHAVIOR_SWING || b == StageObject.BEHAVIOR_WATER || b == StageObject.BEHAVIOR_RING_REWARD
-                    || b == StageObject.BEHAVIOR_CAMERA_REGION;
-        }
-        return true;
     }
 
     private static void add(Map<String, ObjectEntry> m, String name, DocObject o) {
@@ -154,79 +149,56 @@ public final class Palettes {
 
     /** A short name that tells the variants apart (also the palette's key: one entry per name). */
     static String label(DocObject o) {
-        String flip = o.flip ? " L" : "";
-        switch (o.kind) {
-            case RING: return "RING";
-            case ITEM_BOX: return "ITEM " + reward(o.param(0, 0));
-            case SPRING: return (o.sprite == 37 ? "BOUNCE PAD " : "SPRING ") + o.anim + flip;
-            case DASH_PANEL: return "DASH PANEL " + o.anim + flip;
-            case BOOST_RING: return "BOOST RING " + o.anim + flip;
-            case ENEMY: return (o.sprite == 38 ? "FISH" : o.sprite == 4 ? "ENEMY 4" : "ROBOT") + " " + o.param(1, 0);
+        String flip = o.canFlip() && o.flipped() && !o.isStart() ? " L" : "";
+        int v = o.param(1, 0);
+        switch (o.type()) {
+            case PLAYER_START: return "PLAYER START";
+            case RING: return o.copies() > 0 ? "RINGS x" + (o.copies() + 1) : "RING";
+            case ITEM_BOX: return "ITEM " + (v == 0 ? "RINGS" : v == 3 ? "BOOST" : v == 6 ? "SHIELD" : v == 10 ? "STAR" : "1UP");
+            case SPRING: return (o.kind == 37 ? "BOUNCE PAD " : "SPRING ") + v + flip;
+            case DASH_PANEL: return "DASH PANEL " + v + flip;
+            case BOOST_RING: return "BOOST RING " + v + flip;
+            case ENEMY: return (o.kind == 38 ? "FISH" : o.kind == 4 ? "ENEMY 4" : "ROBOT") + " " + v + flip;
             case CHECKPOINT: return "CHECKPOINT";
             case GOAL: return "GOAL";
-            case PLAYER_START: return "PLAYER START";
-            case DECORATION: return "DECOR " + o.sprite + "." + o.anim + flip;
-            case HAZARD:
-                return o.param(0, 0) == StageObject.HAZARD_TOUCH ? "SPIKES " + o.param(1, 0) + flip : "DEADLY FLOOR";
+            case LAYER_SWITCH: return "LAYER SWITCH";
+            case DECORATION: return "DECOR " + o.kind + "." + o.anim() + flip;
+            case HAZARD: return "SPIKES " + v + flip;
             case PLATFORM:
-                switch (o.param(0, 0)) {
-                    case StageObject.PLATFORM_LIFT: return "BUBBLE LIFT";
-                    case StageObject.PLATFORM_CRUSHER: return "CRUSHER";
-                    default: return "PLATFORM " + o.param(5, 0) + (o.param(1, 0) == 1 ? " V" : " H");
+                if (o.kind == 13) return "BUBBLE LIFT";
+                if (o.kind == 27) return "CRUSHER";
+                return "PLATFORM " + o.param(0, 0) + (o.param(3, 0) == 1 ? " V" : " H");
+            default:
+                switch (o.kind) {
+                    case 10: return "SWING";
+                    case 105: return "WATER";
+                    case 106: return "CAMERA AREA";
+                    case 7: return "BIG RING";
+                    case 102: return "TRIGGER";
+                    case 103: return "STORY TRIGGER";
+                    default: return "KIND " + o.kind;
                 }
-            case OTHER:
-                switch (o.param(0, -1)) {
-                    case StageObject.BEHAVIOR_SWING: return "SWING";
-                    case StageObject.BEHAVIOR_WATER: return "WATER";
-                    case StageObject.BEHAVIOR_RING_REWARD: return "BIG RING";
-                    case StageObject.BEHAVIOR_CAMERA_REGION: return "CAMERA AREA";
-                    case StageObject.BEHAVIOR_TRIGGER: return o.param(1, 0) == 103 ? "STORY TRIGGER" : "TRIGGER " + o.param(1, 0);
-                    default: return "OTHER " + o.param(0, -1);
-                }
-            default: return o.kind.name().replace('_', ' ');
         }
     }
 
-    static String reward(int r) {
-        switch (r) {
-            case StageObject.REWARD_RING_BUNDLE: return "RINGS";
-            case StageObject.REWARD_BOOST: return "BOOST";
-            case StageObject.REWARD_SHIELD: return "SHIELD";
-            case StageObject.REWARD_INVINCIBLE: return "STAR";
-            case StageObject.REWARD_EXTRA_LIFE: return "1UP";
-            default: return "" + r;
-        }
-    }
-
-    /** Names of an object's params for the inspector (docs/ADVANCE.md, "Objects"). */
+    /** Names of a record's params for the inspector (docs/STAGE-FORMAT.md, "Objects"). */
     public static String[] paramNames(DocObject o) {
         switch (o.kind) {
-            case PLAYER_START: return new String[] {"facing left"};
-            case SPRING: return new String[] {"speed x", "speed y", "variant", "grounded", "flag 5", "flag 6"};
-            case DASH_PANEL: return new String[] {"speed x", "speed y", "variant"};
-            case BOOST_RING: return new String[] {"speed x", "speed y", "variant", "no gravity", "no control"};
-            case ENEMY: return new String[] {"kind", "variant", "box left", "box top", "box right", "box bottom", "hits"};
-            case ITEM_BOX: return new String[] {"reward (1,2,4,8,16,32)"};
-            case GOAL: return new String[] {"left", "top", "right", "bottom"};
-            case LAYER_SWITCH: return new String[] {"width", "height", "layer moving right", "layer moving left", "grounded only", "loop x", "loop y"};
-            case HAZARD:
-                return o.param(0, 0) == StageObject.HAZARD_TOUCH ? new String[] {"type", "variant"} : new String[] {"type", "width", "height"};
-            case PLATFORM:
-                switch (o.param(0, 0)) {
-                    case StageObject.PLATFORM_LIFT: return new String[] {"mode", "duration", "variant"};
-                    case StageObject.PLATFORM_CRUSHER: return new String[] {"mode", "left", "top", "right", "bottom", "axis", "direction", "speed"};
-                    default: return new String[] {"mode", "axis (0 x, 1 y)", "speed", "wait", "travel", "variant"};
-                }
-            case DECORATION: return new String[] {"variant"};
-            case OTHER:
-                switch (o.param(0, -1)) {
-                    case StageObject.BEHAVIOR_SWING: return new String[] {"behavior", "segments", "palette", "start direction"};
-                    case StageObject.BEHAVIOR_WATER: return new String[] {"behavior", "width", "height"};
-                    case StageObject.BEHAVIOR_CAMERA_REGION: return new String[] {"behavior", "width", "height", "flags"};
-                    case StageObject.BEHAVIOR_TRIGGER: return new String[] {"behavior", "kind", "action", "width", "height", "task"};
-                    default: return new String[] {"behavior"};
-                }
-            default: return new String[0];
+            case 0: case 19: return new String[] {"facing left"};
+            case 1: case 37: return new String[] {"mirrored", "variant", "speed x", "speed y", "grounded", "flag 5", "flag 6"};
+            case 4: case 38: case 39: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "p6", "p7", "p8", "hits"};
+            case 6: return new String[] {"mirrored", "variant", "p2", "copies", "step x", "step y"};
+            case 10: return new String[] {"mirrored", "variant", "p2", "segments", "palette", "start direction"};
+            case 12: return new String[] {"variant", "p1", "p2", "axis (0 x, 1 y)", "speed", "wait", "travel"};
+            case 13: return new String[] {"variant", "duration"};
+            case 27: return new String[] {"mirrored", "box left", "box top", "box width", "box height", "axis", "direction", "speed"};
+            case 28: return new String[] {"mirrored", "variant"};
+            case 102: case 103: return new String[] {"width", "height", "action", "p3", "p4", "p5", "task"};
+            case 104: return new String[] {"action"};
+            case 105: return new String[] {"width", "height"};
+            case 106: return new String[] {"width", "height", "flags"};
+            case DocObject.SWITCH: return new String[] {"width", "height", "layer moving right", "layer moving left", "grounded only"};
+            default: return new String[] {"mirrored", "variant"};
         }
     }
 

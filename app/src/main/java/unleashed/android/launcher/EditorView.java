@@ -174,7 +174,7 @@ final class EditorView extends View {
         float stageH = (trayTop() - TOP) * unit();
         int h = Math.max(16, d.heightTiles() * 16);
         zoom = Math.max(0.25f, Math.min(4, stageH / h));
-        List<Object[]> st = d.all(Kind.PLAYER_START);
+        List<Object[]> st = d.starts();
         float cx = 0, cy = h / 2f;
         if (!st.isEmpty()) {
             Section s = (Section) st.get(0)[0];
@@ -636,8 +636,7 @@ final class EditorView extends View {
             for (DocObject o : sec.objects) {
                 int[] r = o.region();
                 if (r == null) continue;
-                line.setColor(o.kind == Kind.GOAL ? 0xFFFFD020 : o.kind == Kind.LAYER_SWITCH ? 0xFF50FFA0 : o.kind == Kind.HAZARD ? 0xFFF040F0
-                        : o.param(0, -1) == StageObject.BEHAVIOR_WATER ? 0xFF3090FF : 0x80A0A0C0);
+                line.setColor(o.isGoal() ? 0xFFFFD020 : o.kind == DocObject.SWITCH ? 0xFF50FFA0 : o.kind == 105 ? 0xFF3090FF : 0x80A0A0C0);
                 c.drawRect(screenX(sec.px() + r[0]), screenY(sec.py() + r[1]), screenX(sec.px() + r[2]), screenY(sec.py() + r[3]), line);
             }
         }
@@ -722,13 +721,17 @@ final class EditorView extends View {
         // tools on the left
         ui.rect(0, TOP - 4, TOOLS_W, trayTop() - TOP + 4, rgba(K_NAVY, 220));
         for (int i = 0; i < 5; i++) {
-            if (button(8, TOP + 6 + i * 44, TOOLS_W - 16, 36, TOOL_NAMES[i], tool == i)) {
+            if (button(8, TOP + 4 + i * 40, TOOLS_W - 16, 34, TOOL_NAMES[i], tool == i)) {
                 tool = i;
                 if (i == T_OBJECT && tab != TAB_OBJECTS) tab = TAB_OBJECTS;
             }
         }
-        if (button(8, TOP + 6 + 5 * 44 + 8, TOOLS_W - 16, 36, "COLL", showCollision)) showCollision = !showCollision;
-        if (button(8, TOP + 6 + 6 * 44 + 8, TOOLS_W - 16, 36, "LAYER", showLayers)) showLayers = !showLayers;
+        if (button(8, TOP + 10 + 5 * 40, TOOLS_W - 16, 34, "COLL", showCollision)) showCollision = !showCollision;
+        if (button(8, TOP + 10 + 6 * 40, TOOLS_W - 16, 34, "LAYER", showLayers)) showLayers = !showLayers;
+        if (button(8, TOP + 10 + 7 * 40, TOOLS_W - 16, 34, "SNAP", editor.snap > 1)) {
+            editor.snap = editor.snap > 1 ? 1 : 8;
+            toast(editor.snap > 1 ? "OBJECTS SNAP TO 8 PX (THE SA2 GRID)" : "OBJECTS MOVE BY THE PIXEL");
+        }
         // the selection's actions
         if (editor.selection() != null && !inspectorOpen) selectionBar();
         if (inspectorOpen && editor.selectedObject != null && editor.sectionOf(editor.selectedObject) != null) inspector();
@@ -779,7 +782,7 @@ final class EditorView extends View {
         switch (tab) {
             case TAB_TILES: return Palettes.tiles(editor.doc().tileset, 1).size();
             case TAB_BG: return Palettes.tiles(editor.doc().tileset, 0).size();
-            case TAB_SHAPES: return Shapes.COUNT;
+            case TAB_SHAPES: return Shapes.LIST.length;
             case TAB_OBJECTS: return Palettes.objects().size();
             default: return 0;
         }
@@ -829,9 +832,9 @@ final class EditorView extends View {
 
     String brushText() {
         switch (tab) {
-            case TAB_TILES: return editor.brushTile < 0 ? "PICK A TILE" : "TILE " + editor.brushTile + "  GROUND " + Shapes.NAMES[editor.shapeFor(editor.brushTile)];
+            case TAB_TILES: return editor.brushTile < 0 ? "PICK A TILE" : "TILE " + editor.brushTile + "  GROUND " + Shapes.name(editor.shapeFor(editor.brushTile));
             case TAB_BG: return "BACKGROUND TILE " + editor.brushTile;
-            case TAB_SHAPES: return "COLLISION " + Shapes.NAMES[editor.collisionShape];
+            case TAB_SHAPES: return "COLLISION " + Shapes.name(editor.collisionShape);
             case TAB_OBJECTS: return objectBrush == null ? "PICK AN OBJECT, TAP THE STAGE" : objectBrush.name;
             default: return editor.doc().sections.size() + " SECTIONS  " + editor.doc().widthTiles() * 16 + "x" + editor.doc().heightTiles() * 16 + " PX";
         }
@@ -854,9 +857,9 @@ final class EditorView extends View {
                 break;
             }
             case TAB_SHAPES:
-                shapeIcon(i, x + 6, y + (h - 32) / 2, 32);
-                ui.textWrap(F_REG, 16, x + 44, y + 8, w - 48, 18, rgb(0xFFFFFF), Shapes.NAMES[i], 0);
-                sel = editor.collisionShape == i && editor.layer == Editor.Layer.COLLISION;
+                shapeIcon(Shapes.LIST[i], x + 6, y + (h - 32) / 2, 32);
+                ui.textWrap(F_REG, 16, x + 44, y + 8, w - 48, 18, rgb(0xFFFFFF), Shapes.name(Shapes.LIST[i]), 0);
+                sel = editor.collisionShape == Shapes.LIST[i] && editor.layer == Editor.Layer.COLLISION;
                 break;
             default: {
                 Palettes.ObjectEntry e = Palettes.objects().get(i);
@@ -882,19 +885,13 @@ final class EditorView extends View {
 
     private void shapeIcon(int shape, float x, float y, float size) {
         float px = size / 16;
+        int[] pic = Shapes.picture(shape);
         for (int py = 0; py < 16; py++) {
             for (int qx = 0; qx < 16; qx++) {
-                int a = Shapes.pixel(shape, qx, py, 0, 0), b = Shapes.pixel(shape, qx, py, 1, 0);
-                int col = shape == Shapes.TILE ? (qx + py) % 4 == 0 ? 0xFF30E0FF : 0 : shape == Shapes.DEADLY ? 0xFFF030F0 : colour(a, b);
+                int col = pic[qx + py * 16];
                 if (col != 0) ui.rect(x + qx * px, y + py * px, px, px, col | 0xFF000000);
             }
         }
-    }
-
-    private static int colour(int a, int b) {
-        if (a == 0 && b == 0) return 0;
-        if (a == b) return a == 1 ? 0xFFE03030 : 0xFFF8E030;
-        return b == 0 ? 0xFFFF8C00 : 0xFF28FF28;
     }
 
     private void trayPick(float vx, float vy) {
@@ -918,7 +915,7 @@ final class EditorView extends View {
                 break;
             case TAB_SHAPES:
                 editor.layer = Editor.Layer.COLLISION;
-                editor.collisionShape = i;
+                editor.collisionShape = Shapes.LIST[i];
                 showCollision = true;
                 if (tool != T_FILL) tool = T_PAINT;
                 break;
@@ -1027,7 +1024,7 @@ final class EditorView extends View {
                 }
                 if (button(bx + bw + 20, by + 120, bw, 44, "IMPORT A FILE", false)) { host.importFile(); modal = M_NONE; }
                 ui.textWrap(F_REG, 16, bx, by + 186, w - 60, 20, rgb(K_INK),
-                        "Stages are saved in the app (" + unleashed.editor.DocFormat.V1.name() + "). SHARE sends a copy to another app, "
+                        "Stages are saved in the app (" + unleashed.editor.DocFormat.NAME + "). SHARE sends a copy to another app, "
                                 + "for example to put it on your PC for the Advance 2 Redux build. Files hold tile numbers and positions only: "
                                 + "the pictures come from your game file.", 0);
                 if (button(x + w - 150, y + h - 64, 120, 40, "CLOSE", false)) modal = M_NONE;
@@ -1161,7 +1158,7 @@ final class EditorView extends View {
                 b = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
                 Canvas c = new Canvas(b);
                 Paint p = new Paint();
-                p.setColor(o.kind == Kind.GOAL ? 0xFFFFD020 : o.kind == Kind.LAYER_SWITCH ? 0xFF50FFA0 : 0xFFF040F0);
+                p.setColor(o.isGoal() ? 0xFFFFD020 : o.kind == DocObject.SWITCH ? 0xFF50FFA0 : 0xFFF040F0);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(2);
                 c.drawRect(1, 1, 15, 15, p);

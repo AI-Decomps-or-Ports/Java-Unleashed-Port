@@ -2,7 +2,6 @@ package unleashed.editor;
 
 import java.util.ArrayList;
 import java.util.List;
-import unleashed.advance.stage.StageObject.Kind;
 
 /**
  * Everything the two editors do to a document, in one place, each change undoable
@@ -219,12 +218,12 @@ public final class Editor {
         if (s == null) s = doc.sectionAtColumn(Math.floorDiv(x, 16));
         if (s == null) return null;
         DocObject o = e.at(x - s.px(), y - s.py());
-        if (o.kind == Kind.CHECKPOINT || o.id >= 0) o.id = doc.nextId();
+        o.id = s.nextObjectId();
         history.begin("place " + e.name);
         try {
-            if (o.kind == Kind.PLAYER_START || o.kind == Kind.GOAL) {
+            if (o.isStart() || o.isGoal()) {
                 // one start and one goal: placing another moves it
-                for (Object[] so : doc.all(o.kind)) removeObject((Section) so[0], (DocObject) so[1]);
+                for (Object[] so : o.isStart() ? doc.starts() : doc.goals()) removeObject((Section) so[0], (DocObject) so[1]);
             }
             addObject(s, o, s.objects.size());
         } finally {
@@ -272,16 +271,19 @@ public final class Editor {
         if (ddx == 0 && ddy == 0) return;
         final Section dest = to;
         final int shiftX = ddx + from.px() - dest.px(), shiftY = ddy + from.py() - dest.py();
+        final int idFrom = o.id, idTo = dest == from ? o.id : dest.nextObjectId();
         history.begin("move " + Palettes.name(o));
         try {
             history.apply("move", new History.Change() {
                 @Override public void redo() {
-                    o.shift(shiftX, shiftY);
-                    if (dest != from) { from.objects.remove(o); dest.objects.add(o); }
+                    o.x += shiftX;
+                    o.y += shiftY;
+                    if (dest != from) { from.objects.remove(o); dest.objects.add(o); o.id = idTo; }
                 }
                 @Override public void undo() {
-                    if (dest != from) { dest.objects.remove(o); from.objects.add(o); }
-                    o.shift(-shiftX, -shiftY);
+                    if (dest != from) { dest.objects.remove(o); from.objects.add(o); o.id = idFrom; }
+                    o.x -= shiftX;
+                    o.y -= shiftY;
                 }
             });
         } finally {
@@ -301,16 +303,9 @@ public final class Editor {
         });
     }
 
-    /** Flips an object (mirrors its sprite; for the start, its facing). */
+    /** Flips an object (record p0: mirrors its sprite; for the start and enemies, which way it faces). */
     public void toggleFlip(final DocObject o) {
-        if (o.kind == Kind.PLAYER_START) {
-            setParam(o, 0, o.param(0, 0) != 0 ? 0 : 1);
-            return;
-        }
-        history.apply("flip " + Palettes.name(o), new History.Change() {
-            @Override public void redo() { o.flip = !o.flip; }
-            @Override public void undo() { o.flip = !o.flip; }
-        });
+        if (o.canFlip()) setParam(o, 0, o.param(0, 0) != 0 ? 0 : 1);
     }
 
     /** The topmost object whose box holds stage pixel (x, y), or null. */
@@ -433,7 +428,8 @@ public final class Editor {
                 int ox = s.px() + o.x, oy = s.py() + o.y;
                 if (ox >= left && ox < right && oy > top && oy <= bottom) {
                     DocObject k = o.copy();
-                    k.shift(s.px() - left, s.py() - top);
+                    k.x += s.px() - left;
+                    k.y += s.py() - top;
                     c.objects.add(k);
                     if (remove) removeObject(s, o);
                 }
@@ -468,7 +464,7 @@ public final class Editor {
                     if (!all) {
                         for (int[] run : outsideRuns) {
                             DocPath piece = p.sub(run[0], run[1]);
-                            if (!rest.isEmpty()) piece.id = doc.nextId() + rest.size();
+                            if (!rest.isEmpty()) piece.id = s.nextPathId() + rest.size();
                             rest.add(piece);
                         }
                     }
@@ -511,16 +507,16 @@ public final class Editor {
             }
         }
         int left = tx * 16, top = ty * 16;
-        int id = doc.nextId();
         for (DocObject k : c.objects) {
             int wx = left + k.x, wy = top + k.y;
             Section s = doc.sectionAt(Math.floorDiv(wx, 16), Math.floorDiv(wy - 1, 16));
             if (s == null) continue;
             DocObject o = k.copy();
-            o.shift(left - s.px(), top - s.py());
-            if (o.id >= 0) o.id = id++;
-            if (o.kind == Kind.PLAYER_START || o.kind == Kind.GOAL) {
-                for (Object[] so : doc.all(o.kind)) removeObject((Section) so[0], (DocObject) so[1]);
+            o.x += left - s.px();
+            o.y += top - s.py();
+            o.id = s.nextObjectId();
+            if (o.isStart() || o.isGoal()) {
+                for (Object[] so : o.isStart() ? doc.starts() : doc.goals()) removeObject((Section) so[0], (DocObject) so[1]);
             }
             addObject(s, o, s.objects.size());
         }
@@ -531,7 +527,7 @@ public final class Editor {
             if (s == null) continue;
             final DocPath p = k.copy();
             p.shift(left - s.px(), top - s.py());
-            p.id = id++;
+            p.id = s.nextPathId();
             final Section sec = s;
             history.apply("paste path", new History.Change() {
                 @Override public void redo() { sec.paths.add(p); }

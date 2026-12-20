@@ -105,9 +105,10 @@ public final class ChunkRenderer {
                     if (x + b[2] < l || x + b[0] >= l + SIZE || y + b[3] < t || y + b[1] >= t + SIZE) continue;
                     h = mix(h, x);
                     h = mix(h, y);
-                    h = mix(h, o.kind.ordinal() * 1000 + o.sprite);
-                    h = mix(h, o.anim * 2 + (o.flip ? 1 : 0));
+                    h = mix(h, o.kind);
+                    h = mix(h, o.anim() * 2 + (o.flipped() ? 1 : 0));
                     h = mix(h, o.param(0, 0));
+                    h = mix(h, o.param(3, 0) * 31 + o.param(4, 0) * 7 + o.param(5, 0));
                 }
             }
         }
@@ -155,7 +156,7 @@ public final class ChunkRenderer {
             for (int pass = 0; pass < 2; pass++) {
                 for (Section s : doc.sections) {
                     for (DocObject o : s.objects) {
-                        if ((o.kind == Kind.DECORATION) != (pass == 0)) continue;
+                        if ((o.type() == Kind.DECORATION) != (pass == 0)) continue;
                         int[] b = Art.bounds(o);
                         int x = s.px() + o.x, y = s.py() + o.y;
                         if (x + b[2] < l || x + b[0] >= l + SIZE || y + b[3] < t || y + b[1] >= t + SIZE) continue;
@@ -184,24 +185,32 @@ public final class ChunkRenderer {
                 int i = (tx - s.ox) + (ty - s.oy) * s.cols;
                 int sh = s.coll[i];
                 if (sh == Shapes.EMPTY) continue;
-                if (sh == Shapes.TILE && learned == null) learned = TileShapes.of(doc.tileset);
-                int f = s.flips[i] & 3;
-                for (int py = 0; py < 16; py++) {
-                    for (int px = 0; px < 16; px++) {
-                        int a, b;
-                        if (sh == Shapes.TILE) {
-                            a = learned.pixel(s.tiles[i], px, py, 0, f);
-                            b = learned.pixel(s.tiles[i], px, py, 1, f);
-                        } else {
-                            a = Shapes.pixel(sh, px, py, 0, f);
-                            b = Shapes.pixel(sh, px, py, 1, f);
+                int ox = tx * 16 - l, oy = ty * 16 - t;
+                if (sh == Shapes.SOLID || sh == Shapes.DEADLY) {
+                    int c = sh == Shapes.DEADLY ? C_DEADLY : C_SOLID;
+                    for (int py = 0; py < 16; py++) {
+                        for (int px = 0; px < 16; px++) {
+                            out[(ox + px) + (oy + py) * SIZE] = px == 0 || py == 0 ? (c & 0xFF000000) | ((c >> 1) & 0x7F7F7F) : c;
                         }
-                        int c = colour(a, b);
-                        if (sh == Shapes.DEADLY) c = C_DEADLY;
-                        if (c != 0) {
-                            // a darker rim on each cell's edge so cells read as cells
-                            if (px == 0 || py == 0) c = (c & 0xFF000000) | ((c >> 1) & 0x7F7F7F);
-                            out[(tx * 16 + px - l) + (ty * 16 + py - t) * SIZE] = c;
+                    }
+                    continue;
+                }
+                if (!Shapes.painted(sh)) continue;
+                if (sh == Shapes.TILE && learned == null) learned = TileShapes.of(doc.tileset);
+                // the ground band under each piece of painted ground (as the loader makes it), inside the cell
+                for (int[] p : Ground.cellPieces(s, tx - s.ox, ty - s.oy, learned)) {
+                    double dx = p[2] - p[0], dy = p[3] - p[1], len = Math.hypot(dx, dy);
+                    if (len < 0.5) continue;
+                    double ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+                    int c = Math.abs(dy) > Math.abs(dx) || (p[4] & 0x8000) != 0 ? C_SOLID : C_TOP;
+                    int lx = (tx - s.ox) * 16, ly = (ty - s.oy) * 16;
+                    for (int py = 0; py < 16; py++) {
+                        for (int px = 0; px < 16; px++) {
+                            double qx = lx + px - p[0], qy = ly + py - p[1];
+                            double along = qx * ux + qy * uy, dist = qx * nx + qy * ny;
+                            if (along >= 0 && along <= len && dist > 0.5 && dist <= 16.5) {
+                                out[(ox + px) + (oy + py) * SIZE] = dist <= 2 ? 0xF0FFFFFF : c;
+                            }
                         }
                     }
                 }

@@ -24,12 +24,6 @@ final class LoadedStage implements Stage {
     private OriginalSprite[] tilesets;
     private String name;
 
-    /** A stage with its own name (made by a tool from {@link LevelData#custom}). */
-    LoadedStage(String name, LevelData data, PixelCollisionMap collision, List<StageObject> objects, List<StagePath> scripted, List<StagePath> ground) {
-        this(data, collision, objects, scripted, ground);
-        this.name = name;
-    }
-
     LoadedStage(LevelData data, PixelCollisionMap collision, List<StageObject> objects, List<StagePath> scripted, List<StagePath> ground) {
         this.ground = Collections.unmodifiableList(ground);
         this.data = data;
@@ -50,6 +44,9 @@ final class LoadedStage implements Stage {
 
     @Override
     public synchronized String name() {
+        if (name == null && data.name != null) {
+            name = data.name;
+        }
         if (name == null) {
             // Zone (tileset) name and act number as the stage select shows them: "Chun-Nan ACT 1".
             int act = 0;

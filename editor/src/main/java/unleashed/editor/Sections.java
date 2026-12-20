@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import unleashed.advance.stage.CollisionMap;
 import unleashed.advance.stage.Stage;
-import unleashed.advance.stage.StageObject.Kind;
 
 /**
  * Joining sections: a new section goes right before or after a neighbour, the sections beyond
@@ -55,17 +54,11 @@ public final class Sections {
         Section s;
         int nbFloor = floorY(doc, nb, after);
         if (mode == Mode.COPY) {
-            s = nb.copy("SECTION " + n);
-            int id = doc.nextId();
+            s = nb.copy(doc.newSectionId(), "SECTION " + n);
             List<DocObject> keep = new ArrayList<DocObject>();
-            for (DocObject o : s.objects) {
-                if (o.kind == Kind.PLAYER_START || o.kind == Kind.GOAL) continue;
-                if (o.id >= 0) o.id = id++;
-                keep.add(o);
-            }
+            for (DocObject o : s.objects) if (!o.isStart() && !o.isGoal()) keep.add(o);
             s.objects.clear();
             s.objects.addAll(keep);
-            for (DocPath p : s.paths) p.id = id++;
             int own = floorY(doc, s, !after);
             Plan p = new Plan(s, nb, after);
             if (nbFloor >= 0 && own >= 0) {
@@ -78,7 +71,7 @@ public final class Sections {
             }
             return p;
         }
-        s = new Section("SECTION " + n, Math.max(1, cols), nb.rows);
+        s = new Section(doc.newSectionId(), "SECTION " + n, Math.max(1, cols), nb.rows);
         s.oy = nb.oy;
         if (mode == Mode.RUNWAY && nbFloor >= 0) {
             int edge = after ? nb.cols - 1 : 0;
@@ -107,13 +100,12 @@ public final class Sections {
     public static int floorY(StageDoc doc, Section s, boolean rightEdge) {
         StageDoc one = new StageDoc();
         one.name = "probe";
-        one.sourceLevel = doc.sourceLevel;
         one.tileset = doc.tileset;
         one.bgCols = 1;
         one.bgRows = 1;
         one.bgTiles = new int[] {-1};
         one.bgFlips = new int[] {0};
-        Section c = s.copy(s.name);
+        Section c = s.copy(s.id, s.name);
         c.ox = 0;
         c.oy = 0;
         one.sections.add(c);
@@ -130,7 +122,7 @@ public final class Sections {
         if (floors.isEmpty()) return -1;
         int target = -1;
         for (DocObject o : s.objects) {
-            if ((o.kind == Kind.GOAL || o.kind == Kind.PLAYER_START) && Math.abs(o.x - x) < 480) target = o.y;
+            if ((o.isGoal() || o.isStart()) && Math.abs(o.x - x) < 480) target = o.isGoal() ? o.y + o.param(1, 0) : o.y;
         }
         if (target >= 0) {
             int best = floors.get(0);

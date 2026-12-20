@@ -1,93 +1,97 @@
 package unleashed.editor;
 
-import unleashed.advance.stage.CollisionMap;
-
 /**
- * Collision shapes of a cell (16 x 16 px). 0 to 2 are the original's tile codes; 3 takes the
- * ground the tile has in the original stages ({@link TileShapes}); the others are drawn shapes
- * of our own (hand-written, not game data). All non-original shapes are made into collision
- * pixels by the stage builder ({@link DocBuilder}).
+ * Collision shapes of a cell (16 x 16 px). 0 to 2 are the stage description's collision codes
+ * (the original's); the others are the editor's painted ground, which it saves as codes plus
+ * ground paths ({@link Ground}): the tile's own ground as the original stages have it, a one-way
+ * floor, and slopes (our own hand-written shapes, not game data).
  */
 public final class Shapes {
     private Shapes() {}
 
     public static final int EMPTY = 0;
-    /** Solid on both layers (original code 1). */
+    /** Solid on both layers (code 1). */
     public static final int SOLID = 1;
-    /** Solid with a deadly floor on top: spike pits (original code 2; the player dies on touch). */
+    /** Solid, kills on touch: spike pits (code 2). */
     public static final int DEADLY = 2;
-    /** The tile's own ground, learned from the original stages (slopes, loop pieces, thin floors). */
-    public static final int TILE = 3;
-    /** A one-way floor: the whole cell, landed on from above only. */
-    public static final int PLATFORM = 4;
-    /** 45 degree slope rising to the right (solid below the diagonal). */
-    public static final int SLOPE_UP = 5;
+    /** The tile's own ground (path pieces) as the original stages have it ({@link TileShapes}). */
+    public static final int TILE = 16;
+    /** A one-way floor along the cell's top. */
+    public static final int PLATFORM = 17;
+    /** 45 degree slope rising to the right. */
+    public static final int SLOPE_UP = 18;
     /** 45 degree slope falling to the right. */
-    public static final int SLOPE_DOWN = 6;
-    /** 22.5 degree slope rising to the right, lower half (bottom 0 to 8 px). */
-    public static final int SLOPE_UP_LOW = 7;
-    /** 22.5 degree slope rising to the right, upper half (8 to 16 px). */
-    public static final int SLOPE_UP_HIGH = 8;
-    /** 22.5 degree slope falling to the right, upper half (16 to 8 px). */
-    public static final int SLOPE_DOWN_HIGH = 9;
-    /** 22.5 degree slope falling to the right, lower half (8 to 0 px). */
-    public static final int SLOPE_DOWN_LOW = 10;
-    /** Solid on layer 0 only (the rising side of a loop). */
-    public static final int SOLID_L0 = 11;
-    /** Solid on layer 1 only (the falling side of a loop). */
-    public static final int SOLID_L1 = 12;
-    public static final int COUNT = 13;
+    public static final int SLOPE_DOWN = 19;
+    /** 22.5 degree slope rising to the right, lower half (0 to 8 px) and upper half (8 to 16 px). */
+    public static final int SLOPE_UP_LOW = 20, SLOPE_UP_HIGH = 21;
+    /** 22.5 degree slope falling to the right, upper half (16 to 8 px) and lower half (8 to 0 px). */
+    public static final int SLOPE_DOWN_HIGH = 22, SLOPE_DOWN_LOW = 23;
 
-    public static final String[] NAMES = {
-        "EMPTY", "SOLID", "DEADLY", "TILE", "PLATFORM", "SLOPE UP", "SLOPE DOWN", "SLOPE UP LOW", "SLOPE UP HIGH",
-        "SLOPE DOWN HIGH", "SLOPE DOWN LOW", "SOLID L0", "SOLID L1",
-    };
+    /** The shapes, in palette order. */
+    public static final int[] LIST = {EMPTY, SOLID, DEADLY, TILE, PLATFORM, SLOPE_UP, SLOPE_DOWN, SLOPE_UP_LOW, SLOPE_UP_HIGH, SLOPE_DOWN_HIGH, SLOPE_DOWN_LOW};
 
-    /** The original tile code a shape becomes in the level grid (0 when the builder draws it itself). */
-    public static int originalCode(int shape) {
+    public static String name(int shape) {
+        switch (shape) {
+            case EMPTY: return "EMPTY";
+            case SOLID: return "SOLID";
+            case DEADLY: return "DEADLY";
+            case TILE: return "TILE";
+            case PLATFORM: return "PLATFORM";
+            case SLOPE_UP: return "SLOPE UP";
+            case SLOPE_DOWN: return "SLOPE DOWN";
+            case SLOPE_UP_LOW: return "SLOPE UP LOW";
+            case SLOPE_UP_HIGH: return "SLOPE UP HIGH";
+            case SLOPE_DOWN_HIGH: return "SLOPE DOWN HIGH";
+            case SLOPE_DOWN_LOW: return "SLOPE DOWN LOW";
+            default: return "CODE " + shape;
+        }
+    }
+
+    /** The collision code a shape is saved as (painted ground is code 0 plus a path). */
+    public static int code(int shape) {
         return shape == SOLID ? 1 : shape == DEADLY ? 2 : 0;
     }
 
-    /** True for shapes the builder draws pixel by pixel (not an original code). */
-    public static boolean drawn(int shape) {
-        return shape >= TILE && shape < COUNT;
-    }
-
-    /** Height of the ground (solid pixels from the bottom) at column px 0..15 for the slope shapes, else -1. */
-    static int slopeHeight(int shape, int px) {
-        switch (shape) {
-            case SLOPE_UP: return px + 1;
-            case SLOPE_DOWN: return 16 - px;
-            case SLOPE_UP_LOW: return (px + 2) / 2;
-            case SLOPE_UP_HIGH: return 8 + (px + 2) / 2;
-            case SLOPE_DOWN_HIGH: return 16 - px / 2;
-            case SLOPE_DOWN_LOW: return 8 - px / 2;
-            default: return -1;
-        }
+    /** A shape painted as ground paths. */
+    public static boolean painted(int shape) {
+        return shape >= TILE && shape <= SLOPE_DOWN_LOW;
     }
 
     /**
-     * The value of pixel (px, py) inside a cell (0..15) on {@code layer} for the drawn shapes other
-     * than TILE (EMPTY, SOLID or TOP_ONLY). Flips mirror it (bit 0 x, bit 1 y).
+     * The ground line of a drawn shape in cell pixels {x0, y0, x1, y1}, left to right, on the last
+     * empty row above the surface (as path points are); null for the others.
      */
-    public static int pixel(int shape, int px, int py, int layer, int flip) {
-        if ((flip & 1) != 0) px = 15 - px;
-        if ((flip & 2) != 0) py = 15 - py;
+    static int[] line(int shape) {
         switch (shape) {
-            case SOLID:
-            case DEADLY:
-                return CollisionMap.SOLID;
-            case PLATFORM:
-                return CollisionMap.TOP_ONLY;
-            case SOLID_L0:
-                return layer == 0 ? CollisionMap.SOLID : CollisionMap.EMPTY;
-            case SOLID_L1:
-                return layer == 1 ? CollisionMap.SOLID : CollisionMap.EMPTY;
-            default: {
-                int h = slopeHeight(shape, px);
-                if (h < 0) return CollisionMap.EMPTY;
-                return py >= 16 - h ? CollisionMap.SOLID : CollisionMap.EMPTY;
+            case PLATFORM: return new int[] {0, -1, 16, -1};
+            case SLOPE_UP: return new int[] {0, 15, 16, -1};
+            case SLOPE_DOWN: return new int[] {0, -1, 16, 15};
+            case SLOPE_UP_LOW: return new int[] {0, 15, 16, 7};
+            case SLOPE_UP_HIGH: return new int[] {0, 7, 16, -1};
+            case SLOPE_DOWN_HIGH: return new int[] {0, -1, 16, 7};
+            case SLOPE_DOWN_LOW: return new int[] {0, 7, 16, 15};
+            default: return null;
+        }
+    }
+
+    /** A 16 x 16 ARGB picture of a shape for the palettes (the overlay's colours). */
+    public static int[] picture(int shape) {
+        int[] px = new int[256];
+        int[] l = line(shape);
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                int c = 0;
+                if (shape == SOLID) c = ChunkRenderer.C_SOLID | 0xFF000000;
+                else if (shape == DEADLY) c = ChunkRenderer.C_DEADLY | 0xFF000000;
+                else if (shape == TILE) c = (x + y) % 4 == 0 ? 0xFF30E0FF : 0;
+                else if (l != null) {
+                    double dx = l[2] - l[0], dy = l[3] - l[1], len = Math.hypot(dx, dy);
+                    double dist = ((x - l[0]) * -dy / len) + ((y - l[1]) * dx / len);
+                    if (dist > 0.5) c = dist <= 2 ? 0xFFFFFFFF : 0xFFF8E030;
+                }
+                px[x + y * 16] = c;
             }
         }
+        return px;
     }
 }

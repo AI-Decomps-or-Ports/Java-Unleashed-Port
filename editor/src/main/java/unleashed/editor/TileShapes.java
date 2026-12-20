@@ -2,31 +2,32 @@ package unleashed.editor;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import unleashed.advance.stage.CollisionMap;
 import unleashed.advance.stage.LevelData;
-import unleashed.advance.stage.Stage;
-import unleashed.advance.stage.StageLoader;
 
 /**
  * The ground each stage tile has in the original stages, so painting a tile also paints its
- * ground: for every tile id of a tileset, the 16 x 16 collision pixels (both layers) found under
- * it most often in the original day stages of that tileset (tile codes and path bands alike), and
- * the original tile code it carries most often. Worked out at run time from the player's game
- * files (nothing is stored); the same files always give the same shapes.
+ * ground. In the original most walkable surfaces (slopes, thin floors, loops) are path lines, not
+ * tiles; so for every tile id of a tileset this finds the pieces of ground path that cross it most
+ * often in the original day stages of that tileset, and the collision code it carries most often.
+ * Worked out at run time from the player's game files (nothing is stored); the same files always
+ * give the same result.
+ *
+ * <p>A piece is {x0, y0, x1, y1, segFlags} in cell pixels (y on the path's "last empty row above
+ * the surface", so -1 to 15), turned so the solid side is on the right of travel (a floor runs
+ * left to right), which lets pieces from different places join into one path.
  */
 public final class TileShapes {
     /** Day stages per tileset (Chun-Nan, Apotos, Spagonia). */
     static final int[][] SOURCES = {{0}, {2, 3}, {5}};
     private static final Map<Integer, TileShapes> CACHE = new HashMap<Integer, TileShapes>();
-    private static final Charset LATIN1 = Charset.forName("ISO-8859-1");
 
     public final int tileset;
-    /** Per tile id: 512 values (layer 0 rows, then layer 1 rows), or null if the tile is never used. */
-    private final byte[][] masks = new byte[256][];
-    /** Per tile id: how often it is used in the stage layer, and with which original code most. */
+    private final int[][][] pieces = new int[256][][];
     private final int[] uses = new int[256];
     private final int[] code = new int[256];
     private final int[] defaultShape = new int[256];
@@ -35,7 +36,6 @@ public final class TileShapes {
         this.tileset = tileset;
     }
 
-    /** The shapes of tileset 0, 1 or 2 (worked out once, then kept). */
     public static synchronized TileShapes of(int tileset) {
         TileShapes t = CACHE.get(tileset);
         if (t == null) {
@@ -50,68 +50,137 @@ public final class TileShapes {
         return t;
     }
 
+    // segment flags (docs/ADVANCE.md)
+    static final int SEG_CORKSCREW = 0x100, SEG_RAIL = 0x200, SEG_INVERTED = 0x8000;
+    static final int PATH_SKIP = 0x4000 | 0x800 | 0x2000 | 0x1000;
+
     private void learn() throws IOException {
         @SuppressWarnings("unchecked")
         Map<String, Integer>[] votes = new Map[256];
+        Map<String, int[][]> byKey = new HashMap<String, int[][]>();
         int[][] codeVotes = new int[256][4];
         for (int level : SOURCES[tileset]) {
             LevelData d = LevelData.load(level);
-            Stage s = StageLoader.load(level);
-            CollisionMap map = s.collision();
-            byte[] m = new byte[512];
-            for (int ty = 0; ty < d.heightTiles(); ty++) {
-                for (int tx = 0; tx < d.widthTiles(); tx++) {
+            int cols = d.widthTiles(), rows = d.heightTiles();
+            @SuppressWarnings("unchecked")
+            List<int[]>[] cells = new List[cols * rows];
+            for (LevelData.Path p : d.paths) addPath(p, cells, cols, rows);
+            for (int ty = 0; ty < rows; ty++) {
+                for (int tx = 0; tx < cols; tx++) {
                     int t = d.tile(1, tx, ty);
                     if (t == 255) continue;
-                    int f = d.tileFlag(1, tx, ty);
-                    if ((f & 4) != 0) continue; // rotated tiles: not learned
-                    for (int layer = 0; layer < 2; layer++) {
-                        for (int py = 0; py < 16; py++) {
-                            for (int px = 0; px < 16; px++) {
-                                int sx = (f & 1) != 0 ? 15 - px : px, sy = (f & 2) != 0 ? 15 - py : py;
-                                m[layer * 256 + py * 16 + px] = (byte) map.solid(tx * 16 + sx, ty * 16 + sy, layer);
-                            }
-                        }
-                    }
-                    if (votes[t] == null) votes[t] = new HashMap<String, Integer>();
-                    String key = new String(m, LATIN1);
-                    Integer n = votes[t].get(key);
-                    votes[t].put(key, n == null ? 1 : n + 1);
                     codeVotes[t][d.collisionCode(tx, ty) & 3]++;
                     uses[t]++;
+                    int f = d.tileFlag(1, tx, ty);
+                    if ((f & 4) != 0) continue; // rotated: not learned
+                    List<int[]> c = cells[tx + ty * cols];
+                    int[][] canon = transform(c == null ? new int[0][] : c.toArray(new int[0][]), f & 3);
+                    String key = key(canon);
+                    byKey.put(key, canon);
+                    if (votes[t] == null) votes[t] = new HashMap<String, Integer>();
+                    Integer n = votes[t].get(key);
+                    votes[t].put(key, n == null ? 1 : n + 1);
                 }
             }
         }
         for (int t = 0; t < 256; t++) {
-            if (votes[t] == null) {
-                defaultShape[t] = Shapes.EMPTY;
-                continue;
-            }
-            String best = null;
-            int bestN = -1;
-            for (Map.Entry<String, Integer> e : votes[t].entrySet()) {
-                // most votes; ties go to the smaller key so the result never depends on hash order
-                if (e.getValue() > bestN || e.getValue() == bestN && e.getKey().compareTo(best) < 0) {
-                    best = e.getKey();
-                    bestN = e.getValue();
-                }
-            }
-            masks[t] = best.getBytes(LATIN1);
             int c = 0;
             for (int k = 1; k < 4; k++) if (codeVotes[t][k] > codeVotes[t][c]) c = k;
             code[t] = c;
-            defaultShape[t] = classify(t);
+            if (votes[t] != null) {
+                String best = null;
+                int bestN = -1;
+                for (Map.Entry<String, Integer> e : votes[t].entrySet()) {
+                    if (e.getValue() > bestN || e.getValue() == bestN && e.getKey().compareTo(best) < 0) {
+                        best = e.getKey();
+                        bestN = e.getValue();
+                    }
+                }
+                pieces[t] = byKey.get(best);
+            }
+            defaultShape[t] = uses[t] == 0 ? Shapes.EMPTY : c == 2 ? Shapes.DEADLY : c == 1 ? Shapes.SOLID
+                    : pieces[t] != null && pieces[t].length > 0 ? Shapes.TILE : Shapes.EMPTY;
         }
     }
 
-    private int classify(int t) {
-        if (code[t] == 2) return Shapes.DEADLY;
-        boolean allSolid = true, allEmpty = true;
-        for (byte b : masks[t]) {
-            if (b != CollisionMap.SOLID) allSolid = false;
-            if (b != CollisionMap.EMPTY) allEmpty = false;
+    /** Cuts the ground segments of a path into the cells they cross. */
+    private static void addPath(LevelData.Path p, List<int[]>[] cells, int cols, int rows) {
+        if ((p.flags & PATH_SKIP) != 0) return;
+        int n = p.segments();
+        // handedness of the whole path, as the loader works it out per run (flat floors are solid below)
+        double vote = 0;
+        for (int s = 0; s < n; s++) {
+            int f = p.segFlags[s];
+            if ((f & SEG_RAIL) != 0 || (f & SEG_CORKSCREW) != 0 && (f & SEG_INVERTED) == 0) continue;
+            int dx = p.xs[s + 1] - p.xs[s], dy = p.ys[s + 1] - p.ys[s];
+            if (Math.abs(dx) >= Math.abs(dy) && dx != 0) vote += ((f & SEG_INVERTED) != 0 ? -1 : 1) * dx;
         }
-        return allSolid ? Shapes.SOLID : allEmpty ? Shapes.EMPTY : Shapes.TILE;
+        int hand = vote < 0 ? -1 : 1;
+        for (int s = 0; s < n; s++) {
+            int f = p.segFlags[s];
+            if ((f & SEG_RAIL) != 0 || (f & SEG_CORKSCREW) != 0 && (f & SEG_INVERTED) == 0) continue;
+            double x0 = p.xs[s], y0 = p.ys[s], x1 = p.xs[s + 1], y1 = p.ys[s + 1];
+            if (hand < 0) {
+                double tx = x0, ty = y0;
+                x0 = x1; y0 = y1; x1 = tx; y1 = ty;
+            }
+            int c0 = (int) Math.floor(Math.min(x0, x1) / 16) - 1, c1 = (int) Math.floor(Math.max(x0, x1) / 16) + 1;
+            int r0 = (int) Math.floor((Math.min(y0, y1) + 1) / 16) - 1, r1 = (int) Math.floor((Math.max(y0, y1) + 1) / 16) + 1;
+            for (int cy = Math.max(0, r0); cy <= Math.min(rows - 1, r1); cy++) {
+                for (int cx = Math.max(0, c0); cx <= Math.min(cols - 1, c1); cx++) {
+                    double[] q = clip(x0, y0, x1, y1, cx * 16, cy * 16 - 1, cx * 16 + 16, cy * 16 + 15);
+                    if (q == null || Math.hypot(q[2] - q[0], q[3] - q[1]) < 2) continue;
+                    int i = cx + cy * cols;
+                    if (cells[i] == null) cells[i] = new ArrayList<int[]>();
+                    cells[i].add(new int[] {(int) Math.round(q[0]) - cx * 16, (int) Math.round(q[1]) - cy * 16,
+                            (int) Math.round(q[2]) - cx * 16, (int) Math.round(q[3]) - cy * 16, f & 0xFF00});
+                }
+            }
+        }
+    }
+
+    /** Liang-Barsky: the part of the segment inside the box, or null. */
+    static double[] clip(double x0, double y0, double x1, double y1, double l, double t, double r, double b) {
+        double dx = x1 - x0, dy = y1 - y0, u0 = 0, u1 = 1;
+        double[] p = {-dx, dx, -dy, dy}, q = {x0 - l, r - x0, y0 - t, b - y0};
+        for (int i = 0; i < 4; i++) {
+            if (p[i] == 0) {
+                if (q[i] < 0) return null;
+            } else {
+                double u = q[i] / p[i];
+                if (p[i] < 0) u0 = Math.max(u0, u);
+                else u1 = Math.min(u1, u);
+            }
+        }
+        if (u0 > u1) return null;
+        return new double[] {x0 + u0 * dx, y0 + u0 * dy, x0 + u1 * dx, y0 + u1 * dy};
+    }
+
+    /** Pieces mirrored for a cell's flips (bit 0 x, bit 1 y); each mirror turns them round to keep the solid side right of travel. */
+    static int[][] transform(int[][] in, int flip) {
+        int[][] out = new int[in.length][];
+        for (int i = 0; i < in.length; i++) {
+            int x0 = in[i][0], y0 = in[i][1], x1 = in[i][2], y1 = in[i][3], f = in[i][4];
+            if ((flip & 1) != 0) {
+                x0 = 16 - x0;
+                x1 = 16 - x1;
+            }
+            if ((flip & 2) != 0) {
+                y0 = 14 - y0;
+                y1 = 14 - y1;
+                f ^= SEG_INVERTED;
+            }
+            boolean reverse = ((flip & 1) != 0) != ((flip & 2) != 0);
+            out[i] = reverse ? new int[] {x1, y1, x0, y0, f} : new int[] {x0, y0, x1, y1, f};
+        }
+        return out;
+    }
+
+    private static String key(int[][] ps) {
+        List<String> parts = new ArrayList<String>();
+        for (int[] p : ps) parts.add(p[0] + "," + p[1] + "," + p[2] + "," + p[3] + "," + p[4]);
+        Collections.sort(parts);
+        return parts.toString();
     }
 
     /** The shape a freshly painted tile gets (EMPTY, SOLID, DEADLY or TILE). */
@@ -119,16 +188,13 @@ public final class TileShapes {
         return tile < 0 || tile > 255 ? Shapes.EMPTY : defaultShape[tile];
     }
 
-    /** How often the tile is used in the original stages of this tileset (0: never). */
     public int uses(int tile) {
         return tile < 0 || tile > 255 ? 0 : uses[tile];
     }
 
-    /** The learned value of pixel (px, py) of a tile on a layer, with the cell's flips (bit 0 x, bit 1 y). */
-    public int pixel(int tile, int px, int py, int layer, int flip) {
-        if (tile < 0 || tile > 255 || masks[tile] == null) return CollisionMap.EMPTY;
-        if ((flip & 1) != 0) px = 15 - px;
-        if ((flip & 2) != 0) py = 15 - py;
-        return masks[tile][layer * 256 + py * 16 + px];
+    /** The tile's ground pieces for a cell with these flips (bit 0 x, bit 1 y); empty if none. */
+    public int[][] pieces(int tile, int flip) {
+        if (tile < 0 || tile > 255 || pieces[tile] == null) return new int[0][];
+        return transform(pieces[tile], flip & 3);
     }
 }
