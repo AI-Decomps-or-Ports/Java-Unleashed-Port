@@ -1,6 +1,7 @@
 package unleashed.android.launcher;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -34,7 +35,7 @@ import unleashed.editor.StageDoc;
  * The phone stage editor's screens and touch handling, rendered with Robolectric's native
  * graphics. Needs the player's game jar for the tiles and sprites (-Dunleashed.gameJar,
  * UNLEASHED_GAME_JAR or /home/claude/gamefiles/game.jar); skipped without it. Pictures (game art)
- * go to /tmp/editor (or -Deditor.shots).
+ * go to /tmp/editor2 (or -Deditor.shots).
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -63,10 +64,15 @@ public class EditorShotTest {
         @Override public void share(String name) {}
         @Override public void importFile() {}
         @Override public void vibrate() {}
+        String answer;
+        @Override public void askText(String title, String value, java.util.function.Consumer<String> done) { done.accept(answer); }
+        @Override public File editorDir() { File d = new File(System.getProperty("java.io.tmpdir"), "editor-shot-home"); d.mkdirs(); return d; }
+        boolean first;
+        @Override public boolean firstRun() { return first; }
     }
 
     static File dir() {
-        File d = new File(System.getProperty("editor.shots", "/tmp/editor"));
+        File d = new File(System.getProperty("editor.shots", "/tmp/editor2"));
         d.mkdirs();
         return d;
     }
@@ -86,12 +92,168 @@ public class EditorShotTest {
     }
 
     EditorView view(StageDoc doc) {
-        EditorView v = new EditorView(RuntimeEnvironment.getApplication(), new FakeHost(), doc);
-        layout(v, W, H);
+        return view(doc, W, H, new FakeHost());
+    }
+
+    EditorView view(StageDoc doc, int w, int h, FakeHost host) {
+        EditorView v = new EditorView(RuntimeEnvironment.getApplication(), host, doc);
+        layout(v, w, h);
         // one frame so the Ui knows its scale and widgets
-        v.draw(new Canvas(Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)));
+        v.draw(new Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)));
         v.fit();
         return v;
+    }
+
+    static void key(EditorView v, int code) {
+        v.onKeyDown(code, new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code));
+        v.onKeyUp(code, new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code));
+    }
+
+    static Palettes.ObjectEntry entry(String name) {
+        for (Palettes.ObjectEntry e : Palettes.objects()) if (e.name.equals(name)) return e;
+        throw new AssertionError(name);
+    }
+
+    /** Every new screen at the S24 FE's shape (2340 x 1080) and the Retroid's (1920 x 1080). */
+    @Test
+    public void polishScreens() throws Exception {
+        Assume.assumeTrue("game jar not available", haveJar);
+        for (int[] size : new int[][] {{2340, 1080}, {1920, 1080}}) {
+            String tag = size[0] + "x" + size[1];
+            FakeHost host = new FakeHost();
+            host.first = true;
+            EditorView v = view(StageDoc.fromOriginal(0), size[0], size[1], host);
+            assertEquals("first run: the help", EditorView.M_HELP, v.modal);
+            shot(v, "phone-" + tag + "-01-first-run-help");
+            v.back();
+            assertEquals(EditorView.M_NONE, v.modal);
+            // enemies in the tray, what they do on the stage
+            v.tab = EditorView.TAB_OBJECTS;
+            v.setTool(EditorView.T_OBJECT);
+            v.objectGroup = Palettes.Category.ENEMIES.ordinal();
+            assertEquals(5, v.shownObjects().size());
+            for (Section s : v.editor.doc().sections) for (DocObject o : s.objects) if (o.type() == Kind.ENEMY && v.editor.selectedObject == null) {
+                v.editor.selectedObject = o;
+                v.zoom = 4;
+                v.centreOn(s.px() + o.x, s.py() + o.y - 20);
+            }
+            v.objectBrush = v.shownObjects().get(0);
+            shot(v, "phone-" + tag + "-02-enemies");
+            v.editor.selectedObject = null;
+            // spring arcs and a search
+            v.objectGroup = -1;
+            v.objectQuery = "spring";
+            assertTrue(v.shownObjects().size() >= 8);
+            for (Section s : v.editor.doc().sections) for (DocObject o : s.objects) if (o.type() == Kind.SPRING && o.param(1, 0) == 18) {
+                v.zoom = 3;
+                v.centreOn(s.px() + o.x, s.py() + o.y - 100);
+            }
+            shot(v, "phone-" + tag + "-03-spring-arcs-find");
+            v.objectQuery = "";
+            // a runway; rings drawn with a drag (an arc)
+            Section run = v.editor.addSection(0, true, Sections.Mode.RUNWAY, 80);
+            int floor = Sections.floorY(v.editor.doc(), run, false);
+            v.zoom = 3;
+            v.centreOn(run.px() + 200, run.py() + floor - 60);
+            v.setTool(EditorView.T_RINGS);
+            v.ringShape = unleashed.editor.RingTool.Shape.ARC;
+            float[] a = at(v, run.px() + 80, run.py() + floor - 24), b = at(v, run.px() + 320, run.py() + floor - 24);
+            touch(v, MotionEvent.ACTION_DOWN, a[0], a[1]);
+            for (int i = 1; i <= 6; i++) touch(v, MotionEvent.ACTION_MOVE, a[0] + (b[0] - a[0]) * i / 6, a[1]);
+            shot(v, "phone-" + tag + "-04-ring-arc-drag");
+            touch(v, MotionEvent.ACTION_UP, b[0], b[1]);
+            int rings = 0;
+            for (DocObject o : run.objects) if (o.kind == 6) rings++;
+            assertTrue("rings placed: " + rings, rings >= 8);
+            // a slope line, then its points
+            v.setTool(EditorView.T_LINE);
+            float[] c = at(v, run.px() + 400, run.py() + floor - 1), d = at(v, run.px() + 560, run.py() + floor - 64);
+            touch(v, MotionEvent.ACTION_DOWN, c[0], c[1]);
+            for (int i = 1; i <= 6; i++) touch(v, MotionEvent.ACTION_MOVE, c[0] + (d[0] - c[0]) * i / 6, c[1] + (d[1] - c[1]) * i / 6);
+            touch(v, MotionEvent.ACTION_UP, d[0], d[1]);
+            assertEquals(1, run.paths.size());
+            v.setTool(EditorView.T_POINTS);
+            v.pickedVertex = v.editor.pathAt(run.px() + run.paths.get(0).xs[1], run.py() + run.paths.get(0).ys[1], 2);
+            v.centreOn(run.px() + 480, run.py() + floor - 40);
+            shot(v, "phone-" + tag + "-05-line-points");
+            // stamps
+            v.tab = EditorView.TAB_STAMPS;
+            v.setTool(EditorView.T_STAMP);
+            v.stampBrush = v.stamps.get(0);
+            float[] e = at(v, run.px() + 900, run.py() + floor);
+            touch(v, MotionEvent.ACTION_DOWN, e[0], e[1]);
+            touch(v, MotionEvent.ACTION_UP, e[0], e[1]);
+            v.editor.clearSelection();
+            v.zoom = 2;
+            v.centreOn(run.px() + 900, run.py() + floor - 80);
+            shot(v, "phone-" + tag + "-06-stamps");
+            // several objects picked: the bar lines them up
+            v.setTool(EditorView.T_SELECT);
+            for (DocObject o : run.objects) if (o.kind == 6 && v.editor.picked.size() < 4) v.editor.picked.add(o);
+            v.zoom = 3;
+            v.centreOn(run.px() + 200, run.py() + floor - 60);
+            shot(v, "phone-" + tag + "-07-many-objects");
+            v.editor.picked.clear();
+            // the dialogs
+            v.modal = EditorView.M_VIEW;
+            shot(v, "phone-" + tag + "-08-view");
+            v.targets = unleashed.editor.Navigator.targets(v.editor.doc(), null);
+            v.modal = EditorView.M_GO;
+            shot(v, "phone-" + tag + "-09-go-to");
+            v.modal = EditorView.M_NONE;
+            v.check();
+            assertEquals(EditorView.M_CHECK, v.modal);
+            shot(v, "phone-" + tag + "-10-check-problems");
+            v.modal = EditorView.M_PLAY;
+            shot(v, "phone-" + tag + "-11-play-from");
+            v.modal = EditorView.M_NONE;
+            // test-play with the numbers; restart; the trail after
+            v.startPlay(run.px() + 24, run.py() + floor - 30);
+            v.router.press(1, 54);
+            v.stepPlay(120);
+            shot(v, "phone-" + tag + "-12-test-play-numbers");
+            v.router.release(1);
+            v.restartPlay();
+            v.stepPlay(5);
+            assertEquals(run.px() + 24, v.session.stage().player().x(), 24);
+            v.router.press(1, 54);
+            v.stepPlay(100);
+            v.back();
+            assertNull(v.session);
+            assertTrue("trail kept", v.trail.size() > 50);
+            v.zoom = 2;
+            v.centreOn(run.px() + 200, run.py() + floor - 40);
+            shot(v, "phone-" + tag + "-13-trail");
+            // the controller cursor
+            v.setTool(EditorView.T_PAINT);
+            v.editor.brushTile = unleashed.editor.Palettes.tiles(v.editor.doc().tileset, 1).get(4).tile;
+            key(v, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertTrue(v.cursorOn);
+            key(v, android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+            key(v, android.view.KeyEvent.KEYCODE_BUTTON_A);
+            int cx = Math.floorDiv(v.cursorX, 16), cy = Math.floorDiv(v.cursorY, 16);
+            Section under = v.editor.doc().sectionAt(cx, cy);
+            assertEquals(v.editor.brushTile, under.tile(cx - under.ox, cy - under.oy));
+            key(v, android.view.KeyEvent.KEYCODE_BUTTON_R1);
+            assertEquals(EditorView.T_ERASE, v.tool);
+            shot(v, "phone-" + tag + "-14-controller-cursor");
+            // leaving with unsaved changes asks
+            v.back();
+            v.back();
+            assertEquals(EditorView.M_UNSAVED, v.modal);
+            shot(v, "phone-" + tag + "-15-unsaved");
+            v.modal = EditorView.M_NONE;
+            v.keepVersion();
+            v.versionList = v.versions().list(v.editor.doc().name);
+            assertFalse(v.versionList.isEmpty());
+            v.modal = EditorView.M_VERSIONS;
+            shot(v, "phone-" + tag + "-16-versions");
+            v.modal = EditorView.M_NONE;
+            // the Duo's second screen: the map
+            EditorDuoScreen.MapView map = new EditorDuoScreen.MapView(RuntimeEnvironment.getApplication(), v);
+            layout(map, 1240, 1080);
+            shot(map, "phone-" + tag + "-17-duo-map");
+        }
     }
 
     static void touch(EditorView v, int action, float x, float y) {

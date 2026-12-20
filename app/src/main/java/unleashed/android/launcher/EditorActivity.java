@@ -70,6 +70,31 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         setContentView(view);
         view.requestFocus();
         view.post(view::fit);
+        // a version every three minutes while something changed
+        autosaver = new Runnable() {
+            int last = -1;
+            @Override public void run() {
+                if (view.editor.version() != last && view.editor.version() != view.savedVersion) {
+                    view.keepVersion();
+                    last = view.editor.version();
+                }
+                handler.postDelayed(this, 180_000);
+            }
+        };
+        handler.postDelayed(autosaver, 180_000);
+        duo = new EditorDuoScreen(this, view);
+        duo.start();
+    }
+
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable autosaver;
+    private EditorDuoScreen duo;
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (autosaver != null) handler.removeCallbacks(autosaver);
+        if (duo != null) duo.stop();
     }
 
     static File stagesDir(Context c) {
@@ -111,6 +136,7 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         super.onPause();
         // keep the work: an autosave next to the named files
         if (view != null && view.editor.version() != view.savedVersion) {
+            view.keepVersion();
             save(view.editor.doc(), view.fileName != null ? view.fileName : "autosave.stage.json");
         }
     }
@@ -204,6 +230,36 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         } catch (Exception e) {
             view.toast("NOT A STAGE FILE: " + e.getMessage());
         }
+    }
+
+    @Override
+    public void askText(String title, String value, java.util.function.Consumer<String> done) {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setSingleLine(true);
+        in.setText(value);
+        in.setSelection(in.getText().length());
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(in)
+                .setPositiveButton("OK", (d, w) -> done.accept(in.getText().toString()))
+                .setNegativeButton("CANCEL", (d, w) -> done.accept(null))
+                .setOnCancelListener(d -> done.accept(null))
+                .show();
+    }
+
+    @Override
+    public File editorDir() {
+        File d = new File(getFilesDir(), "editor");
+        d.mkdirs();
+        return d;
+    }
+
+    @Override
+    public boolean firstRun() {
+        android.content.SharedPreferences p = getSharedPreferences("editor", MODE_PRIVATE);
+        boolean first = !p.getBoolean("helpSeen", false);
+        if (first) p.edit().putBoolean("helpSeen", true).apply();
+        return first;
     }
 
     /** A short tick (no vibrate permission: the view's haptic feedback), unless VIBRATE is off in the options. */
