@@ -436,4 +436,69 @@ public class EditorToolsTest {
         assertNotNull(sp);
         assertEquals(300, sp.x, 8);
     }
+
+    // ------------------------------------------------------------------ safety, navigation, test-play
+
+    @Test
+    public void versionsKeepTwentyAndRestore() throws Exception {
+        Assume.assumeTrue(haveJar);
+        java.io.File dir = java.nio.file.Files.createTempDirectory("versions").toFile();
+        Versions v = new Versions(dir);
+        Editor e = flat(30);
+        for (int i = 0; i < 25; i++) {
+            e.doc().name = "STAGE " + i;
+            v.save("my-stage.stage.json", e.doc());
+        }
+        List<Versions.Version> list = v.list("my-stage.stage.json");
+        assertEquals(Versions.KEEP, list.size());
+        assertEquals("STAGE 24", Versions.restore(list.get(0)).name);
+        assertEquals("STAGE 5", Versions.restore(list.get(list.size() - 1)).name);
+        StageDoc copy = Versions.duplicate(e.doc());
+        assertEquals("STAGE 24 copy", copy.name);
+        assertEquals(e.doc().sections.size(), copy.sections.size());
+        java.io.File recent = new java.io.File(dir, "recent.txt");
+        for (int i = 0; i < 12; i++) Versions.addRecent(recent, "/stages/s" + i + ".stage.json");
+        Versions.addRecent(recent, "/stages/s3.stage.json");
+        List<String> r = Versions.recent(recent);
+        assertEquals(Versions.RECENT, r.size());
+        assertEquals("/stages/s3.stage.json", r.get(0));
+    }
+
+    @Test
+    public void navigatorAndMinimap() {
+        Assume.assumeTrue(haveJar);
+        StageDoc d = StageDoc.fromOriginal(0);
+        List<Navigator.Target> ts = Navigator.targets(d, Validator.quick(d));
+        assertNotNull(Navigator.first(ts, Navigator.Kind.START));
+        assertNotNull(Navigator.first(ts, Navigator.Kind.GOAL));
+        Navigator.Target c1 = Navigator.next(ts, Navigator.Kind.CHECKPOINT, -1);
+        Navigator.Target c2 = Navigator.next(ts, Navigator.Kind.CHECKPOINT, c1.x);
+        assertTrue(c2.x > c1.x);
+        Minimap m = Minimap.of(d);
+        assertEquals(d.widthTiles(), m.width);
+        int coloured = 0;
+        for (int p : m.px) if (p != Minimap.SKY && p != Minimap.OUTSIDE) coloured++;
+        assertTrue(coloured > m.px.length / 10);
+    }
+
+    @Test
+    public void testPlayRunTrailRestartAndRespawn() throws Exception {
+        Assume.assumeTrue(haveJar);
+        Editor e = pit(80, 50, 79); // a pit to the stage's right end: falling in kills
+        TestPlay.Run run = new TestPlay.Run(e.doc(), 100, FLOOR, false);
+        run.session.keyEvent(54, true); // hold right
+        for (int i = 0; i < 900 && run.deaths == 0; i++) assertTrue(run.tick());
+        assertTrue("fell into the pit", run.deaths >= 1);
+        assertTrue(run.trail.size() > 50);
+        for (int i = 0; i < 400; i++) run.tick();
+        assertTrue("came back and goes on", run.session.status() == unleashed.port.Gameplay.RUNNING);
+        run.session.keyEvent(54, false);
+        run.restart();
+        for (int i = 0; i < 10; i++) run.tick();
+        assertEquals(100, run.session.stage().player().x(), 24);
+        assertEquals(4, run.overlay().length);
+        assertTrue(run.overlay()[0].startsWith("SPEED"));
+        int[] cp = TestPlay.checkpointFoot(StageDoc.fromOriginal(0), 0);
+        assertNotNull(cp);
+    }
 }
