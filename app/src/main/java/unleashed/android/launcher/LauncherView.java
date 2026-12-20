@@ -573,7 +573,10 @@ final class LauncherView extends View {
             launcher.edit().putBoolean("music", !music).commit();
             actions.musicChanged();
         }
-        if (softKeys(null, "BACK") == 2) screen = S_HOME;
+        // Gameplay switch (docs/ADVANCE.md) on the left soft key: Advance / Classic
+        int sk = softKeys(unleashed.android.GameplaySettings.label(getContext()), "BACK");
+        if (sk == 1) toast(unleashed.android.GameplaySettings.toggle(getContext()) ? "DAY STAGES: ADVANCE ENGINE" : "CLASSIC: THE ORIGINAL GAME");
+        if (sk == 2) screen = S_HOME;
     }
 
     /** The game width that fills this phone at 220 lines high (even, between 176 and 528). */

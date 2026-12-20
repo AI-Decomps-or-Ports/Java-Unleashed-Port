@@ -46,6 +46,8 @@ public final class AndroidHost implements Host {
         ExtrasSettings extras = ExtrasSettings.load(activity);
         extras.apply();
         this.sfx = SfxPlayer.startIfWanted(activity, extras);
+        // Gameplay switch (docs/ADVANCE.md): Advance (default) or Classic
+        GameplaySettings.load(activity).apply();
     }
 
     /** The system recreated the game screen: frames and exit go to the new one. */

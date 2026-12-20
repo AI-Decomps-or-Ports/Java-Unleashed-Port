@@ -60,6 +60,7 @@ android {
 dependencies {
     if (withGame) {
         implementation project(':game') // brings :shim
+        implementation project(':advance') // Advance mode (docs/ADVANCE.md); found by name by unleashed.port.Gameplay
     } else {
         implementation project(':shim')
     }
