@@ -1,0 +1,155 @@
+# Extras
+
+Optional additions to the game, chosen from what players say they want from Sonic Unleashed and from
+fan ports of other Java/mobile Sonic games. They live on the launcher's **EXTRAS** screen (main menu:
+PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS). **Every extra is off by default**, and with all of them off
+the game plays exactly as without them. The game's hooks are listed in `docs/GAME-CHANGES.md` ("Extras").
+
+## Why these
+
+- **Pocket Gamer's review** of this Java game praises the speed, the Time Attack mode with its
+  fastest-time leaderboard, and the secret areas and alternate routes. It criticizes the Werehog
+  stages: lumbering, mashing 5 for combos, and arenas that lock the screen until a number of spawning
+  enemies are beaten; the reviewer felt the Werehog sections weren't needed.
+- Across Sonic Unleashed in general, the most common fan wish is to play the day stages without the
+  Werehog.
+- The owner noticed there are **no sound effects** and expected a **boost sprite**. The original has
+  only music and jingles (10 MIDI files) and draws a lightning streak while boosting. Its code still
+  has empty sound calls (`playGameSound(1, -1, false)`) at the jump, the spring, hits and deaths,
+  probably where another version played effects.
+- Fan ports of similar games (for example "Sonic Jump Anniversary") add a soundtrack/sound test menu,
+  more settings and modern Android support.
+
+So: skip the night stages, make every stage reachable, add sounds and a better boost look, and build
+on Time Attack (best time, ghost).
+
+## The extras
+
+Settings: SharedPreferences file `extras` (`unleashed.android.ExtrasSettings`), handed to the game in
+`unleashed.port.Extras` by `AndroidHost` before the game starts (the game screen is its own process
+and reads the file when it opens, so the launcher writes with `commit()`). Desktop runner: the system
+property `unleashed.extras` (`skipNight,unlockAll,sfx,aura,quickRestart,bestTime,ghost,logSfx`) or the
+script command `<t> extras <names>`.
+
+| Extra (screen row) | Key, default | `Extras` field |
+| --- | --- | --- |
+| NIGHT STAGES: PLAY / SKIP | `skip_night` false | `skipNightStages` |
+| ALL STAGES: OFF / OPEN | `unlock_all` false | `unlockAllStages` |
+| SOUND EFFECTS: OFF / ON | `sfx` false | `soundEffects` |
+| EFFECTS VOLUME | `sfx_volume` 70 (0-100, steps of 10) | (SfxPlayer) |
+| MUSIC VOLUME | `music_volume` 100 | `musicVolume` |
+| MENU MUSIC | `launcher_track` 0 (0, 7, 6, 5, 8, 4, 9) | (launcher) |
+| BOOST AURA | `aura` false | `boostAura` |
+| QUICK RESTART | `quick_restart` false | `quickRestart` |
+| BEST TIME | `best_time` false | `bestTimeBanner` |
+| GHOST RUN | `ghost` false | `ghostRun` |
+| SOUND TEST (left soft key) | | |
+
+### Night stages: skip
+
+Story mode jumps over the two Werehog stages (Chun-Nan act 2 and Spagonia act 2, `stageTypeFlags` bit
+256). When a night stage's intro is about to open, the stage counts as cleared: its emerald is given
+(stage 1's emerald also opens Time Attack), the next stage is unlocked, and the next day stage's intro
+opens instead. This covers every way into a stage: New Game, the route after the results or the
+emerald screen, and Continue. In the stage lists (Continue and Time Attack) the Werehog stages are
+greyed out with the game's own disabled look and the cursor skips them.
+
+**Save compatibility:** the save only ever holds what clearing the night stage would have written
+(`levelIndex`, `highestUnlockedLevel`, emerald bits), so with the option off again the save is an
+ordinary one in which the night stages were cleared; they can be replayed from Continue.
+
+Order with the option on (unit-tested): 0 Chun-Nan 1, 2 Apotos 1, 3 Apotos 2, 4 Apotos boss,
+5 Spagonia 1, 7 Spagonia boss.
+
+### All stages
+
+The effect of debug code 77# (every stage and emerald), without writing it into the save: the menus
+read the last stage and all emeralds instead of the real progress, so Continue lists every stage and
+Time Attack is open with every stage. Playing a stage past the real progress doesn't record it.
+Switching the option off gives the real progress back. On a profile that never started a game, Continue
+appears at once (pointing at the first stage, as New Game would).
+
+### Sound effects
+
+The port's own chip-style effects, synthesized when the game screen opens (`unleashed.port.ChipSfx`:
+square, triangle and noise oscillators with pitch sweeps, vibrato and fades, 22,050 Hz 16-bit mono). No
+audio file from any game. They are written as small WAVs to the cache and played with `SoundPool`
+(`SfxPlayer`), at 80% of the effects volume so they sit under the music. Silent when the player answered
+no to the game's "do you want sound?".
+
+| Effect | When (ExtrasHooks.detectEvents, after each update) |
+| --- | --- |
+| jump | the player becomes airborne with the jump-held bit (a jump, not a fall) |
+| ring | the ring count goes up |
+| ring loss | hurt while holding rings (the rings scatter) |
+| hurt | hurt with no rings (shield used) |
+| death | the death state starts |
+| boost | the boost starts (the same test as the original's lightning streak) |
+| spring | a launcher fires (spring, dash panel...): hook next to the original's empty sound call |
+| homing | a homing attack starts |
+| homing hit | a homing attack ends in a bounce up |
+| enemy | the stage's enemy counter goes up |
+| item | the stage's item counter goes up (item boxes, shield, 1-up...) |
+| spin dash | the spin dash charge is released |
+
+### Music volume and the sound test
+
+MUSIC VOLUME scales the game's music on top of the game's own volume (`MidiSoundPlayer`) and the
+launcher music. SOUND TEST plays the game's 10 sounds from the player's own game file with the
+launcher's MIDI playback (`LauncherMusic`); MENU MUSIC picks which one plays in the launcher.
+
+| # | Name | What plays it in the game code |
+| --- | --- | --- |
+| 01 | TITLE | title screen and menus (`SOUND_TITLE_MUSIC`) |
+| 02 | MENU OK | menu confirmation (`SOUND_MENU_CONFIRM`) |
+| 03 | LEVEL CLEAR | stage results (`SOUND_LEVEL_CLEAR`) |
+| 04 | LEVEL FAILED | stage failed (`SOUND_LEVEL_FAILED`) |
+| 05 | BOSS | Apotos boss (`MUSIC_BOSS_TILESET1`), and big enemies (Actor, patrolling enemy with `params[21]`) |
+| 06 | SPAGONIA | Spagonia act 1 (`MUSIC_TILESET2`) |
+| 07 | APOTOS | Apotos acts 1 and 2 (`MUSIC_TILESET1`) |
+| 08 | CHUN-NAN | Chun-Nan act 1 (`MUSIC_TILESET0`) |
+| 09 | NIGHT STAGES | the Werehog stages (`MUSIC_WEREHOG`) |
+| 10 | FINAL BOSS | Spagonia boss, the last stage (`MUSIC_BOSS_TILESET2`) |
+
+Zone names are the stage selection's (zone 1 Chun-Nan, 2 Apotos, 3 Spagonia).
+
+### Boost aura
+
+While the original draws its lightning streak (boosting), Sonic gets a light blue glow around him and
+three blue after-images where he was 45, 90 and 135 ms before (fading out). Drawn behind him from his
+current sprite frame: the frame is drawn into a scratch image over two key colors to get its shape,
+then tinted and made translucent; each frame is made once and cached. The positions are the ones the
+frame is drawn with, so at 60/120 fps they are interpolated like everything else. No new art.
+
+### Quick restart
+
+Pause, Restart: the stage restarts at once instead of asking "try again?" (the same restart as
+answering yes).
+
+### Time Attack: best time and ghost run
+
+BEST TIME shows the stage's best time (the game's own records) for the first 4 seconds of a Time
+Attack run. GHOST RUN records Sonic's position and frame at every update of a Time Attack run (keyed by
+the level timer); when a run finishes faster than the stage's ghost (or there is none yet), it becomes
+the ghost, kept in the record store `xghost<stage>` (the game's own save `sn` is untouched). The next
+run shows the ghost as a pale, see-through Sonic with a thin dark edge, interpolated at 60/120 fps.
+
+## Tests
+
+- Unit tests: `game/src/test` (stage order with night stages skipped; which events make which sound),
+  `shim/src/test/.../ChipSfxTest` (every effect is audible, as long as declared, starts and ends quietly,
+  repeatable; WAV header), `app/src/test/.../ExtrasSettingsTest` (defaults off, apply, ranges, cycles).
+- Launcher shots: `app/src/test/.../ExtrasShotTest` (home with EXTRAS, the EXTRAS screen off and on,
+  16:9, the sound test) into `app/build/launcher-shots/`.
+- Desktop runner (screenshots in /tmp, never committed): all stages open with the night rows greyed;
+  choosing a night stage with skipping on opened stage 2's intro and the save held level 2, progress 2,
+  emerald bit 0; the same save without extras showed Continue and Time Attack with the night stage
+  playable; quick restart; boost aura at 60 fps; best time banner; a recorded ghost replayed in the
+  next run; sound events (ring, jump, boost, spring, item, enemy, spin dash) logged with `logSfx`.
+
+## Not done / to check on a phone
+
+- The effects' latency and mix on real hardware (SoundPool; only checked to load and play in code).
+- Hurt, ring loss, death and homing sounds were checked by unit tests of the detection, not heard in a
+  played stage.
+- The ghost was tested with a run saved from the test driver (no scripted run finishes a stage).

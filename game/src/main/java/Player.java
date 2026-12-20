@@ -3502,6 +3502,7 @@ final class Player extends Actor {
             super.sprite.setPalette(0);
          }
       if (super.params[P_HURT_COOLDOWN] % 2 == 0) {
+            ExtrasHooks.beforePlayerDrawn(this); // PORT (extras): boost aura, Time Attack ghost
             super.drawActor();
             if (hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)) {
                Player self = Actor.player;

@@ -144,7 +144,8 @@ final class MidiSoundPlayer implements SoundPlayer, MediaPlayer.OnCompletionList
         }
         try {
             mp.setLooping(loops < 0);
-            float v = vol / 100f;
+            // extras: the music volume setting scales the game's own volume
+            float v = vol / 100f * Math.max(0, Math.min(100, unleashed.port.Extras.musicVolume)) / 100f;
             mp.setVolume(v, v);
             boolean shouldPlay = want && !engine.isSuspended();
             if (shouldPlay) {

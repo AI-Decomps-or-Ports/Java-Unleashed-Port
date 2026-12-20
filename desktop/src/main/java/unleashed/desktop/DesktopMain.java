@@ -114,6 +114,9 @@ public final class DesktopMain {
                 case "shot":
                     host.saveLatest(new File(outDir, step.arg + ".png"));
                     break;
+                case "extras": // switch on extras while the game runs (unleashed.port.Extras.configure)
+                    unleashed.port.Extras.configure(step.arg);
+                    break;
                 case "pause":
                     Port.pause();
                     break;

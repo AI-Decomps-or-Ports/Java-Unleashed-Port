@@ -1552,11 +1552,12 @@ public final class Game extends GameLib implements Constants {
          }
 
          initializeMenuItems(MENU_SLOT_MAIN, mainMenuTextIds, MENU_VISIBLE_ROWS);
+         extrasUnlockAllOnMainMenu(); // PORT (extras): does nothing unless the option is on
          if (!hasSavedLevel()) {
             removeMenuItem(TEXT_CONTINUE, true);
          }
 
-         if ((unlockedRewardBits & 1) == 0) {
+         if ((extrasUnlockedRewardBits() & 1) == 0) { // PORT (extras)
             removeMenuItem(TEXT_TIME_ATTACK, true);
          }
 
@@ -1766,7 +1767,7 @@ public final class Game extends GameLib implements Constants {
          menuTransitionElapsedMs = 0L;
          selectedStageGroup = getStageGroupForLevel(levelIndex);
          savedMenuSelectionIndices[MENU_SLOT_STAGE_SELECT] = getLevelRowInSelectedGroup(levelIndex);
-         maxSelectableStageGroup = getStageGroupForLevel(highestUnlockedLevel);
+         maxSelectableStageGroup = getStageGroupForLevel(extrasHighestUnlockedLevel()); // PORT (extras)
          initializeStageSelectionMenu();
          screenDirty = true;
       }
@@ -1857,7 +1858,14 @@ public final class Game extends GameLib implements Constants {
                   return;
                }
 
-               if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_RESTART) {
+               if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_RESTART && unleashed.port.Extras.quickRestart) {
+                  // PORT (extras): quick restart, the same as answering yes to "try again?"
+                  savedPlayerState = null;
+                  levelElapsedMs = 0L;
+                  restartLevelState(RESTART_FULL);
+                  requestGameState(STATE_LEVEL);
+                  return;
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_RESTART) {
                   pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
                   prepareConfirmationDialog(TEXT_ASK_TRY_AGAIN, 0, true);
                } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_SOUND_ON || (menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_SOUND_OFF) {
@@ -1950,6 +1958,7 @@ public final class Game extends GameLib implements Constants {
             }
 
             this.updateLevelFrame();
+            ExtrasHooks.afterLevelUpdate(); // PORT (extras): sound effect events, ghost recording
          }
 
          if (phase == PHASE_DRAW) {
@@ -2342,6 +2351,7 @@ public final class Game extends GameLib implements Constants {
     */
    private void runStageIntroPhase(int phase) {
       if (phase == PHASE_ENTER) {
+         extrasSkipNightStages(); // PORT (extras): does nothing unless the option is on
          currentWrappedText = getUpperCaseText(TEXT_FIRST_STAGE_STORY + levelIndex);
          currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 10);
          fontSprites[0].measureText(currentWrappedText);
@@ -2792,7 +2802,7 @@ public final class Game extends GameLib implements Constants {
     * play, or by emeralds in time attack).
     */
    private static void initializeStageSelectionMenu() {
-      int highestLevel = highestUnlockedLevel;
+      int highestLevel = extrasHighestUnlockedLevel(); // PORT (extras): highestUnlockedLevel unless unlock-all
       if (gameState == STATE_TIME_ATTACK_SELECT) {
          initializeMenuItems(9, stageGroupTextIds[selectedStageGroup], 5);
          highestLevel = highestTimeTrialLevel;
@@ -2805,6 +2815,8 @@ public final class Game extends GameLib implements Constants {
             removeMenuItem(stageGroupTextIds[selectedStageGroup][row], true);
          }
       }
+
+      extrasGreyNightStageRows(); // PORT (extras): does nothing unless the option is on
    }
 
    /** Switches between the zone tabs with left and right, then moves the cursor within the zone. */
@@ -3289,6 +3301,10 @@ public final class Game extends GameLib implements Constants {
             GameLib.graphics.fillRect(0, viewOffsetY + viewHeight - letterboxBarHeight, viewWidth, letterboxBarHeight);
       }
 
+      if (gameState == STATE_LEVEL) {
+         ExtrasHooks.drawLevelOverlay(); // PORT (extras): Time Attack best time
+      }
+
       // Cutscene dialog box: grows out of the speaker, or Chip flies in or out first.
       if (taskDialogVisible) {
          if (taskRunning && taskDialogVisible && (taskDialogActorFrames >= 16 || dialogSpeakerSlot < 3) && !taskDialogActorLeaving) {
@@ -3749,9 +3765,9 @@ public final class Game extends GameLib implements Constants {
          menuTransitionElapsedMs = 0L;
          timeTrialMode = true;
 
-         for (int level = 0; level <= highestUnlockedLevel; level++) {
+         for (int level = 0; level <= extrasHighestUnlockedLevel(); level++) { // PORT (extras)
             if (levelRewardAnimationIds[level][0] >= 0) {
-               if ((unlockedRewardBits >> (levelRewardAnimationIds[level][0] - 17) / 2 & 1) == 0) {
+               if ((extrasUnlockedRewardBits() >> (levelRewardAnimationIds[level][0] - 17) / 2 & 1) == 0) { // PORT (extras)
                   break;
                }
 
@@ -4548,7 +4564,8 @@ public final class Game extends GameLib implements Constants {
       if (screenStepOrScrollY == 1) {
          initializeSpriteSlots();
          requiredSpriteMask = 34361835528L;
-         if (!timeTrialMode && highestUnlockedLevel < levelIndex) {
+         // PORT (extras): with unlock-all on, playing a stage beyond the real progress doesn't record it
+         if (!timeTrialMode && highestUnlockedLevel < levelIndex && !unleashed.port.Extras.unlockAllStages) {
             highestUnlockedLevel = levelIndex;
          }
 
@@ -7092,6 +7109,7 @@ public final class Game extends GameLib implements Constants {
       timeTrialFailed = false;
       resultTimeMs = levelElapsedMs;
       if (timeTrialMode) {
+         ExtrasHooks.onTimeAttackFinished(levelIndex, levelElapsedMs); // PORT (extras): the ghost run
          requestedLoadKind = LOAD_UNLOAD_LEVEL;
          deferredGameState = STATE_TIME_ATTACK_RESULT;
          requestGameState(STATE_LOADING);
@@ -7370,5 +7388,106 @@ public final class Game extends GameLib implements Constants {
             g.drawImage(wideDimImage, x0, y, 20);
          }
       }
+   }
+
+   // ---- Extras (docs/EXTRAS.md): options the port adds; each does nothing unless switched on ----
+
+   /**
+    * Extras, "skip night stages": in story mode, a Werehog stage about to start is counted as
+    * cleared (its emeralds are given, the next stage is unlocked) and the next day stage starts
+    * instead. Called when the stage intro opens. The save then holds what clearing the night stage
+    * would have written, so it stays valid with the option off again.
+    */
+   private static void extrasSkipNightStages() {
+      if (!unleashed.port.Extras.skipNightStages || timeTrialMode || levelIndex < 0) {
+         return;
+      }
+      int target = ExtrasHooks.firstDayStageFrom(levelIndex, stageTypeFlags, STAGE_FLAG_WEREHOG);
+      for (int level = levelIndex; level < target; level++) {
+         for (int i = 0; i < levelRewardAnimationIds[level].length; i++) {
+            if (levelRewardAnimationIds[level][i] > 0) {
+               unlockedRewardBits |= 1 << (levelRewardAnimationIds[level][i] - 17 >> 1);
+            }
+         }
+      }
+      if (target != levelIndex) {
+         levelIndex = target;
+         if (highestUnlockedLevel < levelIndex) {
+            highestUnlockedLevel = levelIndex;
+         }
+         // advanceStageRoute counts the zone from selectedStageGroup
+         selectedStageGroup = getStageGroupForLevel(levelIndex);
+      }
+   }
+
+   /**
+    * Extras, "skip night stages": greys out the Werehog stages in the stage lists (story and time
+    * attack), like the game's own disabled entries, and moves the cursor off them. Rows keep their
+    * places (the game only ever removes rows at the end of a zone), so rows still map to stages.
+    */
+   private static void extrasGreyNightStageRows() {
+      if (!unleashed.port.Extras.skipNightStages) {
+         return;
+      }
+      for (int item = 0; item < menuItemCount; item++) {
+         if (isWerehogStage(getLevelIndexForGroupRow(item))) {
+            menuTextIds[item] |= MENU_ITEM_DISABLED;
+         }
+      }
+      if (menuSelectionIndex >= 0 && menuSelectionIndex < menuItemCount
+         && (menuTextIds[menuSelectionIndex] & MENU_ITEM_DISABLED) == MENU_ITEM_DISABLED) {
+         for (int step = 1; step < menuItemCount; step++) {
+            int item = (menuSelectionIndex + step) % menuItemCount;
+            if ((menuTextIds[item] & MENU_ITEM_DISABLED) != MENU_ITEM_DISABLED) {
+               menuSelectionIndex = item;
+               break;
+            }
+         }
+      }
+   }
+
+   /** Extras, "unlock all stages": the last stage; otherwise highestUnlockedLevel. Only the menus read this. */
+   private static int extrasHighestUnlockedLevel() {
+      return unleashed.port.Extras.unlockAllStages ? LAST_LEVEL_INDEX : highestUnlockedLevel;
+   }
+
+   /** Extras, "unlock all stages": every emerald; otherwise unlockedRewardBits. Only the menus read this. */
+   private static int extrasUnlockedRewardBits() {
+      return unleashed.port.Extras.unlockAllStages ? 127 : unlockedRewardBits;
+   }
+
+   /**
+    * Extras, "unlock all stages": on a profile that never started a game, makes "continue" (the
+    * stage selection) available by pointing at the first stage, as "new game" would.
+    */
+   private static void extrasUnlockAllOnMainMenu() {
+      if (unleashed.port.Extras.unlockAllStages && levelIndex < 0) {
+         levelIndex = 0;
+      }
+   }
+
+   /** Extras: whether the player chose sound (the "do you want sound?" prompt, pause menu). */
+   static boolean extrasSoundEnabled() {
+      return soundEnabled;
+   }
+
+   /** Extras: the level timer (ms). */
+   static long extrasLevelTimeMs() {
+      return levelElapsedMs;
+   }
+
+   /** Extras: whether the game is in Time Attack. */
+   static boolean extrasTimeAttack() {
+      return timeTrialMode;
+   }
+
+   /** Extras: the best Time Attack time of stage {@code level} in milliseconds (0: none). */
+   static int extrasBestTime(int level) {
+      return level < 0 || level > LAST_LEVEL_INDEX ? 0 : bestLevelTimesMs[level * BEST_TIMES_PER_STAGE];
+   }
+
+   /** Extras: a time as the game's records show it. */
+   static String extrasFormatTime(long timeMs) {
+      return formatRecordTime(timeMs);
    }
 }

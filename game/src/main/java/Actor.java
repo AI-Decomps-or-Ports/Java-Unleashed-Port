@@ -1891,6 +1891,7 @@ public class Actor extends Entity {
                   this.params[7] = 0;
                   Player.excludedPathSegmentKey = -1;
                   Game.playGameSound(1, -1, false);
+                  ExtrasHooks.onLaunched(); // PORT (extras): spring sound effect
                   if (player.attachedActor != null && player.attachedActor.type == TYPE_LIFT) {
                      player.attachedActor.setAnim(2, 0);
                      player.attachedActor.state = 8;

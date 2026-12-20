@@ -10,7 +10,8 @@ import java.util.List;
 /**
  * A playtest script: lines "t key name", "t hold name secs", "t shot name" (play.sh's format),
  * plus "t pause", "t resume" and "t stop" (Port.pause / resume / stop, for testing the
- * lifecycle); '#' starts a comment.
+ * lifecycle), and "t extras names" (switch on the port's extras, see unleashed.port.Extras);
+ * '#' starts a comment.
  */
 final class Script {
     static final class Step {
@@ -48,6 +49,7 @@ final class Script {
                     case "down":
                     case "up":
                     case "shot":
+                    case "extras":
                         steps.add(new Step(t, cmd, p[2], 0));
                         break;
                     case "hold":
