@@ -172,7 +172,7 @@ public final class Sa2Export {
     }
 
     /** Original sprite kinds whose animations the SA2 build may draw instead of Advance 2's. */
-    static final int[] SPRITE_KINDS = {1, 6, 10, 12, 13, 26, 37, 38, 39};
+    static final int[] SPRITE_KINDS = {1, 4, 6, 10, 12, 13, 26, 37, 38, 39};
 
     /**
      * Every animation frame of the object sprites the stage uses (SPRITE_KINDS), for the SA2
