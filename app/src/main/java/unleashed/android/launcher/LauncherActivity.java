@@ -1,6 +1,8 @@
 package unleashed.android.launcher;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -174,6 +176,28 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
             startActivity(new Intent(this, EditorActivity.class));
         } catch (RuntimeException e) {
             view.error("COULDN'T OPEN THE EDITOR", String.valueOf(e.getMessage()));
+        }
+    }
+
+    @Override
+    public boolean openBugReport(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean copyBugReport(String report) {
+        try {
+            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+            if (clipboard == null) return false;
+            clipboard.setPrimaryClip(ClipData.newPlainText("Bug report", report));
+            return true;
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

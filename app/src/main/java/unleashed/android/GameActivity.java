@@ -142,6 +142,11 @@ public final class GameActivity extends Activity implements InputManager.InputDe
                 host.attach(this, gameView);
             }
         } catch (Throwable t) {
+            try {
+                LastCrash.record(getNoBackupFilesDir(), t);
+            } catch (Throwable ignored) {
+                // A failure to collect diagnostics must not replace the existing startup error.
+            }
             Log.e(TAG, "the game could not start", t);
             if (host != null) {
                 host.onDestroy();

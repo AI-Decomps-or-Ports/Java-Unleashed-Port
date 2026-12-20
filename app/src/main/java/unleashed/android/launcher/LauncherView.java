@@ -36,6 +36,11 @@ final class LauncherView extends View {
         /** Opens the stage editor (docs/EDITOR.md). */
         default void openEditor() {}
 
+        /** Explicit user action after previewing the diagnostic report. */
+        default boolean openBugReport(String url) { return false; }
+
+        default boolean copyBugReport(String report) { return false; }
+
         /** Launcher music should start or stop (setting changed, game data installed or removed). */
         void musicChanged();
 
@@ -51,6 +56,7 @@ final class LauncherView extends View {
     static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5;
     /** Extras (docs/EXTRAS.md): the EXTRAS screen and its sound test (LauncherExtras). */
     static final int S_EXTRAS = 6, S_SOUND_TEST = 7;
+    static final int S_BUG_REPORT = 10;
     static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2;
 
     final Ui ui;
@@ -80,6 +86,8 @@ final class LauncherView extends View {
     /** The EXTRAS screen and its sound test (docs/EXTRAS.md). */
     final LauncherExtras extras;
 
+    final LauncherBugReport bugReport;
+
     /** Gameplay footage or art for the background; null = the drawn night sky. */
     Bitmap background;
 
@@ -103,6 +111,7 @@ final class LauncherView extends View {
         setFocusableInTouchMode(true);
         blit.setFilterBitmap(false);
         extras = new LauncherExtras(this, ctx.getSharedPreferences(unleashed.android.ExtrasSettings.FILE, Context.MODE_PRIVATE));
+        bugReport = new LauncherBugReport(this);
     }
 
     void toast(String s) {
@@ -146,6 +155,7 @@ final class LauncherView extends View {
         if (modal != M_NONE) modal = M_NONE;
         else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
         else if (screen == S_EXTRAS || screen == S_SOUND_TEST) extras.back();
+        else if (screen == S_BUG_REPORT) bugReport.back();
         else if (screen == S_WORK) jobCancel = true;
         else actions.quit();
     }
@@ -188,6 +198,7 @@ final class LauncherView extends View {
             case S_CREDITS: screenCredits(); break;
             case S_EXTRAS: extras.screenExtras(); break;
             case S_SOUND_TEST: extras.screenSoundTest(); break;
+            case S_BUG_REPORT: bugReport.draw(); break;
             default: break;
         }
     }
@@ -398,6 +409,7 @@ final class LauncherView extends View {
         float iy = Math.min(cy + 80, y + 390 - 30 - 60);
         if (can && button(ui.vw / 2 - 130, iy, 260, 52, "INSTALL", true, true) || sk == 1) startInstall();
         if (sk == 2) actions.quit();
+        if (button(ui.vw / 2 - 100, 486, 200, 40, "REPORT BUG")) bugReport.enter(S_SETUP);
     }
 
     void startInstall() {
@@ -489,14 +501,15 @@ final class LauncherView extends View {
         background();
         header("MAIN MENU");
         // the menu on the right, like the game's main menu
-        float bw = 360, bh = 48, gap = 13, x = right() - bw - 20, y = 100;
-        menuArrows(x + bw / 2, y - 10, y + 6 * (bh + gap) - gap + 10);
+        float bw = 360, bh = 42, gap = 11, x = right() - bw - 20, y = 92;
+        menuArrows(x + bw / 2, y - 10, y + 7 * (bh + gap) - gap + 10);
         if (button(x, y, bw, bh, "PLAY", true, true)) actions.play();
         if (button(x, y + (bh + gap), bw, bh, "OPTIONS")) screen = S_OPTIONS;
         if (button(x, y + 2 * (bh + gap), bw, bh, "EXTRAS")) screen = S_EXTRAS;
         if (button(x, y + 3 * (bh + gap), bw, bh, "STAGE EDITOR")) actions.openEditor();
         if (button(x, y + 4 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
         if (button(x, y + 5 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
+        if (button(x, y + 6 * (bh + gap), bw, bh, "REPORT BUG")) bugReport.enter(S_HOME);
         // what's installed, on the left
         float pw = Math.min(520, x - 80);
         if (pw > 300) {
