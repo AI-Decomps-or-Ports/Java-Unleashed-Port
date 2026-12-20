@@ -34,24 +34,13 @@ android {
         buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
     }
 
-    // Two apps from the same code, installable side by side (docs/ADVANCE.md):
-    //  classic  "Sonic Unleashed": the original gameplay with the port's upgrades (Advance off by default)
-    //  advance  "Unleashed Advance": the day stages on the Advance engine by default
-    // Each can still switch gameplay on its OPTIONS screen; saves and settings are separate.
+    // One app with both movements (docs/ADVANCE.md): Classic (the original gameplay with the port's
+    // upgrades) by default, Advance switchable on the OPTIONS screen. (Until Dec 2026 this was two
+    // flavors, "Sonic Unleashed" and "Unleashed Advance"; they were merged into this one app.)
     buildFeatures { buildConfig true }
-    flavorDimensions 'gameplay'
-    productFlavors {
-        classic {
-            dimension 'gameplay'
-            resValue 'string', 'app_name', 'Sonic Unleashed'
-            buildConfigField 'boolean', 'DEFAULT_ADVANCE', 'false'
-        }
-        advance {
-            dimension 'gameplay'
-            applicationIdSuffix '.advance'
-            resValue 'string', 'app_name', 'Unleashed Advance'
-            buildConfigField 'boolean', 'DEFAULT_ADVANCE', 'true'
-        }
+    defaultConfig {
+        resValue 'string', 'app_name', 'Sonic Unleashed'
+        buildConfigField 'boolean', 'DEFAULT_ADVANCE', 'false'
     }
 
     compileOptions {

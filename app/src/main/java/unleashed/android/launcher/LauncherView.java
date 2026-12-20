@@ -640,7 +640,7 @@ final class LauncherView extends View {
         }
         // which app, version and build this is
         String line = Credits.versionLine(getContext().getString(unleashed.android.R.string.app_name), version,
-                BuildConfig.FLAVOR, BuildConfig.GIT_COMMIT);
+                null, BuildConfig.GIT_COMMIT);
         ui.text(F_BOLD, 16, hx, y + 402 - 44, rgb(K_NAVY), line, 0.5f);
         if (softKeys(null, "BACK") == 2) screen = S_HOME;
     }
