@@ -138,6 +138,22 @@ public final class DesktopMain {
                 case "shot":
                     host.saveLatest(new File(outDir, step.arg + ".png"));
                     break;
+                case "teleport": { // Classic: move the original's player (Actor.player) to x,y
+                    String[] xy = step.arg.split(",");
+                    Class<?> actor = Class.forName("Actor");
+                    java.lang.reflect.Field pf = actor.getDeclaredField("player");
+                    pf.setAccessible(true);
+                    Object pl = pf.get(null);
+                    for (String[] fv : new String[][] {{"xFixed", xy[0]}, {"yFixed", xy[1]}}) {
+                        java.lang.reflect.Field f = null;
+                        for (Class<?> c = pl.getClass(); c != null && f == null; c = c.getSuperclass()) {
+                            try { f = c.getDeclaredField(fv[0]); } catch (NoSuchFieldException e) { f = null; }
+                        }
+                        f.setAccessible(true);
+                        f.setInt(pl, Integer.parseInt(fv[1]) << 8);
+                    }
+                    break;
+                }
                 case "extras": // switch on extras while the game runs (unleashed.port.Extras.configure)
                     unleashed.port.Extras.configure(step.arg);
                     break;

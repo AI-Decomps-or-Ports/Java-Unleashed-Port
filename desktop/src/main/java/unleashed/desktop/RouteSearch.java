@@ -252,7 +252,7 @@ final class RouteSearch {
         int lives0 = c0.s.lives();
         long t0 = System.currentTimeMillis();
         Node done = null;
-        int maxX = 0;
+        int maxX = 0, oobs = 0;
         for (int it = 0; it < iters && done == null; it++) {
             // choose: weight 1 / sqrt(1 + chosen)
             double total = 0;
@@ -280,6 +280,16 @@ final class RouteSearch {
                     c.len++;
                     if (s.lives() < lives0 || s.player().isDead()) { dead = true; break; }
                     if (s.reachedGoal()) break;
+                    Player pp = s.player();
+                    if (pp.x() < 0 || pp.x() > s.stage().width() || pp.y() < -64 || pp.y() > s.stage().height() + 32) {
+                        if (oobs++ < 3) {
+                            save(new File(outDir, "oob" + oobs + ".rec"), InputRecording.of(level, inputs(c, new int[0], macro), c.len),
+                                    "left the stage at (" + pp.x() + "," + pp.y() + ") update " + c.len);
+                            System.out.println("  out of the stage at (" + pp.x() + "," + pp.y() + ") update " + c.len + ": oob" + oobs + ".rec");
+                        }
+                        dead = true;
+                        break;
+                    }
                 }
                 if (dead || c.len > maxFrames) break;
                 if (s.reachedGoal() && allCheckpoints && s.checkpointsReached() < s.checkpointCount()) break;

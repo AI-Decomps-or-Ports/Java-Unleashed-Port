@@ -55,6 +55,9 @@ final class Script {
                     case "hold":
                         steps.add(new Step(t, cmd, p[2], Double.parseDouble(p[3])));
                         break;
+                    case "teleport": // put the Classic player at x,y (desktop testing)
+                        steps.add(new Step(t, cmd, p[2], 0));
+                        break;
                     case "pause":
                     case "resume":
                     case "stop":

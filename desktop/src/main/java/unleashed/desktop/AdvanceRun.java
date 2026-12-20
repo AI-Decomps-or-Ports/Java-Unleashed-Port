@@ -38,7 +38,10 @@ final class AdvanceRun {
         String jar = null, script = null, out = "/tmp/advance-run";
         int[] rec = null;
         int level = 0, w = 176, h = 220, maxFrames = 60 * 60 * 3, every = 0;
-        boolean route = false, sheet = false;
+        boolean route = false, sheet = false, perf = false;
+        long drawNs = 0, stepNs = 0, worstDraw = 0;
+        int drawn = 0;
+        long[] drawTimes = new long[maxFramesCap()];
         List<Integer> shots = new ArrayList<>();
         int startX = -1, startY = -1;
         for (int i = 0; i < args.length; i++) {
@@ -54,6 +57,7 @@ final class AdvanceRun {
                 case "--shot-every": every = Integer.parseInt(args[++i]); break;
                 case "--shots": for (String s : args[++i].split(",")) shots.add(Integer.parseInt(s.trim())); break;
                 case "--sheet": sheet = true; break;
+                case "--perf": perf = true; break;
                 case "--debug": Gameplay.debugOverlay = true; break;
                 case "--start": { String[] p = args[++i].split(","); startX = Integer.parseInt(p[0]); startY = Integer.parseInt(p[1]); break; }
                 case "--size": {
@@ -120,6 +124,12 @@ final class AdvanceRun {
             } else {
                 stage.step(bot.buttons());
             }
+            if (perf) {
+                long a = System.nanoTime();
+                session.draw(g, w, h, 256);
+                long d = System.nanoTime() - a;
+                if (f >= 120) { drawNs += d; worstDraw = Math.max(worstDraw, d); if (drawn < drawTimes.length) drawTimes[drawn] = d; drawn++; }
+            }
             if (stage.lives() < lastLives) deaths++;
             lastLives = stage.lives();
             maxX = Math.max(maxX, stage.player().x());
@@ -138,12 +148,22 @@ final class AdvanceRun {
         System.out.printf(Locale.ROOT, "level %d %s: %s after %d updates (%.1f s game time, %.1f s to compute), time %s, rings %d, lives %d (deaths %d), enemies %d, items %d, end (%d,%d), max x %d%n",
                 level, stage.stage().name(), st, stage.frames(), stage.frames() / 60.0, secs, fmt(stage.timeMs()), stage.rings(), stage.lives(), deaths,
                 stage.enemies(), stage.items(), p.x(), p.y(), maxX);
+        if (perf && drawn > 0) {
+            long[] dt = java.util.Arrays.copyOf(drawTimes, Math.min(drawn, drawTimes.length));
+            java.util.Arrays.sort(dt);
+            System.out.printf(Locale.ROOT, "  draw %dx%d: mean %.3f ms, median %.3f, 95%% %.3f, worst %.3f over %d frames; update+draw total %.3f ms per frame%n", w, h,
+                    drawNs / 1e6 / drawn, dt[dt.length / 2] / 1e6, dt[dt.length * 95 / 100] / 1e6, worstDraw / 1e6, drawn, secs * 1000 / Math.max(1, stage.frames()));
+        }
         java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
         for (String s : log) counts.merge(s, 1, Integer::sum);
         System.out.println("  sounds: " + counts);
         if (stage.eventLog != null) for (String e : stage.eventLog) System.out.println("  " + e);
         writeTrail(stage, trail, new File(outDir, "trail.png"));
         if (sheet && !sheetImgs.isEmpty()) writeSheet(sheetImgs, sheetNames, new File(outDir, "sheet.png"));
+    }
+
+    private static int maxFramesCap() {
+        return 60 * 60 * 10;
     }
 
     private static boolean hasArg(String[] args, String a) {
