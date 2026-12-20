@@ -41,10 +41,27 @@ public interface OriginalSprite {
     /** Collision rectangle {@code rect} of an animation frame: {x, y, width, height} relative to the origin (Sprite.getAFrameRect). */
     void aframeRect(int anim, int aframe, int rect, int flip, int[] out4);
 
+    /** How long frame {@code aframe} of {@code anim} lasts, in ms (Sprite.getAFrameTime x 40 ms, as Entity). */
+    int aframeTimeMs(int anim, int aframe);
+
+    /**
+     * Draws text with this sprite as a font (Sprite.drawString); only for sprites loaded with
+     * {@link #loadFont}. Anchors as the game's: 0 left, 1 centre-x, 2 centre-y, 3 centre.
+     */
+    void drawString(Graphics g, String text, int x, int y, int anchor);
+
     /** Creates sprites; implemented by AdvanceSpriteBridge. */
     interface Factory {
         /** Decodes sprite file {@code data} (a pack entry payload); builds the image cache for each palette bit set in {@code paletteMask}. */
         OriginalSprite load(byte[] data, int paletteMask);
+
+        /** A font sprite: sprite data plus its character map (a pack array entry, as GameLib.readPackArray reads it). */
+        OriginalSprite loadFont(byte[] data, byte[] charMapEntry, int paletteMask);
+    }
+
+    /** Loads a font sprite through the bridge (the game's font: pack "/2", entries 0 and 1). */
+    static OriginalSprite loadFont(byte[] data, byte[] charMapEntry, int paletteMask) {
+        return Bridge.FACTORY.loadFont(data, charMapEntry, paletteMask);
     }
 
     /** Loads a sprite through the bridge. */

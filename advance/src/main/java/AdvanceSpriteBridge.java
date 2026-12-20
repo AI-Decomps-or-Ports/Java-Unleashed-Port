@@ -25,6 +25,40 @@ public final class AdvanceSpriteBridge implements OriginalSprite.Factory {
         return new Wrapped(s);
     }
 
+    @Override
+    public OriginalSprite loadFont(byte[] data, byte[] charMapEntry, int paletteMask) {
+        Wrapped w = (Wrapped) load(data, paletteMask);
+        w.s.setCharMap(readShortArray(charMapEntry));
+        return w;
+    }
+
+    /** A short[] pack array (GameLib.readArray layout: header byte, u8 or u16 length, values little-endian). */
+    static short[] readShortArray(byte[] b) {
+        int header = b[0] & 0xFF;
+        int sizeCode = header >> 4;
+        int pos = 1;
+        int length;
+        if ((header & 8) != 0) {
+            length = (b[pos] & 0xFF) | (b[pos + 1] & 0xFF) << 8;
+            pos += 2;
+        } else {
+            length = b[pos++] & 0xFF;
+        }
+        if ((header & 7) != 1) {
+            throw new IllegalArgumentException("not a short array: type " + (header & 7));
+        }
+        short[] out = new short[length];
+        for (int i = 0; i < length; i++) {
+            if (sizeCode == 0) {
+                out[i] = b[pos++];
+            } else {
+                out[i] = (short) ((b[pos] & 0xFF) | (b[pos + 1] & 0xFF) << 8);
+                pos += 2;
+            }
+        }
+        return out;
+    }
+
     private static final class Wrapped implements OriginalSprite {
         private final Sprite s;
 
@@ -59,6 +93,16 @@ public final class AdvanceSpriteBridge implements OriginalSprite.Factory {
         @Override
         public void paintAFrame(Graphics g, int anim, int aframe, int x, int y, int flip) {
             s.paintAFrame(g, anim, aframe, x, y, flip, 0, 0);
+        }
+
+        @Override
+        public int aframeTimeMs(int anim, int aframe) {
+            return s.getAFrameTime(anim, aframe) * 40;
+        }
+
+        @Override
+        public void drawString(Graphics g, String text, int x, int y, int anchor) {
+            s.drawString(g, text, x, y, anchor);
         }
 
         @Override
