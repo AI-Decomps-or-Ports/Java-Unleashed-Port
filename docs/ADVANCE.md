@@ -238,14 +238,12 @@ A loop is a ground run with a stretch that goes against the run's floor directio
 The rising side before it is put on **layer 0 only**, the falling side after it on **layer 1
 only**, the top and everything else on both. Three `LAYER_SWITCH` objects per loop, in this order:
 
-| Switch | Where | params[2] (moving right) | params[3] (moving left) | params[4] |
+| Switch | Where | Stage runs right: {params[2] moving right, params[3] moving left} | Stage runs left | params[4] |
 | --- | --- | --- | --- | --- |
-| entry | just outside the loop on the floor it starts from | 0 | 0 | 0 |
-| top | at the loop's highest point | 0 for a loop run right-to-left at the top... see below | | 1 (grounded only) |
-| exit | just outside the loop on the floor it ends on | | | 0 |
+| entry | just outside the loop, on the floor it starts from | {0, 0} | {0, 0} | 0 |
+| top | at the loop's highest point | {0, 1} | {1, 0} | 1 (grounded only) |
+| exit | just outside the loop, on the floor it ends on | {0, 1} | {1, 0} | 0 |
 
-For a stage running to the right (the usual case): top = {0 when moving right, 1 when moving
-left}, exit = {0 when moving right, 1 when moving left}; for one running left they are mirrored.
 So running the loop forward: layer 0 up the rising side, the top switches to 1, down the falling
 side, past the exit back to 0; running it backward works too.
 
