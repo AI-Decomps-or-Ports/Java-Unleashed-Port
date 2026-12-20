@@ -15,6 +15,8 @@ final class Thing {
     int state, timer, cooldown, dir;
     int anim, aframe, animTimer;
     boolean flip, holdLast;
+    /** Platforms: the player stood on it last update (the original's attachedActor). */
+    boolean contact;
     /** Touch box relative to (x, y) in px: x, y, w, h. */
     int bx, by, bw, bh;
     /** Platforms and crushers: the solid box in stage px this update (left, top, right, bottom), and how it moved. */

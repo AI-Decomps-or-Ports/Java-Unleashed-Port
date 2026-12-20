@@ -404,6 +404,7 @@ public final class AdvanceStage {
             StageObject o = t.o;
             int mode = o.param(0, 0);
             if (mode == StageObject.PLATFORM_MOVING) {
+                stepPlatformAnim(t);
                 int speed = tickSpeedToFrame(o.param(2, 0) << 8);
                 if (speed != 0 && o.param(4, 0) != 0) {
                     if (t.state == 0) {
@@ -446,6 +447,47 @@ public final class AdvanceStage {
                 }
             }
             updateSolidBox(t);
+        }
+    }
+
+    /**
+     * A moving platform's animation, as the original's updateMovingPlatform: stood on, it plays
+     * its "touched" animation (variant + 1); when an animation ends, the touched one goes on to
+     * variant + 2 and that one back to the variant. Its solid top is the shown frame's collision
+     * rectangle, so variant 3 (the stepping stones of the water stages) crumbles 1.6 s after the
+     * player steps on it, lets the player drop for 0.8 s, then comes back. Variants 15 and 21 break
+     * for good once stood on.
+     */
+    private void stepPlatformAnim(Thing t) {
+        int v = t.o.param(5, 0);
+        if (t.sprite == null || v < 0 || v >= art.animCount(t.o.originalKind)) return;
+        boolean on = ride == RIDE_NONE && player.isOnGround() && !player.isDead() && t.solid != 0 && t.bw > 0
+                && player.x() >= t.sl - 2 && player.x() <= t.sr + 2 && player.y() >= t.st - 2 && player.y() <= t.st + 3;
+        if (on && !t.contact && t.anim == v) {
+            if (v == 15 || v == 21) {
+                if (16 < art.animCount(t.o.originalKind)) t.setAnim(16, true);
+                t.state = 3;
+            } else if (v + 1 < art.animCount(t.o.originalKind)) {
+                t.setAnim(v + 1, true);
+            }
+        }
+        t.contact = on;
+        if (t.anim != v && t.animDone()) {
+            if (t.state == 3) {
+                effect(21, 0, t.px(), t.py());
+                t.alive = false;
+                return;
+            }
+            int next = t.anim % 3 == 1 ? v + 2 : v;
+            t.setAnim(next < art.animCount(t.o.originalKind) ? next : v, next != v);
+        }
+        // the solid top is the shown frame's collision rectangle (none: nothing to stand on)
+        int f = Math.min(t.aframe, t.frames() - 1);
+        if (t.sprite.aframeRectCount(t.anim, f) > 0) {
+            t.sprite.aframeRect(t.anim, f, 0, t.flip ? 1 : 0, tmp);
+            t.bx = tmp[0]; t.by = tmp[1]; t.bw = tmp[2]; t.bh = tmp[3];
+        } else {
+            t.bw = 0;
         }
     }
 
@@ -1375,7 +1417,7 @@ public final class AdvanceStage {
             if (v == SOLID) return v;
             for (int i = 0, n = solids.size(); i < n; i++) {
                 Thing t = solids.get(i);
-                if (t.solid != 0 && t.alive && !t.hidden && x >= t.sl && x < t.sr && y >= t.st && y < t.sb) {
+                if (t.solid != 0 && t.alive && !t.hidden && t.bw > 0 && x >= t.sl && x < t.sr && y >= t.st && y < t.sb) {
                     if (t.solid == SOLID) return SOLID;
                     v = TOP_ONLY;
                 }
