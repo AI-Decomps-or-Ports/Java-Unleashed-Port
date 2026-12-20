@@ -76,6 +76,7 @@ public final class DesktopMain {
                 case "--offset": offset = Double.parseDouble(args[++i]); break;
                 case "--end": end = Double.parseDouble(args[++i]); break;
                 case "--window": window = true; break;
+                case "--gameplay": unleashed.port.Gameplay.configure(args[++i]); break; // advance | classic | debug
                 case "--status": status = true; break;
                 case "--scale": scale = Integer.parseInt(args[++i]); break;
                 case "--size": {

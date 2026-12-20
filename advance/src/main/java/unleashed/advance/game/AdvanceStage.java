@@ -656,7 +656,7 @@ public final class AdvanceStage {
                     int type = o.param(0, 0);
                     if (type == StageObject.HAZARD_TOUCH) {
                         if (t.bw > 0 && t.bh > 0 && t.touches(hl, ht, hw, hh, 0)) hurtPlayer(t.px() < fx);
-                    } else {
+                    } else if (ride == RIDE_NONE) { // a scripted path over a pit carries the player safely
                         int w = o.param(1, 0), h = o.param(2, 0);
                         if (fx >= o.x - w / 2 && fx <= o.x + w / 2 && fy >= o.y - h - 2 && fy <= o.y) {
                             player.kill();
@@ -951,6 +951,7 @@ public final class AdvanceStage {
                         rideSpeed += Math.signum(rideSpeed == 0 ? 1 : rideSpeed) * 0.25;
                         player.addBoostEnergy(-tuning.boostDrain);
                     }
+                    rideSpeed -= Math.signum(rideSpeed) * Math.min(Math.abs(rideSpeed), 0.008); // a little friction
                     rideSpeed = Math.max(-12, Math.min(12, rideSpeed));
                 } else if (ride == RIDE_ATTACH) {
                     rideSpeed -= tuning.gravity / 256.0 * -uy * 0.5;

@@ -69,6 +69,8 @@ public final class Bot {
         if (p.isOnGround() && Math.abs(p.groundSpeed()) < 5 * 256 && dashPhase == 0 && p.boostEnergy() > 100) b |= Buttons.BOOST;
         // in the air, falling, with nothing under: try the homing attack / air dash once
         if (!p.isOnGround() && p.velY() > 256 && !jumpWas && s.ride() == 0 && frame % 30 == 0) b |= Buttons.JUMP;
+        // grinding a rail that dips: jump off now and then (the speed swings back and forth otherwise)
+        if (s.ride() == 1 && frame % 70 == 0) b |= Buttons.JUMP;
         jumpWas = (b & Buttons.JUMP) != 0;
         // look ahead: jump at walls and gaps on flat ground
         CollisionMap map = s.collision();
@@ -95,12 +97,13 @@ public final class Bot {
             if ((wall && Math.abs(p.groundSpeed()) < 4 * 256) || gap) jumpHold = 20;
         }
         // stuck: no 32 px of progress in 2 s
-        if (Math.abs(x - anchorX) + Math.abs(y - anchorY) > 32 || p.isDead()) {
+        // progress: 48 px sideways, or 96 up or down (jumping on the spot against a wall is not progress)
+        if (Math.abs(x - anchorX) > 48 || Math.abs(y - anchorY) > 96 || p.isDead()) {
             anchorX = x;
             anchorY = y;
             anchorFrame = frame;
             if (!p.isDead()) tries = 0;
-        } else if (frame - anchorFrame > 120 && p.isOnGround()) {
+        } else if (frame - anchorFrame > 150 && (p.isOnGround() || frame - anchorFrame > 400)) {
             anchorFrame = frame;
             tries++;
             switch (tries) {
