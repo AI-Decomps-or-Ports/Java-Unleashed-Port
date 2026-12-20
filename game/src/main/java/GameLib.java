@@ -186,7 +186,7 @@ public abstract class GameLib extends Canvas implements Runnable {
       dpadKeyCodeToKey.put(new Integer(KEYCODE_DOWN), new Integer(GAME_KEY_DOWN));
       dpadKeyCodeToKey.put(new Integer(KEYCODE_LEFT), new Integer(GAME_KEY_LEFT));
       dpadKeyCodeToKey.put(new Integer(KEYCODE_RIGHT), new Integer(GAME_KEY_RIGHT));
-      lastUpdateTime = System.currentTimeMillis();
+      lastUpdateTime = unleashed.port.Clock.millis(); // PORT (clock)
       this.lastFrameTime = lastUpdateTime;
    }
 
@@ -220,7 +220,7 @@ public abstract class GameLib extends Canvas implements Runnable {
       screenHeight = 220;
       keysThisFrame = new byte[GAME_KEY_COUNT];
       keysLive = new byte[GAME_KEY_COUNT];
-      long now = System.currentTimeMillis();
+      long now = unleashed.port.Clock.millis(); // PORT (clock)
       if (random == null) {
             random = new Random(now);
          } else {
@@ -242,7 +242,7 @@ public abstract class GameLib extends Canvas implements Runnable {
    protected final void resume() {
       if (paused) {
          long now;
-         frameStartTime = now = System.currentTimeMillis();
+         frameStartTime = now = unleashed.port.Clock.millis(); // PORT (clock)
          lastUpdateTime = now;
          this.lastFrameTime = now;
          paused = false;
@@ -301,26 +301,26 @@ public abstract class GameLib extends Canvas implements Runnable {
 
          while (runState >= RUN_RUNNING) {
             // PORT (frame rate): smooth mode paces display frames itself (see FrameRate).
-            FrameRate.applyRequested(System.currentTimeMillis());
+            FrameRate.applyRequested(unleashed.port.Clock.millis()); // PORT (clock)
             if (FrameRate.smooth && !paused) {
                this.runSmoothFrame();
             } else if (!paused) {
                this.repaint();
                this.serviceRepaints();
-               long now = System.currentTimeMillis();
+               long now = unleashed.port.Clock.millis(); // PORT (clock)
                this.lastFrameTime = Math.min(this.lastFrameTime, now);
 
                try {
-                  Thread.sleep(Math.max(1L, frameDurationMs - (now - this.lastFrameTime)));
+                  unleashed.port.Clock.sleep(Math.max(1L, frameDurationMs - (now - this.lastFrameTime))); // PORT (clock)
                } catch (Exception e) {
                }
 
-               this.lastFrameTime = System.currentTimeMillis();
+               this.lastFrameTime = unleashed.port.Clock.millis(); // PORT (clock)
             } else {
-               this.lastFrameTime = Math.min(this.lastFrameTime, System.currentTimeMillis());
+               this.lastFrameTime = Math.min(this.lastFrameTime, unleashed.port.Clock.millis()); // PORT (clock)
 
                try {
-                  Thread.sleep(1L);
+                  unleashed.port.Clock.sleep(1L); // PORT (clock)
                } catch (Exception e) {
                }
             }
@@ -338,17 +338,17 @@ public abstract class GameLib extends Canvas implements Runnable {
     * next display frame, or the next update when nothing is drawn in between.
     */
    private void runSmoothFrame() {
-      if (FrameRate.tickDue(System.currentTimeMillis()) || this.drawsInBetween()) {
+      if (FrameRate.tickDue(unleashed.port.Clock.millis()) || this.drawsInBetween()) { // PORT (clock)
          this.repaint();
          this.serviceRepaints();
       }
 
       try {
-         Thread.sleep(FrameRate.sleepMs(System.currentTimeMillis(), this.drawsInBetween()));
+         unleashed.port.Clock.sleep(FrameRate.sleepMs(unleashed.port.Clock.millis(), this.drawsInBetween())); // PORT (clock)
       } catch (Exception e) {
       }
 
-      this.lastFrameTime = System.currentTimeMillis();
+      this.lastFrameTime = unleashed.port.Clock.millis(); // PORT (clock)
    }
 
    /** PORT (frame rate): true while the game draws frames between its updates (Game overrides). */
@@ -369,7 +369,7 @@ public abstract class GameLib extends Canvas implements Runnable {
     */
    private void drawInBetweenNow() {
       try {
-         this.drawInBetween(FrameRate.alpha(System.currentTimeMillis()));
+         this.drawInBetween(FrameRate.alpha(unleashed.port.Clock.millis())); // PORT (clock)
       } catch (Exception e) {
       }
    }
@@ -401,8 +401,8 @@ public abstract class GameLib extends Canvas implements Runnable {
    private void paintFrame(Graphics g) {
       // A long gap since the last paint (the phone was busy) counts as a pause and resume
       int pauseThresholdMs = 4000;
-      long sinceLastPaintMs = System.currentTimeMillis() - lastPaintTime;
-      lastPaintTime = System.currentTimeMillis();
+      long sinceLastPaintMs = unleashed.port.Clock.millis() - lastPaintTime; // PORT (clock)
+      lastPaintTime = unleashed.port.Clock.millis(); // PORT (clock)
       if (sinceLastPaintMs > pauseThresholdMs && lastPaintTime != 0L) {
          paused = true;
          this.resume();
@@ -415,7 +415,7 @@ public abstract class GameLib extends Canvas implements Runnable {
       frameInProgress = true;
       // PORT (frame rate): in smooth mode, between game updates only an in-between frame is drawn.
       boolean smooth = FrameRate.smooth;
-      if (smooth && !FrameRate.tickDue(System.currentTimeMillis())) {
+      if (smooth && !FrameRate.tickDue(unleashed.port.Clock.millis())) { // PORT (clock)
          graphics = paintGraphics = g;
          this.drawInBetweenNow();
          frameInProgress = false;
@@ -439,7 +439,7 @@ public abstract class GameLib extends Canvas implements Runnable {
       }
 
       // Frame time, clamped to 0..1000 ms
-      if ((frameDeltaMs = (int)((frameStartTime = System.currentTimeMillis()) - lastUpdateTime)) < 0) {
+      if ((frameDeltaMs = (int)((frameStartTime = unleashed.port.Clock.millis()) - lastUpdateTime)) < 0) { // PORT (clock)
          frameDeltaMs = 0;
       }
 

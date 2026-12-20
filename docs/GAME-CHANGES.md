@@ -9,6 +9,32 @@ reason. Code changed for the port is marked `PORT (...)` in the source.
 | --- | --- | --- | --- |
 | `GameLib.java` | `openResource(String)` | `"".getClass().getResourceAsStream(path)` became `unleashed.port.Port.host().openResource(path)` | The game's data files are not in the port's jar/APK (no game data is shipped); the platform reads them from the player's own copy of the game. |
 
+## Clock
+
+**What it does.** Nothing on Android: every time the game reads the clock or sleeps, it now asks the
+shim's `unleashed.port.Clock`, which is exactly `System.currentTimeMillis()` and `Thread.sleep(ms)`
+unless a test runner installs another source. The desktop runner's `--fixed-clock` installs a virtual
+clock that only moves when the game sleeps (`desktop/.../FixedClock`), so a script gives the same
+frames, byte for byte, every run (the regression test relies on it).
+
+**Every time source the game uses** (found with `grep currentTimeMillis|nanoTime|Thread.sleep|Random`;
+each line is marked `// PORT (clock)`):
+
+| File | Where | What it is |
+| --- | --- | --- |
+| `GameLib.java` | constructor (`lastUpdateTime`), `resume` (frame timers), `paintFrame` (the 4 s stall check, the frame time `frameDeltaMs`, the smooth-mode tick test) | the frame clock |
+| `GameLib.java` | `run` (the 62 ms sleep, the 1 ms sleep while paused, `FrameRate.applyRequested`), `runSmoothFrame`, `drawInBetweenNow` | the loop's pacing |
+| `GameLib.java` | `startGameLoop` | the seed of the game's only `Random` (`GameLib.random`, read through `getRandomInt`): seeded with the time, so a fixed clock also fixes it |
+| `Game.java` | music start (`musicLoopStartMs`), the music loop restart (and its 10 ms sleep, which runs inside a paint) | the music loop |
+| `Game.java` | two `(time & 512) != 0` blinks (the "press 5" prompts), one unused call after `drawLevelAndHud` | blinking |
+| `ExtrasHooks.java` | the event detection's timestamp, the ghost's interpolation alpha | extras |
+| `AdvanceHooks.java` | the time handed to the Advance stage's `frame` | Advance mode |
+
+`FrameRate.java` takes its time as arguments (from the calls above) and reads no clock itself. The
+advance module reads no clock (its stage gets the time from `AdvanceHooks`) and has no random numbers.
+The shim's own time uses go through `Clock` too: the age of an unserviced repaint request (`Canvas`)
+and RecordStore's last-modified time.
+
 ## Frame rate
 
 **What it does.** Smooth 60 or 120 fps (any rate from 20 to 240) during level play, while the game

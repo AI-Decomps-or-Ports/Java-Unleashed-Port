@@ -55,6 +55,19 @@ public final class Port {
     }
 
     /**
+     * For test runners: waits until every call made so far (keys, pause, resume, ...) has been
+     * delivered to the game. Not from the event thread or while painting (inside {@link Host#present}).
+     */
+    public static void awaitEvents() throws InterruptedException {
+        DisplayAccess.awaitEvents();
+    }
+
+    /** For test runners: true while the calling thread is painting or delivering an event. */
+    public static boolean inGameCallback() {
+        return DisplayAccess.holdsLock();
+    }
+
+    /**
      * The app went to the background: started sounds are stopped (to be resumed), the canvas gets
      * hideNotify and the MIDlet pauseApp, and no frames are presented until {@link #resume}.
      */

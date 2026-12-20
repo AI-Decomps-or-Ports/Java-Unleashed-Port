@@ -26,6 +26,8 @@ final class DesktopHost implements Host {
     private final ExecutorService frameWriter;
     private final CountDownLatch exited = new CountDownLatch(1);
     private long startNanos;
+    private volatile FixedClock fixedClock;
+    private FrameHashes hashes;
 
     private final Object frameLock = new Object();
     private int[] latest;
@@ -52,6 +54,22 @@ final class DesktopHost implements Host {
         startNanos = nanos;
     }
 
+    /** --fixed-clock: frame times come from the virtual clock. */
+    void setFixedClock(FixedClock clock) {
+        fixedClock = clock;
+    }
+
+    /** --hashes: keep the SHA-1 of every presented frame, written to {@code file} at the end. */
+    void recordHashes(File file) {
+        hashes = new FrameHashes(file);
+    }
+
+    /** Seconds since the start: of the virtual clock with --fixed-clock, else real time. */
+    private double elapsedSeconds() {
+        FixedClock c = fixedClock;
+        return c != null ? c.elapsedMs() / 1e3 : (System.nanoTime() - startNanos) / 1e9;
+    }
+
     @Override
     public int screenWidth() {
         return width;
@@ -73,10 +91,13 @@ final class DesktopHost implements Host {
             latestWidth = w;
             latestHeight = h;
             n = ++frames;
+            if (hashes != null) {
+                hashes.add(n, elapsedSeconds(), argb, w, h);
+            }
         }
         if (frameWriter != null) {
             final int[] copy = argb.clone();
-            final double t = (System.nanoTime() - startNanos) / 1e9;
+            final double t = elapsedSeconds();
             final long index = n;
             frameWriter.submit(() -> {
                 try {
@@ -129,7 +150,12 @@ final class DesktopHost implements Host {
         }
     }
 
-    void finishFrameDumps() throws InterruptedException {
+    void finishFrameDumps() throws InterruptedException, IOException {
+        synchronized (frameLock) {
+            if (hashes != null) {
+                hashes.write();
+            }
+        }
         if (frameWriter != null) {
             frameWriter.shutdown();
             frameWriter.awaitTermination(60, TimeUnit.SECONDS);
@@ -189,7 +215,12 @@ final class DesktopHost implements Host {
         exited.await();
     }
 
-    /** Plays nothing, but reports "playing" for as long as the sound would last. */
+    /** Now in nanoseconds, on the game's clock (unleashed.port.Clock: the fixed clock with --fixed-clock). */
+    private static long nowNanos() {
+        return unleashed.port.Clock.millis() * 1_000_000L;
+    }
+
+    /** Plays nothing, but reports "playing" for as long as the sound would last (on the game's clock). */
     static final class TimedSilentSound implements SoundPlayer {
         private final long durationMicros;
         private int loops = 1;
@@ -207,17 +238,17 @@ final class DesktopHost implements Host {
         @Override
         public synchronized void start() {
             if (startedAt < 0) {
-                if (!isPlayingAt(System.nanoTime())) {
+                if (!isPlayingAt(nowNanos())) {
                     playedMicros = 0; // finished before: play again from the start
                 }
-                startedAt = System.nanoTime();
+                startedAt = nowNanos();
             }
         }
 
         @Override
         public synchronized void stop() {
             if (startedAt >= 0) {
-                playedMicros += (System.nanoTime() - startedAt) / 1000;
+                playedMicros += (nowNanos() - startedAt) / 1000;
                 startedAt = -1;
             }
         }
@@ -238,7 +269,7 @@ final class DesktopHost implements Host {
 
         @Override
         public synchronized boolean isPlaying() {
-            return startedAt >= 0 && isPlayingAt(System.nanoTime());
+            return startedAt >= 0 && isPlayingAt(nowNanos());
         }
 
         private boolean isPlayingAt(long now) {

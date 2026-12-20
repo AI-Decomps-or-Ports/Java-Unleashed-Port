@@ -92,7 +92,7 @@ public class RecordStore {
                 } else if (create) {
                     rs.authMode = authmode;
                     rs.writable = writable;
-                    rs.lastModified = System.currentTimeMillis();
+                    rs.lastModified = unleashed.port.Clock.millis();
                     rs.save();
                 } else {
                     throw new RecordStoreNotFoundException(name);
@@ -357,7 +357,7 @@ public class RecordStore {
 
     private void changed() throws RecordStoreException {
         version++;
-        lastModified = System.currentTimeMillis();
+        lastModified = unleashed.port.Clock.millis();
         save();
     }
 

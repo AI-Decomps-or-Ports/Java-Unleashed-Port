@@ -994,7 +994,7 @@ public final class Game extends GameLib implements Constants {
          try {
             stopSoundsBeforePlay();
             if (loop) {
-               musicLoopStartMs = System.currentTimeMillis();
+               musicLoopStartMs = unleashed.port.Clock.millis(); // PORT (clock)
             } else {
                musicLoopStartMs = -1L;
             }
@@ -1317,7 +1317,7 @@ public final class Game extends GameLib implements Constants {
             drawTitleArt(1);
          }
 
-         if (!dialogVisible && (System.currentTimeMillis() & 512L) != 0L) {
+         if (!dialogVisible && (unleashed.port.Clock.millis() & 512L) != 0L) { // PORT (clock)
             this.drawCenteredText(0, 0, GameLib.getText(TEXT_PRESS_5).toUpperCase(), GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() - 18, 3);
          }
       }
@@ -1967,7 +1967,7 @@ public final class Game extends GameLib implements Constants {
 
          if (phase == PHASE_DRAW) {
             drawLevelAndHud();
-            System.currentTimeMillis();
+            unleashed.port.Clock.millis(); // PORT (clock)
          }
       } catch (Exception e) {
          e.printStackTrace();
@@ -2395,7 +2395,7 @@ public final class Game extends GameLib implements Constants {
 
       if (phase == PHASE_DRAW) {
          drawMenuBackground();
-         if ((System.currentTimeMillis() & 512L) != 0L) {
+         if ((unleashed.port.Clock.millis() & 512L) != 0L) { // PORT (clock)
             this.drawCenteredText(0, 0, GameLib.getText(TEXT_PRESS_5).toUpperCase(), GameLib.getScreenWidth() >> 1, GameLib.getScreenHeight() - 18, 3);
          }
 
@@ -4339,10 +4339,10 @@ public final class Game extends GameLib implements Constants {
       try {
          // Restart looping music once its length has passed.
          Entity.updateSound();
-         if (musicLoopStartMs != -1L && System.currentTimeMillis() - musicLoopStartMs > musicDurationSeconds[currentSoundId] * 1000) {
+         if (musicLoopStartMs != -1L && unleashed.port.Clock.millis() - musicLoopStartMs > musicDurationSeconds[currentSoundId] * 1000) { // PORT (clock)
             releasePrimarySound(CHANNEL_MUSIC);
             Thread.currentThread();
-            Thread.sleep(10L);
+            unleashed.port.Clock.sleep(10L); // PORT (clock)
             playGameSound(0, currentSoundId, true);
          }
       } catch (Exception e) {

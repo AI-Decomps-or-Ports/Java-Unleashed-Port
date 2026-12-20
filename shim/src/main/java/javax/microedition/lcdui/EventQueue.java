@@ -38,6 +38,13 @@ final class EventQueue implements Runnable {
         }
     }
 
+    /** True while the event thread takes events (false before start and after {@link #stop}). */
+    static boolean isRunning() {
+        synchronized (queue) {
+            return running && thread != null && thread.isAlive();
+        }
+    }
+
     static boolean isEventThread() {
         return Thread.currentThread() == thread;
     }
