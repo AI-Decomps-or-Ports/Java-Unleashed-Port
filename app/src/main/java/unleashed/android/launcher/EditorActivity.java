@@ -6,8 +6,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -208,13 +206,10 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         }
     }
 
+    /** A short tick (no vibrate permission: the view's haptic feedback), unless VIBRATE is off in the options. */
     @Override
-    @SuppressWarnings("deprecation")
     public void vibrate() {
-        if (!getSharedPreferences("input", MODE_PRIVATE).getBoolean("vibrate", true)) return;
-        Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-        if (v == null || !v.hasVibrator()) return;
-        if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(12, 60));
-        else v.vibrate(12);
+        if (view == null || !getSharedPreferences("input", MODE_PRIVATE).getBoolean("vibrate", true)) return;
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
     }
 }
