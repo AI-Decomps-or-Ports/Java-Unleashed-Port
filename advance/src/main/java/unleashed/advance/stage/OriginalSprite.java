@@ -50,6 +50,14 @@ public interface OriginalSprite {
      */
     void drawString(Graphics g, String text, int x, int y, int anchor);
 
+    /** Font sprites: the text with line breaks so no line is wider than {@code maxWidth} (Sprite.wrapText). */
+    String wrapText(String text, int maxWidth);
+
+    /** Font sprites: the line spacing (Sprite.getLineSpacing / setLineSpacing). */
+    int lineSpacing();
+
+    void setLineSpacing(int spacing);
+
     /** Creates sprites; implemented by AdvanceSpriteBridge. */
     interface Factory {
         /** Decodes sprite file {@code data} (a pack entry payload); builds the image cache for each palette bit set in {@code paletteMask}. */

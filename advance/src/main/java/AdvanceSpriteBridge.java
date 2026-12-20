@@ -106,6 +106,21 @@ public final class AdvanceSpriteBridge implements OriginalSprite.Factory {
         }
 
         @Override
+        public String wrapText(String text, int maxWidth) {
+            return s.wrapText(text, maxWidth);
+        }
+
+        @Override
+        public int lineSpacing() {
+            return s.getLineSpacing();
+        }
+
+        @Override
+        public void setLineSpacing(int spacing) {
+            s.setLineSpacing(spacing);
+        }
+
+        @Override
         public int animCount() {
             // Sprite keeps the count private; probe the animations until one fails
             int n = 0;

@@ -76,6 +76,11 @@ public final class AdvanceStage {
     private final Sound sound;
     private final OverlayMap map;
     private Player player;
+    /** The level tasks' dialog lines (empty when the stage has none or they cannot be read). */
+    private final List<List<unleashed.advance.stage.LevelTasks.Line>> tasks;
+    private final TaskDialog dialog;
+    /** Show the level tasks' dialogs (desktop tools and searches can switch them off). */
+    public static boolean showDialogs = true;
 
     final List<Thing> things = new ArrayList<Thing>();
     private final List<Thing> rings = new ArrayList<Thing>(), solids = new ArrayList<Thing>(), enemies = new ArrayList<Thing>(),
@@ -126,6 +131,14 @@ public final class AdvanceStage {
         this.paths = stage.scriptedPaths();
         this.pathCooldown = new int[paths.size()];
         this.map = new OverlayMap(stage.collision());
+        List<List<unleashed.advance.stage.LevelTasks.Line>> tk;
+        try {
+            tk = unleashed.advance.stage.LevelTasks.load(stage.levelIndex());
+        } catch (Exception e) {
+            tk = new ArrayList<List<unleashed.advance.stage.LevelTasks.Line>>();
+        }
+        this.tasks = tk;
+        this.dialog = new TaskDialog(art.font);
         buildThings();
         StageObject start = stage.first(Kind.PLAYER_START);
         respawnX = start != null ? start.x : 32;
@@ -262,6 +275,7 @@ public final class AdvanceStage {
         timeFrames = 0;
         ringCount = 0; enemyCount = 0; itemCount = 0; shield = false; invincible = 0;
         goalFrames = -1; status = RUNNING; lives = keepLives;
+        dialog.clear();
         java.util.Arrays.fill(pathCooldown, 0);
         spawnPlayer();
     }
@@ -354,6 +368,7 @@ public final class AdvanceStage {
         updateLoose();
         updateEffects();
         checkRegions();
+        dialog.step();
         if (player.isDead() && deadFrames < 0) {
             deadFrames = 0;
         }
@@ -793,7 +808,18 @@ public final class AdvanceStage {
                     break;
                 case OTHER: {
                     int beh = o.param(0, -1);
-                    if (beh == StageObject.BEHAVIOR_RING_REWARD && t.state == 0 && fx > t.px() + t.bx && fx < t.px() + t.bx + t.bw
+                    if (beh == StageObject.BEHAVIOR_TRIGGER && o.param(1, 0) == 103 && o.param(2, 0) == 0 && o.param(5, -1) >= 0) {
+                        // a task trigger: the player in its region starts the task (Actor.updateRegionActorTrigger); one shot
+                        int w = o.param(3, 0), h = o.param(4, 0);
+                        if (fx >= o.x - w / 2 && fx <= o.x + w / 2 && fy >= o.y - h && fy <= o.y) {
+                            t.alive = false;
+                            int task = o.param(5, -1);
+                            if (showDialogs && task < tasks.size() && !tasks.get(task).isEmpty()) {
+                                log("task " + task + " dialog");
+                                dialog.add(tasks.get(task));
+                            }
+                        }
+                    } else if (beh == StageObject.BEHAVIOR_RING_REWARD && t.state == 0 && fx > t.px() + t.bx && fx < t.px() + t.bx + t.bw
                             && player.centerY() > t.py() + t.by && player.centerY() < t.py() + t.by + t.bh) {
                         t.state = 1;
                         t.setAnim(4, true);
@@ -1401,6 +1427,7 @@ public final class AdvanceStage {
         hudValues.boostPercent = player.boostEnergy() * 100 / Math.max(1, player.boostEnergyMax());
         hudValues.air = air;
         hud.draw(g, w, h, hudValues);
+        dialog.draw(g, w);
         if (Gameplay.debugOverlay) drawDebug(g, w, camX, camY);
     }
 

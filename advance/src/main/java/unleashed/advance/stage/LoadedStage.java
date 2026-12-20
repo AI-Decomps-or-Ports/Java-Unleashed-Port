@@ -59,7 +59,7 @@ final class LoadedStage implements Stage {
     }
 
     /** Text {@code id} of the English text pack "/EN", or null. */
-    private static String text(int id) {
+    public static String text(int id) {
         try {
             byte[] b = Pack.open("/EN").entry(0);
             int count = Pack.s32(b, 0);

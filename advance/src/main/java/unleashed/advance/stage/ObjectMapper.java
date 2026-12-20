@@ -193,7 +193,8 @@ final class ObjectMapper {
                 if (kind == 104) {
                     return new StageObject(Kind.OTHER, x, y, type, new int[] {StageObject.BEHAVIOR_TRIGGER, kind, action, 0, 0});
                 }
-                return new StageObject(Kind.OTHER, x + w / 2, y + h, type, new int[] {StageObject.BEHAVIOR_TRIGGER, kind, action, w, h});
+                // task triggers (103) start level task p6 (the first of p6..p8 that is set) with action 0
+                return new StageObject(Kind.OTHER, x + w / 2, y + h, type, new int[] {StageObject.BEHAVIOR_TRIGGER, kind, action, w, h, kind == 103 ? p(r, 6, -1) : -1});
             }
             case 105: {
                 int w = p(r, 0, 0), h = p(r, 1, 0);
