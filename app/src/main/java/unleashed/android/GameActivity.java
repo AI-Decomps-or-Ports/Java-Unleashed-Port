@@ -47,6 +47,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     private InputRouter router;
     private ControllerInput controllers;
     private boolean pausedGame;
+    private unleashed.android.duo.DuoScreen duo; // the second screen on dual-screen handhelds
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,6 +83,8 @@ public final class GameActivity extends Activity implements InputManager.InputDe
 
         createTouchControls();
         startGame();
+        duo = new unleashed.android.duo.DuoScreen(this);
+        duo.start();
         showBackHintOnce();
     }
 
@@ -287,6 +290,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
 
     @Override
     protected void onDestroy() {
+        if (duo != null) duo.stop();
         super.onDestroy();
         InputManager im = (InputManager) getSystemService(Context.INPUT_SERVICE);
         if (im != null && router != null) {

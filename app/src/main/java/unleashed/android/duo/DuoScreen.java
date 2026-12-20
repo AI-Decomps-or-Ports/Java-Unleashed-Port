@@ -1,0 +1,101 @@
+package unleashed.android.duo;
+
+import android.app.Activity;
+import android.app.Presentation;
+import android.content.Context;
+import android.hardware.display.DisplayManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Display;
+import android.view.WindowManager;
+
+/**
+ * The second screen on dual-screen handhelds (the Retroid Pocket Duo's bottom screen): shows the
+ * stage map with the player's position, the time, rings and lives. Appears when a second display
+ * is there (also if it is connected later) and goes away with it. Does nothing on a phone.
+ */
+public final class DuoScreen implements DisplayManager.DisplayListener {
+    private final Activity activity;
+    private final DisplayManager displays;
+    private Presentation shown;
+
+    public DuoScreen(Activity activity) {
+        this.activity = activity;
+        displays = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
+    }
+
+    /** Call from onCreate (or onStart). */
+    public void start() {
+        if (displays == null) return;
+        displays.registerDisplayListener(this, new Handler(Looper.getMainLooper()));
+        update();
+    }
+
+    /** Call from onDestroy (or onStop). */
+    public void stop() {
+        if (displays != null) displays.unregisterDisplayListener(this);
+        dismiss();
+    }
+
+    private void update() {
+        Display target = secondDisplay();
+        if (shown != null && (target == null || shown.getDisplay().getDisplayId() != target.getDisplayId())) dismiss();
+        if (shown == null && target != null && !activity.isFinishing()) {
+            Presentation p = new Screen(activity, target);
+            try {
+                p.show();
+                shown = p;
+            } catch (WindowManager.InvalidDisplayException | IllegalStateException e) {
+                shown = null; // the display went away while we were opening on it
+            }
+        }
+    }
+
+    private Display secondDisplay() {
+        Display[] list = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        for (Display d : list) {
+            if (d.getDisplayId() != Display.DEFAULT_DISPLAY && d.isValid()) return d;
+        }
+        return null;
+    }
+
+    private void dismiss() {
+        if (shown != null) {
+            try {
+                shown.dismiss();
+            } catch (RuntimeException ignored) {
+                // already gone with its display
+            }
+            shown = null;
+        }
+    }
+
+    @Override
+    public void onDisplayAdded(int displayId) {
+        update();
+    }
+
+    @Override
+    public void onDisplayRemoved(int displayId) {
+        update();
+    }
+
+    @Override
+    public void onDisplayChanged(int displayId) {
+        update();
+    }
+
+    /** The window on the second display. */
+    private static final class Screen extends Presentation {
+        Screen(Context outer, Display display) {
+            super(outer, display);
+        }
+
+        @Override
+        protected void onCreate(Bundle savedInstanceState) {
+            super.onCreate(savedInstanceState);
+            setContentView(new unleashed.android.launcher.DuoView(getContext()));
+        }
+    }
+}
