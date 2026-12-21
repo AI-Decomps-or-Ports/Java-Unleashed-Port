@@ -1,4 +1,28 @@
+<div align="center">
+
 # Sonic Unleashed (Java Edition) for Android
+
+### Gameloft's 2009 Java phone game, running from its own code on modern Android.
+> **AI-assisted development:** this port was made with heavy AI assistance. See [AI disclosure](#ai-disclosure).
+
+<a href="https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest"><img src="https://img.shields.io/github/v/release/AI-Decomps-or-Ports/Java-Unleashed-Port?style=for-the-badge&color=F8EA04&label=version" alt="Latest version"></a>
+<a href="https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases"><img src="https://img.shields.io/github/downloads/AI-Decomps-or-Ports/Java-Unleashed-Port/total?style=for-the-badge&color=03A1FB" alt="Downloads"></a>
+<a href="https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/stargazers"><img src="https://img.shields.io/github/stars/AI-Decomps-or-Ports/Java-Unleashed-Port?style=for-the-badge&logo=github&label=Give%20it%20a%20star&color=1878D8" alt="Give it a star"></a>
+<a href="https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/issues/new/choose"><img src="https://img.shields.io/github/issues/AI-Decomps-or-Ports/Java-Unleashed-Port?style=for-the-badge&logo=github&label=Report%20an%20issue&color=FF7A1A" alt="Report an issue"></a>
+<a href="https://ai-decomps-or-ports.github.io/Java-Unleashed-Port/"><img src="https://img.shields.io/badge/Website-open-301088?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Website"></a>
+
+**[Download](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest)** ·
+**[Website](https://ai-decomps-or-ports.github.io/Java-Unleashed-Port/)** ·
+**[Features](#features)** ·
+**[Install](#install)** ·
+**[Options](#options)** ·
+**[Build](#building-from-source)**
+
+<img src="https://ai-decomps-or-ports.github.io/Java-Unleashed-Port/img/home.png" alt="The port's launcher, main menu" width="720">
+
+</div>
+
+---
 
 > **🚧 Work in progress.** The port has been played on real devices (see
 > [Verified and works](#verified-and-works)), but it is still young: expect bugs, and please

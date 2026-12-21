@@ -1,6 +1,6 @@
 ---
-name: Bug report
-about: Report a bug in the Android port
+name: Bug report (pasted from the app)
+about: Paste the text from the launcher's REPORT BUG screen (COPY) here.
 title: "Bug report"
 ---
 
