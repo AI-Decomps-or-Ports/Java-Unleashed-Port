@@ -932,6 +932,10 @@ final class Player extends Actor {
          this.params[P_JUMP_KEYS] = jumpUp ? KEYS_UP : (jumpLeft ? KEY_NUM1 : KEY_NUM3);
          int swingFrameCount = Actor.player.sprite.getAFrameCount(ANIM_SWING);
          int swingFrame = this.attachedActor.params[6] / 2275;
+         if (unleashed.stages125.Stages125.jarVerified()) { // PORT (stages125): the 240x320 build's swing (Actor.updateSwingingActor)
+            swingFrameCount = unleashed.stages125.Stages125.hdSwingFrames(swingFrameCount);
+            swingFrame = this.attachedActor.params[6] / Actor.SWING_STEP_125;
+         }
          int lastSwingFrame = swingFrameCount / 2 - 1;
          if (Math.abs(swingFrame) >= lastSwingFrame) {
             this.drawFlags &= ~DRAW_FLIP_X;
@@ -1258,12 +1262,12 @@ final class Player extends Actor {
             if (speedUp) {
                if ((Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 2048) == 0 || this.hasCurrentSegmentFlag256()) {
                   if ((Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 512) != 0) {
-                     this.pathSpeedFixed += 290;
+                     this.pathSpeedFixed += PATH_ACCEL_512; // PORT (stages125): 290, the 240x320 build's 332 on its checked stages
                   } else {
                      this.pathSpeedFixed += PATH_ACCEL;
                   }
                } else {
-                  this.pathSpeedFixed += 448;
+                  this.pathSpeedFixed += PATH_ACCEL_2048; // PORT (stages125): 448, or 512
                }
             } else if (this.isFollowingPath() && (Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 512) == 0) {
                if (this.getAnim() == ANIM_BRAKE_FAST || this.getAnim() == ANIM_BRAKE || this.getAnim() == ANIM_CHAIN_START || this.getAnim() == ANIM_TURN_STRIKE) {
@@ -1275,11 +1279,11 @@ final class Player extends Actor {
                } else {
                   if (slowDown) {
                      if (this.getAnim() == ANIM_SPIN) {
-                        this.pathSpeedFixed -= 784;
+                        this.pathSpeedFixed -= PATH_DECEL_SPIN; // PORT (stages125): 784, or 691
                      } else if (this.hasCurrentSegmentFlag256()) {
-                        this.pathSpeedFixed -= 1008;
+                        this.pathSpeedFixed -= PATH_DECEL_256; // PORT (stages125): 1008, or 1152
                      } else if (this.isOnPathFlag2048()) {
-                        this.pathSpeedFixed -= 672;
+                        this.pathSpeedFixed -= PATH_DECEL_2048; // PORT (stages125): 672, or 768
                      } else {
                         if (isActionChainAnimation(this.getAnim())) {
                            // ORIGINAL BEHAVIOR: leftover debug print.
@@ -3842,11 +3846,19 @@ final class Player extends Actor {
     * 22): meanwhile its path keeps its speed at vertices. Counted only on a stage checked against the jar.
     */
    static int stages125SpinDashGrace;
+   /** PORT (stages125): path accelerations and decelerations the 176x220 code writes as numbers; the 240x320 build's on its checked stages. */
+   private static int PATH_ACCEL_512 = 290, PATH_ACCEL_2048 = 448, PATH_DECEL_SPIN = 784, PATH_DECEL_256 = 1008, PATH_DECEL_2048 = 672;
 
    static void stages125Physics(boolean on) {
       // the 240x320 build slows an overspeed by 25 a tick, not 112 (measured against its jar on Chun-Nan
       // act 3; Mazuri keeps 112 until it is checked the same way: Stages125.jarVerified)
-      OVERSPEED_DECEL = on && unleashed.stages125.Stages125.jarVerified() ? 25 : 112;
+      boolean jar = on && unleashed.stages125.Stages125.jarVerified();
+      OVERSPEED_DECEL = jar ? 25 : 112;
+      PATH_ACCEL_512 = jar ? 332 : 290;
+      PATH_ACCEL_2048 = jar ? 512 : 448;
+      PATH_DECEL_SPIN = jar ? 691 : 784;
+      PATH_DECEL_256 = jar ? 1152 : 1008;
+      PATH_DECEL_2048 = jar ? 768 : 672;
       stages125SpinDashGrace = 0;
       JUMP_SPEED = (on ? 6400 : 5152);
       JUMP_SPEED_ALT_STAGE = (on ? 6400 : 5600);

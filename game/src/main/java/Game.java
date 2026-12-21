@@ -4148,7 +4148,7 @@ public final class Game extends GameLib implements Constants {
       // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
       if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
          unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim(),
-            Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed);
+            Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed, Actor.player.pathSlopeAccelerationFixed);
       }
       // PORT (stages125): desktop testing, -Dunleashed.stages125.keys presses keys by update count on a 240x320 stage
       if (unleashed.stages125.Stages125.TEST_KEYS != null && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {

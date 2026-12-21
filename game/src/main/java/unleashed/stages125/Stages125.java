@@ -59,9 +59,9 @@ public final class Stages125 {
     public static final boolean TRACE = Boolean.getBoolean("unleashed.stages125.trace");
 
     /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim, path, segment, path speed). */
-    public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim, int path, int segment, int pathSpeed) {
+    public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim, int path, int segment, int pathSpeed, int slope) {
         System.out.println("s125trace t=" + levelMs + " c=" + (unleashed.port.Clock.millis() - 1230768000000L) + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
-                + " path=" + path + "/" + segment + " ps=" + pathSpeed);
+                + " path=" + path + "/" + segment + " ps=" + pathSpeed + " sl=" + slope);
     }
 
     /**
@@ -179,6 +179,15 @@ public final class Stages125 {
      */
     public static boolean jarVerified() {
         return current == CHUNNAN_3;
+    }
+
+    /**
+     * The frames of the 240x320 build's Sonic swing animation (7/0 anim 81: 17), which set its swings'
+     * reach; {@code fallback} without the jar.
+     */
+    public static int hdSwingFrames(int fallback) {
+        SpriteView v = HdArt.hdSprite("7", 0);
+        return v != null && v.animCount() > 81 && v.aframeCount(81) > 0 ? v.aframeCount(81) : fallback;
     }
 
     /** A distance in the 240x320 build's pixels (8.8) in game pixels: x 4/5. */

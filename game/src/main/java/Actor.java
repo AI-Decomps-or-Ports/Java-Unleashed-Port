@@ -6800,19 +6800,24 @@ public class Actor extends Entity {
     */
    private void updateSwingingActor() {
       int swingFrameCount = player.sprite.getAFrameCount(81);
+      int step = 2275;
+      if (unleashed.stages125.Stages125.jarVerified()) { // PORT (stages125): the 240x320 build's swing: its step, its Sonic's swing frames
+         step = SWING_STEP_125;
+         swingFrameCount = unleashed.stages125.Stages125.hdSwingFrames(swingFrameCount);
+      }
       if (this.params[9] == 0) {
-         this.params[8] = 2275;
+         this.params[8] = step;
       } else {
-         this.params[8] = -2275;
+         this.params[8] = -step;
       }
 
       this.params[6] += this.params[8];
-      if (this.params[6] < -2275 * (swingFrameCount / 2)) {
+      if (this.params[6] < -step * (swingFrameCount / 2)) {
          this.params[9] = 0;
-         this.params[6] = -2275 * (swingFrameCount / 2);
-      } else if (this.params[6] > 2275 * (swingFrameCount / 2)) {
+         this.params[6] = -step * (swingFrameCount / 2);
+      } else if (this.params[6] > step * (swingFrameCount / 2)) {
          this.params[9] = 1;
-         this.params[6] = 2275 * (swingFrameCount / 2);
+         this.params[6] = step * (swingFrameCount / 2);
       }
 
       grab: {
@@ -6860,6 +6865,10 @@ public class Actor extends Entity {
    final void updateAttachedPlayerFrame() {
       int frameCount = player.sprite.getAFrameCount(81);
       int frame = this.params[6] / 2275 + frameCount / 2;
+      if (unleashed.stages125.Stages125.jarVerified()) { // PORT (stages125): the 240x320 swing's angle shown with this game's frames
+         int hdFrames = unleashed.stages125.Stages125.hdSwingFrames(frameCount);
+         frame = this.params[6] * (frameCount / 2) / (SWING_STEP_125 * (hdFrames / 2)) + frameCount / 2;
+      }
       if (this.params[9] == 0) {
          player.setFacingFlipped(false);
       } else {
@@ -6885,7 +6894,7 @@ public class Actor extends Entity {
       if (Game.isDebugFlagSet(0)) {
           return;
       }
-      int radius = this.params[7] * 2304;
+      int radius = this.params[7] * (unleashed.stages125.Stages125.jarVerified() ? s125(2304) : 2304); // PORT (stages125): its links in game pixels
       int angle = this.params[6] >> 8;
       int offsetX = radius * GameLib.cos(angle) >> 8;
       int offsetY = radius * GameLib.sin(angle) >> 8;
@@ -8030,6 +8039,9 @@ public class Actor extends Entity {
    // through on an ordinary ramp; while he is inside, the camera holds him in the middle and the
    // pillar, drawn at his place, turns with his speed as if he ran round it (unleashed.stages125.Pillar3D
    // draws the jar's own model).
+
+   /** The 240x320 build's swing angle step a tick (the 176x220 build's: 2275). */
+   static final int SWING_STEP_125 = 1661;
 
    /** True while the player is inside a pillar's box (the camera holds him in the middle). */
    static boolean stages125InPillar;
