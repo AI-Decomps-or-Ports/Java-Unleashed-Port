@@ -1,0 +1,8 @@
+// The launcher's screens and logic, shared by the platforms (docs/PC.md): plain Java 8, no Android or
+// AWT classes. Each platform supplies a Gfx (drawing), a Prefs (settings files) and a Platform
+// (file picker, starting the game, sound). Used by :pc now; the Android app is planned to move onto it.
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = JavaVersion.VERSION_1_8 }
+tasks.named('compileJava') { options.release = 8; options.encoding = 'UTF-8' }
+repositories { mavenCentral() }
+dependencies { testImplementation 'junit:junit:4.13.2' }

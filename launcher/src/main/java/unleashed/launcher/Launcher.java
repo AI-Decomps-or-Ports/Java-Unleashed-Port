@@ -1,0 +1,847 @@
+package unleashed.launcher;
+
+import static unleashed.launcher.Ui.*;
+
+/**
+ * The launcher's screens, in the look of the game's own menus: azure bars and buttons with a navy
+ * outline, pale cyan panels, a yellow frame on the selected button, pixel lettering, over a night
+ * sky with a bolt of light. The platform draws it small (about 270 pixels high) and scales it up with
+ * sharp pixels.
+ *
+ * <p>Screens: first-run AI notice, set up (choose your game file), unpacking, main menu, options,
+ * extras and sound test, controls, credits. The same screens, layout and words as the Android
+ * launcher (unleashed.android.launcher.LauncherView), drawn through {@link Gfx} and reading settings
+ * through {@link Prefs}, so every platform can use it. Not yet here: REPORT BUG and UPDATES (they
+ * show what is planned), Android's touch-control rows (on a touch screen).
+ *
+ * <p>Call {@link #frame} once per displayed frame on the UI thread; input goes to {@link #ui}.
+ */
+public final class Launcher {
+    public static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5,
+            S_EXTRAS = 6, S_SOUND_TEST = 7, S_DISCLOSURE = 8, S_LATER = 9;
+    static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2, M_FORGET_ART = 3;
+    /** Sound test: stop the test track and play nothing / back to the launcher's own music. */
+    public static final int TRACK_SILENCE = -2, TRACK_LAUNCHER = -1;
+
+    public final Ui ui = new Ui();
+    final Platform platform;
+    final Prefs prefs;
+
+    int screen;
+    private boolean disclosureFromCredits;
+    int modal = M_NONE;
+    String modalTitle = "", modalText = "";
+    String toast = "";
+    long toastUntil;
+    /** S_LATER: what it is about, and where back goes. */
+    private String laterWhat = "";
+    private int laterFrom = S_HOME;
+    private int lastTrack = -1;
+
+    // the chosen file and what checking it said
+    String fileName;
+    GameFile.Check check;
+
+    // the install job (runs on its own thread)
+    volatile int jobStep;
+    volatile double jobFrac;
+    volatile String jobStatus = "";
+    volatile int jobDone; // 0 running, 1 done, -1 failed, -2 cancelled
+    volatile boolean jobCancel;
+    volatile String jobError = "";
+
+    public Launcher(Platform platform, Prefs prefs) {
+        this.platform = platform;
+        this.prefs = prefs;
+        screen = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, false) ? initialMenu() : S_DISCLOSURE;
+    }
+
+    private int initialMenu() {
+        return GameFile.installed(platform.gameDir()) ? S_HOME : S_SETUP;
+    }
+
+    /** The screen shown now (S_*). */
+    public int screen() {
+        return screen;
+    }
+
+    public void toast(String s) {
+        toast = s;
+        toastUntil = platform.uptimeMillis() + 2600;
+    }
+
+    /** Shows a dialog with an OK button. */
+    public void error(String title, String text) {
+        modal = M_ERROR;
+        modalTitle = title;
+        modalText = text;
+    }
+
+    /** The picker returned a file, already checked (UI thread). */
+    public void fileChosen(String name, GameFile.Check c) {
+        fileName = name;
+        check = c;
+        screen = S_SETUP;
+    }
+
+    /** The 240x320 jar was checked and installed (null) or refused (the reason). UI thread. */
+    public void hdJarChosen(String why) {
+        if (why == null) {
+            prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, PrefKeys.MOBILE);
+            toast("ART: MOBILE JAVA (240x320)");
+        } else {
+            error("CAN'T USE THAT FILE", why);
+        }
+    }
+
+    // ---------------- frame ----------------
+
+    /**
+     * Draws one frame and handles the input that came since the last one. {@code virtualWidth} is
+     * the width in virtual units (540 high), {@code pointerScale} window pixels per virtual unit.
+     */
+    public void frame(Gfx g, float virtualWidth, float pointerScale) {
+        ui.begin(g, virtualWidth, pointerScale);
+        boolean back = ui.back;
+        if (modal != M_NONE) {
+            ui.inert = true; // the screen behind a dialog doesn't take input
+            drawScreen();
+            ui.inert = false;
+            drawModal();
+        } else {
+            drawScreen();
+        }
+        drawToast();
+        ui.end();
+        if (back) handleBack();
+    }
+
+    /** Back: closes a dialog, goes back a screen, or (on the first screen) leaves. */
+    private void handleBack() {
+        if (modal != M_NONE) modal = M_NONE;
+        else if (screen == S_DISCLOSURE) leaveDisclosure();
+        else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
+        else if (screen == S_EXTRAS || screen == S_SOUND_TEST) extrasBack();
+        else if (screen == S_LATER) screen = laterFrom;
+        else if (screen == S_WORK) jobCancel = true;
+        else platform.quit();
+    }
+
+    private void drawScreen() {
+        switch (screen) {
+            case S_DISCLOSURE: screenDisclosure(); break;
+            case S_SETUP: screenSetup(); break;
+            case S_WORK: screenWork(); break;
+            case S_HOME: screenHome(); break;
+            case S_OPTIONS: screenOptions(); break;
+            case S_CONTROLS: screenControls(); break;
+            case S_CREDITS: screenCredits(); break;
+            case S_EXTRAS: screenExtras(); break;
+            case S_SOUND_TEST: screenSoundTest(); break;
+            case S_LATER: screenLater(); break;
+            default: break;
+        }
+    }
+
+    // ---------------- the game's menu pieces ----------------
+
+    /** Night sky: deep indigo to violet, a flickering bolt of light in the middle, drifting sparks. */
+    void background() {
+        float W = ui.vw;
+        long now = platform.uptimeMillis();
+        int[] sky = {K_NIGHT, 0x0A0C5A, 0x1A1080, K_VIOLET, 0x3A1CA0, K_VIOLET2, 0x3A1CA0, K_VIOLET, 0x1A1080};
+        float bandH = 540f / sky.length;
+        for (int i = 0; i < sky.length; i++) ui.rect(0, i * bandH, W, bandH + 2, rgb(sky[i]));
+        // a column of light down the middle with ragged, flickering edges (like the title screen's)
+        float cx = W * 0.5f;
+        int seed = (int) (now / 110);
+        for (int k = 1; k <= 4; k++) ui.rect(cx - 50 * k, 0, 100 * k, 540, rgba(K_LILAC, 12));
+        for (float y = 0; y < 540; y += 12) {
+            int j = (int) (y / 12);
+            float wob = (hash(seed, j) % 9) - 4;
+            float outer = 46 + hash(seed + 1, j) % 18, mid = 26 + hash(seed + 2, j) % 10, core = 10 + hash(seed + 3, j) % 6;
+            ui.rect(cx + wob - outer, y, outer * 2, 12, rgba(K_LILAC, 110));
+            ui.rect(cx + wob - mid, y, mid * 2, 12, rgb(0xA898F8));
+            ui.rect(cx + wob - core, y, core * 2, 12, rgb(0xF4F0FF));
+        }
+        // sparks rising
+        for (int i = 0; i < 40; i++) {
+            float sx = (hash(i, 7) % 1000) / 1000f * W;
+            float sp = 20 + hash(i, 3) % 40;
+            float sy = 540 - ((now / 1000f * sp + hash(i, 11) % 540) % 600);
+            ui.rect(sx, sy, 4, 4, rgba(i % 3 == 0 ? K_TEXT_Y : K_PALE, 200));
+        }
+    }
+
+    private static int hash(int a, int b) {
+        int h = a * 73856093 ^ b * 19349663;
+        h ^= h >>> 13;
+        h *= 0x5bd1e995;
+        h ^= h >>> 15;
+        return h & 0x7fffffff;
+    }
+
+    /** An azure bar like the game's: navy outline, light top edge, darker lower band; ends cut at 45 degrees. */
+    void bar(float x, float y, float w, float h, float cutL, float cutR) {
+        ui.quad(x + cutL - 2, y - 2, x + w + 2, y - 2, x + w - cutR + 2, y + h + 2, x - 2, y + h + 2, rgb(K_NAVY));
+        ui.quad(x + cutL, y, x + w, y, x + w - cutR, y + h, x, y + h, rgb(K_AZURE));
+        float k = h * 0.62f; // lower band
+        ui.quad(x + cutL * (1 - 0.62f), y + k, x + w - cutR * 0.62f, y + k, x + w - cutR, y + h, x, y + h, rgb(K_AZURE_DK));
+        ui.quad(x + cutL, y, x + w, y, x + w - cutR * 2f / h, y + 2, x + cutL - cutL * 2f / h, y + 2, rgb(0xA9D6FD));
+    }
+
+    /** The header across the top: the game's name on the left, the screen's name on the right. */
+    void header(String name) {
+        float W = ui.vw;
+        bar(-10, 10, W * 0.62f, 52, 0, 40);
+        bar(W * 0.62f - 26, 10, W * 0.38f + 40, 34, 0, 0);
+        ui.outlined(F_BOLD, 32, 28, 18, rgb(K_TEXT_Y), "SONIC UNLEASHED", 2, 2, 0x000000);
+        if (name != null) {
+            float tw = ui.textW(F_BOLD, 16, name, 1);
+            ui.outlined(F_BOLD, 16, W - 32 - tw, 18, rgb(0xFFFFFF), name, 1, 2, K_NAVY);
+        }
+    }
+
+    /** The bottom bar with the phone's two soft keys; returns 1 if the left one was pressed, 2 the right. */
+    int softKeys(String left, String right) {
+        float W = ui.vw;
+        bar(-10, 494, W + 20, 36, 0, 0);
+        int r = 0;
+        if (left != null) {
+            float tw = ui.textW(F_BOLD, 16, left, 1);
+            int s = ui.widget(0, 482, tw + 70, 58);
+            bar(-10, 484, tw + 66, 46, 0, 26);
+            ui.outlined(F_BOLD, 16, 20, 498, rgb((s & 1) != 0 ? K_TEXT_Y : 0xFFFFFF), left, 1, 2, K_NAVY);
+            if ((s & 2) != 0) r = 1;
+        }
+        if (right != null) {
+            float tw = ui.textW(F_BOLD, 16, right, 1);
+            int s = ui.widget(W - tw - 70, 482, tw + 70, 58);
+            ui.quad(W - tw - 62, 484, W + 10, 484, W + 10, 530, W - tw - 62 - 26, 530, rgb(K_NAVY));
+            ui.quad(W - tw - 60, 486, W + 10, 486, W + 10, 528, W - tw - 60 - 22, 528, rgb(K_AZURE));
+            ui.outlined(F_BOLD, 16, W - 20 - tw, 498, rgb((s & 1) != 0 ? K_TEXT_Y : 0xFFFFFF), right, 1, 2, K_NAVY);
+            if ((s & 2) != 0) r = 2;
+        }
+        return r;
+    }
+
+    /** A pale cyan panel between two azure strips, like the game's "DO YOU WANT SOUND?" box. */
+    void panel(float x, float y, float w, float h) {
+        ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
+        ui.rect(x, y, w, h, rgb(K_PALE));
+        bar(x, y, w, 18, 0, 0);
+        ui.quad(x, y + 18, x + w * 0.18f, y + 18, x + w * 0.18f - 12, y + 30, x, y + 30, rgb(K_AZURE));
+        ui.rect(x, y + 30, w * 0.18f - 12, 2, rgb(K_NAVY));
+        bar(x, y + h - 18, w, 18, 0, 0);
+        ui.quad(x + w * 0.82f + 12, y + h - 30, x + w, y + h - 30, x + w, y + h - 18, x + w * 0.82f, y + h - 18, rgb(K_AZURE));
+        ui.rect(x + w * 0.82f + 12, y + h - 32, w * 0.18f - 12, 2, rgb(K_NAVY));
+    }
+
+    void heading(float x, float y, String s) {
+        ui.outlined(F_BOLD, 16, x, y, rgb(K_TEXT_Y), s, 0.5f, 2, 0x000000);
+    }
+
+    void headingC(float cx, float y, String s) {
+        heading(cx - ui.textW(F_BOLD, 16, s, 0.5f) / 2, y, s);
+    }
+
+    boolean button(float x, float y, float w, float h, String label) {
+        return button(x, y, w, h, label, true, false);
+    }
+
+    /** A menu button like the game's; the selected one gets the game's thick navy-and-yellow frame. */
+    boolean button(float x, float y, float w, float h, String label, boolean enabled, boolean big) {
+        int s = enabled ? ui.widget(x, y, w, h) : 0;
+        boolean sel = (s & 1) != 0;
+        if (sel) {
+            ui.rect(x - 8, y - 8, w + 16, h + 16, rgb(K_YELLOW));
+            ui.rect(x - 4, y - 4, w + 8, h + 8, rgb(K_NAVY));
+        } else {
+            ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
+        }
+        int fill = enabled ? K_AZURE : 0x5C7FA8;
+        ui.rect(x, y, w, h, rgb(enabled ? K_BEVEL : 0x8FA6C4));
+        ui.rect(x + 4, y + 4, w - 8, h - 8, rgb(fill));
+        ui.rect(x + 4, y + h - 10, w - 8, 6, rgb(enabled ? K_AZURE_DK : 0x4C6A90));
+        float fs = big ? 32 : 16;
+        float tw = ui.textW(F_BOLD, fs, label, 1);
+        ui.outlined(F_BOLD, fs, x + (w - tw) / 2, y + (h - fs * 1.1f) / 2, rgb(enabled ? 0xFFFFFF : 0xC8D4E4), label, 1, 2, K_NAVY);
+        return (s & 2) != 0;
+    }
+
+    void menuArrows(float cx, float top, float bottom) {
+        ui.quad(cx, top - 18, cx + 16, top - 2, cx + 16, top - 2, cx - 16, top - 2, rgb(K_AZURE));
+        ui.quad(cx - 16, bottom + 2, cx + 16, bottom + 2, cx, bottom + 18, cx, bottom + 18, rgb(K_AZURE));
+    }
+
+    /** A settings row: an azure bar with the setting's name and its value; pressing changes it. */
+    boolean choice(float x, float y, float w, String label, String value) {
+        int s = ui.widget(x, y, w, 40);
+        boolean sel = (s & 1) != 0;
+        if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));
+        ui.rect(x - 2, y - 2, w + 4, 44, rgb(K_NAVY));
+        ui.rect(x, y, w, 40, rgb(K_AZURE));
+        ui.rect(x, y + 28, w, 12, rgb(K_AZURE_DK));
+        ui.outlined(F_BOLD, 16, x + 16, y + 10, rgb(0xFFFFFF), label, 1, 2, K_NAVY);
+        float vw = ui.textW(F_BOLD, 16, value, 1);
+        ui.outlined(F_BOLD, 16, x + w - 44 - vw, y + 10, rgb(K_TEXT_Y), value, 1, 2, K_NAVY);
+        ui.quad(x + w - 30, y + 10, x + w - 14, y + 20, x + w - 14, y + 20, x + w - 30, y + 30, rgb(sel ? K_TEXT_Y : 0xFFFFFF));
+        return (s & 2) != 0;
+    }
+
+    /** The ART and HUD rows: greyed out (value "NO JAR") without the 240x320 jar; pressing one then opens the picker. */
+    boolean artChoice(float x, float y, float w, String label, boolean enabled, boolean mobile) {
+        if (enabled) return choice(x, y, w, label, mobile ? "MOBILE" : "CLASSIC");
+        int s = ui.widget(x, y, w, 40);
+        boolean sel = (s & 1) != 0;
+        if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));
+        ui.rect(x - 2, y - 2, w + 4, 44, rgb(K_NAVY));
+        ui.rect(x, y, w, 40, rgb(0x8FA6C4));
+        ui.rect(x, y + 28, w, 12, rgb(0x5C7FA8));
+        ui.outlined(F_BOLD, 16, x + 16, y + 10, rgb(0xC8D4E4), label, 1, 2, K_NAVY);
+        float vw = ui.textW(F_BOLD, 16, "NO JAR", 1);
+        ui.outlined(F_BOLD, 16, x + w - 44 - vw, y + 10, rgb(0xC8D4E4), "NO JAR", 1, 2, K_NAVY);
+        return (s & 2) != 0;
+    }
+
+    float body(float x, float y, float w, String s) {
+        return ui.textWrap(F_REG, 16, x, y, w, 22, rgb(K_INK), s, 0);
+    }
+
+    float right() {
+        return ui.vw - 36;
+    }
+
+    /** A link-style text button (underlined); returns its state like {@link Ui#widget}. */
+    private int link(float x, float y, String label) {
+        float lw = ui.textW(F_BOLD, 16, label, 1);
+        int s = ui.widget(x, y, lw, 26);
+        int col = (s & 1) != 0 ? 0xE83070 : K_AZURE_DK2;
+        ui.text(F_BOLD, 16, x, y + 2, rgb(col), label, 1);
+        ui.rect(x, y + 22, lw, 2, rgb(col));
+        return s;
+    }
+
+    // ---------------- screens ----------------
+
+    private void screenDisclosure() {
+        background();
+        header("AI DISCLOSURE");
+        float w = Math.min(840, ui.vw - 60), x = (ui.vw - w) / 2;
+        panel(x, 82, w, 390);
+        headingC(ui.vw / 2, 124, Texts.AI_TITLE);
+        String[] paragraphs = {Texts.aiDevelopment(platform.name()), Texts.AI_SHOWCASE, Texts.AI_YOUR_COPY};
+        float bodyW = w - 64, size = 18, lineH = 24, gap = 12;
+        float needed = disclosureHeight(paragraphs, bodyW, size, lineH, gap);
+        while (needed > 238 && size > 10) {
+            size--;
+            lineH = size + 6;
+            needed = disclosureHeight(paragraphs, bodyW, size, lineH, gap);
+        }
+        float ty = 158 + Math.max(0, (238 - needed) / 2);
+        for (String text : paragraphs) {
+            ty += ui.textWrap(F_REG, size, x + 32, ty, bodyW, lineH, rgb(K_INK), text, 0) + gap;
+        }
+        if (ui.focus < 0) ui.focus = 0;
+        float bw = Math.min(280, w - 40);
+        boolean reviewing = disclosureFromCredits;
+        String label = reviewing ? "BACK TO CREDITS" : "CONTINUE";
+        if (button((ui.vw - bw) / 2, 406, bw, 46, label) && !ui.back) {
+            if (reviewing) leaveDisclosure();
+            else if (prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, true)) screen = initialMenu();
+            else toast("COULDN'T SAVE PREFERENCE");
+        }
+        if (softKeys(null, reviewing ? null : "EXIT") == 2) leaveDisclosure();
+    }
+
+    private float disclosureHeight(String[] paragraphs, float width, float size, float lineH, float gap) {
+        float height = -gap;
+        for (String text : paragraphs) height += ui.textLines(F_REG, size, width, text, 0) * lineH + gap;
+        return height;
+    }
+
+    private void leaveDisclosure() {
+        if (disclosureFromCredits) {
+            disclosureFromCredits = false;
+            screen = S_CREDITS;
+        } else {
+            platform.quit();
+        }
+    }
+
+    void screenSetup() {
+        background();
+        header("SET UP");
+        float w = Math.min(760, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
+        panel(x, y, w, 390);
+        headingC(ui.vw / 2, y + 44, "CHOOSE YOUR GAME FILE");
+        float ty = y + 76;
+        ty += body(x + 40, ty, w - 80,
+                "The game runs from the verified decompilation of Sonic Unleashed for Java phones. Its "
+                        + "graphics, music and levels come from your own copy of the game: version 1.2.9, "
+                        + "English, 176x220 (.jar). It's unpacked once, in a few seconds; about 2 MB.");
+        float bw = 320, bx = ui.vw / 2 - bw / 2;
+        if (button(bx, ty + 10, bw, 48, fileName == null ? "CHOOSE FILE" : "CHOOSE ANOTHER")) platform.chooseGameFile();
+        float cy = ty + 78;
+        if (check != null) {
+            ui.rect(x + 40, cy, w - 80, 2, rgb(K_AZURE));
+            ui.icon(check.ok ? IC_CHECK : IC_CLOSE, x + 58, cy + 22, 20, rgb(check.ok ? K_GREEN : K_RED));
+            ui.clip(x + 80, cy, w - 120, 30);
+            ui.text(F_BOLD, 16, x + 80, cy + 10, rgb(K_INK), fileName == null ? "" : fileName, 1);
+            ui.noclip();
+            ui.textWrap(F_REG, 16, x + 80, cy + 34, w - 120, 22, rgb(check.ok ? 0x107040 : 0xA01818), check.message, 0);
+        }
+        boolean can = check != null && check.ok;
+        int sk = softKeys(can ? "INSTALL" : null, "EXIT");
+        float iy = Math.min(cy + 80, y + 390 - 30 - 60);
+        if (can && button(ui.vw / 2 - 130, iy, 260, 52, "INSTALL", true, true) || sk == 1) startInstall();
+        if (sk == 2) platform.quit();
+        if (button(ui.vw / 2 - 100, 486, 200, 40, "REPORT BUG")) later("REPORT BUG", S_SETUP);
+        if (updateShortcut(can ? "INSTALL" : null, "EXIT", ui.vw / 2 + 110)) later("UPDATES", S_SETUP);
+    }
+
+    void startInstall() {
+        jobStep = 0;
+        jobFrac = 0;
+        jobDone = 0;
+        jobCancel = false;
+        jobError = "";
+        jobStatus = "";
+        screen = S_WORK;
+        final GameFile.Check c = check;
+        final java.io.File dir = platform.gameDir();
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                java.io.File parent = dir.getParentFile();
+                if (parent != null && !parent.isDirectory()) parent.mkdirs();
+                String err = GameFile.install(c, dir, new GameFile.Progress() {
+                    @Override
+                    public void update(int step, double frac, String status) {
+                        jobStep = step;
+                        jobFrac = frac;
+                        jobStatus = status;
+                    }
+
+                    @Override
+                    public boolean cancelled() {
+                        return jobCancel;
+                    }
+                });
+                if (err == null) jobDone = 1;
+                else if (jobCancel) jobDone = -2;
+                else {
+                    jobError = err;
+                    jobDone = -1;
+                }
+            }
+        }, "install");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    void screenWork() {
+        background();
+        header("LOADING");
+        int done = jobDone, step = jobStep;
+        double frac = jobFrac;
+        float w = Math.min(760, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
+        panel(x, y, w, 390);
+        headingC(ui.vw / 2, y + 44, done == -1 ? "SOMETHING WENT WRONG" : "UNPACKING THE GAME...");
+        float bx = x + 60, bw = w - 120, by = y + 84;
+        ui.rect(bx - 4, by - 4, bw + 8, 28, rgb(K_NAVY));
+        ui.rect(bx, by, bw, 20, rgb(0x2A1C6A));
+        if (frac > 0) ui.rect(bx, by, (float) (bw * frac), 20, rgb(done == -1 ? K_RED : K_PINK));
+        String pct = (int) (frac * 100 + 0.5) + "%";
+        ui.text(F_BOLD, 16, bx + bw - ui.textW(F_BOLD, 16, pct, 1), by + 30, rgb(K_INK), pct, 1);
+        for (int i = 0; i < GameFile.STEPS.length; i++) {
+            float ry = by + 64 + i * 34;
+            boolean isDone = i < step || done == 1;
+            boolean isCur = i == step && !isDone;
+            int col = isDone ? 0x107040 : isCur ? K_INK : 0x6A84B0;
+            if (isDone) ui.icon(IC_CHECK, bx + 10, ry + 9, 18, rgb(K_GREEN));
+            else if (isCur && done == -1) ui.icon(IC_CLOSE, bx + 10, ry + 9, 16, rgb(K_RED));
+            else if (isCur) {
+                float a = platform.uptimeMillis() / 160f;
+                for (int k = 0; k < 8; k++) {
+                    float aa = a + k * 0.785f;
+                    ui.rect(bx + 10 + 8 * (float) Math.cos(aa) - 2, ry + 9 + 8 * (float) Math.sin(aa) - 2, 4, 4,
+                            rgba(K_AZURE, 60 + k * 24));
+                }
+            }
+            ui.text(isCur ? F_BOLD : F_REG, 16, bx + 34, ry, rgb(col), GameFile.STEPS[i].toUpperCase(java.util.Locale.ROOT), 1);
+        }
+        if (done == -1) {
+            ui.textWrap(F_REG, 16, bx, by + 210, bw, 22, rgb(0xA01818), jobError, 1);
+            if (softKeys(null, "BACK") == 2) screen = S_SETUP;
+            return;
+        }
+        if (done == -2) {
+            screen = initialMenu();
+            toast("CANCELLED");
+            return;
+        }
+        if (done == 1) {
+            screen = S_HOME;
+            check = null;
+            fileName = null;
+            toast("READY. HAVE FUN!");
+            platform.musicChanged();
+            return;
+        }
+        if (softKeys(null, jobCancel ? null : "CANCEL") == 2) jobCancel = true;
+    }
+
+    void screenHome() {
+        background();
+        header("MAIN MENU");
+        float bw = 360, bh = 42, gap = 11, x = right() - bw - 20, y = 92;
+        menuArrows(x + bw / 2, y - 10, y + 6 * (bh + gap) - gap + 10);
+        if (button(x, y, bw, bh, "PLAY", true, true)) platform.play();
+        if (button(x, y + (bh + gap), bw, bh, "OPTIONS")) screen = S_OPTIONS;
+        if (button(x, y + 2 * (bh + gap), bw, bh, "EXTRAS")) screen = S_EXTRAS;
+        if (button(x, y + 3 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
+        if (button(x, y + 4 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
+        if (button(x, y + 5 * (bh + gap), bw, bh, "REPORT BUG")) later("REPORT BUG", S_HOME);
+        float pw = Math.min(520, x - 80);
+        float linkY = 338;
+        if (pw > 300) {
+            panel(36, 96, pw, 340);
+            heading(60, 140, "READY TO PLAY");
+            String[] para = {
+                "Built from your game file (1.2.9, English, 176x220).",
+                "Port " + platform.version() + " for " + platform.name() + ", with "
+                        + (platform.touchScreen() ? "controller and touch controls." : "keyboard and controller."),
+                "Sonic Unleashed (Java) by Gameloft. Sonic (c) SEGA. Made with the help of AI.",
+            };
+            float size = 16, lineH = 22;
+            while (size > 11) {
+                float need = 0;
+                for (String p : para) need += ui.textLines(F_REG, size, pw - 48, p, 0) * lineH + 6;
+                if (176 + need + 12 <= linkY) break;
+                size -= 1;
+                lineH = size + 6;
+            }
+            float ty = 176;
+            for (String p : para) ty += ui.textWrap(F_REG, size, 60, ty, pw - 48, lineH, rgb(K_INK), p, 0) + 6;
+            linkY = Math.max(linkY, ty + 12);
+        }
+        int sk = softKeys("SELECT", "EXIT");
+        if (sk == 1) platform.play();
+        if (sk == 2) platform.quit();
+        if (pw > 300) {
+            if ((link(60, linkY + 32, "FORGET MY GAME DATA") & 2) != 0) modal = M_FORGET;
+            boolean hasHd = platform.hasHdJar();
+            if ((link(60, linkY, hasHd ? "FORGET MY 240x320 ART" : "ADD MY 240x320 JAR (ART)") & 2) != 0) {
+                if (hasHd) modal = M_FORGET_ART;
+                else platform.chooseHdJar();
+            }
+        }
+    }
+
+    void screenOptions() {
+        background();
+        header("OPTIONS");
+        // (rows 44 apart, sections 46, headings 26; one row less than Android's, which has two of touch controls)
+        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 88;
+        panel(x, y, w, 364);
+        float rx = x + 30, rw = w - 60, ry = y + 36;
+        String D = PrefKeys.DISPLAY;
+        heading(rx, ry, "DISPLAY");
+        ry += 26;
+        float dh = (rw - 20) / 2;
+        // the PC: always sharp pixels (no blur); WHOLE PIXELS (even, may leave borders) or FILL (nearest)
+        boolean full = prefs.getBoolean(D, PrefKeys.FULLSCREEN, false);
+        if (choice(rx, ry, dh, "SCREEN", full ? "FULLSCREEN" : "WINDOW")) {
+            prefs.putBoolean(D, PrefKeys.FULLSCREEN, !full);
+            platform.displayChanged();
+        }
+        boolean whole = prefs.getBoolean(D, PrefKeys.INTEGER_SCALE, true);
+        if (choice(rx + dh + 20, ry, dh, "PIXELS", whole ? "WHOLE" : "FILL")) {
+            prefs.putBoolean(D, PrefKeys.INTEGER_SCALE, !whole);
+        }
+        ry += 44;
+        boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
+        if (choice(rx, ry, dh, "WIDESCREEN", wide ? "ON" : "OFF")) {
+            prefs.putInt(D, PrefKeys.WIDTH, wide ? PrefKeys.DEFAULT_WIDTH : platform.widescreenWidth());
+        }
+        int fps = prefs.getInt(D, PrefKeys.FPS, 60);
+        if (choice(rx + dh + 20, ry, dh, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
+            prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
+        }
+        ry += 46;
+        heading(rx, ry, "CONTROLS");
+        ry += 26;
+        boolean pad = prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true);
+        if (choice(rx, ry, dh, "CONTROLLER", pad ? "ON" : "OFF")) prefs.putBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, !pad);
+        if (choice(rx + dh + 20, ry, dh, "KEYS", "SHOW")) screen = S_CONTROLS;
+        ry += 46;
+        float col = (rw - 40) / 3;
+        heading(rx, ry, "ENHANCEMENTS");
+        heading(rx + col + 20, ry, "ART");
+        heading(rx + 2 * (col + 20), ry, "LAUNCHER");
+        ry += 26;
+        boolean fastDash = prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false);
+        if (choice(rx, ry, col, "FAST DASH", fastDash ? "ON" : "OFF")) {
+            prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
+        }
+        boolean hasHd = platform.hasHdJar();
+        boolean mobileArt = PrefKeys.mobileArt(prefs, hasHd), mobileHud = PrefKeys.mobileHud(prefs, hasHd);
+        if (artChoice(rx + col + 20, ry, col, "ART", hasHd, mobileArt)) {
+            if (hasHd) {
+                prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, mobileArt ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
+                toast(!mobileArt ? "ART: MOBILE JAVA (240x320)" : "ART: JAVA CLASSIC");
+            } else {
+                toast("CHOOSE YOUR 240x320 JAR");
+                platform.chooseHdJar();
+            }
+        }
+        if (artChoice(rx + col + 20, ry + 44, col, "HUD", hasHd, mobileHud)) {
+            if (hasHd) {
+                prefs.putString(PrefKeys.ART, PrefKeys.KEY_HUD, mobileHud ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
+                toast(!mobileHud ? "HUD: MOBILE (240x320)" : "HUD: CLASSIC");
+            } else {
+                toast("CHOOSE YOUR 240x320 JAR");
+                platform.chooseHdJar();
+            }
+        }
+        boolean music = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true);
+        if (choice(rx + 2 * (col + 20), ry, col, "MUSIC", music ? "ON" : "OFF")) {
+            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, !music);
+            platform.musicChanged();
+        }
+        // the gameplay switch (docs/ADVANCE.md) on the left soft key: Advance / Classic
+        boolean advance = PrefKeys.advance(prefs);
+        String gameplayLabel = advance ? "GAMEPLAY: ADVANCE" : "GAMEPLAY: CLASSIC";
+        int sk = softKeys(gameplayLabel, "BACK");
+        if (sk == 1) {
+            prefs.putString(PrefKeys.GAMEPLAY, PrefKeys.MODE, advance ? PrefKeys.CLASSIC : PrefKeys.ADVANCE);
+            toast(!advance ? "DAY STAGES: ADVANCE ENGINE" : "CLASSIC: THE ORIGINAL GAME");
+        }
+        if (sk == 2) screen = S_HOME;
+        if (updateShortcut(gameplayLabel, "BACK", 0)) later("UPDATES", S_OPTIONS);
+    }
+
+    /** UPDATES in the spare middle of the soft-key bar, as on Android. */
+    private boolean updateShortcut(String left, String rightLabel, float minLeft) {
+        float l = Math.max(minLeft, left == null ? 0 : ui.textW(F_BOLD, 16, left, 1) + 70);
+        float r = rightLabel == null ? ui.vw : ui.vw - ui.textW(F_BOLD, 16, rightLabel, 1) - 70;
+        float w = Math.min(250, r - l - 20);
+        String label = "UPDATES";
+        if (w < ui.textW(F_BOLD, 16, label, 1) + 8) return false;
+        return button((l + r - w) / 2, 491, w, 36, label);
+    }
+
+    void screenControls() {
+        background();
+        header("CONTROLS");
+        String[][] keys = platform.controls();
+        float w = Math.min(900, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
+        panel(x, y, w, 396);
+        float rowH = Math.min(46, 320f / Math.max(1, keys.length));
+        for (int i = 0; i < keys.length; i++) {
+            float ry = y + 46 + i * rowH;
+            ui.rect(x + 30, ry - 6, w - 60, rowH - 8, rgb(i % 2 == 0 ? 0xC8F4FF : K_PALE));
+            ui.text(F_BOLD, 16, x + 44, ry + (rowH - 46) / 2 + 4, rgb(K_INK), keys[i][0], 1);
+            ui.outlined(F_BOLD, 16, x + w * 0.38f, ry + (rowH - 46) / 2 + 4, rgb(K_TEXT_Y), keys[i][1], 1, 2, 0x000000);
+        }
+        if (softKeys(null, "BACK") == 2) screen = S_HOME;
+    }
+
+    void screenCredits() {
+        background();
+        header("ABOUT");
+        float w = Math.min(1040, ui.vw - 60), x = (ui.vw - w) / 2, y = 78;
+        panel(x, y, w, 402);
+        String[][] rows = Texts.credits(platform.device());
+        float hx = x + 30, tx = x + 216, tw = w - 216 - 30;
+        float top = y + 46, room = y + 402 - 44 - 22 - top;
+        float size = 16, lineH = 20, gap = 7;
+        while (size > 11) {
+            float need = 0;
+            for (String[] r : rows) need += ui.textLines(F_REG, size, tw, r[1], 0) * lineH + gap;
+            if (need <= room) break;
+            size -= 1;
+            lineH = size + 4;
+            gap = Math.max(4, gap - 1);
+        }
+        float ry = top;
+        for (String[] r : rows) {
+            heading(hx, ry, r[0]);
+            ry += ui.textWrap(F_REG, size, tx, ry, tw, lineH, rgb(K_INK), r[1], 0) + gap;
+        }
+        String line = Texts.versionLine("Sonic Unleashed", platform.version(), platform.name(), platform.commit());
+        ui.text(F_BOLD, 16, hx, y + 402 - 44, rgb(K_NAVY), line, 0.5f);
+        int sk = softKeys("AI INFO", "BACK");
+        if (sk == 1) {
+            disclosureFromCredits = true;
+            screen = S_DISCLOSURE;
+            ui.focus = 0;
+        }
+        if (sk == 2) screen = S_HOME;
+    }
+
+    // ---------------- extras (docs/EXTRAS.md) ----------------
+
+    private void extrasBack() {
+        if (screen == S_SOUND_TEST) {
+            screen = S_EXTRAS;
+            platform.playTrack(TRACK_LAUNCHER);
+        } else {
+            screen = S_HOME;
+        }
+    }
+
+    private void toggle(float x, float y, float w, String label, String key, String on, String off, String hint) {
+        boolean value = prefs.getBoolean(PrefKeys.EXTRAS, key, false);
+        if (choice(x, y, w, label, value ? on : off)) {
+            prefs.putBoolean(PrefKeys.EXTRAS, key, !value);
+            if (!value && hint != null) toast(hint);
+        }
+    }
+
+    private boolean volume(float x, float y, float w, String label, String key, int def) {
+        int value = PrefKeys.clampPercent(prefs.getInt(PrefKeys.EXTRAS, key, def));
+        if (choice(x, y, w, label, value + "%")) {
+            prefs.putInt(PrefKeys.EXTRAS, key, PrefKeys.nextVolume(value));
+            return true;
+        }
+        return false;
+    }
+
+    void screenExtras() {
+        background();
+        header("EXTRAS");
+        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
+        panel(x, y, w, 404);
+        float rx = x + 30, rw = w - 60, ry = y + 40, half = (rw - 20) / 2, rx2 = rx + half + 20;
+        heading(rx, ry, "STAGES");
+        ry += 28;
+        toggle(rx, ry, half, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
+        toggle(rx2, ry, half, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
+        ry += 52;
+        heading(rx, ry, "SOUND");
+        ry += 28;
+        toggle(rx, ry, half, "SOUND EFFECTS", PrefKeys.SFX, "ON", "OFF", "NEW CHIP SOUNDS FOR JUMPS, RINGS AND MORE");
+        volume(rx2, ry, half, "EFFECTS VOLUME", PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME);
+        ry += 46;
+        if (volume(rx, ry, half, "MUSIC VOLUME", PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME)) platform.musicChanged();
+        int track = PrefKeys.validLauncherTrack(prefs.getInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, 0));
+        if (choice(rx2, ry, half, "MENU MUSIC", PrefKeys.TRACKS[track])) {
+            prefs.putInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, PrefKeys.nextLauncherTrack(track));
+            platform.playTrack(TRACK_LAUNCHER);
+        }
+        ry += 52;
+        heading(rx, ry, "PLAY");
+        ry += 28;
+        toggle(rx, ry, half, "BOOST AURA", PrefKeys.AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
+        toggle(rx2, ry, half, "QUICK RESTART", PrefKeys.QUICK_RESTART, "ON", "OFF", "PAUSE, RESTART: NO QUESTION ASKED");
+        ry += 46;
+        toggle(rx, ry, half, "BEST TIME", PrefKeys.BEST_TIME, "SHOW", "OFF", "TIME ATTACK SHOWS YOUR BEST TIME AT THE START");
+        toggle(rx2, ry, half, "GHOST RUN", PrefKeys.GHOST, "ON", "OFF", "TIME ATTACK: RACE YOUR BEST RUN");
+        int sk = softKeys("SOUND TEST", "BACK");
+        if (sk == 1) {
+            screen = S_SOUND_TEST;
+            platform.playTrack(TRACK_SILENCE);
+        }
+        if (sk == 2) extrasBack();
+    }
+
+    void screenSoundTest() {
+        background();
+        header("SOUND TEST");
+        float w = Math.min(900, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
+        panel(x, y, w, 404);
+        float rx = x + 30, rw = w - 60, colW = (rw - 20) / 2;
+        heading(rx, y + 40, "THE GAME'S OWN MUSIC, FROM YOUR GAME FILE");
+        int playing = platform.playingTrack();
+        for (int i = 0; i < PrefKeys.TRACKS.length; i++) {
+            float cx = rx + (i / 5) * (colW + 20), cy = y + 70 + (i % 5) * 46;
+            String label = (i + 1 < 10 ? "0" : "") + (i + 1) + " " + PrefKeys.TRACKS[i];
+            if (choice(cx, cy, colW, label, playing == i ? "PLAYING" : "PLAY")) {
+                lastTrack = i;
+                platform.playTrack(playing == i ? TRACK_SILENCE : i);
+            }
+        }
+        int shown = playing >= 0 ? playing : lastTrack;
+        if (shown >= 0) {
+            String what = (playing >= 0 ? "NOW PLAYING: " : "") + PrefKeys.TRACK_INFO[shown]
+                    + (PrefKeys.isMusic(shown) ? "" : " (a short jingle)");
+            body(rx, y + 70 + 5 * 46 + 6, rw, what);
+        }
+        int sk = softKeys("STOP", "BACK");
+        if (sk == 1) platform.playTrack(TRACK_SILENCE);
+        if (sk == 2) extrasBack();
+    }
+
+    // ---------------- not yet on this platform ----------------
+
+    private void later(String what, int from) {
+        laterWhat = what;
+        laterFrom = from;
+        screen = S_LATER;
+        ui.focus = 0;
+    }
+
+    private void screenLater() {
+        background();
+        header(laterWhat);
+        float w = Math.min(760, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
+        panel(x, y, w, 390);
+        headingC(ui.vw / 2, y + 44, "COMING IN A LATER VERSION");
+        String text = "REPORT BUG".equals(laterWhat)
+                ? "The " + platform.name() + " version will get the same REPORT BUG screen as the Android app: it shows "
+                        + "you the report first, and nothing is sent unless you choose to. Until then, please report "
+                        + "bugs on the project's GitHub page (Issues). Never attach game files."
+                : "The " + platform.name() + " version will check this project's GitHub Releases for a newer "
+                        + "version when you ask it to, like the Android app. Until then, see the Releases page.";
+        body(x + 40, y + 80, w - 80, text);
+        if (button(ui.vw / 2 - 100, y + 390 - 90, 200, 48, "BACK")) screen = laterFrom;
+        if (softKeys(null, "BACK") == 2) screen = laterFrom;
+    }
+
+    // ---------------- dialogs ----------------
+
+    void drawModal() {
+        ui.rect(0, 0, ui.vw, 540, rgba(K_NIGHT, 170));
+        float w = 620, h = 300, x = (ui.vw - w) / 2, y = (540 - h) / 2;
+        panel(x, y, w, h);
+        if (modal == M_FORGET) {
+            headingC(ui.vw / 2, y + 44, "FORGET THE GAME DATA?");
+            body(x + 40, y + 78, w - 80, "This removes the game's graphics, music and levels from this "
+                    + platform.device() + ". Your saves are kept. To play again, choose your game file again.");
+            if (button(ui.vw / 2 - 170, y + h - 92, 150, 48, "NO")) modal = M_NONE;
+            if (button(ui.vw / 2 + 20, y + h - 92, 150, 48, "YES")) {
+                modal = M_NONE;
+                GameFile.deleteTree(platform.gameDir());
+                platform.musicChanged();
+                screen = S_SETUP;
+                toast("GAME DATA REMOVED");
+            }
+        } else if (modal == M_FORGET_ART) {
+            headingC(ui.vw / 2, y + 44, "FORGET THE 240x320 ART?");
+            body(x + 40, y + 78, w - 80, "This removes your 240x320 jar from this " + platform.device()
+                    + "; the game goes back to the JAVA CLASSIC art. You can add it again from the main menu.");
+            if (button(ui.vw / 2 - 170, y + h - 92, 150, 48, "NO")) modal = M_NONE;
+            if (button(ui.vw / 2 + 20, y + h - 92, 150, 48, "YES")) {
+                modal = M_NONE;
+                platform.forgetHdJar();
+                prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, PrefKeys.CLASSIC);
+                prefs.remove(PrefKeys.ART, PrefKeys.KEY_HUD);
+                toast("ART: JAVA CLASSIC");
+            }
+        } else {
+            headingC(ui.vw / 2, y + 44, modalTitle);
+            body(x + 40, y + 78, w - 80, modalText);
+            if (button(ui.vw / 2 - 75, y + h - 92, 150, 48, "OK")) modal = M_NONE;
+        }
+    }
+
+    void drawToast() {
+        if (toast.isEmpty() || platform.uptimeMillis() > toastUntil) return;
+        float tw = ui.textW(F_BOLD, 16, toast, 1);
+        float x = (ui.vw - tw - 48) / 2, y = 426;
+        bar(x, y, tw + 48, 40, 14, 14);
+        ui.outlined(F_BOLD, 16, x + 24, y + 12, rgb(K_TEXT_Y), toast, 1, 2, K_NAVY);
+    }
+}
