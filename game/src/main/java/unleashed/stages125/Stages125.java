@@ -64,6 +64,58 @@ public final class Stages125 {
                 + " path=" + path + "/" + segment + " ps=" + pathSpeed);
     }
 
+    /**
+     * Desktop testing (-Dunleashed.stages125.keys=file): keys pressed by update count instead of by
+     * time, as a test harness can press them in another build: Right is held from the clock time
+     * -Dunleashed.stages125.keysFrom (ms of the fixed clock), and lines {@code u keycode down|up} fire {@code u} updates after the player first moved.
+     */
+    public static final String TEST_KEYS = System.getProperty("unleashed.stages125.keys");
+    private static java.util.List<int[]> testKeys;
+    private static int testKeyIndex, testLastX = Integer.MIN_VALUE, testStart = -1, testUpdates;
+    private static boolean testRight;
+
+    /** Game.onFrame, only with {@link #TEST_KEYS}: the key events due now, as (key code, 1 down / 0 up) pairs. */
+    public static int[] testKeys(int playerX) {
+        if (testKeys == null) {
+            testKeys = new java.util.ArrayList<int[]>();
+            try {
+                for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(TEST_KEYS))) {
+                    String[] t = line.split("#")[0].trim().split("\\s+");
+                    if (t.length == 3) {
+                        testKeys.add(new int[] {Integer.parseInt(t[0]), Integer.parseInt(t[1]), t[2].equals("down") ? 1 : 0});
+                    }
+                }
+            } catch (Exception e) {
+                System.out.println("stages125: test keys: " + e);
+            }
+        }
+        java.util.List<Integer> out = new java.util.ArrayList<Integer>();
+        testUpdates++;
+        if (!testRight && unleashed.port.Clock.millis() - 1230768000000L >= Long.getLong("unleashed.stages125.keysFrom", 0L)) {
+            testRight = true;
+            out.add(54);
+            out.add(1);
+        }
+        if (testStart < 0 && testRight && testLastX != Integer.MIN_VALUE && playerX != testLastX) {
+            testStart = testUpdates - 1;
+            System.out.println("stages125: test keys from update " + testStart);
+        }
+        testLastX = playerX;
+        if (testStart >= 0) {
+            int u = testUpdates - testStart;
+            while (testKeyIndex < testKeys.size() && testKeys.get(testKeyIndex)[0] <= u) {
+                int[] e = testKeys.get(testKeyIndex++);
+                out.add(e[1]);
+                out.add(e[2]);
+            }
+        }
+        int[] r = new int[out.size()];
+        for (int i = 0; i < r.length; i++) {
+            r[i] = out.get(i);
+        }
+        return r;
+    }
+
     private static volatile int startRequest = -1;
     private static int current = -1;
     private static int realLevel = -1;
