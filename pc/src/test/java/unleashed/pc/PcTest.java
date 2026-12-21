@@ -26,6 +26,26 @@ public class PcTest {
     }
 
     @Test
+    public void everyKeyAndButtonHasItsOwnName() throws Exception {
+        Map<String, Integer> names = new HashMap<>();
+        for (java.lang.reflect.Field f : KeyEvent.class.getFields()) {
+            if (!f.getName().startsWith("VK_") || f.getType() != int.class) continue;
+            int vk = f.getInt(null);
+            Integer other = names.putIfAbsent(Bindings.keyName(vk), vk);
+            assertTrue(f.getName() + " is named like key " + other, other == null || other == vk);
+        }
+        assertEquals("NUMPAD UP", Bindings.keyName(KeyEvent.VK_KP_UP));
+        Set<String> buttons = new HashSet<>(java.util.Arrays.asList(PadMap.BUTTONS));
+        assertEquals(PadMap.BUTTONS.length, buttons.size());
+        // no list repeats a name
+        PcKeyMap keys = PcKeyMap.defaults();
+        for (int midp : Bindings.ACTIONS) {
+            List<String> k = java.util.Arrays.asList(Bindings.keysText(keys, midp).split(", "));
+            assertEquals(Bindings.keysText(keys, midp), k.size(), new HashSet<>(k).size());
+        }
+    }
+
+    @Test
     public void theBugReportNamesTheScreenModeInUse() throws Exception {
         PcPrefs p = new PcPrefs(Files.createTempDirectory("report").toFile());
         assertTrue(PcBugReport.settings(p, false).contains("\nScreen: window\n"));

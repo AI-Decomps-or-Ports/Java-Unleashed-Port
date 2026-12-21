@@ -33,7 +33,14 @@ final class Bindings {
     }
 
     static String keyName(int vk) {
-        return KeyEvent.getKeyText(vk).toUpperCase(Locale.ROOT);
+        switch (vk) {
+            // Java names the numpad's arrows (Num Lock off) like the arrow keys
+            case KeyEvent.VK_KP_UP: return "NUMPAD UP";
+            case KeyEvent.VK_KP_DOWN: return "NUMPAD DOWN";
+            case KeyEvent.VK_KP_LEFT: return "NUMPAD LEFT";
+            case KeyEvent.VK_KP_RIGHT: return "NUMPAD RIGHT";
+            default: return KeyEvent.getKeyText(vk).toUpperCase(Locale.ROOT);
+        }
     }
 
     /** The keys bound to {@code midp}, in key-code order. */
