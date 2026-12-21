@@ -26,6 +26,7 @@ import unleashed.port.Port;
  * &lt;t&gt; hold &lt;name&gt; &lt;secs&gt;   press, hold secs, release
  * &lt;t&gt; shot &lt;name&gt;           save the latest frame as &lt;out&gt;/&lt;name&gt;.png
  * &lt;t&gt; pause | resume | stop    Port.pause() / resume() / stop() (not in play.sh)
+ * &lt;t&gt; stage125 &lt;level&gt;      the main menu starts that 240x320 stage (8: Mazuri act 1; docs/STAGES125.md)
  * </pre>
  * {@code --fixed-clock} runs on a virtual clock ({@link FixedClock}) that moves by exactly the frame
  * period per frame: as fast as the machine allows, and the same script gives the same frames,
@@ -250,6 +251,9 @@ public final class DesktopMain {
                 break;
             case "teleport": // Classic: move the original's player (Actor.player) to x,y (desktop testing)
                 teleportClassic(arg);
+                break;
+            case "stage125": // the main menu starts this 240x320 stage (needs the stages125 extra and MOBILE JAVA art)
+                unleashed.stages125.Stages125.requestStart(Integer.parseInt(arg.trim()));
                 break;
             case "pause":
                 Port.pause();

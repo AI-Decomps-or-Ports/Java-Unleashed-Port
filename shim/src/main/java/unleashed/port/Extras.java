@@ -7,7 +7,7 @@ package unleashed.port;
  *
  * <p>The platform sets the fields (Android: from the launcher's EXTRAS screen). The desktop runner
  * and other tests can set them with the system property {@code unleashed.extras}, a comma-separated
- * list of names: {@code skipNight, unlockAll, sfx, aura, quickRestart, bestTime, ghost, logSfx}.
+ * list of names: {@code skipNight, unlockAll, sfx, aura, quickRestart, bestTime, ghost, logSfx, stages125}.
  *
  * <p>Sound effects: the game reports events with {@link #sfx(int)}; the platform plays them through
  * the {@link Sounds} it set in {@link #sounds} (sounds made by {@link ChipSfx}, not from any game).
@@ -30,6 +30,11 @@ public final class Extras {
     public static volatile boolean bestTimeBanner;
     /** Time Attack: a translucent Sonic replays the best run. */
     public static volatile boolean ghostRun;
+    /**
+     * The 240x320 build's stages the 176x220 game doesn't have (Mazuri act 1 first), played from the
+     * player's own 240x320 jar; only with MOBILE JAVA art and that jar (docs/STAGES125.md).
+     */
+    public static volatile boolean stages125;
     /** Desktop testing: print every sound effect event to standard output. */
     public static volatile boolean logSoundEffects;
     /** Music volume in percent (0 to 100), applied on top of the game's own volume. */
@@ -99,6 +104,7 @@ public final class Extras {
             else if (name.equals("quickRestart")) quickRestart = true;
             else if (name.equals("bestTime")) bestTimeBanner = true;
             else if (name.equals("ghost")) ghostRun = true;
+            else if (name.equals("stages125")) stages125 = true;
             else if (name.equals("logSfx")) {
                 logSoundEffects = true;
                 soundEffects = true;

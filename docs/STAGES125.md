@@ -1,0 +1,161 @@
+# 240x320 STAGES (stages125): Mazuri act 1 from the player's 240x320 jar
+
+**Status: first test (spike).** Mazuri act 1 loads and plays on the desktop runner (Classic gameplay,
+MOBILE JAVA art and HUD); a scripted run gets from the start to the final climb before the goal (about 97%
+of the stage's width). It has no menu entry yet: it is started with a desktop script command.
+
+The 240x320 build of Sonic Unleashed (v1.2.5, the player's own jar, docs/ART.md) has stages the 176x220
+game doesn't: Chun-Nan act 3, Mazuri act 1 (day) and act 2 (night), a different final boss. This extra
+plays them with the 176x220 game's own code, from the player's jar, converted when the stage loads.
+Nothing from either jar is in the repository, the APK or any test output.
+
+## Switch and gating
+
+- `unleashed.port.Extras.stages125` (off by default). Desktop: script line `<t> extras stages125` or
+  `-Dunleashed.extras=stages125`. Android: not on the EXTRAS screen yet.
+- The stages exist only when the option is on **and** MOBILE JAVA art is on with the player's 240x320 jar
+  installed (`Stages125.available()`: `Extras.stages125 && HdArt.active()`). Decision: the 176x220 jar has
+  no Mazuri tileset, so these stages are drawn with the 240x320 art only; without it they aren't offered.
+- With the option off, or on but no 240x320 stage started, every hook returns the game's own value: the
+  Classic regression hashes are unchanged, and a Chun-Nan act 1 run with MOBILE JAVA art is frame-identical
+  with the option on and off (`Stages125RunTest.theOptionAloneChangesNoFrame`).
+
+## Getting there (spike)
+
+`<t> stage125 8` in a desktop script: the main menu starts level 8 (Mazuri act 1) as Continue would start a
+level (`Game.stages125StartIfRequested`). The real stage select / story entry (a 4th zone) is not done.
+
+```
+desktop --jar game.jar --hd-jar game_240x320.jar --art mobile --hud mobile --gameplay classic --fixed-clock --script s.txt
+1 extras stages125
+13 key Down
+14 key q
+18 key Return
+22 stage125 8
+32 key q        (skips Chip's opening dialog)
+33 down Right
+```
+
+While it is played the game's `levelIndex` is 8 and its stage table has a 9th entry; both are put back when
+the main menu opens. The save never sees level 8: `saveProgressRecord` writes the real level, playing it
+doesn't raise the highest unlocked level, and the goal or a game over goes back to the main menu (no results,
+records or emeralds for it yet). Checked: a fresh profile still has no saved level after reaching the goal.
+
+## How it loads
+
+Level 8's packs don't exist in the 176x220 jar. While it is played, `GameLib.openPack` / `readPackEntry` get
+them from `unleashed.stages125.Stages125` ("virtual" packs; never otherwise):
+
+| Game reads | Served from the 240x320 jar |
+| --- | --- |
+| level pack `/20` (12 + 8) | its pack 20, converted (`LevelConvert`, below) |
+| tileset pack `/10` (8 + tileset 2) | its pack 10, the Mazuri tileset (entries 0 background, 1 ground), unchanged: the game's Sprite class reads 240x320 sprites |
+| sound pack `/3` entry 5 (the music slot tileset 2 selects) | its sound pack 3 entry 7, the Mazuri day theme |
+
+The music entry comes from the 240x320 build's own music choice (read in its classes: day stages by tileset,
+0 -> 4, 1 -> 6, 2 (Mazuri) -> 7, 3 -> 5; night 8; bosses 3 / 9). `GameVariant.dayMusic`'s guess of 9 on the
+archived branch was the boss theme.
+
+### Level conversion (`LevelConvert`)
+
+Both builds run the same engine on differently laid-out data. The 240x320 world is the 176x220 one at 5/4
+(20 px tiles against 16), so one 240x320 tile is one game tile and a 240x320 position x 4/5 is a game
+position. Mazuri act 1: 600 x 90 tiles (9600 x 1440 game px; the longest 176x220 stage is 4000 px).
+
+| 176x220 entry | Made from |
+| --- | --- |
+| 0-5 layers (header, tiles, flips) | 240x320 entries 0-5, copied tile for tile |
+| 6 | empty (not read) |
+| 7 collision, 2 bits per tile | 240x320 entry 6, one byte per tile: code = byte + 1 (255 nothing, 0 solid, 1 deadly, 2 -> 3), packed 4 per byte |
+| 8 records | 240x320 entry 7, per kind (table below) |
+| 9 level tasks | 240x320 entry 8; camera moves (op 11), task sprites (op 21), their positions (op 30) and moves (op 31) x 4/5; everything else copied |
+
+Rounding: `pos(v) = round(v * 4 / 5)` (to nearest), for every position, offset and length, so a tile
+boundary stays a tile boundary (1620 -> 1296) and a path vertex keeps its place on the ground. Launch speeds
+(springs, dash panels, boost rings) x sqrt(4/5) (`launchSpeed`): both builds' player classes use the same
+gravity constants (512, 1024, 1280 in 8.8), so this keeps the launch arcs at 4/5 of their 240x320 size
+(checked in play: the diagonal spring at the first quarter-pipe lands Sonic on the slope above it, as in the
+walkthrough). Platform and crusher
+speeds x 4/5. Record capacity: the game's record table (360) grows for this stage only
+(`Stages125.recordCapacity`; Mazuri act 1 has 1061 records after conversion).
+
+### Objects of Mazuri act 1
+
+Every record kind in the stage, against the 176x220 code (`Game.instantiateLevelActor`, `Actor.initTypeParams`):
+
+| Kind | Count | What | Done |
+| --- | --- | --- | --- |
+| 0 | 1 | player start | position |
+| 100, 101 | 45, 441 | paths (ground, rails, loops, corkscrews) | positions |
+| 6 | 318 | rings (301), item boxes | position; the copy fields the 176x220 loader reads without a length check are added as 0 |
+| 1 | 59 | springs, boost rings, dash panels | position, launch speed; variants 54 and 74 left out (below) |
+| 12 | 123 | platforms | 110 chain-bridge pieces (anim 15) **played as plain platforms (anim 3)**, see below; 13 others (anims 3 and 6, three of them moving) as they are, speed and travel x 4/5 |
+| 4 | 22 | robots, variants 13 (9), 19 (11), 119 (2) | all **played and drawn as the Egg Fighter** (variant 0): the 176x220 patrolling enemy sets its animations only for variant 0; box x 4/5 |
+| 28 | 18 | flame jets (touch hazards) | position |
+| 26 | 11 | checkpoints | position |
+| 10 | 8 | flower swings | position |
+| 7 | 2 | goal sign, ring reward | position |
+| 22 | 2 | hint signs (anims 26, 30) | position |
+| 27 | 1 | crusher | rectangle and speed |
+| 102, 103 | 5, 5 | region triggers (goal region, task triggers) | position, size |
+| 106 | 2 | camera regions | position, extent, trigger box |
+| (41) | +1 | added: Chip's sprite (7/41) is loaded only for a level with a kind-41 record; every 176x220 level has one at the start, the 240x320 levels don't | |
+
+**Left out (work still needed)**, 251 records, listed when the stage loads with `-Dunleashed.stages125.log=true`:
+
+| Kind | Count | Where (240x320 px) | Why | 240x320 sprite |
+| --- | --- | --- | --- | --- |
+| 23 | 240 | the whole stage, x 192-11731 | scenery (urns, columns, rail posts and chains, spike-ball chains, ...); the 176x220 game knows the kind (a plain sprite) but its sprite slot 7/23 is empty | 7/23 (74 anims; 29 used here: 7 x34, 2 x22, 31/32/33 x20 each, ...) |
+| 18 | 4 | x 2491, y 922-1093 | scenery, slot 7/18 empty in 176x220 | 7/18 anim 6 |
+| 108 | 5 | (1397,1400) (7776,600) (8340,1300) (10160,1401) (10460,1140) | the toppling column (3D model rome.m3g + rome.png): no 176x220 code | m3g model |
+| 1 p1 54 | 1 | (2829,1552) | launcher variant with an empty animation in 176x220's 7/1 | 7/1 anim 54 |
+| 1 p1 74 | 1 | (1956,1151) | the plant on a launcher (its update does nothing in 240x320 too) | 7/1 anim 74 |
+
+**Changed (work still needed):**
+- Chain-bridge pieces (kind 12 anim 15, crumbling): the 176x220 code has their behaviour (anims 15 and 21
+  crumble) but its sprite 7/12 has an empty frame there, so there is no picture and no collision box and the
+  player falls through. For now they are plain standing platforms (anim 3, drawn with 240x320 art): solid,
+  but not a chain bridge and they don't crumble. Real fix: the 240x320 sprite's anims 15-17 and its box for
+  this slot.
+- Robots: variant 19 is a flying bird in 240x320 and variant 119 a shielded robot; both walk as Egg Fighters.
+- The level tasks' dialog lines use the 176x220 text pack: Chip's opening line happens to be the same, the
+  others may show other texts.
+
+## Drawing
+
+- Ground (layer 1): `Stages125.drawGround`, from `Entity.drawHdLayer`: each tile from the 240x320 Mazuri
+  tileset (pack 10 entry 1, palette 0) at its own pixels on the 5/4 screen (a 20 px tile per 16 px game tile;
+  the layer's origin is placed once and the tiles at whole 20 px steps from it, so no seams). Elsewhere
+  (art mode BIG / NEAREST) nearest-neighbour 4/5. Never blurred. Images cached per tile and flip.
+- Background: the painted background as for the other stages (`MapObjects.drawBackground`, docs/ART.md):
+  level 8 -> 240x320 pack 20 (its layer 0 with the Mazuri tileset's entry 0).
+- Objects: the 176x220 sprites with their MOBILE JAVA bindings (docs/ART.md), as on every stage.
+
+## Compared with the walkthrough (owner's 240x320 video)
+
+Same route and layout: opening ledge with Chip ("WHA-WHOA. THIS PLACE IS CRAZY!"), first loop, rainbow
+ring, grind rail, the red diagonal spring at the quarter-pipe (up-left onto the slope above), flame jets,
+the rail up to the first checkpoint, loops, tube, rails with dash panels, rainbow rings, flower swings, the
+spiked floors, the last climb. Different: no scenery of kind 23 (urns, columns, rail posts, the spike-ball
+chains of the chain bridges), stone slabs instead of chain bridges, Egg Fighters instead of birds and the
+shielded robot, no toppling columns, and the 176x220 physics in a 4/5 world (Sonic is relatively faster,
+jumps relatively higher): the scripted run reaches the final climb at about 1:14 of the game timer, where
+the walkthrough reaches the jet platforms at about 1:35.
+
+## Not done
+
+- Menu entry (a 4th zone in the stage select and story), results, records, emerald, Time Attack.
+- Android EXTRAS row (the switch is only on the desktop runner).
+- Mazuri act 2, Chun-Nan act 3, the other kinds above.
+- Advance gameplay: level 8 always plays Classic (`Gameplay.isDayStage(8)` is false).
+
+## Tests
+
+- `game/src/test/.../stages125/LevelConvertTest` (invented data): rounding, launch speeds, collision codes,
+  every converted kind, left-out kinds, Chip's record, tasks.
+- `Stages125Test`: every hook passes through with no stage played; a request without the option or the jar
+  is dropped; the stage table copy; converting Mazuri act 1 from the player's jar (skipped without it).
+- `desktop/src/test/.../Stages125RunTest` (both jars, skipped without them): the option alone changes no
+  frame of Chun-Nan act 1; Mazuri act 1 starts, plays, reaches the goal, returns to the main menu with no
+  exception and the save holds no level 8.
+- `ClassicRegressionTest`: unchanged.

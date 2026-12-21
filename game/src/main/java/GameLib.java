@@ -120,6 +120,8 @@ public abstract class GameLib extends Canvas implements Runnable {
    private static int FIXED_PI = 804;
    private static String packName;
    private static InputStream packStream;
+   /** PORT (stages125): the selected pack is served by unleashed.stages125.Stages125 (never true otherwise). */
+   private static boolean packVirtual;
    private static int packPosition;
    private static short packEntryCount;
    private static int[] packEntryOffsets;
@@ -740,6 +742,18 @@ public abstract class GameLib extends Canvas implements Runnable {
     * the entry offsets of the first file.
     */
    static void openPack(String name) {
+       // PORT (stages125, docs/STAGES125.md): while a 240x320 stage is played, its level and tileset
+       // packs come from the player's 240x320 jar (converted); never otherwise
+       if (unleashed.stages125.Stages125.servesPack(name)) {
+           closePack();
+           packName = name;
+           packVirtual = true;
+           return;
+       }
+       if (packVirtual) {
+           packVirtual = false;
+           packName = null;
+       }
        if (!(packName == null || name.compareTo(packName) != 0)) {
            return;
        }
@@ -855,12 +869,17 @@ public abstract class GameLib extends Canvas implements Runnable {
 
    /** Reads entry {@code entry} of the open pack (after its first byte, see seekPackEntry) as raw bytes. */
    static byte[] readPackEntry(int entry) {
+       if (packVirtual) { // PORT (stages125): a pack served by unleashed.stages125.Stages125
+           return unleashed.stages125.Stages125.packEntry(packName, entry);
+       }
        int size = seekPackEntry(entry);
        Object unused = null;
        byte[] data;
        readBytes(data = new byte[size], 0, data.length);
        // PORT (level fixes, docs/GAME-CHANGES.md): a few additions to the original levels
-       return unleashed.levelfix.LevelPatches.apply(packName, entry, data);
+       data = unleashed.levelfix.LevelPatches.apply(packName, entry, data);
+       // PORT (stages125): a 240x320 stage's music in place of its tileset's (only while one is played)
+       return unleashed.stages125.Stages125.replaceEntry(packName, entry, data);
    }
 
    /** Skips {@code count} bytes of the pack stream by reading them into a scratch buffer. */

@@ -25,7 +25,8 @@ game's own `Sprite` class reads v1.2.5 sprites unchanged.
 
 The levels are different maps (2-3 times longer, other objects), not v1.2.9's with bigger tiles, so the
 ground tiles can't be drawn on our levels; MOBILE JAVA keeps the Classic ground. Using that build's own
-levels is for later (likely through a decomp of that version).
+levels is for later (likely through a decomp of that version). First test: the stages this game doesn't
+have, played with this game's code (Mazuri act 1, `docs/STAGES125.md`).
 
 ## Extractor (developer tool)
 

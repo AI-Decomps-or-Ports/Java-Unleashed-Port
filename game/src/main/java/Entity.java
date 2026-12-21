@@ -970,7 +970,11 @@ class Entity implements Runnable {
          boolean buffered = hasLayerFlag(1, LAYER_BUFFERED);
          setLayerFlag(1, LAYER_BUFFERED, false);
          try {
-            if ((bandTop | bandBottom) != 0) {
+            // PORT (stages125): a 240x320 stage's ground is drawn from its own 240x320 tileset at its own pixels
+            if (unleashed.stages125.Stages125.drawGround(g, layerData[1][0], layerData[1][1], layerInfo[1][LAYER_COLS], layerInfo[1][LAYER_ROWS],
+                  firstCol, firstRow, colCount, rowCount, scrollX, scrollY, offsetY)) {
+               // drawn
+            } else if ((bandTop | bandBottom) != 0) {
                drawReachableRows(g, 1, firstCol, firstRow, colCount, rowCount, scrollX, scrollY, offsetY, viewHeight);
             } else {
                drawLayerTiles(g, 1, firstCol, firstRow, colCount, rowCount, firstCol * tileWidth - scrollX, firstRow * tileHeight - scrollY + offsetY);

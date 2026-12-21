@@ -1,0 +1,324 @@
+package unleashed.stages125;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.Image;
+import unleashed.hdart.HdArt;
+import unleashed.hdart.HdPacks;
+import unleashed.hdart.Resample;
+import unleashed.hdart.SpriteView;
+
+/**
+ * PORT (stages125, docs/STAGES125.md): the 240x320 build's stages that the 176x220 game doesn't
+ * have, played from the player's own 240x320 jar. First stage: Mazuri act 1 as level 8.
+ *
+ * <p>Off unless {@code unleashed.port.Extras.stages125} is on AND MOBILE JAVA art is on with the
+ * player's 240x320 jar installed ({@link #available}); then, and only while such a stage is played
+ * ({@link #current}), the game's hooks change anything. With it off every hook returns the game's
+ * own value, so the game is the original.
+ *
+ * <p>How: level 8 has no pack in the 176x220 jar. While it is played, the game's pack reader
+ * (GameLib.openPack / readPackEntry) gets "virtual" packs from here: the level pack "/20" converted
+ * from the 240x320 jar's pack 20 ({@link LevelConvert}), and the tileset pack "/10" as the 240x320
+ * Mazuri tileset (pack 10 of that jar). Its music is the 240x320 build's Mazuri day theme (sound
+ * pack 3 entry 7, in place of the slot the stage's tileset value 2 selects). The ground is drawn
+ * from the 240x320 tileset at its own pixels ({@link #drawGround}); the painted background by
+ * MapObjects as for the other stages. Nothing is stored: progress, records and the save keep the
+ * real level ({@link #savedLevel}).
+ */
+public final class Stages125 {
+    private Stages125() {}
+
+    /** Mazuri act 1: the game's level index while it is played. */
+    public static final int MAZURI_1 = 8;
+    /** The 240x320 level pack of each extra level (index = level - 8). */
+    private static final int[] HD_LEVEL_PACK = {20};
+    /** The 240x320 tileset pack of each extra level: Mazuri (8 + 2). */
+    private static final int[] HD_TILESET_PACK = {10};
+    /** The 240x320 sound pack entry of each extra level's music: the Mazuri day theme (its build's music selection: tileset 2 -> 7). */
+    private static final int[] HD_MUSIC = {7};
+    /**
+     * The game's stageTypeFlags value of each extra level: tileset 2 (pack "/10", which is served
+     * from the 240x320 jar while the level is played; the music slot it selects too), day, no boss.
+     */
+    private static final int[] STAGE_FLAGS = {2};
+    /** The game's sound slot the level's music is loaded into (Game.MUSIC_TILESET2: tileset value 2). */
+    private static final int MUSIC_SLOT = 5;
+
+    private static volatile int startRequest = -1;
+    private static int current = -1;
+    private static int realLevel = -1;
+    private static byte[][] levelEntries;
+    private static LevelConvert.Report report;
+
+    // ---------------------------------------------------------------- availability and entry
+
+    /** True when the 240x320 stages can be played: the option on, MOBILE JAVA art on and the 240x320 jar installed. */
+    public static boolean available() {
+        return unleashed.port.Extras.stages125 && HdArt.active();
+    }
+
+    /** True for a level index that is one of these stages. */
+    public static boolean isExtraLevel(int level) {
+        return level >= MAZURI_1 && level < MAZURI_1 + HD_LEVEL_PACK.length;
+    }
+
+    /** The extra level being played, or -1. */
+    public static int current() {
+        return current;
+    }
+
+    /** True while {@code level} is the extra level being played. */
+    public static boolean playing(int level) {
+        return current >= 0 && level == current;
+    }
+
+    /** Asks the game to start extra level {@code level} from the main menu (desktop runner; debug entry). */
+    public static void requestStart(int level) {
+        startRequest = level;
+    }
+
+    /**
+     * Game.runMainMenuPhase: the requested level if it can start now (and the request is taken),
+     * else -1. A request that can't be honoured (option off, no jar) is dropped with a message.
+     */
+    public static int takeStartRequest() {
+        int level = startRequest;
+        if (level < 0) {
+            return -1;
+        }
+        startRequest = -1;
+        if (!isExtraLevel(level) || !available()) {
+            System.out.println("stages125: level " + level + " not available (needs the stages125 extra, MOBILE JAVA art and the 240x320 jar)");
+            return -1;
+        }
+        return level;
+    }
+
+    /**
+     * Starts playing extra level {@code level}: converts its data from the 240x320 jar. Returns
+     * false (nothing changed) if that fails. {@code levelIndex} is the game's level to keep in the
+     * save and to go back to.
+     */
+    public static boolean begin(int level, int levelIndex) {
+        if (!isExtraLevel(level) || !available()) {
+            return false;
+        }
+        try {
+            levelEntries = convertLevel(HdArt.packs(), HD_LEVEL_PACK[level - MAZURI_1], report = new LevelConvert.Report());
+        } catch (IOException e) {
+            System.out.println("stages125: level " + level + ": " + e);
+            levelEntries = null;
+            return false;
+        } catch (RuntimeException e) {
+            e.printStackTrace();
+            levelEntries = null;
+            return false;
+        }
+        System.out.println("stages125: level " + level + " from 240x320 pack " + HD_LEVEL_PACK[level - MAZURI_1] + ": "
+                + report.kept + " records kept (" + report.changed.size() + " changed), " + report.skipped.size() + " left out");
+        if (Boolean.getBoolean("unleashed.stages125.log")) {
+            for (String line : report.changed) {
+                System.out.println("stages125: changed " + line);
+            }
+            for (String line : report.skipped) {
+                System.out.println("stages125: left out " + line);
+            }
+        }
+        realLevel = levelIndex;
+        current = level;
+        groundCache.clear();
+        return true;
+    }
+
+    /** What the last conversion left out (for tools and tests), or null. */
+    public static LevelConvert.Report lastReport() {
+        return report;
+    }
+
+    /** The extra level is left (main menu): returns the game's real level index, or {@code levelIndex} if none was played. */
+    public static int end(int levelIndex) {
+        if (current < 0) {
+            return levelIndex;
+        }
+        current = -1;
+        levelEntries = null;
+        groundCache.clear();
+        return realLevel;
+    }
+
+    /** The level index the save gets: the real one while an extra level is played. */
+    public static int savedLevel(int levelIndex) {
+        return playing(levelIndex) ? realLevel : levelIndex;
+    }
+
+    /** The game's stageTypeFlags with the extra levels' entries added (a copy), or {@code flags} itself when it has them. */
+    public static int[] stageTypeFlags(int[] flags) {
+        int need = MAZURI_1 + STAGE_FLAGS.length;
+        if (flags.length >= need) {
+            return flags;
+        }
+        int[] out = new int[need];
+        System.arraycopy(flags, 0, out, 0, flags.length);
+        for (int i = flags.length; i < need; i++) {
+            out[i] = i >= MAZURI_1 ? STAGE_FLAGS[i - MAZURI_1] : 0;
+        }
+        return out;
+    }
+
+    /**
+     * Game.parseLevelActorData: room for the level's records. {@code original} (360) unless an extra
+     * level is played, whose records (with the ring rows' copies) may need more.
+     */
+    public static int recordCapacity(byte[] data, int original) {
+        if (current < 0 || data == null) {
+            return original;
+        }
+        int n = 0;
+        for (short[] r : LevelConvert.parseRecords(data)) {
+            n++;
+            if (r.length > 8 && r[0] == 6 && r[8] > 0) {
+                n += r[8]; // a ring row's copies (Game.parseLevelActorData)
+            }
+        }
+        return Math.max(original, n + 16);
+    }
+
+    // ---------------------------------------------------------------- packs
+
+    /** GameLib.openPack: true if pack {@code name} is served from here (only while an extra level is played). */
+    public static boolean servesPack(String name) {
+        if (current < 0 || name == null) {
+            return false;
+        }
+        return name.equals("/" + (12 + current)) || name.equals("/" + HD_TILESET_PACK[current - MAZURI_1]);
+    }
+
+    /** GameLib.readPackEntry of a pack {@link #servesPack} serves. */
+    public static byte[] packEntry(String name, int entry) {
+        try {
+            if (name.equals("/" + (12 + current))) {
+                return entry >= 0 && entry < levelEntries.length ? levelEntries[entry] : new byte[0];
+            }
+            return HdArt.packs().entry(String.valueOf(HD_TILESET_PACK[current - MAZURI_1]), entry);
+        } catch (IOException e) {
+            throw new IllegalStateException("stages125: " + name + " entry " + entry, e);
+        }
+    }
+
+    /** GameLib.readPackEntry of a real pack: the extra level's music in place of its tileset's (sound pack "/3"). */
+    public static byte[] replaceEntry(String pack, int entry, byte[] data) {
+        if (current < 0 || entry != MUSIC_SLOT || !"/3".equals(pack)) {
+            return data;
+        }
+        try {
+            byte[] music = HdArt.packs().entry("3", HD_MUSIC[current - MAZURI_1]);
+            return music.length > 0 ? music : data;
+        } catch (IOException e) {
+            return data;
+        }
+    }
+
+    /** The 176x220 layout (10 entries) of 240x320 level pack {@code pack}. */
+    static byte[][] convertLevel(HdPacks hd, int pack, LevelConvert.Report report) throws IOException {
+        if (hd == null) {
+            throw new IOException("no 240x320 jar");
+        }
+        String p = String.valueOf(pack);
+        if (hd.size(p) < 9) {
+            throw new IOException("pack " + p + " has " + hd.size(p) + " entries, not a 240x320 level");
+        }
+        byte[][] out = new byte[10][];
+        for (int i = 0; i < 6; i++) {
+            out[i] = hd.entry(p, i);
+        }
+        byte[] header = out[3];
+        if (header.length < 4) {
+            throw new IOException("pack " + p + ": no layer header");
+        }
+        int cols = (header[0] & 0xFF) | (header[1] & 0xFF) << 8, rows = (header[2] & 0xFF) | (header[3] & 0xFF) << 8;
+        out[6] = new byte[0];
+        out[7] = LevelConvert.packCollision(hd.entry(p, 6), cols * rows, report);
+        out[8] = LevelConvert.convertRecords(hd.entry(p, 7), report);
+        out[9] = LevelConvert.convertTasks(hd.entry(p, 8));
+        return out;
+    }
+
+    // ---------------------------------------------------------------- drawing the ground
+
+    /** Ground tiles as drawn: key (scale, id, flip) -> {image, x, y} (offset in the cell, in the pixels drawn). */
+    private static final Map<Integer, Object[]> groundCache = new HashMap<Integer, Object[]>();
+    private static final Object[] NONE = new Object[0];
+
+    /**
+     * Entity.drawHdLayer, layer 1 of an extra level: draws the tiles of columns {@code firstCol} to
+     * {@code firstCol + colCount} and rows {@code firstRow} to {@code firstRow + rowCount} from the
+     * 240x320 tileset. On the 5/4 screen (MOBILE JAVA, HIRES) at the art's own pixels, a 20 px tile
+     * per 16 px game tile; elsewhere nearest-neighbour 4/5. Never blurred. Returns false (draw as
+     * usual) when no extra level is played or its tileset can't be read.
+     */
+    public static boolean drawGround(Graphics g, byte[] tiles, byte[] flags, int cols, int rows, int firstCol, int firstRow, int colCount,
+            int rowCount, int scrollX, int scrollY, int offsetY) {
+        if (current < 0 || g == null || tiles == null) {
+            return false;
+        }
+        SpriteView ts = HdArt.hdSprite(String.valueOf(HD_TILESET_PACK[current - MAZURI_1]), 1);
+        if (ts == null) {
+            return false;
+        }
+        boolean hires = g.renderScaleNum() == 5 && g.renderScaleDen() == 4;
+        int cell = hires ? 20 : 16;
+        for (int r = Math.max(0, firstRow); r <= firstRow + rowCount && r < rows; r++) {
+            for (int c = Math.max(0, firstCol); c <= firstCol + colCount && c < cols; c++) {
+                int i = c + r * cols;
+                if (i >= tiles.length) {
+                    continue;
+                }
+                int id = tiles[i] & 0xFF;
+                if (id == 255) {
+                    continue;
+                }
+                int fl = flags != null && i < flags.length ? flags[i] & 3 : 0;
+                Object[] t = tile(ts, id, fl, hires);
+                if (t.length == 0) {
+                    continue;
+                }
+                Image img = (Image) t[0];
+                int ox = c * cell + ((Integer) t[1]).intValue();
+                int oy = r * cell + ((Integer) t[2]).intValue();
+                // the layer's origin in game pixels; the tile's place from it in the pixels drawn
+                g.drawNative(img, -scrollX, offsetY - scrollY, ox, oy, 0);
+            }
+        }
+        return true;
+    }
+
+    private static Object[] tile(SpriteView ts, int id, int fl, boolean hires) {
+        Integer key = Integer.valueOf((hires ? 0x10000 : 0) | id << 2 | fl);
+        Object[] t = groundCache.get(key);
+        if (t != null) {
+            return t;
+        }
+        t = NONE;
+        if (id < ts.frameCount()) {
+            int dx = (fl & 1) != 0 ? 20 : 0, dy = (fl & 2) != 0 ? 20 : 0; // flipped frames have their origin at the far edge
+            int[] box = ts.frameBounds(id, dx, dy, fl);
+            if (box != null && box[2] > box[0] && box[3] > box[1]) {
+                int[] px = ts.renderFrame(id, 0, dx, dy, fl, box);
+                int w = box[2] - box[0], h = box[3] - box[1];
+                if (hires) {
+                    t = new Object[] {Image.createRGBImage(px, w, h, true), Integer.valueOf(box[0]), Integer.valueOf(box[1])};
+                } else {
+                    Resample.Out o = Resample.scale(px, w, h, box[0], box[1], 4, 5);
+                    if (o.w > 0 && o.h > 0) {
+                        t = new Object[] {Image.createRGBImage(o.argb, o.w, o.h, true), Integer.valueOf(o.x), Integer.valueOf(o.y)};
+                    }
+                }
+            }
+        }
+        groundCache.put(key, t);
+        return t;
+    }
+}

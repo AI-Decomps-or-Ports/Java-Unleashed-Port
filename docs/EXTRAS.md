@@ -28,7 +28,7 @@ on Time Attack (best time, ghost).
 Settings: SharedPreferences file `extras` (`unleashed.android.ExtrasSettings`), handed to the game in
 `unleashed.port.Extras` by `AndroidHost` before the game starts (the game screen is its own process
 and reads the file when it opens, so the launcher writes with `commit()`). Desktop runner: the system
-property `unleashed.extras` (`skipNight,unlockAll,sfx,aura,quickRestart,bestTime,ghost,logSfx`) or the
+property `unleashed.extras` (`skipNight,unlockAll,sfx,aura,quickRestart,bestTime,ghost,logSfx,stages125`) or the
 script command `<t> extras <names>`.
 
 | Extra (screen row) | Key, default | `Extras` field |
@@ -44,6 +44,7 @@ script command `<t> extras <names>`.
 | BEST TIME | `best_time` false | `bestTimeBanner` |
 | GHOST RUN | `ghost` false | `ghostRun` |
 | SOUND TEST (left soft key) | | |
+| 240x320 STAGES (desktop only so far) | | `stages125` |
 
 ### Night stages: skip
 
@@ -142,6 +143,12 @@ the ghost keeps its own record store `xaghost<stage>` (Advance positions and fra
 one entry per update of the stage clock (so a respawn rewinds it), saved when a run reaches the goal faster than
 the stored one (or there is none), and drawn as the same pale silhouette with a dark edge. Unit-tested
 (`AdvanceStageTest.timeAttackGhostIsKeptAndRaced`); not yet seen on a phone.
+
+### 240x320 stages (first test)
+
+`stages125`: stages of the player's own 240x320 jar that this game doesn't have, played with this game's
+code (first: Mazuri act 1). Only with MOBILE JAVA art and that jar; no menu entry yet (desktop script
+command `stage125 8`). Details, what is converted and what is still missing: `docs/STAGES125.md`.
 
 ## Tests
 

@@ -346,3 +346,27 @@ is still loaded and used for all of them).
 | `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
 | `Sprite.java` | `hdCharFrame`, `hdCharAdvance`, `hdSpaceWidth` (new, at the end) | Read-only font accessors for `HdArtBridge.loadFont` (the 240x320 fonts for the MOBILE HUD). |
 | `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE JAVA's animation clock; nothing changes in JAVA CLASSIC. |
+
+## 240x320 stages (stages125, docs/STAGES125.md)
+
+The extra `unleashed.port.Extras.stages125` plays stages of the player's 240x320 jar that the 176x220 game
+doesn't have (first: Mazuri act 1 as level 8), with the game's own code. Off by default; also off without
+MOBILE JAVA art and the 240x320 jar. Every hook below returns the game's own value unless such a stage was
+started (`Stages125.current() >= 0`), so with the option off, or on with no such stage played, the game is
+unchanged (Classic regression hashes unchanged; Chun-Nan act 1 frame-identical with the option on and off).
+The code is in `unleashed.stages125` (`Stages125`: switch, packs, drawing; `LevelConvert`: the data).
+
+| File | Method | What | Why |
+| --- | --- | --- | --- |
+| `GameLib.java` | `openPack`, new field `packVirtual` | While a 240x320 stage is played, its level pack ("/20") and tileset pack ("/10") are selected as packs `Stages125` serves (`servesPack`); any other pack clears that. | Level 8 has no pack in the 176x220 jar; its tileset is the 240x320 Mazuri one. |
+| `GameLib.java` | `readPackEntry` | Entries of a served pack come from `Stages125.packEntry` (converted level, or the 240x320 tileset sprites). After a real read, `Stages125.replaceEntry`: sound pack "/3" entry 5 is the 240x320 Mazuri theme while the stage is played. | Data and music of the stage. |
+| `Game.java` | `runMainMenuPhase` (update), new `stages125StartIfRequested` | A start requested by the desktop runner (`stage125 <level>`) starts the level as Continue's stage intro would (`MENU_ACTION_LOAD`, `STATE_LEVEL`), after `Stages125.begin` converted its data; the stage table gets the level's entry (a copy). | The spike's way in (no menu entry yet). |
+| `Game.java` | `runMainMenuPhase` (enter), new `stages125Leave` | The real `levelIndex` and the game's own stage table come back. | The stage is left. |
+| `Game.java` | `saveProgressRecord` | Writes `Stages125.savedLevel(levelIndex)`: the real level while a 240x320 stage is played. | The save never holds level 8 (with the option off it would be a level the game doesn't have). |
+| `Game.java` | `loadLevelStep` (step 1) | Playing a 240x320 stage doesn't raise `highestUnlockedLevel`. | Same. |
+| `Game.java` | `parseLevelActorData` | The record table is `Stages125.recordCapacity(data, 360)` long (360 unless a 240x320 stage is played); `savedActorRemovedFlags` the same length. | Mazuri act 1 has about 1060 records. |
+| `Game.java` | `saveCheckpointState`, the checkpoint restore | Loop over `levelActorParams.length` instead of 360 (the same when it is 360). | All records of a longer table are saved and restored at checkpoints. |
+| `Game.java` | `onLevelCompleted`, `onLevelFailed` | For a 240x320 stage: back to the main menu (`advanceQuitToMenu`). | No results, records or emeralds for it yet. |
+| `Entity.java` | `drawHdLayer` (layer 1) | `Stages125.drawGround` draws a 240x320 stage's ground from its 240x320 tileset at its own pixels (false otherwise: the usual drawing). | The 176x220 jar has no Mazuri ground tiles; never blurred. |
+| `unleashed/hdart/MapObjects.java` | `BG_LEVEL` | Level 8 -> 240x320 pack 20 (only reached while it is played). | Mazuri's painted background, as for the other stages. |
+

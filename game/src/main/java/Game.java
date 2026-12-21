@@ -1551,6 +1551,7 @@ public final class Game extends GameLib implements Constants {
             restartMenuMusic = 0;
          }
 
+         stages125Leave(); // PORT (stages125): a 240x320 stage was left; does nothing otherwise
          initializeMenuItems(MENU_SLOT_MAIN, mainMenuTextIds, MENU_VISIBLE_ROWS);
          extrasUnlockAllOnMainMenu(); // PORT (extras): does nothing unless the option is on
          if (!hasSavedLevel()) {
@@ -1581,6 +1582,7 @@ public final class Game extends GameLib implements Constants {
             unlockedRewardBits = 127;
          }
 
+         stages125StartIfRequested(); // PORT (stages125): debug entry (desktop runner); does nothing otherwise
          if (dialogResultPending) {
             dialogResultPending = false;
             menuTransitionElapsedMs = 0L;
@@ -2983,7 +2985,7 @@ public final class Game extends GameLib implements Constants {
          record[pos++] = (byte)progressRecordValueByte4;
          record[pos++] = 0;
          record[pos++] = (byte)(progressRecordFlagByte6 ? 1 : 0);
-         record[pos++] = (byte)levelIndex;
+         record[pos++] = (byte)unleashed.stages125.Stages125.savedLevel(levelIndex); // PORT (stages125): the real level while a 240x320 stage is played
          record[pos++] = (byte)highestUnlockedLevel;
          record[pos++] = (byte)unlockedRewardBits;
 
@@ -4618,7 +4620,9 @@ public final class Game extends GameLib implements Constants {
          initializeSpriteSlots();
          requiredSpriteMask = 34361835528L;
          // PORT (extras): with unlock-all on, playing a stage beyond the real progress doesn't record it
-         if (!timeTrialMode && highestUnlockedLevel < levelIndex && !unleashed.port.Extras.unlockAllStages) {
+         // PORT (stages125): nor does playing a 240x320 stage
+         if (!timeTrialMode && highestUnlockedLevel < levelIndex && !unleashed.port.Extras.unlockAllStages
+            && !unleashed.stages125.Stages125.playing(levelIndex)) {
             highestUnlockedLevel = levelIndex;
          }
 
@@ -4980,8 +4984,9 @@ public final class Game extends GameLib implements Constants {
          }
 
          levelRegionRects = new int[regionRectCapacity][];
-         levelActorParams = new short[360][];
-         savedActorRemovedFlags = new byte[360];
+         // PORT (stages125): a 240x320 stage may have more records (360 otherwise, as the original)
+         levelActorParams = new short[unleashed.stages125.Stages125.recordCapacity(data, 360)][];
+         savedActorRemovedFlags = new byte[levelActorParams.length];
          dynamicActorParams = new short[30][];
          levelRegionRectCount = 0;
          nextDynamicActorId = 0;
@@ -6325,7 +6330,7 @@ public final class Game extends GameLib implements Constants {
       savedLevelIndex = levelIndex;
       savedPlayerState = Actor.player.saveState();
 
-      for (int i = 0; i < 360; i++) {
+      for (int i = 0; i < levelActorParams.length; i++) { // PORT (stages125): the table's size (360 in the original)
          if (levelActorParams[i] != null && (levelActorParams[i][0] & RECORD_REMOVED) != 0) {
             savedActorRemovedFlags[i] = 1;
          }
@@ -6439,7 +6444,7 @@ public final class Game extends GameLib implements Constants {
                levelActorParams[Actor.updatedDynamicSlot][8] = 0;
             }
 
-            for (int i = 0; i < 360; i++) {
+            for (int i = 0; i < levelActorParams.length; i++) { // PORT (stages125): the table's size (360 in the original)
                short[] record;
                if (levelActorParams[i] != null && ((record = levelActorParams[i])[0] & RECORD_REMOVED) != 0 && savedActorRemovedFlags[i] == 0) {
                   record[0] &= ~RECORD_REMOVED;
@@ -7161,6 +7166,10 @@ public final class Game extends GameLib implements Constants {
     * result.
     */
    static void onLevelCompleted() {
+      if (unleashed.stages125.Stages125.playing(levelIndex)) { // PORT (stages125): no results or records for a 240x320 stage yet
+         advanceQuitToMenu();
+         return;
+      }
       timeTrialFailed = false;
       resultTimeMs = levelElapsedMs;
       if (timeTrialMode) {
@@ -7182,6 +7191,10 @@ public final class Game extends GameLib implements Constants {
     * result.
     */
    static void onLevelFailed() {
+      if (unleashed.stages125.Stages125.playing(levelIndex)) { // PORT (stages125): back to the main menu (no failed screen for it yet)
+         advanceQuitToMenu();
+         return;
+      }
       timeTrialFailed = true;
       resultTimeMs = 0L;
       if (timeTrialMode) {
@@ -7615,5 +7628,42 @@ public final class Game extends GameLib implements Constants {
       deferredGameState = STATE_MAIN_MENU;
       restartMenuMusic = 1;
       requestGameState(STATE_LOADING);
+   }
+
+   // ---------------------------------------------------------------------------------------
+   // PORT (stages125, docs/STAGES125.md): the 240x320 build's stages, played from the player's own
+   // 240x320 jar (unleashed.stages125.Stages125). Nothing here runs unless a stage was requested.
+
+   /** The game's own stage table while a 240x320 stage is played (it gets the extra levels' entries). */
+   private static int[] stages125SavedFlags;
+
+   /** Main menu (update): starts a requested 240x320 stage (desktop runner's stage125 command). */
+   private static void stages125StartIfRequested() {
+      if (pendingMenuAction != MENU_ACTION_NONE || dialogResultPending || unleashed.stages125.Stages125.current() >= 0) {
+         return;
+      }
+      int level = unleashed.stages125.Stages125.takeStartRequest();
+      if (level < 0 || !unleashed.stages125.Stages125.begin(level, levelIndex)) {
+         return;
+      }
+      stages125SavedFlags = stageTypeFlags;
+      stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
+      levelIndex = level;
+      timeTrialMode = false;
+      pendingMenuAction = MENU_ACTION_LOAD;
+      deferredGameState = STATE_LEVEL;
+      requestedLoadKind = LOAD_LEVEL;
+   }
+
+   /** Main menu (enter): a 240x320 stage was left; the real level and stage table come back. */
+   private static void stages125Leave() {
+      if (unleashed.stages125.Stages125.current() < 0) {
+         return;
+      }
+      levelIndex = unleashed.stages125.Stages125.end(levelIndex);
+      if (stages125SavedFlags != null) {
+         stageTypeFlags = stages125SavedFlags;
+         stages125SavedFlags = null;
+      }
    }
 }
