@@ -1,0 +1,21 @@
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+
+Copyright (c) 2026 The Java Unleashed Port contributors
+
+This license applies ONLY to the project's own documentation: README.md,
+CONTRIBUTING.md, SECURITY.md and the docs/ directory.
+
+You are free to share (copy and redistribute in any medium or format) and adapt
+(remix, transform, and build upon) this material for any purpose, even
+commercially, as long as you give appropriate credit, provide a link to the
+license, and indicate if changes were made.
+
+Full legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+This license does NOT cover:
+- the reconstructed game code in game/, over which no license is claimed;
+- the original game, its code, or any of its data (graphics, sounds, levels,
+  text), which belong to their owners and are never included in this
+  repository;
+- the port's own code, which is MIT-licensed (see LICENSE);
+- third-party files, which keep their own licenses.

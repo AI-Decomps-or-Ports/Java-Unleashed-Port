@@ -1,0 +1,110 @@
+name: Bug report
+description: Something in the Sonic Unleashed (Java) Android port doesn't work as it should.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Never attach or link game files** (the .jar, extracted graphics,
+        sounds, levels or saves). Remove personal information from screenshots and logs.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The version line on the launcher's CREDITS screen, e.g. "SONIC UNLEASHED 0.1 - COMMIT 1A2B3C4".
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Make and model, e.g. "Samsung Galaxy S21" or "Retroid Pocket 4 Pro".
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: e.g. Android 14
+    validations:
+      required: true
+  - type: dropdown
+    id: gamefile
+    attributes:
+      label: Game file version
+      description: The launcher only accepts 1.2.9 (English, 176x220) as the main game file.
+      options:
+        - 1.2.9, English, 176x220 (the supported file)
+        - Something else / not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: art
+    attributes:
+      label: ART setting
+      options:
+        - JAVA CLASSIC
+        - MOBILE JAVA (with my 240x320 v1.2.5 file)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: gameplay
+    attributes:
+      label: Gameplay
+      options:
+        - Classic
+        - Advance
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Controls used
+      multiple: true
+      options:
+        - Touch
+        - Controller
+        - Keyboard
+  - type: textarea
+    id: options
+    attributes:
+      label: Other settings
+      description: Anything you changed in OPTIONS or EXTRAS (widescreen, frame rate, scaling, night stages, ...).
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Which stage or screen, and exactly what you did.
+      placeholder: |
+        1. Start Apotos act 1
+        2. Boost into the first loop
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+      description: What happens in the original game at the same place, if you know.
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens instead
+      description: Does it happen every time?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: A short description of a screenshot is fine. Crash logs are welcome; remove personal information.
+  - type: checkboxes
+    id: nogamefiles
+    attributes:
+      label: Check
+      options:
+        - label: I haven't attached or linked any game files.
+          required: true

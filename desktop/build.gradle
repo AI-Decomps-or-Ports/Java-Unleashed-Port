@@ -1,0 +1,24 @@
+// Desktop host for testing without a phone: runs the game headless (or in a window) on the shim,
+// with scripted keys and frame dumps, so it can be compared with the original in FreeJ2ME.
+plugins { id 'application' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+dependencies { implementation project(':game'); implementation project(':advance') }
+application { mainClass = 'unleashed.desktop.DesktopMain' }
+
+// Classic regression test (src/test: ClassicRegressionTest). Needs the player's game jar
+// (-Dunleashed.gameJar=..., UNLEASHED_GAME_JAR, or game-files/game.jar in the repository); skipped without it.
+// Regenerate the expected hashes: gradle :desktop:test -PregenHashes
+repositories { mavenCentral() }
+dependencies { testImplementation 'junit:junit:4.13.2' }
+tasks.named('test') {
+    def hashes = file('src/test/resources/regression/expected-hashes.txt')
+    def jarPath = System.getProperty('unleashed.gameJar') ?: System.getenv('UNLEASHED_GAME_JAR') ?: rootProject.file('game-files/game.jar').path
+    def regen = project.hasProperty('regenHashes')
+    systemProperty 'unleashed.regression.hashes', hashes.absolutePath
+    systemProperty 'unleashed.regression.regen', regen.toString()
+    systemProperty 'unleashed.gameJar', jarPath
+    inputs.property('gameJarPresent', new File(jarPath).isFile())
+    inputs.property('regenHashes', regen)
+    if (regen) { outputs.upToDateWhen { false } }
+    testLogging { events 'skipped', 'failed'; exceptionFormat 'full'; showStandardStreams = false }
+}

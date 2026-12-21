@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: The decompilation
+    url: https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp
+    about: Problems with the decompiled game code itself belong in the decomp's repository.
+  - name: Security problem
+    url: https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/security
+    about: Please report security problems privately (see SECURITY.md).

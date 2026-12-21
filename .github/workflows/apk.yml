@@ -1,0 +1,74 @@
+name: apk
+
+# Builds the Android app on every push and keeps the APK as a download (Actions > this run >
+# Artifacts). No game files are involved: the app asks for the player's own game file.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The runner already has the Android SDK (ANDROID_HOME); Gradle fetches the platform it needs.
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      # Optional fixed signing key (app/signing/README.md), only if the repository has the secrets.
+      # Without them the APK is signed with the runner's debug key.
+      - name: Signing key from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.UNLEASHED_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.UNLEASHED_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.UNLEASHED_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.UNLEASHED_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/port.keystore"
+            {
+              echo "UNLEASHED_KEYSTORE=$RUNNER_TEMP/port.keystore"
+              echo "UNLEASHED_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "UNLEASHED_KEY_ALIAS=$KEY_ALIAS"
+              echo "UNLEASHED_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets: debug key"
+          fi
+
+      - name: Build and test
+        run: gradle :app:assembleDebug :app:testDebugUnitTest
+
+      # The pure Java modules' tests. Tests that need the player's game jar (stage loading, the Classic
+      # regression hashes) skip themselves here, as CI has no game files.
+      - name: Module tests
+        run: gradle :shim:test :game:test :advance:test :desktop:test
+
+      - name: Name the APK after the commit
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/SonicUnleashed-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SonicUnleashed-apk
+          path: out/*.apk
+          retention-days: 30
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/port.keystore"

@@ -1,0 +1,344 @@
+package unleashed.desktop;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import unleashed.port.Port;
+
+/**
+ * Desktop test runner: runs the game on the shim with no phone, headless (or in a window with
+ * {@code --window}), feeds it a script of timed keys and saves screenshots as PNG.
+ *
+ * <pre>
+ * DesktopMain --jar game.jar | --data folder
+ *             [--script file] [--out folder] [--offset seconds] [--size WxH]
+ *             [--frames folder] [--storage folder] [--end seconds] [--window [--scale n]]
+ *             [--status] [--fixed-clock] [--hashes file]
+ * </pre>
+ *
+ * Script lines (the format of the FreeJ2ME playtest script, play.sh), times in seconds from the
+ * script's start:
+ * <pre>
+ * &lt;t&gt; key &lt;name&gt;           press, hold 0.25 s, release
+ * &lt;t&gt; hold &lt;name&gt; &lt;secs&gt;   press, hold secs, release
+ * &lt;t&gt; shot &lt;name&gt;           save the latest frame as &lt;out&gt;/&lt;name&gt;.png
+ * &lt;t&gt; pause | resume | stop    Port.pause() / resume() / stop() (not in play.sh)
+ * </pre>
+ * {@code --fixed-clock} runs on a virtual clock ({@link FixedClock}) that moves by exactly the frame
+ * period per frame: as fast as the machine allows, and the same script gives the same frames,
+ * byte for byte, every run. {@code --hashes file} writes the SHA-1 of every presented frame
+ * ({@link FrameHashes}).
+ * {@code --status} prints what the game reports for a second screen ({@link StatusLog}).
+ * Key names as FreeJ2ME maps them by default (see {@link Keys}). {@code --offset} (default 3.5)
+ * is how long after the game starts the script's time 0 is: play.sh launches FreeJ2ME 4 seconds
+ * before its time 0, and FreeJ2ME's own start-up takes about half a second of that (measured from
+ * the boot screens, which change on a timer).
+ */
+public final class DesktopMain {
+    private DesktopMain() {
+    }
+
+    /**
+     * ART: JAVA CLASSIC / MOBILE JAVA for every desktop command: "--hd-jar FILE" (the player's 240x320
+     * jar), "--art mobile|classic" (default mobile when --hd-jar is given) and "--hud mobile|classic"
+     * (default: the same as the art). Removed from args.
+     */
+    static String[] artOptions(String[] args) throws java.io.IOException {
+        java.util.List<String> rest = new java.util.ArrayList<String>();
+        String hdJar = System.getenv("UNLEASHED_HD_JAR");
+        String art = null;
+        String hud = null;
+        for (int i = 0; i < args.length; i++) {
+            if (args[i].equals("--hd-jar") && i + 1 < args.length) {
+                hdJar = args[++i];
+            } else if (args[i].equals("--art") && i + 1 < args.length) {
+                art = args[++i];
+            } else if (args[i].equals("--hud") && i + 1 < args.length) {
+                hud = args[++i];
+            } else if (args[i].equals("--art-mode") && i + 1 < args.length) {
+                String m = args[++i]; // hires (default) | big | nearest (docs/ART.md)
+                unleashed.hdart.HdArt.setDrawMode(m.equals("big") ? unleashed.hdart.HdArt.BIG
+                        : m.equals("nearest") ? unleashed.hdart.HdArt.NEAREST : unleashed.hdart.HdArt.HIRES);
+            } else {
+                rest.add(args[i]);
+            }
+        }
+        if (hdJar != null && new java.io.File(hdJar).isFile()) {
+            unleashed.hdart.HdArt.install(new unleashed.hdart.HdPacks(unleashed.hdart.HdPacks.fileSource(new java.io.File(hdJar))));
+            boolean mobileArt = art == null || art.equals("mobile");
+            unleashed.hdart.HdArt.setMobile(mobileArt);
+            unleashed.hdart.MobileHud.setMobile(hud == null ? mobileArt : hud.equals("mobile"));
+        }
+        // MOBILE JAVA art or HUD in HIRES: the screen is drawn at 5/4 so the 240x320 art keeps its own pixels
+        boolean hires = unleashed.hdart.HdArt.hiresScreen();
+        javax.microedition.lcdui.DisplayAccess.setRenderScale(hires ? 5 : 1, hires ? 4 : 1);
+        return rest.toArray(new String[0]);
+    }
+
+    public static void main(String[] args) throws Exception {
+        args = artOptions(args);
+        if (args.length > 0 && args[0].equals("stage-dump")) {
+            StageDump.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        if (args.length > 0 && args[0].equals("stage-export")) {
+            StageExport.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        if (args.length > 0 && args[0].equals("sa2-export")) {
+            Sa2Export.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        if (args.length > 0 && args[0].equals("advance")) {
+            AdvanceRun.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        if (args.length > 0 && args[0].equals("route-search")) {
+            RouteSearch.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        if (args.length > 0 && args[0].equals("hd-art")) {
+            HdArtExtract.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        if (args.length > 0 && args[0].equals("sprite-sheet")) {
+            SpriteSheet.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
+        System.setProperty("java.awt.headless", hasArg(args, "--window") ? "false" : "true");
+        String jar = null;
+        String data = null;
+        String script = null;
+        String out = ".";
+        String frames = null;
+        String storage = null;
+        double offset = 3.5;
+        double end = -1;
+        int width = 176;
+        int height = 220;
+        boolean window = false;
+        boolean status = false;
+        boolean fixedClock = false;
+        String hashes = null;
+        int scale = 2;
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
+            switch (a) {
+                case "--jar": jar = args[++i]; break;
+                case "--data": data = args[++i]; break;
+                case "--script": script = args[++i]; break;
+                case "--out": out = args[++i]; break;
+                case "--frames": frames = args[++i]; break;
+                case "--storage": storage = args[++i]; break;
+                case "--offset": offset = Double.parseDouble(args[++i]); break;
+                case "--end": end = Double.parseDouble(args[++i]); break;
+                case "--window": window = true; break;
+                case "--gameplay": unleashed.port.Gameplay.configure(args[++i]); break; // advance | classic | debug
+                case "--status": status = true; break;
+                case "--fixed-clock": fixedClock = true; break;
+                case "--hashes": hashes = args[++i]; break;
+                case "--scale": scale = Integer.parseInt(args[++i]); break;
+                case "--size": {
+                    String[] wh = args[++i].toLowerCase(Locale.ROOT).split("x");
+                    width = Integer.parseInt(wh[0]);
+                    height = Integer.parseInt(wh[1]);
+                    break;
+                }
+                default:
+                    usage("unknown argument " + a);
+            }
+        }
+        if ((jar == null) == (data == null)) {
+            usage("give --jar or --data");
+        }
+        if (fixedClock && window) {
+            usage("--fixed-clock runs as fast as it can; it does not go with --window");
+        }
+        File storageDir = storage != null ? new File(storage) : Files.createTempDirectory("unleashed-rms").toFile();
+        File outDir = new File(out);
+        outDir.mkdirs();
+        if (status) {
+            unleashed.port.StageStatus.listener = new StatusLog(outDir);
+        }
+        GameFiles files = jar != null ? GameFiles.fromJar(new File(jar)) : GameFiles.fromFolder(new File(data));
+        DesktopHost host = new DesktopHost(files, width, height, storageDir,
+                frames != null ? new File(frames) : null);
+        if (hashes != null) {
+            host.recordHashes(new File(hashes));
+        }
+
+        List<Script.Step> steps = script != null ? Script.parse(new File(script)) : new ArrayList<Script.Step>();
+        if (fixedClock) {
+            runFixed(host, steps, offset, end, outDir);
+            return;
+        }
+        long startNanos = System.nanoTime();
+        host.setStartNanos(startNanos);
+        Port.start(host);
+        DesktopWindow win = window ? DesktopWindow.open(host, scale) : null;
+
+        double t0 = offset;
+        for (Script.Step step : steps) {
+            if (host.hasExited()) {
+                break;
+            }
+            sleepUntil(startNanos, t0 + step.time);
+            switch (step.command) {
+                case "key":
+                    Port.keyPressed(Keys.code(step.arg));
+                    Thread.sleep(250);
+                    Port.keyReleased(Keys.code(step.arg));
+                    break;
+                case "hold":
+                    Port.keyPressed(Keys.code(step.arg));
+                    Thread.sleep((long) (step.seconds * 1000));
+                    Port.keyReleased(Keys.code(step.arg));
+                    break;
+                default:
+                    perform(host, step.command, step.arg, outDir);
+            }
+        }
+        if (end >= 0) {
+            sleepUntil(startNanos, t0 + end);
+        } else if (win != null) {
+            host.awaitExit();
+        } else {
+            Thread.sleep(500);
+        }
+        System.out.printf(Locale.ROOT, "frames presented: %d in %.1f s; sounds created: %d; game exited: %s%n",
+                host.frameCount(), (System.nanoTime() - startNanos) / 1e9, host.soundCount(), host.hasExited());
+        host.finishFrameDumps();
+        System.exit(0);
+    }
+
+    private static void teleportClassic(String arg) {
+        try {
+            String[] xy = arg.split(",");
+            java.lang.reflect.Field pf = Class.forName("Actor").getDeclaredField("player");
+            pf.setAccessible(true);
+            Object pl = pf.get(null);
+            for (String[] fv : new String[][] {{"xFixed", xy[0]}, {"yFixed", xy[1]}}) {
+                java.lang.reflect.Field f = null;
+                for (Class<?> c = pl.getClass(); c != null && f == null; c = c.getSuperclass()) {
+                    try { f = c.getDeclaredField(fv[0]); } catch (NoSuchFieldException e) { f = null; }
+                }
+                f.setAccessible(true);
+                f.setInt(pl, Integer.parseInt(fv[1].trim()) << 8);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("teleport", e);
+        }
+    }
+
+    /** The script commands that take no time (key and hold are timed by the caller). */
+    private static void perform(DesktopHost host, String command, String arg, File outDir) throws IOException {
+        switch (command) {
+            case "down": // press and keep holding (for two keys at once)
+                Port.keyPressed(Keys.code(arg));
+                break;
+            case "up":
+                Port.keyReleased(Keys.code(arg));
+                break;
+            case "shot":
+                host.saveLatest(new File(outDir, arg + ".png"));
+                break;
+            case "extras": // switch on extras while the game runs (unleashed.port.Extras.configure)
+                unleashed.port.Extras.configure(arg);
+                break;
+            case "teleport": // Classic: move the original's player (Actor.player) to x,y (desktop testing)
+                teleportClassic(arg);
+                break;
+            case "pause":
+                Port.pause();
+                break;
+            case "resume":
+                Port.resume();
+                break;
+            case "stop":
+                Port.stop();
+                break;
+            default:
+                throw new IllegalStateException(command);
+        }
+    }
+
+    /**
+     * {@code --fixed-clock}: the script becomes a timeline on a {@link FixedClock}, run on the game's
+     * thread. As in the real-time runner (and play.sh), a step starts when the one before it is done
+     * ("key" takes 0.25 s, "hold" its seconds), and the run ends 0.5 s after the last step unless
+     * {@code --end} says otherwise.
+     */
+    private static void runFixed(DesktopHost host, List<Script.Step> steps, double offset, double end, File outDir)
+            throws Exception {
+        final FixedClock clock = new FixedClock();
+        long cursor = 0;
+        for (final Script.Step step : steps) {
+            long at = Math.max(cursor, Math.round((offset + step.time) * 1000));
+            switch (step.command) {
+                case "key":
+                case "hold": {
+                    final int code = Keys.code(step.arg);
+                    long held = step.command.equals("key") ? 250 : Math.round(step.seconds * 1000);
+                    clock.at(at, () -> Port.keyPressed(code));
+                    clock.at(at + held, () -> Port.keyReleased(code));
+                    cursor = at + held;
+                    break;
+                }
+                default:
+                    clock.at(at, () -> {
+                        try {
+                            perform(host, step.command, step.arg, outDir);
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    });
+                    cursor = at;
+            }
+        }
+        long endMs = end >= 0 ? Math.max(cursor, Math.round((offset + end) * 1000)) : cursor + 500;
+        clock.endAt(endMs);
+        unleashed.port.Clock.setSource(clock);
+        host.setFixedClock(clock);
+        long realStart = System.nanoTime();
+        Port.start(host);
+        boolean ended = clock.awaitEnd(host, 30L * 60 * 1000);
+        if (clock.failure() != null) {
+            clock.failure().printStackTrace();
+        }
+        System.out.printf(Locale.ROOT,
+                "frames presented: %d in %.3f s of fixed clock (%.1f s real); sounds created: %d; game exited: %s%n",
+                host.frameCount(), clock.elapsedMs() / 1e3, (System.nanoTime() - realStart) / 1e9,
+                host.soundCount(), host.hasExited());
+        host.finishFrameDumps();
+        System.exit(!ended || clock.failure() != null ? 1 : 0);
+    }
+
+    private static boolean hasArg(String[] args, String name) {
+        for (String a : args) {
+            if (a.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void sleepUntil(long startNanos, double seconds) throws InterruptedException {
+        long target = startNanos + (long) (seconds * 1e9);
+        long now;
+        while ((now = System.nanoTime()) < target) {
+            long ms = (target - now) / 1_000_000;
+            Thread.sleep(Math.max(1, Math.min(ms, 50)));
+        }
+    }
+
+    private static void usage(String problem) throws IOException {
+        System.err.println(problem);
+        System.err.println("usage: DesktopMain --jar game.jar | --data folder [--script file] [--out folder]"
+                + " [--offset s] [--size WxH] [--frames folder] [--storage folder] [--end s] [--window [--scale n]]"
+                + " [--gameplay advance|classic|debug] [--status] [--fixed-clock] [--hashes file]");
+        System.exit(2);
+    }
+}

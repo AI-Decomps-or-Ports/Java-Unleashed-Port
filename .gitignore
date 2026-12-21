@@ -1,0 +1,26 @@
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+/game-files
+/out/
+
+# signing: keys and passwords never go in git (app/signing/README.md)
+*.keystore
+*.jks
+*.p12
+*.pem
+signing.properties
+keystore.properties
+
+# game files and anything taken from them never go in git
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE and OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

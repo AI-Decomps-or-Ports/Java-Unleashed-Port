@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_data_missing">The game files are missing. Choose your game file in the launcher first.</string>
+    <string name="game_start_failed">The game could not start: %1$s</string>
+    <string name="hold_back_to_quit">Hold Back (or press it twice) to return to the launcher</string>
+    <string name="launcher_placeholder_play">Play</string>
+</resources>

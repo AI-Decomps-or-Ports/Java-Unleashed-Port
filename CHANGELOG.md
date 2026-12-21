@@ -1,0 +1,57 @@
+# Changelog
+
+## 0.2.4
+
+- **REPORT BUG** (main menu and setup screen): shows a report of the app version, device and
+  settings first; then copy it, or open a GitHub issue draft with it filled in. Nothing is sent
+  on its own, and it never includes game files, saves or file paths. See
+  [docs/BUG-REPORT.md](docs/BUG-REPORT.md).
+- **UPDATES** (OPTIONS and the setup screen): checks the latest public release, shows its
+  changes, downloads and verifies the APK, and installs it only when you choose. The start-up
+  check can be turned off. See [docs/UPDATES.md](docs/UPDATES.md).
+- **A note about AI** on first launch, and again from CREDITS (AI INFO).
+- CONTROLS lists the touch buttons by their numbers (2, 5, and 1 / 3 for the Werehog).
+
+## 0.2.3
+
+- **HUD = MOBILE in Advance gameplay:** the day stages on the Advance engine now show the 240x320
+  HUD as well (they kept the original bars before), with the stage filling the strips behind it.
+
+## 0.2.2
+
+- **Touch controls:** the buttons now show the keypad numbers the game's own help names: 2 (jump)
+  and 5 (boost, homing attack, Werehog attack). In Werehog stages two more buttons, 1 and 3, appear
+  above them for his jumps to the left and right; they hide again outside his stages (they can be
+  moved in the layout editor like the others).
+- **OK** is bigger and sits low on the right, by your thumb (it was small in the top left corner).
+  A layout saved before this keeps everything else and takes the new OK place.
+
+## 0.2.1
+
+- **MOBILE HUD:** the stage now also fills the strips above and below the game view, so the
+  240x320 HUD floats over the picture as on that build (drawing only: camera and gameplay unchanged).
+- **MOBILE JAVA boost aura:** drawn round Sonic again in Classic gameplay (it sat above him).
+- The MOBILE HUD's timer reads as on the 240x320 build (minutes : seconds . hundredths).
+
+## 0.2.0
+
+- **ART: JAVA CLASSIC / MOBILE JAVA** (OPTIONS > ART). Draw the game with the art of your own
+  240x320 game file (Sonic Unleashed v1.2.5): Sonic and the Werehog, the boost aura, enemies,
+  objects, bosses, the painted backgrounds, the title and the menus. Only the pictures change: the
+  game, its levels, timing and hitboxes stay version 1.2.9. Add the 240x320 file from the main
+  menu (ADD MY 240x320 JAR); without it the option is greyed out. The art is drawn at its own pixel
+  size, never smoothed. Details: [docs/ART.md](docs/ART.md).
+- **HUD: CLASSIC / MOBILE** (OPTIONS > ART column > HUD): the 240x320 build's own HUD (lives and
+  TIME at the top left, SPEED / RINGS and the meters at the bottom left, its boss HUD) or the
+  original bars, with either art. Follows ART until you choose; needs the 240x320 file too. The
+  numbers are the game's own, the same as on the original bars.
+- **Level fix, Chun-Nan act 1:** under the vine that ends on the bridge to the dragon loop there is
+  a floor the original never draws; landing on it led under the ramp into a dead end. It now leads
+  up onto the bridge and the ramp (Classic and Advance gameplay).
+- The stage editor is not part of this release.
+- The repository no longer holds a signing key; see app/signing/README.md.
+
+## 0.1
+
+- First build: the game on Android with touch and controller, widescreen, 60/120 fps, the
+  launcher, EXTRAS and the experimental Advance gameplay.

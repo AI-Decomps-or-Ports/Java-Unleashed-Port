@@ -1,0 +1,107 @@
+// The Android app: launcher, game screen, controller/touch input, sound, saves.
+plugins { id 'com.android.application' }
+
+// The game module compiles only once the shim (javax.microedition.*) is complete. Until then the app
+// builds against :shim alone (Host, SoundPlayer and the Port stub), so everything in app/ can be
+// compiled and linted. After the shim lands, set this to true (or pass -PwithGame=true) so the APK
+// contains the game code.
+def withGame = (findProperty('withGame') ?: 'true').toString().toBoolean()
+
+// The git commit the app is built from (shown on the CREDITS screen), or "unknown" without git
+// (a source archive, a machine without git).
+def gitCommit = 'unknown'
+try {
+    def out = providers.exec {
+        commandLine 'git', 'rev-parse', '--short=7', 'HEAD'
+        workingDir rootDir
+        ignoreExitValue true
+    }.standardOutput.asText.get().trim()
+    if (out ==~ /[0-9a-f]{4,40}/) gitCommit = out
+} catch (Exception ignored) {
+    // no git here
+}
+
+android {
+    namespace 'unleashed.android'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'unleashed.port.android'
+        minSdk 24
+        targetSdk 35
+        versionCode 6
+        versionName '0.2.4'
+        buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit}\""
+    }
+
+    // One app with both movements (docs/ADVANCE.md): Classic (the original gameplay with the port's
+    // upgrades) by default, Advance switchable on the OPTIONS screen. (Until Dec 2026 this was two
+    // flavors, "Sonic Unleashed" and "Unleashed Advance"; they were merged into this one app.)
+    buildFeatures { buildConfig true }
+    defaultConfig {
+        resValue 'string', 'app_name', 'Sonic Unleashed'
+        buildConfigField 'boolean', 'DEFAULT_ADVANCE', 'false'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Signing (app/signing/README.md): no key is kept in the repository. One fixed key for every build
+    // (so updates install over each other) comes from environment variables or from the untracked file
+    // app/signing/signing.properties. Without one, debug builds use Android's own debug key and release
+    // builds are left unsigned.
+    signingConfigs {
+        port {
+            def props = new Properties()
+            def propsFile = file('signing/signing.properties')
+            if (propsFile.isFile()) propsFile.withInputStream { props.load(it) }
+            def pick = { String env, String key -> System.getenv(env) ?: props.getProperty(key) }
+            def store = pick('UNLEASHED_KEYSTORE', 'storeFile')
+            if (store) {
+                storeFile file(store)
+                storePassword pick('UNLEASHED_KEYSTORE_PASSWORD', 'storePassword')
+                keyAlias pick('UNLEASHED_KEY_ALIAS', 'keyAlias')
+                keyPassword pick('UNLEASHED_KEY_PASSWORD', 'keyPassword')
+            }
+        }
+    }
+    def portSigning = signingConfigs.port.storeFile != null && signingConfigs.port.storeFile.isFile()
+    if (!portSigning) {
+        logger.lifecycle('app: no signing key set (app/signing/README.md); debug builds use the default debug key, release builds are unsigned')
+    }
+
+    buildTypes {
+        debug {
+            if (portSigning) signingConfig signingConfigs.port
+        }
+        release {
+            minifyEnabled false
+            if (portSigning) signingConfig signingConfigs.port
+        }
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds false
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+        // ShotTest renders the launcher's screens with Robolectric's native graphics
+        unitTests.includeAndroidResources = true
+        unitTests.all { systemProperty 'robolectric.graphicsMode', 'NATIVE' }
+    }
+}
+
+dependencies {
+    if (withGame) {
+        implementation project(':game') // brings :shim
+        implementation project(':advance') // Advance mode (docs/ADVANCE.md); found by name by unleashed.port.Gameplay
+    } else {
+        implementation project(':shim')
+    }
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}

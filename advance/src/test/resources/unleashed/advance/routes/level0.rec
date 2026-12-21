@@ -1,0 +1,31 @@
+# Route proof for level 0, through every checkpoint (desktop route-search --explore --all-checkpoints, simplified):
+# button bits and update numbers only, no game data. Replayed by RouteRecordingTest.
+level 0
+0 LB
+10 RJ
+30 R
+80 LJB
+90 RJ
+110 RJB
+170 RD
+270 LJB
+280 RJ
+300 LJB
+310 R
+330 B
+380 RJ
+390 LJ
+400 J
+520 LD
+540 RJ
+600 RB
+650 B
+780 LB
+810 J
+940 J
+970 LJ
+1070 -
+1130 RB
+1200 RB
+1240 LD
+end 1313

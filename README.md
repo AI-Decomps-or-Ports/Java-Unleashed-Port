@@ -1,0 +1,244 @@
+# Sonic Unleashed (Java Edition) for Android
+
+> **🚧 Work in progress.** The port has been played on real devices (see
+> [Verified and works](#verified-and-works)), but it is still young: expect bugs, and please
+> [report them](#contributing-and-bug-reports).
+>
+> **No game files are included.** You need your own copy of the original game.
+
+An unofficial Android port, with a desktop test runner, of **Sonic Unleashed for J2ME mobile
+phones** (Gameloft, 2009, version 1.2.9): the 2D version of Sonic Unleashed. It runs the game's
+own code, rebuilt by the public decompilation
+**[Java-Unleashed-Decomp](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp)**, on a
+reimplementation of the phone APIs the game used, and loads the graphics, music and levels from
+**your own** game file.
+
+The port is **Android-first**. A **PC release (Windows, macOS, Linux)** is planned; the desktop
+test runner in this repository is a developer tool, not that release.
+
+**This port was made with heavy AI assistance.** See [AI disclosure](#ai-disclosure).
+
+## Status
+
+| | Part | Status |
+| --- | --- | --- |
+| ✅ | Game code | The decomp's verified code, changed only where a port must (every change listed in [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md)) |
+| ✅ | Desktop test runner | Runs the game with no phone, headless and with scripted keys, so its frames can be compared with the original's in the FreeJ2ME emulator |
+| ✅ | Automated tests | Unit and launcher screenshot tests on every push; frame-hash regression runs (need your game file) locally |
+| ✅ | Real devices | Played on a Samsung phone and the Retroid Pocket Duo (see [Verified and works](#verified-and-works)) |
+| 🧪 | Advance gameplay | Experimental, off by default (see [Options](#options)) |
+| ⏳ | Releases | Android: coming soon on the [Releases page](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases) |
+| 📋 | PC release | Planned: Windows, macOS, Linux |
+
+What's next: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Verified and works
+
+Played by the project owner on real hardware, version 0.2.3:
+
+| Device | Result |
+| --- | --- |
+| Samsung Android phone | Works |
+| Retroid Pocket Duo | Works |
+
+Checked in those runs: the game starts from your own game file and plays; the touch controls
+(numbered buttons, the Werehog's 1 and 3, OK by the thumb); MOBILE JAVA art; the MOBILE HUD in
+Advance gameplay. Other phones, Android versions and settings have not been
+checked one by one yet; if something doesn't work on yours, please report it.
+
+## Features
+
+- **Touch and controller.** On-screen controls (classic or round style, movable, adjustable
+  opacity and vibration) that, by default, show only when no controller or keyboard is
+  connected; gamepad and D-pad support. The buttons carry the keypad numbers the game's own
+  help uses (2 jump, 5 boost / attack, OK), and in Werehog stages 1 and 3 appear for his jumps
+  to the left and right.
+- **Widescreen.** Turn it on in OPTIONS to widen the game's 176x220 view to fill your screen (up
+  to 528 wide), with the HUD and menus placed for it. Off by default (the original 176 wide).
+- **60 fps** (or 120 fps), with smooth in-between frames. The original frame rate is still an
+  option.
+- **Sharp pixels.** Whole-pixel scaling with no blur by default; smooth and soft scaling are
+  options.
+- **A launcher styled after the game's own menus**, which plays the game's title music (from your
+  game file) and works with touch or a controller.
+- **ART: JAVA CLASSIC or MOBILE JAVA.** Play with the 176x220 game's art, or switch to the
+  bigger, more detailed art of the 240x320 build (v1.2.5), taken from **your own** 240x320 game
+  file. Only the pictures change; the game itself stays version 1.2.9. A HUD setting picks the
+  240x320 build's own HUD or the original bars, with either art.
+- **Classic / Advance gameplay switch.** *Classic* is the original game. *Advance* (experimental)
+  replays the day stages on a Sonic Advance-style physics engine: momentum, slopes, loops,
+  rolling and spin dash. See [docs/ADVANCE.md](docs/ADVANCE.md).
+- **EXTRAS**, all off by default: skip the night (Werehog) stages, open every stage, sound
+  effects (the port's own synthesized ones), music and effects volume, a sound test, a boost aura,
+  quick restart, and Time Attack best time and ghost run. See [docs/EXTRAS.md](docs/EXTRAS.md).
+- **Dual-screen handhelds:** a second screen (such as a bottom screen) can show the stage map,
+  time, rings and lives.
+- Your saves and the game's own records are kept, as in the original.
+
+Everything the port changes in the game's code, and why, is listed in
+**[docs/GAME-CHANGES.md](docs/GAME-CHANGES.md)**. With every option off and Classic gameplay,
+the game plays as the original, apart from one level fix: in Chun-Nan act 1 a hidden floor under
+the bridge to the dragon loop now leads up the ramp instead of into a dead end (see
+[docs/GAME-CHANGES.md](docs/GAME-CHANGES.md#level-fixes-always-on-the-only-change-to-the-original-levels)). See [CHANGELOG.md](CHANGELOG.md).
+
+## Requirements
+
+- An Android phone or handheld running **Android 7.0 (API 24) or newer**.
+- **Your own legally obtained copy of the game**, this exact file:
+
+  | | |
+  | --- | --- |
+  | Game | Sonic Unleashed 1.2.9 (English), Gameloft |
+  | Screen | 176x220 |
+  | File | the game's `.jar` |
+  | SHA-1 | `0e42b102ca01b7796f9c4185e11b29e49d17d0cd` |
+
+  The launcher checks the file and tells you if it's a different version.
+- Optional, for the **MOBILE JAVA** art: your own copy of the **240x320** build (v1.2.5, `.jar`).
+
+We can't tell you where to get the game and won't link to downloads. Please use a copy you own.
+
+## Install
+
+1. Download the APK from the
+   [Releases page](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases)
+   (**coming soon**: there is no release yet).
+2. Open it on your device. Android may ask you to allow installing apps from your browser or file
+   manager.
+3. Start **Sonic Unleashed**. The launcher asks for your game file: tap **CHOOSE FILE** and pick
+   your `.jar`.
+4. If it's the right version, tap **INSTALL**. The game's data is unpacked once, in a few
+   seconds (about 2 MB), into the app's private storage. Your `.jar` itself is not changed or
+   copied anywhere else.
+5. Tap **PLAY**.
+
+To remove the unpacked game data, use **FORGET MY GAME DATA** on the launcher's main menu. Your
+saves are kept.
+
+## Options
+
+On the launcher's **OPTIONS** screen:
+
+| Option | Choices |
+| --- | --- |
+| Scaling | Sharp pixels (default), Smooth, Soft |
+| Widescreen | Off (default, the original 176 wide), On |
+| Frame rate | 60 fps (default), 120 fps, Original |
+| Art | JAVA CLASSIC (default), MOBILE JAVA (needs your 240x320 file) |
+| Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
+| Faster spin dash | Off (default), On |
+| Title music | On (default), Off |
+| Gameplay (left soft key) | Classic (default), Advance (experimental) |
+
+The **EXTRAS** screen holds the optional additions listed under [Features](#features).
+The **CONTROLS** screen shows the buttons.
+
+## Building from source
+
+You need:
+
+- **JDK 17 or newer** (CI uses 21).
+- **Gradle 8** (CI uses 8.14.3). The repository has no Gradle wrapper.
+- The **Android SDK** with platform 35. Point to it with `ANDROID_HOME` or a `local.properties`
+  file (`sdk.dir=/path/to/sdk`; ignored by git).
+
+```sh
+gradle :app:assembleDebug          # the APK: app/build/outputs/apk/debug/app-debug.apk
+gradle :app:testDebugUnitTest      # the app's unit and screenshot tests
+gradle :shim:test :game:test :advance:test :desktop:test
+```
+
+No game file is needed to build. Tests that need one (stage loading, the frame-hash regression)
+skip themselves unless you point to your own copy with `UNLEASHED_GAME_JAR=/path/to/game.jar` (or put
+it at `game-files/game.jar`, which git ignores).
+
+**Signing:** no key is included. Without one, debug builds use Android's debug key. To sign every
+build with your own fixed key (so updates install over each other), see
+[app/signing/README.md](app/signing/README.md).
+
+**Desktop runner** (for testing without a phone):
+
+```sh
+gradle :desktop:installDist
+desktop/build/install/desktop/bin/desktop --jar /path/to/your/game.jar --window
+```
+
+How the port fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The phone APIs:
+[docs/SHIM.md](docs/SHIM.md). Keys: [docs/KEYS.md](docs/KEYS.md).
+
+## AI disclosure
+
+**This port was made with heavy AI assistance.** Please read this before using, sharing or
+contributing to it.
+
+### Why AI was used
+
+No port of this game existed, so this one was built with AI tools. The
+[decompilation](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp) it runs on is
+public too, so anyone can port the game themselves.
+
+### What the AI did
+
+- Claude (Anthropic) wrote most of the code: the phone API layer, the Android app and launcher,
+  touch and controller input, widescreen, the frame rate work, the extras, the Advance engine and
+  the tests.
+- ChatGPT (OpenAI) helped with reviews and some documentation.
+
+Commits containing AI-made changes end with an `AI-assisted:` line naming the model.
+
+### Showing this port in a video or stream?
+
+You're welcome to. **Please mention that it was made with AI**, and link back to this page and to
+the decompilation. Please don't share or show where to get the game file.
+
+### Where AI-made projects live
+
+AI-made work is published under the **AI-Decomps-or-Ports** organization.
+
+## Credits
+
+- **Gameloft**: original developer of Sonic Unleashed for mobile phones.
+- **SEGA**: owner of Sonic the Hedgehog and Sonic Unleashed.
+- **[Java-Unleashed-Decomp](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp)**: the
+  decompilation this port is built on.
+- **Silkscreen** font by Jason Kottke, SIL Open Font License 1.1
+  ([app/src/main/assets/licenses/OFL-Silkscreen.txt](app/src/main/assets/licenses/OFL-Silkscreen.txt)).
+- **LZMA**, the compression algorithm by Igor Pavlov: the port's own decoder, written from the
+  published algorithm, reads the 240x320 build's files.
+- Behaviour references only, no code copied: the **Sonic Advance 2 decompilation** (SAT-R/sa2)
+  and the **Sonic Physics Guide** (Sonic Retro), for the Advance engine.
+- Built and tested with **Gradle**, the **Android Gradle Plugin** and **Android SDK**, **JUnit 4**
+  and **Robolectric**. The **FreeJ2ME** emulator was used to compare the port with the original.
+
+## License
+
+- The port's own code (`shim/`, `app/`, `advance/`, `desktop/` and the build files) is
+  MIT-licensed: see [LICENSE](LICENSE).
+- The documentation (`README.md`, `CONTRIBUTING.md`, `SECURITY.md` and `docs/`) is licensed
+  CC BY 4.0: see [LICENSE-docs](LICENSE-docs).
+- **No license is claimed over the game code in `game/`**, the decomp's reconstruction of
+  Gameloft's code, changed only as listed in docs/GAME-CHANGES.md.
+- **These licenses cover only this project's own work, not the game.** Sonic Unleashed, its code,
+  graphics, music, levels and text belong to their owners and are not included here.
+- The Silkscreen font keeps its own license (SIL OFL 1.1).
+
+## Disclaimer
+
+This is an unofficial fan project. It is **not affiliated with, endorsed by or connected to SEGA
+or Gameloft**. Sonic the Hedgehog and Sonic Unleashed are trademarks and copyrights of SEGA; the
+mobile game is by Gameloft. No game files, graphics, sounds or other game data are included in
+this repository or in the app; you need your own legally obtained copy. This project is free and
+is not for sale, and never will be.
+
+## For copyright holders
+
+If you hold rights to Sonic Unleashed or anything here and have a concern, please
+[open an issue](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/issues) or contact the
+organization's owners through GitHub.
+
+## Contributing and bug reports
+
+- Found a bug? [Report it](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/issues/new/choose)
+  with the bug report form. **Never attach game files.**
+- Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).
+- Security problem? See [SECURITY.md](SECURITY.md).

@@ -1,0 +1,348 @@
+# Changes to the game's code
+
+Every change the port makes to the decomp's `src/` (copied into `game/src/main/java/`), with the
+reason. Code changed for the port is marked `PORT (...)` in the source.
+
+## Platform (data files)
+
+| File | Method | What | Why |
+| --- | --- | --- | --- |
+| `GameLib.java` | `openResource(String)` | `"".getClass().getResourceAsStream(path)` became `unleashed.port.Port.host().openResource(path)` | The game's data files are not in the port's jar/APK (no game data is shipped); the platform reads them from the player's own copy of the game. |
+
+## Clock
+
+**What it does.** Nothing on Android: every time the game reads the clock or sleeps, it now asks the
+shim's `unleashed.port.Clock`, which is exactly `System.currentTimeMillis()` and `Thread.sleep(ms)`
+unless a test runner installs another source. The desktop runner's `--fixed-clock` installs a virtual
+clock that only moves when the game sleeps (`desktop/.../FixedClock`), so a script gives the same
+frames, byte for byte, every run (the regression test relies on it).
+
+**Every time source the game uses** (found with `grep currentTimeMillis|nanoTime|Thread.sleep|Random`;
+each line is marked `// PORT (clock)`):
+
+| File | Where | What it is |
+| --- | --- | --- |
+| `GameLib.java` | constructor (`lastUpdateTime`), `resume` (frame timers), `paintFrame` (the 4 s stall check, the frame time `frameDeltaMs`, the smooth-mode tick test) | the frame clock |
+| `GameLib.java` | `run` (the 62 ms sleep, the 1 ms sleep while paused, `FrameRate.applyRequested`), `runSmoothFrame`, `drawInBetweenNow` | the loop's pacing |
+| `GameLib.java` | `startGameLoop` | the seed of the game's only `Random` (`GameLib.random`, read through `getRandomInt`): seeded with the time, so a fixed clock also fixes it |
+| `Game.java` | music start (`musicLoopStartMs`), the music loop restart (and its 10 ms sleep, which runs inside a paint) | the music loop |
+| `Game.java` | two `(time & 512) != 0` blinks (the "press 5" prompts), one unused call after `drawLevelAndHud` | blinking |
+| `ExtrasHooks.java` | the event detection's timestamp, the ghost's interpolation alpha | extras |
+| `AdvanceHooks.java` | the time handed to the Advance stage's `frame` | Advance mode |
+
+`FrameRate.java` takes its time as arguments (from the calls above) and reads no clock itself. The
+advance module reads no clock (its stage gets the time from `AdvanceHooks`) and has no random numbers.
+The shim's own time uses go through `Clock` too: the age of an unserviced repaint request (`Canvas`)
+and RecordStore's last-modified time.
+
+## Frame rate
+
+**What it does.** Smooth 60 or 120 fps (any rate from 20 to 240) during level play, while the game
+plays exactly as the original. The original's 16 fps behavior stays the default.
+
+**How.** The original updates and draws the game in the same call, once every 62 ms (about 16 times
+a second), and nearly everything in it counts those updates: speeds, accelerations and gravity are
+8.8 fixed-point amounts per update, many timers and blinks count updates, animations and the level
+timer add the update's time. In smooth mode the game still updates every 62 ms of game time with
+the original's code and a frame time of exactly 62 ms. Between updates, the level is drawn again
+with the camera, the layer scroll and every drawn actor placed part of the way (linearly) from
+where they were after the previous update to where they are after the latest one. Anything that
+moved more than 64 pixels in one update (a respawn, a reused actor, a camera cut) is drawn at its
+new place without interpolation. Everything those drawings change is put back before the next
+update, so the game never sees them.
+
+Why not run the game itself at 60 or 120 updates a second with every per-update amount scaled:
+there are hundreds of such amounts and counters across Actor and Player (7,000+ lines of enemy,
+boss and gimmick code), and in 8.8 fixed point most of them cannot be divided by 3.75 or 7.5
+without rounding (the run acceleration of 168/256 px per update becomes 44.8 or 22.4), collision
+steps and the order of events would change, and nothing could be checked against the original.
+Keeping the original update means nothing about how it plays can change.
+
+**The cost.** What is on screen trails the game by 0 to 62 ms (31 ms on average): after an update
+the picture moves from the previous state toward the new one instead of jumping to it. Input is
+still read once per update, as in the original.
+
+**Only level play is drawn in between.** Menus, loading, results, the pause menu, yes/no dialogs
+and the cutscene dialog boxes (which change the game while they draw) only change on updates, as
+in the original; the loop then sleeps until the next update and does not redraw them.
+
+**Choosing the rate (for the platform).**
+
+- `FrameRate.setTargetFps(int fps)`: `FrameRate.ORIGINAL` (0, the default) for the original pacing,
+  or 20 to 240 frames per second (clamped). Safe from any thread, before the game starts or while
+  it runs; the game loop applies it before its next frame. `FrameRate.getTargetFps()` reads it.
+  The game classes are in the default package, so the app calls it by reflection:
+  `Class.forName("FrameRate").getMethod("setTargetFps", int.class).invoke(null, 60)`.
+- Or the system property `unleashed.fps` (`original`, `60`, `120`, ...), read once when the game
+  loop starts (used by the FreeJ2ME and desktop test runs: `java -Dunleashed.fps=120 ...`).
+
+Use the display's refresh rate (60, 90, 120). The loop paces itself with `Thread.sleep` on a
+fixed grid of 1000/fps ms; if the platform's `present` waits for the display, the sleep just
+becomes shorter.
+
+**Changes.**
+
+| File | Method / field | What | Why |
+| --- | --- | --- | --- |
+| `FrameRate.java` (new) | whole class | The setting, the update schedule (62 ms grid, restarted after a stall or resume), the display frame schedule, the capture of positions before each update, interpolation, and saving / restoring what an in-between drawing changes (actor positions, screen positions and params, the boss effect table, the rope actor's screen position, the layer scroll). | Keeps the new code out of the decomp's files. |
+| `GameLib.java` | `run` | Applies the requested rate before each pass; in smooth mode calls `runSmoothFrame` instead of the original repaint-and-sleep (which is unchanged for `ORIGINAL`). | The original sleeps 62 ms per frame. |
+| `GameLib.java` | `runSmoothFrame` (new) | Repaints when an update is due or the game draws in between, then sleeps to the next display frame (or the next update when nothing is drawn in between). | Display pacing. |
+| `GameLib.java` | `drawsInBetween`, `drawInBetween`, `drawInBetweenNow` (new) | Hooks Game overrides; a failure in an in-between frame only loses that frame. | |
+| `GameLib.java` | `paintFrame` | Smooth mode: if no update is due, only draws an in-between frame (no key aging, no frame count, no `onFrame`). An update gets a frame time of 62 ms (`FrameRate.beginTick`; after falling more than an update behind, the measured time, as the original). After the update, the frame is redrawn interpolated, so the update's own frame matches the ones around it. | Updates stay at the original rate; positions on screen move continuously. |
+| `Game.java` | `onFrame` | Smooth mode: captures the drawn actors' and the camera's positions before the update (only in level play with no dialog). | Start point of the interpolation. |
+| `Game.java` | `drawsInBetween`, `drawInBetween` (new) | Draws `drawLevelAndHud` and the soft keys with interpolated actors, camera and scroll, and a frame time of 0 (the HUD timer, camera shake and meters stay put), then restores the camera, the level timer, the camera shake and the letterbox bars. Skipped when not in level play, during state changes, dialogs, cutscene dialog boxes and the first frames of a level. | `drawLevelAndHud` and `Actor.drawActor` change some state while they draw (screen positions, the timer, shake, letterbox, a few actors' params); all of it is put back. |
+| `Entity.java` | `saveLayerScroll`, `restoreLayerScroll` (new) | Read and write layers 0 and 1's stored scroll. | Interpolate the tile layers and put the scroll back. |
+| `Actor.java` | `bossEffectData` | `private` to package access. | FrameRate saves and restores it (the scrolling boss's drawing counts its markers down). |
+
+**Checked (FreeJ2ME, first stage, scripted keys; temporary logging since removed).** Per update:
+Sonic's position, speed and state, the frame time and the level timer; and a hash of the game's
+state (every level actor's position, speed, state, animation, timers, params and bounds, the
+camera, timers, keys, layer scroll, boss table) before and after every in-between frame.
+
+| | original | 60 fps | 120 fps |
+| --- | --- | --- | --- |
+| Updates per second | 16.09 | 16.15 | 16.13 |
+| Frame time per update (mean) | 62.2 ms (measured) | 62 ms | 62 ms |
+| Level timer after 210 updates of play (real time) | 13.074 s (13.083 s) | 13.020 s (13.023 s) | 13.020 s (13.038 s) |
+| Run from standing, speed per update | 0, 1064, 1232, 1400, ... | same | same |
+| Top running speed | 5824/256 px per update | same | same |
+| Distance holding Right ~2.5 s | 686 px in 42 updates | 686 px in 42 updates | 663 px in 41 updates (key held one update less) |
+| Distance per second | 272.8 px/s | 270.0 px/s | 268.0 px/s |
+| Jump, Up held 4 updates | peak 50.47 px | — | — |
+| Jump, Up held 5 updates | — | peak 52.06 px, 12 updates in the air | peak 52.06 px, 12 updates in the air |
+| Frames drawn per second in play | 16 | 59 (16.9 ms apart) | 119 (8.4 ms apart) |
+| State changed by an in-between frame | — | 0 of 2,283 (two runs) | 0 of 4,251 (two runs) |
+
+The heights differ only by how many updates the 0.25 s key press covered: the y positions per
+update are identical while the key is held, in all three. The distance per second differs by how
+many updates the key covered and the emulator's timing (under 2%); per update it is identical.
+Pause and resume, and the level timer across a pause, were checked at 120 fps.
+
+**Still to check on a phone.** Frame pacing against the display's refresh (a 62 ms update does not
+divide 16.7 or 8.3 ms frames; the interpolation hides that, but uneven `present` timing would
+show), drawing cost at 120 fps on slow phones, the Werehog, boss and special stages (the code
+that changes state while drawing was read and covered, but only the first stage was played),
+and whether the 0-62 ms display lag is noticeable with touch controls.
+
+## Widescreen
+
+The original screen is 176 x 220. The port runs at a width the platform picks, kept between 176 and
+528 (`GameLib.MAX_SCREEN_WIDTH`), with the height fixed at 220. On a 176-pixel screen every change below
+does nothing, and the picture is the same as the original's (checked pixel by pixel against the retail jar
+in FreeJ2ME on the menu screens). Tested at 176, 300, 391, 489 and 528 wide.
+
+The idea: the level view gets wider and shows more of the level. The game's camera logic and the boss logic
+still work on the original 176-pixel view, which sits inside the wider picture, so the game plays the same.
+The HUD and the menu bars are spread to the screen edges by repeating columns that are the same all the
+way down (no pixel is stretched). Menus and dialogs are centered.
+
+### Screen size
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `GameLib.startGameLoop`, new `chooseScreenWidth`, `BASE_SCREEN_WIDTH`, `MAX_SCREEN_WIDTH` | The screen width comes from `Canvas.getWidth()`, kept within 176 to 528 (176 if the canvas reports 0 or less). The height stays 220. | The original fixed the size at 176 x 220. The platform picks the width (the shim reports it from `getWidth()`). |
+| `GameLib.sizeChanged` | Does nothing (the original recorded the new size). | The level view, the tile buffers and the actor lists are sized from the width when they are made. A size change while the game runs would leave them out of step. |
+| `Game`, new helpers at the end of the class (`wideExtra`, `wideCenter`, `scaleToWidth`, `BASE_WIDTH`) | How much wider the screen is than 176, the x offset that centers a 176-pixel layout, and a size scaled by width / 176. | Used by all the changes below. All of them give the original values on a 176-pixel screen. |
+
+### Camera and level view
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `Game.logicCameraX` (new), `updateLevelFrame`, `updateFollowCamera`, the checkpoint save and restore (`savedCameraState`), task start (`taskCameraXFixed8`) | The camera code now computes `logicCameraX`: the camera the original would have, for its 176-pixel view (`BASE_WIDTH` in place of `viewWidth`, upper bound `cameraMaxX + wideExtra()`). Checkpoints and cutscene cameras store this camera too. | It keeps the camera logic the same as the original's: look-ahead, smoothing, bounds and cutscene camera moves. |
+| `Game.updateWideCamera` (new), called from `updateLevelFrame` and `updateFollowCamera` | Makes `cameraX`, the camera of the picture: centered on the original view and moved further in the running direction (`cameraLeadX * extra / 176`), so the player stays at the same part of the screen as in the original. It is kept within the camera bounds and the map. A camera region narrower than the screen (`cameraMaxX < cameraMinX`) is centered. It also fills `logicViewRect`. | The wider picture shows more of the level with more look-ahead in a speed game, and never past the level's edges. |
+| `Game.logicViewRect` (new); `Actor.updateBossFlyBy`, `updateScrollingBoss`, `updateScrollingBossEncounterStates`; `Player.keepInsideUpdateRect` | These use `logicViewRect` (the original 176-pixel view) in place of `updateRect`. | Boss movement and the "keep the player on screen" rule in boss fights stay as in the original. `updateRect` is now the whole wider view, and the rest of the game uses it, so actors become visible, are updated and leave the screen where the wider picture shows them. |
+| `Actor.updateScrollingBoss` (arena edges `params[21]`, `[22]`), the boss's `params[16]` (state 17), `params[24]` (state 27) | Worked out from `Game.logicCameraX` and the 176-pixel view width. | These are boss logic positions relative to the screen; they stay the same as the original's. |
+| `Actor.drawActor` (player, while the final boss is in state 17: the target marker, `sprites[35]` anim 0) | Clipped to where the original 176-pixel view is in the picture (x from `logicCameraX - cameraX`, 176 wide). | The boss stores the marker's x as `params[16]`, relative to the camera, and the original then subtracts the camera again when drawing it, so it lands at the player's x minus twice the camera: usually left of the original screen, so the original never showed it. In widescreen that place is inside the picture (at 489 wide: x 88, left of the original view at 142-318; on 176 it is at -54). Clipped, it shows exactly as much as on the original's screen. Checked with a test-only build that forced the grab attack (desktop runner, 176 and 489). |
+| `Game.updateLevelFrame` (`nearRect`) | The margin around the view in which actors are updated is the original's 123 pixels (`BASE_WIDTH * 70 / 100`) instead of 70% of the view width. | Actors start moving at the same distance from the screen edge as in the original, also vertically. |
+| `Game.updateFollowCamera` (linked actor) | The "far from the linked actor" distance is `BASE_WIDTH / 5`, not the screen width / 5. | Part of the original camera logic. |
+| `Game.parseLevelActorData`, the reset after a level (`activeActors`, `actorDrawList`), `addLevelActor`, `addActiveActor`, `insertActorInDrawOrder` | The level actor list (50), actor pool (40), active list (30) and draw list (25) are scaled by width / 176; the limits checks use the array lengths. | More actors are on a wider screen at once; with the original sizes some would not be spawned, updated or drawn. (At 528 the pool is 120, within the `byte` slot numbers.) |
+| `Game.drawLevelAndHud`, new `blankOutsideMap` | Blacks out view columns left and right of the map. | For a map narrower than the screen (no retail level is: the narrowest is 992 pixels). |
+
+Already following the view width in the original, so not changed: the tile layer buffers (`Entity.loadLayer`,
+`drawLayer`), the spawn and cull distances (`scanLevelActors`, `cullDistantActors`, `Actor.updateVisibility`),
+camera regions and their player bounds, the parallax sprites, letterbox bars and the screen overlay.
+
+### HUD
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `Game.paintHud` (new), `paintSpread`, `paintClippedPiece`, `paintRepeatedColumns` (new); `drawLevelAndHud` | The HUD is painted in three bands. Top bar: the lives stay at the left, the timer frame goes to the middle, the end cap to the right; the gaps repeat layout columns 32-39 and 128-135. Bottom bar: the ring counter stays left, the right end (and the boss label) goes right, the meters get longer from column 64 (boss HUD: from columns 64 and 112, so both short meters grow by half); the gaps repeat columns 48-63 and 96-111. The middle band (the countdown gauge) stays at the left. | HUD pinned to the edges of the wide screen, without stretching pixels. The cut columns are ones that are the same in every HUD animation drawn there (checked on renders of every HUD animation on a plain background). |
+| `Game.drawLevelAndHud` (timer, meters) | Timer text and its background move by half the extra width. The speed meter (125 px, boss 80), boost meter (122), the boss fight's player meter (37) and boss meter (37) fill lengths and clips grow with the meters' new length. | The values and the meters line up with the spread HUD. Only the drawing changes; the values the meters show are the same. |
+| `Actor.drawScoreboardOverlay` | The scoreboard's x positions (`params[8]`, `params[12]`, for the 176 screen) are centered. | Centered on the wide screen. |
+
+### Menus, dialogs, story, results, loading
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `Game.drawTitleArt` (new), `paintFlippedPiece`, `dimWideSides`; title, `drawMenuBackground`, ending | The title picture is centered. The sides show the picture without the logo (anim 1) mirrored, so it carries on from the picture's edges, under a black layer that gets darker further out (alpha 0x90 next to the picture, up to 0xF0). | Backgrounds fill the wide screen without stretched pixels or garbage. The dark fade keeps the mirrored copies from competing with the picture. |
+| `Game.paintMenuBar` (new); all title bars, bottom bars and panel bars (menuSprites anims 0-3) | Spread across the screen: columns from 100 on go to the right edge, the gap repeats columns 84-99 (these bars are the same from column 28 to 146). | Menu bars span the whole width. |
+| `Game.runStatePhase` dialogs (`fillClippedRect`/`drawRect` of the panel), level results panel (`fillClippedRect(0, 62, ...)`) | The panel is the screen width instead of 176. | Panels span the width like the bars around them. |
+| Dialog bars (`paintMenuBar(g, 2/3, ...)` in the dialog code) | Drawn at y 94, written as `BASE_WIDTH + 12 >> 1`. | The original computed this y from the screen width (`getScreenWidth() + 12 >> 1`); on a wider screen the bars would move down. |
+| Loading screen (`runLoadingPhase`): bar outline, bar fill clip, percentage background; results labels (`TEXT_TIME_BONUS` ...); stage select tabs (`drawStageGroupTab` calls); emerald slots (`slotX`, `rewardSlotX`) | Fixed x positions get `wideCenter()` added. | Centered with the rest of the screen. |
+| `Game.drawLevelAndHud` (task dialog), `showTaskDialog` | The cutscene dialog box grows to the screen width (step `(width - 48) / 7`, 18 on the original) and opens left of the speaker past the screen's middle (`> width / 2`, was `> 88`). | The text is already wrapped to the screen width, so the box has to be as wide. |
+
+Text that the original wraps to the screen width (story, loading tips, ending, cutscene dialogs, credits) now
+wraps to the wider screen; the yes/no dialogs keep their 156-pixel wrap.
+
+### For the platform
+
+- The shim must implement `Canvas.getWidth()` (`Displayable.getWidth`), and `Graphics.drawRegion` with
+  `TRANS_MIRROR` and `Image.createRGBImage` with real alpha blending (partial alpha, used for the dimmed
+  sides). The first is new to the game's API list; the other two were already used.
+- Pick the width so the screen fills the display at 220 lines: `round(220 * displayWidth / displayHeight)`,
+  e.g. 391 for 16:9, 489 for 20:9; anything from 176 to 528 works (wider is cut to 528). The height must be 220.
+- The width is fixed when the game starts (`startGameLoop`); changing it needs a restart.
+
+## Enhancements
+
+Optional changes to how the game plays, chosen in the launcher's Options ("Enhancements"), all off by
+default. With an option off, the game does exactly what the original does: each hook below either
+returns the original's value or only changes the hook class's own counters, which the game never reads.
+
+The options live in `Enhancements.java` (new). The app sets them by reflection before the game starts
+(`Class.forName("Enhancements").getMethod("setFasterSpinDash", boolean.class).invoke(null, true)`);
+desktop and FreeJ2ME runs can use the system property `unleashed.fastspindash=true`.
+
+### Faster spin dash
+
+**The original.** Crouching from standing (`ANIM_CROUCH`, then `ANIM_SPIN_DASH_CHARGE` while down is
+held) and letting go launches a spin dash at `SPIN_DASH_SPEED` (4076/256 px per update, about 16 px),
+through `applyMeteredSpeedBoost` (one unit of boost energy), however long it was charged. Crouching while
+already moving rolls instead, with no launch speed.
+
+**With the option.** Each update the charge is held adds 292 to the launch speed, up to 5824
+(`MAX_SPEED_BOOST`, the boost's top running speed, about 23 px per update; reached after 6 updates of
+charge, about 0.4 s after the charge pose shows). A quick release still launches at the original 4076.
+The cap keeps the speed where the game's own friction and top-speed rules apply as usual (above
+`maxMoveSpeedFixed` the ground friction does nothing), and it stays below `BOOST_SPEED` (7168), which
+`applyMeteredSpeedBoost` treats specially at zero energy.
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `Enhancements.java` (new) | The options, the charge counter and the launch speed. | Keeps the new code out of the decomp's files. |
+| `Player.java`, ground state update (crouch finished, `setAnim(ANIM_SPIN_DASH_CHARGE)`) | Calls `Enhancements.spinDashChargeStarted()` (resets the counter). | Start of the charge. |
+| `Player.java`, ground state update, `case ANIM_SPIN_DASH_CHARGE` | Release: `applyMeteredSpeedBoost(Enhancements.spinDashSpeed(SPIN_DASH_SPEED))` (the argument itself when off). Still held: `Enhancements.spinDashCharging()` (counts only when on). | The launch speed. |
+
+**Checked (desktop runner, first stage, temporary logging since removed).** Off: launch 4076, then
+3908, 3740, ... per update while rolling, the same as before the change. On, with down held 1.5 s:
+launch 5824, then 5656, 5488, ... (the same friction of 168 per update). On, held 0.5 s (one update
+of charge): 4368.
+
+## Status for the second screen
+
+The Android app's second screen (Retroid Pocket Duo) shows the stage's map, the player's place, time,
+rings and lives. The game reports them through the shim's `unleashed.port.StageStatus` (not MIDP; see
+docs/SHIM.md) after each update. The hook only reads the game's state, and does nothing unless the
+platform has set `StageStatus.listener` (the app sets it only while a second screen is shown).
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `StatusReport.java` (new) | Fills a `StageStatus` from the values Game passes and from `Actor.player` (`params[13]` rings, `params[14]` lives, `xFixed`/`yFixed` position), the stage size from the map size in tiles, the stage title from `GameLib.getText` (only when the title changes); active in `STATE_LEVEL` and `STATE_PAUSE_MENU`. Passes the game's collision array itself (read only, never copied or changed). | Keeps the new code out of the decomp's files. |
+| `Game.onFrame` | After `runFrame`, if `StageStatus.listener != null`: `StatusReport.report(gameState, levelIndex, levelTitleTextIds[levelIndex] or -1, levelElapsedMs, collisionTileData, mapWidthTiles, layerHeightTiles)`. | Game's private fields are passed in, so no field's access changes. |
+
+Only on updates (16 a second, also in smooth mode, where the in-between frames do not call `onFrame`).
+
+## Werehog touch buttons
+
+The Android touch controls show 1 and 3 (the Werehog's jumps up-left and up-right, as his help
+text names them) only while he is played. The game tells them through the shim's
+`unleashed.port.TouchHints` (not MIDP). Read only: nothing in the game changes.
+
+| File, method | What | Why |
+| --- | --- | --- |
+| `Game.onFrame` | After `runFrame`: `TouchHints.werehogInPlay = gameState == STATE_LEVEL && !AdvanceHooks.active() && Actor.player != null && Player.hasAbilityFlag(4)` (ABILITY_GRAB, which only the Werehog has). | The platform can't see which character a stage uses. |
+
+## Extras
+
+Optional extras players asked for (what each does and why: `docs/EXTRAS.md`). Every one is off by
+default; its switch is a field of `unleashed.port.Extras` (shim), which the platform sets before the game
+starts (Android: the launcher's EXTRAS screen; desktop: `-Dunleashed.extras=...` or the script command
+`extras`). Each hook below does nothing unless its switch is on, so with every extra off the game runs as
+before. The code behind the hooks is in `ExtrasHooks.java` (new) and in new `extras...` methods at the end
+of `Game`. The hooks only read the game's state, draw over the picture or play sounds; the exceptions,
+which change progress the way playing would, are listed as such.
+
+| File | Method | What | Switch |
+| --- | --- | --- | --- |
+| `Game.java` | `runStageIntroPhase` (enter), new `extrasSkipNightStages` | In story mode, a Werehog stage about to start counts as cleared: its emeralds are given (as the reward screen would), the next stage is unlocked (as the results would), `selectedStageGroup` follows, and the next day stage's intro opens instead. The save then holds exactly what clearing the night stage writes. **Changes progress** (the way playing the stage would). | `skipNightStages` |
+| `Game.java` | `initializeStageSelectionMenu`, new `extrasGreyNightStageRows` | Story and Time Attack stage lists: Werehog stage rows get the game's own disabled flag (greyed, the cursor skips them; rows keep their places). The cursor is moved off a greyed row. | `skipNightStages` |
+| `Game.java` | `initializeStageSelectionMenu`, `runStageSelectPhase` (enter), `runTimeTrialSelectionPhase` (enter), `runMainMenuPhase` (enter), new `extrasHighestUnlockedLevel`, `extrasUnlockedRewardBits` | The menus read the last stage and every emerald instead of `highestUnlockedLevel` and `unlockedRewardBits` (the effect of debug code 77#: every stage in Continue and Time Attack, the Time Attack entry). Progress itself is not changed. | `unlockAllStages` |
+| `Game.java` | `runMainMenuPhase` (enter), new `extrasUnlockAllOnMainMenu` | On a profile that never started a game (`levelIndex` -1), sets `levelIndex` to 0, so Continue (the stage selection) shows, as New Game would. | `unlockAllStages` |
+| `Game.java` | `loadLevelStep` (step 1) | Playing a stage beyond the real progress doesn't raise `highestUnlockedLevel`, so switching the extra off gives the old progress back. | `unlockAllStages` |
+| `Game.java` | `runPauseMenuPhase` (update) | Restart restarts at once: the same code as answering yes to "try again?". | `quickRestart` |
+| `Game.java` | `runLevelPhase` (update) | Calls `ExtrasHooks.afterLevelUpdate` after each update: compares the player's rings, state, state bits and animation, the stage's enemy and item counters and the boost test with the previous update, and reports sound effects (`Extras.sfx`; only if the player chose sound); records the Time Attack ghost. | `soundEffects`, `ghostRun` |
+| `Actor.java` | launcher contact (next to the original's empty `playGameSound(1, -1, false)`) | `ExtrasHooks.onLaunched()`: the spring sound. | `soundEffects` |
+| `Player.java` | `drawActor` | `ExtrasHooks.beforePlayerDrawn(this)` just before Sonic is drawn: the boost aura (glow and after-images, while the original's lightning streak is drawn) and the Time Attack ghost, both behind him, at the interpolated positions of the frame. | `boostAura`, `ghostRun` |
+| `Game.java` | `drawLevelAndHud` | `ExtrasHooks.drawLevelOverlay()` in level play, before the cutscene dialog box: the best time for the first 4 seconds of a Time Attack run. | `bestTimeBanner` |
+| `Game.java` | `onLevelCompleted` | Time Attack: `ExtrasHooks.onTimeAttackFinished` keeps the run as the stage's ghost if it beat the ghost's time (own record stores `xghost0` to `xghost7`; the game's `sn` store is not touched). | `ghostRun` |
+| `Game.java` | new `extrasSoundEnabled`, `extrasTimeAttack`, `extrasBestTime`, `extrasFormatTime`, `extrasLevelTimeMs` | Read-only accessors for ExtrasHooks (the fields are private). | |
+| `ExtrasHooks.java` (new) | whole class | The extras' code: stage order, event detection, silhouettes (Sonic's frame drawn into a scratch image over two key colors, tinted, cached per frame), the ghost's recording, store and playback. | |
+| `game/build.gradle` | | JUnit for `game/src/test` (the stage order and the event detection). | |
+
+## Advance mode
+
+The day stages (levels 0, 2, 3 and 5) can run on the Advance engine (module `advance`, docs/ADVANCE.md)
+instead of the original code. The switch is `unleashed.port.Gameplay.advance` (shim; default on), which the
+platform sets before the game starts (Android: the launcher's GAMEPLAY soft key on the OPTIONS screen, prefs
+file `gameplay` key `mode`; desktop: `--gameplay advance|classic|debug` or `-Dunleashed.gameplay=...`). With
+it off, and always for night stages and bosses, every hook below does nothing and the game is unchanged.
+
+The original still loads the level as usual, so its music, HUD sprites, results, saves, emerald rewards, story
+order and Time Attack records stay in charge. Only level play is replaced: while an Advance stage runs, the
+original's level update is skipped, the frames are drawn by the Advance stage, and its time, rings, lives and
+position are copied into the original's player after each update (results, second screen, saves). The code
+behind the hooks is `AdvanceHooks.java` (new) and new `advance...` methods at the end of `Game`; the game only
+knows the shim interface `Gameplay.DayStage`, found by name (`unleashed.advance.game.AdvanceFactory`), so a
+build without the advance module plays Classic.
+
+| File | Method | What |
+| --- | --- | --- |
+| `Game.java` | `runLevelPhase` (enter) | `AdvanceHooks.onLevelEnter`: a day stage in Advance mode starts the Advance stage (with the player's lives and the sound choice). In the original pacing (16 fps) the loop is put in smooth mode at 60 fps while it runs (the Advance engine updates 60 times a second); put back when the level is left. |
+| `Game.java` | `runLevelPhase` (update) | `AdvanceHooks.levelUpdate`: when it handles level play, `updateLevelFrame` and `ExtrasHooks.afterLevelUpdate` are skipped (the music keeps playing through `ensureLevelMusic`). It copies the Advance numbers into the game (`advanceMirror`), opens the Advance pause overlay after a resume (`GameLib.justResumed`), and on the Advance result calls the original's `onLevelCompleted` (after `advanceScore`: enemies and item boxes for the trick bonus), `onLevelFailed`, or the main menu (`advanceQuitToMenu`, as the pause menu's quit). |
+| `Game.java` | `drawLevelAndHud` (start) | `AdvanceHooks.drawLevel`: the Advance stage is drawn instead of the level (behind the results and the failed dialog too); in level play in smooth mode nothing, as the in-between frame follows at once. |
+| `Game.java` | `drawsInBetween`, `drawInBetween` | While the Advance stage plays, every display frame is one of its frames (`AdvanceHooks.drawInBetween`, then the soft key labels), timed by the display rate. |
+| `Game.java` | `keyPressed`, `keyReleased` | `AdvanceHooks.key`: the Advance stage reads the MIDP key codes itself (docs/ADVANCE.md, "Runner", keys). |
+| `Game.java` | `unloadLevelStep` | `AdvanceHooks.release`: the level is left; the Advance stage ends and the frame rate is put back. |
+| `Game.java` | new `advanceInLevelPlay`, `advanceMirror`, `advanceScore`, `advanceQuitToMenu` | Accessors for AdvanceHooks (the fields are private). |
+| `AdvanceHooks.java` (new) | whole class | The hooks' code. |
+
+Not used while an Advance stage plays (they read the original's level update): the original's task dialogs, the
+Classic Time Attack ghost and best-time banner, and the extras' sound detection. The Advance stage has its own:
+it shows the level tasks' dialogs itself, reports its sound effects to `Extras.sfx`, and draws the best-time
+banner and its own ghost (docs/EXTRAS.md). For the banner `AdvanceHooks.onLevelEnter` puts the stage's best Time
+Attack time (`Game.extrasBestTime`, `extrasFormatTime`) into `Gameplay.timeAttackBestMs` / `timeAttackBestText`
+before it starts the stage.
+
+## Level fixes (always on; the only change to the original levels)
+
+`unleashed.levelfix.LevelPatches` adds a few records to an original level when its data is read: in the Classic
+game (`GameLib.readPackEntry`), the Advance engine (`unleashed.advance.stage.Pack`). Each fix is
+our own data and only applies to the exact original entry (checked by size and CRC32), so another version or an
+edited stage is never touched. Appended records keep every original record's index (saves are unaffected).
+
+| Fix | Level | What and why |
+| --- | --- | --- |
+| F-ART8 (owner, 2026-12-21: "he's supposed to go up not under it") | Chun-Nan act 1 (pack 12, actor entry 8) | Under the vine that ends on the bridge to the ramp and the dragon loop, the level has a collision floor that isn't drawn (tile row 17, y 272, x 2548-3104), 13 px under the vine. A player who comes off the vine lands on it, runs under the bridge and the ramp and is stuck in the pocket under the ramp (x 3013, a wall at 3024): in the original code too (Classic) and in Advance. The fix adds one ground path, an incline from that floor up onto the bridge: (2812, 272) - (2840, 258) - (2856, 256), kind 0, no segment flags, ids 900-903. Running right on the hidden floor, Classic attaches to it (the move crosses it) and Advance walks up its one-way band; both then go up the ramp to the loop. Nothing is drawn for it. Riding the vine (the normal route) never touches it: frame hashes of the whole Chun-Nan 1 regression run (4687 frames Advance, 1654 Classic) are identical with and without the fix. Tests: `LevelPatchesTest` (game), `RampFixTest` (advance). `-Dunleashed.levelfix=off` turns the fixes off for comparisons. |
+
+## ART: JAVA CLASSIC / MOBILE JAVA (docs/ART.md)
+
+The player can draw the game with the art of their own 240x320 jar (Sonic Unleashed v1.2.5). Off by default
+(JAVA CLASSIC) and always off without that jar; then every hook below does nothing and the game is unchanged.
+Only drawing changes: levels, timing, frame counts, bounds and hitboxes stay v1.2.9's (the Classic sprite
+is still loaded and used for all of them).
+
+| File | Method | What |
+| --- | --- | --- |
+| `Sprite.java` | `load` | After parsing, `HdArt.bindClassic(data)` finds the 240x320 art for this sprite (by payload CRC32, `unleashed.hdart.ClassicIds`); null without a jar. |
+| `Sprite.java` | `paintAFrame`, `paintFrame` | When MOBILE JAVA is on and the sprite has a binding, the binding draws the v1.2.5 frame (scaled to the Classic size) and the Classic drawing is skipped; when the binding has nothing for that animation or frame it returns false and the Classic art is drawn. Measuring (bounds, `g == null`) always uses the Classic sprite. |
+| `Sprite.java` | `decodePixels` | The 3000-pixel decode buffer grows when a module is bigger (v1.2.5 modules are; v1.2.9's never are, so Classic is unchanged). |
+| `Sprite.java` | new `hd...` methods and fields at the end | Read-only accessors for `HdArtBridge` (the fields are private). |
+| `HdArtBridge.java` (new) | whole class | Loads v1.2.5 sprites with this Sprite class and draws their frames for the art switch and the extractor. |
+| `Entity.java` | `drawLayer`, new `drawHdLayer`, `hdBackgroundDrawn` | MOBILE JAVA: layer 0 is v1.2.5's painted background (`unleashed.hdart.MapObjects.drawBackground`); layer 1 is then drawn straight to the screen (the original's unbuffered path), because layers 0 and 1 share one opaque buffer; the buffer is marked out of date so JAVA CLASSIC redraws it whole. Without MOBILE JAVA nothing changes. |
+| `Player.java` | `drawActor` | MOBILE JAVA: while boosting, v1.2.5's boost aura is drawn behind Sonic in place of the lightning streak (`HdArt.boostAura`); JAVA CLASSIC draws the streak as before. |
+| `Game.java` | `runLevelPhase` (enter) | `HdArt.enterLevel`: starts MOBILE JAVA's animation clock for the level. It only feeds that clock (own-clock animations run on level time, so they stop when the level does); nothing changes in JAVA CLASSIC. |
+| `Game.java` | `runLevelPhase` (update) | `HdArt.levelUpdate`: moves that clock on by the time since the last level update. Only feeds MOBILE JAVA's animation clock; nothing changes in JAVA CLASSIC. |
+| `Game.java` | `drawLevelAndHud` (HUD step), new `paintMobileHud` | HUD = MOBILE (docs/ART.md): `paintMobileHud` replaces the Classic HUD step. It advances the level clock (and its 9:59 cap) and caps the rings at 999 exactly as that step does, skips both during a cutscene dialog as that step does, and hands the values the Classic HUD would show to `unleashed.hdart.MobileHud`, which draws the 240x320 HUD. With HUD = CLASSIC (default without the jar) the Classic step runs unchanged. |
+| `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
+| `Sprite.java` | `hdCharFrame`, `hdCharAdvance`, `hdSpaceWidth` (new, at the end) | Read-only font accessors for `HdArtBridge.loadFont` (the 240x320 fonts for the MOBILE HUD). |
+| `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE JAVA's animation clock; nothing changes in JAVA CLASSIC. |
