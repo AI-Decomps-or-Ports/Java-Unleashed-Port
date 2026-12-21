@@ -3139,7 +3139,7 @@ public final class Game extends GameLib implements Constants {
 
          if (wideExtra() > 0) {
             blankOutsideMap();
-            blankOutsideArena(stageInBands); // PORT (widescreen): the walls of a camera region show
+            drawArenaWalls(stageInBands); // PORT (widescreen): the walls of a camera region show
          }
 
          if (isDebugFlagSet(DEBUG_SHOW_COLLISION)) {
@@ -7265,11 +7265,7 @@ public final class Game extends GameLib implements Constants {
             x = clampInt(x, cameraMinX, cameraMaxX);
          }
          int mapMaxX = (mapWidthTiles << 4) - viewWidth;
-         if (cameraMaxX < cameraMinX && activeCameraRegionActor != null && activeCameraRegionActor.state == 1) {
-            cameraX = x; // a region narrower than the picture: centered, its sides blacked out (blankOutsideArena)
-         } else {
-            cameraX = mapMaxX < 0 ? mapMaxX >> 1 : clampInt(x, 0, mapMaxX);
-         }
+         cameraX = mapMaxX < 0 ? mapMaxX >> 1 : clampInt(x, 0, mapMaxX);
       }
       logicViewRect[0] = logicCameraX << 8;
       logicViewRect[1] = cameraY << 8;
@@ -7293,36 +7289,164 @@ public final class Game extends GameLib implements Constants {
    }
 
    /**
-    * Widescreen: while a camera region holds the player (boss arenas and other locked areas), blacks
-    * out the parts of the wider picture beyond the region's edges, which the player can't enter
-    * (Actor.enforceHorizontalCameraBounds stops the player 24 pixels inside them). On the original
-    * screen the region is always at least as wide as the view, so it never showed; in a wider view
-    * the level beyond it showed as open ground behind an invisible wall. Only the picture changes.
+    * Widescreen: while a camera region holds the player (boss arenas and other locked areas), fills
+    * the parts of the wider picture beyond the region's edges, which the player can't enter
+    * (Actor.enforceHorizontalCameraBounds stops the player 24 pixels inside them), with a wall: the
+    * arena's ground fill (the tiles under its floor) repeated from the floor up and from the edge out,
+    * with the bigger of the level's own wall blocks near the region (solid, drawn tiles above the
+    * floor past either edge, as the lion pillar in the Apotos boss) once on it, at its own height. With no such block in the level within 40 tiles, the part is blacked out. On the
+    * original screen the region is never narrower than the view, so its edges were the screen's
+    * edges; in a wider view the level beyond them showed as open ground behind an invisible wall.
+    * Drawing only.
     *
     * @param bands true when the stage is also drawn in the bands under the MOBILE HUD
     */
-   static void blankOutsideArena(boolean bands) {
+   static void drawArenaWalls(boolean bands) {
       Actor region = activeCameraRegionActor;
-      if (region == null || region.state != 1) {
+      if (region == null || region.state != 1 || Actor.player == null) {
          return;
       }
       int limits = region.params[2];
+      int leftEdge = cameraMinX;
+      int rightEdge = cameraMaxX + viewWidth;
+      int leftWidth = (limits & 1) != 0 ? Math.min(leftEdge - cameraX, viewWidth) : 0; // CAMERA_LIMIT_LEFT
+      int rightX = (limits & 4) != 0 ? Math.max(rightEdge - cameraX, 0) : viewWidth; // CAMERA_LIMIT_RIGHT
+      if (leftWidth <= 0 && rightX >= viewWidth) {
+         return;
+      }
+      int floorRow = Actor.player.yFixed >> 12; // the player's tile row; the wall goes down to the floor under it
+      while (floorRow < layerHeightTiles - 1 && getCollisionTileCode((Actor.player.xFixed >> 12), floorRow) != 1) {
+         floorRow++;
+      }
+      int[] pastRight = findWallBlock(rightEdge >> 4, 1, floorRow);
+      int[] pastLeft = findWallBlock((leftEdge - 1) >> 4, -1, floorRow);
+      // the wall: the ground under the arena's floor (its fill tiles) stood up from the floor, with
+      // the bigger of the level's own wall blocks near the region once on it, at its own height
+      int[] block = groundFill(leftEdge, rightEdge, floorRow);
+      int[] deco = pastRight == null ? pastLeft : pastLeft == null ? pastRight : pastLeft[3] * pastLeft[1] > pastRight[3] * pastRight[1] ? pastLeft : pastRight;
+      if (block == null) {
+         block = deco;
+         deco = null;
+      }
+      int[] rightBlock = block;
+      int[] leftBlock = block;
       int top = bands ? 0 : viewOffsetY;
       int height = bands ? GameLib.getScreenHeight() : viewHeight;
-      GameLib.setColor(0);
-      if ((limits & 1) != 0) { // CAMERA_LIMIT_LEFT
-         int left = cameraMinX - cameraX;
-         if (left > 0) {
-            GameLib.fillRect(0, top, Math.min(left, viewWidth), height);
+      int floorY = (floorRow << 4) - cameraY + viewOffsetY; // screen y of the floor's top
+      int[] clip = saveClip(GameLib.graphics, new int[4]);
+      if (rightX < viewWidth) {
+         GameLib.setClip(rightX, top, viewWidth - rightX, height);
+         if (rightBlock != null) {
+            drawWallBlock(rightBlock, rightX, true, top, floorY);
+            if (deco != null) {
+               drawBlockOnce(deco, rightX, true);
+            }
+         } else {
+            GameLib.setColor(0);
+            GameLib.fillRect(rightX, top, viewWidth - rightX, height);
          }
       }
-      if ((limits & 4) != 0) { // CAMERA_LIMIT_RIGHT
-         int right = cameraMaxX + viewWidth - cameraX;
-         if (right < viewWidth) {
-            int x = Math.max(right, 0);
-            GameLib.fillRect(x, top, viewWidth - x, height);
+      if (leftWidth > 0) {
+         GameLib.setClip(0, top, leftWidth, height);
+         if (leftBlock != null) {
+            drawWallBlock(leftBlock, leftWidth, false, top, floorY);
+            if (deco != null) {
+               drawBlockOnce(deco, leftWidth, false);
+            }
+         } else {
+            GameLib.setColor(0);
+            GameLib.fillRect(0, top, leftWidth, height);
          }
       }
+      GameLib.setClip(clip[0], clip[1], clip[2], clip[3]);
+   }
+
+   /** Widescreen: the arena's ground fill: up to 3 rows under the floor's top row, 4 columns inside the region. */
+   static int[] groundFill(int leftEdge, int rightEdge, int floorRow) {
+      int col = (rightEdge >> 4) - 4;
+      int first = floorRow + 1;
+      int rows = 0;
+      while (rows < 3 && first + rows < layerHeightTiles && Entity.hasTile(1, col, first + rows) && getCollisionTileCode(col, first + rows) == 1) {
+         rows++;
+      }
+      if (rows == 0) {
+         first = floorRow;
+         rows = 1;
+         if (!Entity.hasTile(1, col, first)) {
+            return null;
+         }
+      }
+      return new int[] {col, 4, first, rows};
+   }
+
+   /** Widescreen: {@code block} once, at its own height in the level, against the edge. */
+   private static void drawBlockOnce(int[] block, int edge, boolean right) {
+      for (int r = 0; r < block[3]; r++) {
+         int y = ((block[2] + r) << 4) - cameraY + viewOffsetY;
+         for (int c = 0; c < block[1]; c++) {
+            int x = right ? edge + 16 * c : edge - 16 * (block[1] - c);
+            Entity.drawTileAt(GameLib.graphics, 1, block[0] + c, block[2] + r, x, y);
+         }
+      }
+   }
+
+   /**
+    * Widescreen: layer 1's tiles of {@code block} (first column, columns, first row, rows) repeated
+    * from screen x {@code edge} outwards (to the right if {@code right}, else to the left), with the
+    * block's bottom row on the floor's top ({@code floorY}), up to {@code top}.
+    */
+   private static void drawWallBlock(int[] block, int edge, boolean right, int top, int floorY) {
+      int cols = block[1], rows = block[3];
+      int nx = (right ? viewWidth - edge : edge) / 16 + 1;
+      int ny = (floorY - top) / 16 + 1;
+      for (int j = 0; j < ny; j++) {
+         int row = block[2] + rows - 1 - j % rows; // from the floor up, the block's rows from its bottom
+         int y = floorY - 16 * (j + 1);
+         for (int i = 0; i < nx; i++) {
+            int col = right ? block[0] + i % cols : block[0] + cols - 1 - i % cols;
+            int x = right ? edge + 16 * i : edge - 16 * (i + 1);
+            Entity.drawTileAt(GameLib.graphics, 1, col, row, x, y);
+         }
+      }
+   }
+
+   /**
+    * Widescreen: the nearest block of solid, drawn tiles (at least 3 rows high) above row {@code floorRow},
+    * looking from column {@code col} in direction {@code dir} for at most 40 columns: {first column,
+    * columns, first row, rows}, or null.
+    */
+   static int[] findWallBlock(int col, int dir, int floorRow) {
+      for (int n = 0; n < 40 && col >= 0 && col < mapWidthTiles; n++, col += dir) {
+         int bottom = floorRow - 1;
+         while (bottom >= 0 && getCollisionTileCode(col, bottom) != 1) {
+            bottom--;
+         }
+         if (bottom < 0) {
+            continue;
+         }
+         int first = bottom;
+         while (first > 0 && getCollisionTileCode(col, first - 1) == 1) {
+            first--;
+         }
+         while (first <= bottom && !Entity.hasTile(1, col, first)) { // solid but not drawn: not part of the wall's look
+            first++;
+         }
+         while (bottom >= first && !Entity.hasTile(1, col, bottom)) {
+            bottom--;
+         }
+         if (bottom - first + 1 < 3) {
+            continue;
+         }
+         int c0 = col, c1 = col;
+         while (c0 - 1 >= 0 && getCollisionTileCode(c0 - 1, bottom) == 1 && getCollisionTileCode(c0 - 1, first) == 1) {
+            c0--;
+         }
+         while (c1 + 1 < mapWidthTiles && getCollisionTileCode(c1 + 1, bottom) == 1 && getCollisionTileCode(c1 + 1, first) == 1) {
+            c1++;
+         }
+         return new int[] {c0, c1 - c0 + 1, first, bottom - first + 1};
+      }
+      return null;
    }
 
    /**
