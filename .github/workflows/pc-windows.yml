@@ -1,0 +1,86 @@
+name: pc-windows
+
+# The PC version for Windows (docs/PC.md): tests, then a portable app image (the program, its jars and
+# a bundled Java runtime made by jpackage) zipped as a download (Actions > this run > Artifacts).
+# No game files are involved: the app asks for the player's own game file, like the Android app.
+# jpackage can't build for another system, so this runs on a Windows runner. Started by hand for now.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      # Only the pure Java modules (no Android SDK needed). Tests that need the player's game jar skip.
+      - name: Tests
+        run: gradle :launcher:test :pc:test :shim:test :game:test :advance:test :desktop:test
+
+      - name: The program and its jars
+        run: gradle :pc:installDist
+
+      # Guard: the app folder may hold only the port's own jars and its libraries, never game files.
+      - name: Check there are no game files
+        run: |
+          cd pc/build/install/SonicUnleashed/lib
+          ls -la
+          for f in *; do
+            case "$f" in
+              pc-*.jar|launcher*.jar|game*.jar|shim*.jar|advance*.jar|jamepad-*.jar|gdx-jnigen-loader-*.jar) ;;
+              *) echo "unexpected file in the app: $f"; exit 1 ;;
+            esac
+          done
+          for j in *.jar; do
+            if jar tf "$j" | tr -d '\r' | grep -E '^(0|[1-9]|1[0-9]|999|EN)(\.[0-9]+)?$'; then
+              echo "$j looks like it holds game data"; exit 1
+            fi
+          done
+
+      - name: Package (jpackage app image with a bundled runtime)
+        run: |
+          VERSION=$(sed -n 's/^version=//p' pc/build/resources/main/unleashed/pc/build.properties | tr -d '\r')
+          APPVER=$(echo "$VERSION" | sed 's/[^0-9.].*//')
+          LIB=pc/build/install/SonicUnleashed/lib
+          MODULES=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps $LIB/*.jar | tr -d '\r')
+          echo "version $VERSION, modules $MODULES"
+          jpackage --type app-image --name SonicUnleashed --dest out \
+            --input "$LIB" --main-jar "$(cd $LIB && ls pc-*.jar)" --main-class unleashed.pc.PcMain \
+            --add-modules "$MODULES" --java-options '-Dsun.java2d.uiScale=1' \
+            --app-version "$APPVER" --vendor "AI-Decomps-or-Ports" \
+            --description "Sonic Unleashed (Java Edition) port: needs your own game file"
+          cp LICENSE LICENSE-docs out/SonicUnleashed/
+          cp app/src/main/assets/licenses/OFL-Silkscreen.txt out/SonicUnleashed/
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          $name = "SonicUnleashed-PC-Windows-x64-$env:VERSION-$($env:GITHUB_SHA.Substring(0,7)).zip"
+          Compress-Archive -Path out/SonicUnleashed -DestinationPath "out/$name"
+          (Get-FileHash "out/$name" -Algorithm SHA256).Hash.ToLower() + "  $name" | Out-File -Encoding ascii "out/$name.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SonicUnleashed-PC-Windows
+          path: |
+            out/*.zip
+            out/*.sha256
+          retention-days: 30

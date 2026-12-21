@@ -246,8 +246,8 @@ AI-made work is published under the **AI-Decomps-or-Ports** organization.
 
 ## License
 
-- The port's own code (`shim/`, `app/`, `advance/`, `desktop/` and the build files) is
-  MIT-licensed: see [LICENSE](LICENSE).
+- The port's own code (`shim/`, `app/`, `advance/`, `desktop/`, `launcher/`, `pc/` and the build
+  files) is MIT-licensed: see [LICENSE](LICENSE).
 - The documentation (`README.md`, `CONTRIBUTING.md`, `SECURITY.md` and `docs/`) is licensed
   CC BY 4.0: see [LICENSE-docs](LICENSE-docs).
 - **No license is claimed over the game code in `game/`**, the decomp's reconstruction of

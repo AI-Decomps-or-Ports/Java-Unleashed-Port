@@ -16,8 +16,10 @@ What's planned for the port, roughly in order. Nothing here has a date.
 - [ ] Bug fixes from your reports.
 
 ## Later: PC release
-- [ ] PC release (Windows, macOS, Linux): the launcher, controller support, and installers for
-      each system. Like the Android app, it will need your own game file.
+- [ ] PC release (Windows, macOS, Linux), one system at a time, Windows first: the launcher,
+      controller support, and a download for each system. Like the Android app, it will need your
+      own game file. The plan and the order of work: [PC.md](PC.md). A first prototype is on the
+      `pc` branch; nothing is released yet.
 
 ## Later: the stage editor
 A stage editor (make and change the day stages, test-play them) is being worked on separately. It

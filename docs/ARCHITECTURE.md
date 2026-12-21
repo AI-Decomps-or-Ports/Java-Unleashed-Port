@@ -10,6 +10,8 @@ Built on the decomp [AI-Decomps-or-Ports/Java-Unleashed-Decomp](https://github.c
 | `game` | A copy of the decomp's `src/`, changed only where the port needs it (each change listed in `docs/GAME-CHANGES.md`). |
 | `advance` | The optional Advance gameplay for the day stages (`docs/ADVANCE.md`): physics, stage loader and runner. Off by default. |
 | `desktop` | Test runner: runs the game on the shim with no phone, headless, with scripted keys, and saves frames as PNG so they can be compared with the original in FreeJ2ME. |
+| `launcher` | The launcher's screens and logic, shared by the platforms (plain Java 8, drawing through `Gfx`, settings through `Prefs`). Used by the PC version; the Android app is planned to move onto it (docs/PC.md). |
+| `pc` | The PC version (in progress, Windows first; docs/PC.md): the launcher in a window, the game in a window of its own process, keyboard and controllers, MIDI sound, per-user folders. |
 | `app` | The Android app: the launcher (choose the game file, build, play, options, extras, credits), the game screen, controller and touch input, sound, saves. |
 
 ## Rules
