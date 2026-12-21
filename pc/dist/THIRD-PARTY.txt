@@ -1,0 +1,40 @@
+Third-party software in this download
+=====================================
+
+Jamepad 2.30.0.0 (libGDX build), game controller support
+  https://github.com/libgdx/jamepad
+  Licence: Apache License 2.0 (LICENSE-Apache-2.0.txt)
+
+gdx-jnigen-loader 2.2.0 (libGDX), loads Jamepad's native library
+  https://github.com/libgdx/gdx-jnigen
+  Licence: Apache License 2.0 (LICENSE-Apache-2.0.txt)
+
+SDL 2.30 (Simple DirectMedia Layer), inside Jamepad's native library
+  https://www.libsdl.org/
+  Copyright (C) 1997-2024 Sam Lantinga
+  Licence: zlib (below)
+
+Silkscreen font by Jason Kottke
+  Licence: SIL Open Font License 1.1 (OFL-Silkscreen.txt)
+
+OpenJDK Java runtime (made with jlink / jpackage), in the runtime folder
+  Licence: GNU General Public License v2 with the Classpath Exception;
+  its notices are in runtime\legal.
+
+zlib licence (SDL)
+------------------
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.

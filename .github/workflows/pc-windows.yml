@@ -1,9 +1,15 @@
 name: pc-windows
 
-# The PC version for Windows (docs/PC.md): tests, then a portable app image (the program, its jars and
-# a bundled Java runtime made by jpackage) zipped as a download (Actions > this run > Artifacts).
+# The PC version for Windows (docs/PC.md): tests, then a portable app image (the program, its jars and a
+# bundled Java runtime made by jpackage), zipped as SonicUnleashed-PC-Windows-x64-<versionCode>.zip with
+# README-PC.txt and the licences, kept as an Actions artifact (Actions > this run > Artifacts).
+# Unsigned: Windows SmartScreen asks "More info > Run anyway" (README-PC.txt says so).
 # No game files are involved: the app asks for the player's own game file, like the Android app.
-# jpackage can't build for another system, so this runs on a Windows runner. Started by hand for now.
+# jpackage can't build for another system, so this runs on a Windows runner. Started by hand only.
+#
+# To publish: run it (Actions > pc-windows > Run workflow), download the artifact, and attach the zip
+# to the GitHub release as it is (its name carries the build's versionCode, which UPDATES compares;
+# docs/UPDATES.md). Check that the release page shows the asset's SHA-256 digest.
 on:
   workflow_dispatch:
 
@@ -30,7 +36,7 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
-      # Only the pure Java modules (no Android SDK needed). Tests that need the player's game jar skip.
+      # The pure Java modules (no Android SDK needed). Tests that need the player's game jar skip.
       - name: Tests
         run: gradle :launcher:test :pc:test :shim:test :game:test :advance:test :desktop:test
 
@@ -54,32 +60,51 @@ jobs:
             fi
           done
 
+      - name: Version
+        run: |
+          PROPS=pc/build/resources/main/unleashed/pc/build.properties
+          VERSION=$(sed -n 's/^version=//p' "$PROPS" | tr -d '\r')
+          CODE=$(sed -n 's/^versionCode=//p' "$PROPS" | tr -d '\r')
+          echo "$CODE" | grep -Eq '^[1-9][0-9]{0,9}$' || { echo "bad versionCode '$CODE'"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "CODE=$CODE" >> "$GITHUB_ENV"
+          echo "APPVER=$(echo "$VERSION" | sed 's/[^0-9.].*//')" >> "$GITHUB_ENV"
+          echo "version $VERSION, build $CODE"
+
+      # A jlink'd runtime with only the modules the jars use, plus jdk.crypto.ec (HTTPS for UPDATES).
       - name: Package (jpackage app image with a bundled runtime)
         run: |
-          VERSION=$(sed -n 's/^version=//p' pc/build/resources/main/unleashed/pc/build.properties | tr -d '\r')
-          APPVER=$(echo "$VERSION" | sed 's/[^0-9.].*//')
           LIB=pc/build/install/SonicUnleashed/lib
           MODULES=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps $LIB/*.jar | tr -d '\r')
-          echo "version $VERSION, modules $MODULES"
+          MODULES="$MODULES,jdk.crypto.ec"
+          echo "modules $MODULES"
           jpackage --type app-image --name SonicUnleashed --dest out \
             --input "$LIB" --main-jar "$(cd $LIB && ls pc-*.jar)" --main-class unleashed.pc.PcMain \
             --add-modules "$MODULES" --java-options '-Dsun.java2d.uiScale=1' \
             --app-version "$APPVER" --vendor "AI-Decomps-or-Ports" \
             --description "Sonic Unleashed (Java Edition) port: needs your own game file"
-          cp LICENSE LICENSE-docs out/SonicUnleashed/
-          cp app/src/main/assets/licenses/OFL-Silkscreen.txt out/SonicUnleashed/
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          D=out/SonicUnleashed
+          sed -e "s/@VERSION@/$VERSION/g" -e "s/@VERSIONCODE@/$CODE/g" pc/dist/README-PC.txt > "$D/README-PC.txt"
+          cp pc/dist/THIRD-PARTY.txt LICENSE LICENSE-docs "$D/"
+          cp app/src/main/assets/licenses/OFL-Silkscreen.txt "$D/"
+          curl -fsSL https://www.apache.org/licenses/LICENSE-2.0.txt -o "$D/LICENSE-Apache-2.0.txt"
+          # Windows line endings for the text files, so Notepad shows them right
+          for t in README-PC.txt THIRD-PARTY.txt LICENSE LICENSE-docs OFL-Silkscreen.txt LICENSE-Apache-2.0.txt; do
+            sed -i 's/\r*$/\r/' "$D/$t"
+          done
+          ls -la "$D"
 
       - name: Zip
         shell: pwsh
         run: |
-          $name = "SonicUnleashed-PC-Windows-x64-$env:VERSION-$($env:GITHUB_SHA.Substring(0,7)).zip"
+          $name = "SonicUnleashed-PC-Windows-x64-$env:CODE.zip"
           Compress-Archive -Path out/SonicUnleashed -DestinationPath "out/$name"
           (Get-FileHash "out/$name" -Algorithm SHA256).Hash.ToLower() + "  $name" | Out-File -Encoding ascii "out/$name.sha256"
+          Get-Content "out/$name.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicUnleashed-PC-Windows
+          name: SonicUnleashed-PC-Windows-x64-${{ env.CODE }}
           path: |
             out/*.zip
             out/*.sha256
