@@ -510,6 +510,43 @@ public final class Stages125 {
         return Math.round((approxDistance(a[0] - b[0], a[1] - b[1]) << 8) * 4f / 5f);
     }
 
+    /** Game.buildPathSegments: a path point's 240x320 coordinate (8.8), or {@code px << 8} if unknown. */
+    public static int pathPoint125(int id, int px, boolean y) {
+        int[] v = pathPoints.get(Integer.valueOf(id));
+        return v == null ? px << 8 : v[y ? 1 : 0] << 8;
+    }
+
+    /** Game.buildPathSegments: a segment's 240x320 length (8.8), or {@code fallback}. */
+    public static int pathLength125(int id1, int id2, int fallback) {
+        int[] a = pathPoints.get(Integer.valueOf(id1));
+        int[] b = pathPoints.get(Integer.valueOf(id2));
+        return a == null || b == null ? fallback : approxDistance(a[0] - b[0], a[1] - b[1]) << 8;
+    }
+
+    /** Each path of the stage in 240x320 pixels (the game's path table layout), by path index; null otherwise. */
+    private static int[][] paths125 = new int[0][];
+
+    public static void setPath125(int index, int[] path) {
+        if (index == 0) {
+            paths125 = new int[0][];
+        }
+        if (path == null) {
+            return;
+        }
+        if (index >= paths125.length) {
+            paths125 = java.util.Arrays.copyOf(paths125, Math.max(index + 1, paths125.length * 2));
+        }
+        paths125[index] = path;
+    }
+
+    /**
+     * Actor: path {@code index} in 240x320 pixels while such a stage is played (the speed changes at
+     * segment ends and the slope pull are worked out in whole pixels there, as that build does), else null.
+     */
+    public static int[] path125(int index) {
+        return current >= 0 && index >= 0 && index < paths125.length ? paths125[index] : null;
+    }
+
     /** The game's approximate distance (Actor.approxDistance), here for the 240x320 lengths. */
     private static int approxDistance(int dx, int dy) {
         return approxDistanceImpl.applyAsInt(dx, dy);

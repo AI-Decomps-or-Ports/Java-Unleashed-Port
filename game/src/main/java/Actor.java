@@ -4048,9 +4048,11 @@ public class Actor extends Entity {
          int moveX = unleashed.stages125.Stages125.toGame(speedX), moveY = unleashed.stages125.Stages125.toGame(speedY);
          this.velX = moveX;
          this.velY = moveY;
+         stages125ScaledMove = true;
          try {
             this.moveWithCollisionChecksAsOriginal();
          } finally {
+            stages125ScaledMove = false;
             this.velX = this.velX == moveX ? speedX : unleashed.stages125.Stages125.fromGame(this.velX);
             this.velY = this.velY == moveY ? speedY : unleashed.stages125.Stages125.fromGame(this.velY);
          }
@@ -4058,6 +4060,9 @@ public class Actor extends Entity {
       }
       this.moveWithCollisionChecksAsOriginal();
    }
+
+   /** PORT (stages125): true while the player's velocity holds its game-pixel move (moveWithCollisionChecks). */
+   static boolean stages125ScaledMove;
 
    /** The original moveWithCollisionChecks (PORT (stages125): split off for the scaled player move above). */
    private void moveWithCollisionChecksAsOriginal() {
@@ -4278,7 +4283,10 @@ public class Actor extends Entity {
                this.yFixed += stepY;
                this.pathYFixed += stepY;
                if (tryAdvancePathSegment(this.pathXFixed, this.pathYFixed, this.pathIndex, this.pathSegmentIndex, this.pathForward, (endMode & 1) != 0)) {
-                  if (this.type != TYPE_PLAYER || !player.hasCurrentSegmentFlag256() && !player.hasNextSegmentFlag256()) {
+                  if ((this.type != TYPE_PLAYER || !player.hasCurrentSegmentFlag256() && !player.hasNextSegmentFlag256())
+                     // PORT (stages125): the 240x320 build keeps the speed over a segment end when fast (4505 and
+                     // more) or just after a spin dash
+                     && (!unleashed.stages125.Stages125.playing(Game.levelIndex) || this.pathSpeedFixed < 4505 && Player.stages125SpinDashTimer <= 0)) {
                      this.pathSpeedFixed = adjustSpeedForSegmentTransition(this.pathIndex, this.pathSegmentIndex, this.pathSpeedFixed, this.pathForward);
                   }
 
@@ -4847,6 +4855,24 @@ public class Actor extends Entity {
     * unchanged at the end of the path.
     */
    public static int adjustSpeedForSegmentTransition(int path, int segment, int speed, boolean forward) {
+      // PORT (stages125): on a 240x320 stage worked out on its path in its pixels (integer maths: the
+      // ratio depends on the scale)
+      int[] p125 = unleashed.stages125.Stages125.path125(path);
+      if (p125 == null) {
+         return adjustSpeedForSegmentTransitionAsOriginal(path, segment, speed, forward);
+      }
+      int[] saved = pathData[path];
+      pathData[path] = p125;
+      try {
+         return adjustSpeedForSegmentTransitionAsOriginal(path, segment, speed, forward);
+      } finally {
+         pathData[path] = saved;
+         int next = forward ? segment + 1 : segment - 1;
+         loadSegmentEndpoints(path, next >= 0 && next < getPathSegmentCount(path) ? next : segment);
+      }
+   }
+
+   private static int adjustSpeedForSegmentTransitionAsOriginal(int path, int segment, int speed, boolean forward) {
       loadSegmentEndpoints(path, segment);
       int fromX;
       int toX;

@@ -4141,6 +4141,7 @@ public final class Game extends GameLib implements Constants {
       // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
       if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
          unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim());
+         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " rings=" + Actor.player.params[13] + " cam=" + cameraX + "," + cameraY);
          for (int ti = 0; ti < activeActorCount && unleashed.stages125.Stages125.TRACE_TYPES != null; ti++) {
             Actor ta = activeActors[ti];
             if (ta != null && ta != Actor.player && unleashed.stages125.Stages125.tracesType(ta.type)
@@ -5773,9 +5774,6 @@ public final class Game extends GameLib implements Constants {
             }
          }
 
-         if (unleashed.stages125.Stages125.scalesPlayer() && Actor.player != null) { // PORT (stages125): after-boost time, after-images
-            Actor.player.stages125EndOfUpdate();
-         }
 
          for (int i5 = 0; i5 < activeActorCount; i5++) {
             if ((activeActors[i5] != Actor.player || activeActors[i5].state != 7)
@@ -5785,6 +5783,10 @@ public final class Game extends GameLib implements Constants {
                && activeActors[i5].type != 57) {
                activeActors[i5].advanceAnimation(GameLib.frameDeltaMs);
             }
+         }
+
+         if (unleashed.stages125.Stages125.scalesPlayer() && Actor.player != null) { // PORT (stages125): after-boost time, after-images
+            Actor.player.stages125EndOfUpdate(); // after the animations: the player also moves there
          }
 
          // Fade the screen overlay.
@@ -6232,9 +6234,15 @@ public final class Game extends GameLib implements Constants {
             path[1] = pointCount - 1;
             int pos = 6;
             int point2 = rawPathSegmentRecords[start][5];
+            // PORT (stages125): the same path in 240x320 pixels, for the speed changes worked out in whole pixels
+            int[] path125 = unleashed.stages125.Stages125.current() >= 0 ? new int[pathLength] : null;
 
             for (int k = 0; k < pointCount; k++) {
                // PORT (stages125): on a 240x320 stage the exact 4/5 of its point (the game's own: << 8)
+               if (path125 != null) {
+                  path125[pos] = unleashed.stages125.Stages125.pathPoint125(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][3], false);
+                  path125[pos + 1] = unleashed.stages125.Stages125.pathPoint125(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][4], true);
+               }
                path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][3], false);
                path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][4], true);
                point2 = rawPathSegmentRecords[point2][5];
@@ -6247,6 +6255,9 @@ public final class Game extends GameLib implements Constants {
                   int y1 = rawPathSegmentRecords[point3][4];
                   int x2 = rawPathSegmentRecords[next][3];
                   int y2 = rawPathSegmentRecords[next][4];
+                  if (path125 != null) {
+                     path125[pos] = unleashed.stages125.Stages125.pathLength125(rawPathSegmentRecords[point3][0], rawPathSegmentRecords[next][0], Actor.approxDistance(x1 - x2, y1 - y2) << 8);
+                  }
                   path[pos++] = unleashed.stages125.Stages125.pathLengthFixed( // PORT (stages125): the 240x320 length x 4/5 there
                      rawPathSegmentRecords[point3][0], rawPathSegmentRecords[next][0], Actor.approxDistance(x1 - x2, y1 - y2) << 8);
                }
@@ -6291,6 +6302,15 @@ public final class Game extends GameLib implements Constants {
                path2[4] += 12288;
                path2[3] -= 12288;
                path2[5] += 12288;
+               if (path125 != null) { // PORT (stages125): every other entry (flags, counts, box) as the game's
+                  int points = 6 + (path2[1] + 1 << 1);
+                  for (int e = 0; e < path2.length; e++) {
+                     if (e < 6 || e >= points + path2[1]) {
+                        path125[e] = path2[e];
+                     }
+                  }
+               }
+               unleashed.stages125.Stages125.setPath125(pathIndex, path125);
                Actor.pathCount++;
             }
          }

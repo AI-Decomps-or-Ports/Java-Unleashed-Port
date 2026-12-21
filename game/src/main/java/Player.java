@@ -1966,6 +1966,22 @@ final class Player extends Actor {
     * {@code path}, signed for the travel direction. Inlined by the original's optimizer.
     */
    private static int computeSlopeAcceleration(int path, int segment, int acceleration, boolean forward) {
+      // PORT (stages125): on a 240x320 stage on its path in its pixels (see Actor.adjustSpeedForSegmentTransition)
+      int[] p125 = unleashed.stages125.Stages125.path125(path);
+      if (p125 == null || path < 0) {
+         return computeSlopeAccelerationAsOriginal(path, segment, acceleration, forward);
+      }
+      int[] saved = Actor.pathData[path];
+      Actor.pathData[path] = p125;
+      try {
+         return computeSlopeAccelerationAsOriginal(path, segment, acceleration, forward);
+      } finally {
+         Actor.pathData[path] = saved;
+         Actor.loadSegmentEndpoints(path, segment);
+      }
+   }
+
+   private static int computeSlopeAccelerationAsOriginal(int path, int segment, int acceleration, boolean forward) {
       Actor.loadSegmentEndpoints(path, segment);
       if (Actor.segmentStartYFixed == Actor.segmentEndYFixed) {
          return 0;
@@ -2420,6 +2436,9 @@ final class Player extends Actor {
                   if (super.params[P_SPIN_DASH_PENDING] == 1) {
                      // PORT (enhancements): SPIN_DASH_SPEED unless the faster spin dash is on.
                      this.applyMeteredSpeedBoost(Enhancements.spinDashSpeed(SPIN_DASH_SPEED));
+                     if (stages125On) {
+                        stages125SpinDashTimer = 22; // PORT (stages125): as the 240x320 build
+                     }
                      super.params[P_SPIN_DASH_PENDING] = 0;
                   }
 
@@ -3088,6 +3107,9 @@ final class Player extends Actor {
             super.pathForward = (super.drawFlags & DRAW_FLIP_X) == 0;
             this.projectVelocityOntoPath(super.pathIndex, super.pathSegmentIndex, super.velX, super.velY, (super.drawFlags & DRAW_FLIP_X) == 0);
             super.pathSpeedFixed = Actor.scratchInts[0];
+            if (Actor.stages125ScaledMove) { // PORT (stages125): projected from the game-pixel move: back to a speed
+               super.pathSpeedFixed = unleashed.stages125.Stages125.fromGame(super.pathSpeedFixed);
+            }
             this.updatePathSlopeAcceleration();
             Actor.loadSegmentEndpoints(foundPath, 0);
             if (Actor.segmentStartXFixed > Actor.segmentEndXFixed) {
@@ -3836,6 +3858,8 @@ final class Player extends Actor {
 
    /** PORT (stages125): the 240x320 build's boost after-time (updates left; see stages125EndOfUpdate). */
    int stages125BoostTimer;
+   /** PORT (stages125): updates left after a spin dash (the 240x320 build: 22; no speed lost at path segment ends meanwhile). */
+   static int stages125SpinDashTimer;
    /** PORT (stages125): stages125Physics is on. */
    static boolean stages125On;
 
@@ -3845,6 +3869,9 @@ final class Player extends Actor {
     * after-image history moves on (Stages125Trail).
     */
    final void stages125EndOfUpdate() {
+      if (stages125SpinDashTimer > 0) {
+         stages125SpinDashTimer--;
+      }
       if (hasAbilityFlag(ABILITY_BOOST) && super.params[P_HURT_COOLDOWN] % 2 == 0) {
          if (this.stages125BoostTimer > 0 && --this.stages125BoostTimer <= 0) {
             this.stages125TrailFading = true;
@@ -3937,7 +3964,7 @@ final class Player extends Actor {
       BRAKE_DECEL = (on ? 160 : 140);
       GROUND_ACCEL = (on ? 192 : 168);
       GROUND_FRICTION = (on ? 192 : 168);
-      SPIN_DASH_SPEED = (on ? 7680 : 4076);
+      SPIN_DASH_SPEED = (on ? 7679 : 4076); // 7679: that build's spin dash, unlike the boost's 7680, never stops at 0 energy
       RUN_FRICTION = (on ? 336 : 294);
       AUTO_SPIN_PATH_SPEED = (on ? 5120 : 4480);
       PATH_ACCEL = (on ? 384 : 336);
