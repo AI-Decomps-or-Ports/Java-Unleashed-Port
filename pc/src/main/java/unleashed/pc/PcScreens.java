@@ -210,7 +210,7 @@ final class PcScreens implements Screens {
         float tx = 24, tw = 220, y = 80;
         for (int i = 0; i < TABS.length; i++) {
             boolean on = tab == i;
-            if (tabButton(tx, y, tw, 40, TABS[i], on)) tab = i;
+            if (tabButton(tx, y, tw, 40, TABS[i], on, tx + tw + 28)) tab = i;
             y += 48;
         }
         float px = tx + tw + 28, pw = Math.min(700, ui.vw - px - 24);
@@ -230,10 +230,28 @@ final class PcScreens implements Screens {
         if (sk == 2) l.screen = Launcher.S_HOME;
     }
 
-    /** A tab: like a menu button; the open one stays framed in yellow. */
-    private boolean tabButton(float x, float y, float w, float h, String label, boolean open) {
-        if (open) ui.rect(x - 6, y - 6, w + 12, h + 12, rgb(K_TEXT_Y));
-        return l.button(x, y, w, h, label);
+    /**
+     * A tab: a menu button. The open one is drawn pressed in (dark, yellow lettering, joined to the
+     * panel by a strip); the yellow frame stays the keyboard and mouse focus only, so there is one on
+     * screen.
+     */
+    private boolean tabButton(float x, float y, float w, float h, String label, boolean open, float panelX) {
+        if (!open) return l.button(x, y, w, h, label);
+        int s = ui.widget(x, y, w, h);
+        if ((s & 1) != 0) {
+            ui.rect(x - 8, y - 8, w + 16, h + 16, rgb(K_YELLOW));
+            ui.rect(x - 4, y - 4, w + 8, h + 8, rgb(K_NAVY));
+        } else {
+            ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
+        }
+        float sx = x + w + ((s & 1) != 0 ? 8 : 2);
+        ui.rect(sx, y + 8, panelX - sx, h - 16, rgb(K_NAVY));
+        ui.rect(sx, y + 12, panelX - sx, h - 24, rgb(K_AZURE_DK2));
+        ui.rect(x, y, w, h, rgb(K_NAVY));
+        ui.rect(x + 4, y + 6, w - 4, h - 10, rgb(K_AZURE_DK2));
+        float tw = ui.textW(F_BOLD, 16, label, 1);
+        ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2 + 2, rgb(K_TEXT_Y), label, 1, 2, K_NAVY);
+        return (s & 2) != 0;
     }
 
     private static final float ROW = 46;
@@ -383,11 +401,16 @@ final class PcScreens implements Screens {
 
     private void openKeys(int from) {
         keysFrom = from;
+        note = null;
         reloadBindings();
         captureKey = captureButton = -1;
         l.screen = Launcher.S_CONTROLS;
         ui.focus = 0;
     }
+
+    private static final float CAPTURE_W = 560, CAPTURE_H = 150, CAPTURE_Y = 190;
+    private String note;
+    private long noteUntil;
 
     boolean capturing() {
         return captureKey >= 0 || captureButton >= 0;
@@ -409,7 +432,7 @@ final class PcScreens implements Screens {
         for (int i = 0; i < Bindings.ACTIONS.length; i++) {
             float rowY = ry + i * 28;
             ui.rect(ax - 6, rowY - 3, w - 36, 27, rgb(i % 2 == 0 ? 0xC8F4FF : K_PALE));
-            ui.text(F_BOLD, 16, ax, rowY + 3, rgb(K_INK), Bindings.NAMES[i], 0.5f);
+            pc.fine().text(F_BOLD, ax, rowY - 3, 27, Bindings.NAMES[i], K_INK, -1, null);
             int midp = Bindings.ACTIONS[i];
             int k = cell(kx, rowY - 2, kw, 24, Bindings.keysText(keyMap, midp), captureKey == i);
             int c = cell(cx, rowY - 2, cw, 24, Bindings.buttonsText(padMap, midp), captureButton == i);
@@ -427,9 +450,27 @@ final class PcScreens implements Screens {
                     "RESTORE", "NO", this::restoreDefaults);
         }
         if (sk == 2) back(Launcher.S_CONTROLS);
+        float helpY = ry + Bindings.ACTIONS.length * 28 + 6;
+        // the small list lettering is drawn over the picture: a dialog on top hides and dims it
+        if (capturing()) pc.fine().cover((ui.vw - CAPTURE_W) / 2, CAPTURE_Y, CAPTURE_W, CAPTURE_H, 140);
+        else if (l.modal != Launcher.M_NONE) pc.fine().cover((ui.vw - 620) / 2, (540 - 300) / 2, 620, 300, 170);
+        String n = note();
         if (capturing()) captureOverlay();
-        else ui.text(F_REG, 16, x + 24, ry + Bindings.ACTIONS.length * 28 + 6, rgb(K_INK),
-                "CLICK OR ENTER: ADD A KEY OR BUTTON. BACKSPACE: CLEAR.", 0);
+        else if (n != null) ui.outlined(F_BOLD, 16, x + 24, helpY - 1, rgb(K_TEXT_Y), n, 0.5f, 2, K_NAVY);
+        else ui.text(F_REG, 16, x + 24, helpY, rgb(K_INK), "CLICK OR ENTER: ADD A KEY OR BUTTON. BACKSPACE: CLEAR.", 0);
+    }
+
+    /**
+     * A short notice on the keys screen ("Z MOVED FROM UP / JUMP"). It takes the place of the help
+     * line for a few seconds, so it never covers a row.
+     */
+    private void note(String text) {
+        note = text;
+        noteUntil = System.currentTimeMillis() + 3000;
+    }
+
+    private String note() {
+        return note != null && System.currentTimeMillis() < noteUntil ? note : null;
     }
 
     /** One binding cell; returns the widget state (bit 1 selected, bit 2 chosen). */
@@ -439,22 +480,23 @@ final class PcScreens implements Screens {
         ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(sel ? K_YELLOW : K_NAVY));
         ui.rect(x, y, w, h, rgb(K_AZURE));
         ui.rect(x, y + h - 6, w, 6, rgb(K_AZURE_DK));
-        ui.clip(x + 6, y, w - 12, h);
         String shown = waiting ? "..." : fit(text, w - 16);
-        ui.outlined(F_BOLD, 16, x + 8, y + 3, rgb(waiting ? K_TEXT_Y : 0xFFFFFF), shown, 0.5f, 2, K_NAVY);
-        ui.noclip();
+        pc.fine().text(F_BOLD, x + 8, y, h - 6, shown, waiting ? K_TEXT_Y : 0xFFFFFF, K_NAVY,
+                new java.awt.geom.Rectangle2D.Float(x + 4, y, w - 8, h));
         return s;
     }
 
     /** A list "A, B, C" that fits in width w: whole names only, then "+N" for the rest. */
     private String fit(String list, float w) {
-        if (ui.textW(F_BOLD, 16, list, 0.5f) <= w) return list;
+        FineText fine = pc.fine();
+        if (fine.width(F_BOLD, list) <= w) return list;
         String[] parts = list.split(", ");
         for (int keep = parts.length - 1; keep > 0; keep--) {
             String t = String.join(", ", java.util.Arrays.copyOf(parts, keep)) + " +" + (parts.length - keep);
-            if (ui.textW(F_BOLD, 16, t, 0.5f) <= w) return t;
+            if (fine.width(F_BOLD, t) <= w) return t;
         }
-        return parts[0];
+        String count = parts.length + (parts.length == 1 ? " KEY" : " KEYS");
+        return fine.width(F_BOLD, parts[0]) <= w ? parts[0] : count;
     }
 
     private void startCapture(int action, boolean button) {
@@ -464,12 +506,14 @@ final class PcScreens implements Screens {
 
     private void captureOverlay() {
         ui.rect(0, 0, ui.vw, 500, rgba(K_NIGHT, 140));
-        float w = 560, h = 150, x = (ui.vw - w) / 2, y = 190;
+        float w = CAPTURE_W, h = CAPTURE_H, x = (ui.vw - w) / 2, y = CAPTURE_Y;
         l.panel(x, y, w, h);
         int a = captureKey >= 0 ? captureKey : captureButton;
         l.headingC(ui.vw / 2, y + 40, (captureKey >= 0 ? "PRESS A KEY FOR " : "PRESS A CONTROLLER BUTTON FOR ") + Bindings.NAMES[a]);
         String t = "ESC: CANCEL   BACKSPACE: CLEAR THIS ACTION";
         ui.text(F_REG, 16, (ui.vw - ui.textW(F_REG, 16, t, 0)) / 2, y + 80, rgb(K_INK), t, 0);
+        String n = note();
+        if (n != null) ui.outlined(F_BOLD, 16, (ui.vw - ui.textW(F_BOLD, 16, n, 0.5f)) / 2, y + 106, rgb(K_TEXT_Y), n, 0.5f, 2, K_NAVY);
     }
 
     /**
@@ -491,11 +535,11 @@ final class PcScreens implements Screens {
             } else {
                 String from = Bindings.bindKey(keyMap, vk, midp);
                 if (from == null) {
-                    l.toast(Bindings.keyName(vk) + " IS KEPT FOR THE PROGRAM");
+                    note(Bindings.keyName(vk) + " IS KEPT FOR THE PROGRAM");
                     return true;
                 }
                 saveBindings();
-                if (!from.isEmpty()) l.toast(Bindings.keyName(vk) + " MOVED FROM " + from);
+                if (!from.isEmpty()) note(Bindings.keyName(vk) + " MOVED FROM " + from);
                 captureKey = -1;
             }
             return true;
@@ -514,7 +558,7 @@ final class PcScreens implements Screens {
             if (focusedCell % 2 == 0) Bindings.clearKeys(keyMap, midp);
             else Bindings.clearButtons(padMap, midp);
             saveBindings();
-            l.toast("CLEARED");
+            note("CLEARED");
             return true;
         }
         return false;
@@ -525,7 +569,7 @@ final class PcScreens implements Screens {
         if (captureButton < 0 || l.screen != Launcher.S_CONTROLS) return false;
         String from = Bindings.bindButton(padMap, name, Bindings.ACTIONS[captureButton]);
         saveBindings();
-        if (!from.isEmpty()) l.toast(name + " MOVED FROM " + from);
+        if (!from.isEmpty()) note(name + " MOVED FROM " + from);
         captureButton = -1;
         return true;
     }
@@ -539,7 +583,7 @@ final class PcScreens implements Screens {
         prefs.remove(PrefKeys.INPUT, PrefKeys.KEYMAP);
         prefs.remove(PrefKeys.INPUT, PadMap.PREF_KEY);
         reloadBindings();
-        l.toast("DEFAULT KEYS AND BUTTONS");
+        note("DEFAULT KEYS AND BUTTONS");
     }
 
 }

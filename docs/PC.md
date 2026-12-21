@@ -15,7 +15,13 @@ hand on GitHub Actions. Nothing is released yet.
   sounds, extracted data, screenshots or clips). The app asks for the player's copy, checks it
   (SHA-1, as on Android) and unpacks its data into the per-user data folder.
 - No blur, ever: the game and the launcher are scaled with nearest neighbour only, by whole numbers
-  by default. There is no smooth or soft scaling option on PC.
+  by default. There is no smooth or soft scaling option on PC. The launcher is always drawn
+  270 pixels high, the size its pixel font is made for, and scaled by the largest whole number that
+  fits the window. A window between two sizes (for example 720 high: 2x is 540) gets dark bars above
+  and below rather than uneven letters. KEYS & BUTTONS draws its lists after the scale-up, in the same
+  font at a whole multiple of its 8-pixel size: half the launcher's lettering at 1080p, about 60% at
+  1440p, and the launcher's own size at 720p (the next size down, 8 pixels, is too small to read).
+  Every letter pixel stays a square of whole screen pixels; a list that doesn't fit ends in "+N".
 - The game stays the vanilla game, with the same options as Android (all off by default, Classic
   gameplay by default). The Classic regression test (`gradle :desktop:test`) is unchanged.
 - Icons are original pixel art (the window icon is the launcher's night sky and light, drawn in
@@ -178,9 +184,10 @@ the stick's Y axis, Windows on ARM (no native library in this version), and on m
 controller code is happy off the main thread next to AWT and whether SDL's signal handlers get in the
 JVM's way (to be checked in the macOS step).
 
-Jamepad looks for an external mapping file (`gamecontrollerdb.txt`) first and logs a stack trace
-when there is none, then uses SDL's built-in database; shipping the community SDL_GameControllerDB
-(zlib) or quieting that message is a small later step.
+Jamepad always loads a mapping file, and logs a stack trace when it can't find one. The app gives it
+`pad-mappings.txt` (comments only, in the PC module's resources), so SDL's built-in database is used
+and nothing is logged. Shipping the community SDL_GameControllerDB (zlib) instead is a possible later
+step.
 
 Alternatives looked at: LWJGL 3's SDL3 bindings (BSD-3 + zlib; newer, but per-OS native artifacts and
 a bigger dependency), JInput (BSD; no hot-plugging, DirectInput only on Windows, unmaintained),
@@ -298,7 +305,9 @@ computer.
 
 **Crash help**: when the game process crashes, the launcher says so and offers REPORT BUG, which
 shows the report with the crash summary (`LastCrash`: exception class and the program's own frames;
-no messages, files or paths) before anything is copied or opened.
+no messages, files or paths) before anything is copied or opened. To see this path on screen
+without a real crash, start the launcher with the environment variable `UNLEASHED_PC_CRASH_TEST=<seconds>`
+(a test switch: the game process throws that many seconds after it starts).
 
 ## (h) Tests
 

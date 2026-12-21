@@ -26,6 +26,36 @@ public class PcTest {
     }
 
     @Test
+    public void theBugReportNamesTheScreenModeInUse() throws Exception {
+        PcPrefs p = new PcPrefs(Files.createTempDirectory("report").toFile());
+        assertTrue(PcBugReport.settings(p, false).contains("\nScreen: window\n"));
+        PcWindows.saveMode(p, PcWindows.BORDERLESS);
+        assertTrue(PcBugReport.settings(p, false).contains("\nScreen: borderless\n"));
+    }
+
+    @Test
+    public void smallListLetteringIsAWholeMultipleOfTheFontsDesignSize() {
+        assertEquals(8, FineText.pixelSize(0.5f));     // a window under 540 high: the launcher is 8 px too
+        assertEquals(16, FineText.pixelSize(1f));      // 1280x720 (2x): 8 px would be too small to read
+        assertEquals(16, FineText.pixelSize(2f));      // 1920x1080 (4x): half the launcher's 32 px
+        assertEquals(24, FineText.pixelSize(2.5f));    // 2560x1440 (5x): 24 of 40 px
+        for (float s = 0.5f; s < 6; s += 0.01f) assertEquals(0, FineText.pixelSize(s) % 8);
+        assertEquals(0x123456, FineText.mix(0x123456, 0x010333, 0));
+        assertEquals(0x010333, FineText.mix(0xFFFFFF, 0x010333, 255));
+    }
+
+    @Test
+    public void theControllerMappingFileIsThereAndAddsNothing() throws Exception {
+        // Jamepad logs a stack trace when its mapping file is missing; this one is comments only
+        try (java.io.InputStream in = Gamepads.class.getResourceAsStream(Gamepads.MAPPINGS)) {
+            assertNotNull(in);
+            String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            assertFalse(text.isEmpty()); // an empty file makes Jamepad complain too
+            for (String line : text.split("\n")) assertTrue(line, line.isEmpty() || line.startsWith("#"));
+        }
+    }
+
+    @Test
     public void foldersFollowEachSystemsConventions() {
         PcPaths w = PcPaths.of(env("APPDATA", "C:\\U\\a\\AppData\\Roaming", "LOCALAPPDATA", "C:\\U\\a\\AppData\\Local"),
                 "Windows 11", "C:\\U\\a");
@@ -116,6 +146,8 @@ public class PcTest {
         assertEquals(3, PcLauncher.scaleFor(810));
         assertEquals(4, PcLauncher.scaleFor(1080));
         assertEquals(1, PcLauncher.scaleFor(100));
+        assertEquals(2, PcLauncher.scaleFor(720)); // 540 of 720: bars, but sharp letters
+        assertEquals(5, PcLauncher.scaleFor(1440));
     }
 
     @Test

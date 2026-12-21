@@ -74,7 +74,29 @@ final class PcGame {
                 }
             }, PadMap.parse(prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null)));
         }
+        crashTestIfAsked();
         Port.start(host);
+    }
+
+    /**
+     * Test switch, for checking crash help on screen: with UNLEASHED_PC_CRASH_TEST=<seconds> in the
+     * environment (the launcher passes its environment on to the game), the game process throws after
+     * that many seconds, as a real crash would. Never set by the app itself.
+     */
+    private static void crashTestIfAsked() {
+        String v = System.getenv("UNLEASHED_PC_CRASH_TEST");
+        if (v == null || !v.matches("[0-9]{1,3}")) return;
+        long ms = Long.parseLong(v) * 1000L;
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException e) {
+                return;
+            }
+            throw new IllegalStateException("crash test");
+        }, "crash-test");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** A static method of the game's own classes (the default package, so only by name). */

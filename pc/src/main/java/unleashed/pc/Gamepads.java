@@ -29,6 +29,8 @@ final class Gamepads implements Runnable {
     private static final float STICK = 0.5f;
     private static final int[] NAV = {Ui.NAV_UP, Ui.NAV_DOWN, Ui.NAV_LEFT, Ui.NAV_RIGHT, Ui.NAV_OK, Ui.NAV_BACK, Ui.NAV_ALT};
 
+    static final String MAPPINGS = "/unleashed/pc/pad-mappings.txt";
+
     private final ControllerManager manager;
     private final Sink sink;
     private volatile PadMap map;
@@ -45,7 +47,8 @@ final class Gamepads implements Runnable {
     /** Starts reading controllers; null if that isn't possible here (the reason is logged). */
     static Gamepads start(Sink sink, PadMap map) {
         try {
-            ControllerManager m = new ControllerManager();
+            // SDL's built-in mappings; the named file only keeps Jamepad from looking for a missing one
+            ControllerManager m = new ControllerManager(new com.studiohartman.jamepad.Configuration(), MAPPINGS);
             m.initSDLGamepad();
             Gamepads g = new Gamepads(m, sink, map);
             Thread t = new Thread(g, "gamepads");

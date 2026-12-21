@@ -35,7 +35,8 @@ final class PcBugReport {
         return "\nSettings:\n"
                 + "Width: " + PrefKeys.clampWidth(p.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH))
                 + "\nFrame rate: " + (fps <= 0 ? "original" : fps >= 100 ? "120" : "60")
-                + "\nScreen: " + (p.getBoolean(D, PrefKeys.FULLSCREEN, false) ? "fullscreen" : "window")
+                + "\nScreen: " + PcWindows.mode(p)
+                + "\nV-Sync: " + p.getBoolean(D, PcWindows.VSYNC, true)
                 + "\nPixels: " + (p.getBoolean(D, PrefKeys.INTEGER_SCALE, true) ? "whole" : "fill")
                 + "\nController: " + p.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)
                 + "\nKeys: " + (keymap == null || keymap.trim().isEmpty() ? "default" : "changed")

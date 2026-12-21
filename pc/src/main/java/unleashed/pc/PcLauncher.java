@@ -47,7 +47,7 @@ import unleashed.launcher.Ui;
 
 /**
  * The PC launcher: the shared launcher ({@link Launcher}) in the desktop style, with the PC's own main
- * menu, settings and key bindings ({@link PcScreens}), drawn about 270 pixels high with
+ * menu, settings and key bindings ({@link PcScreens}), drawn 270 pixels high with
  * {@link Java2dGfx} and scaled up by a whole number with nearest neighbour (sharp, never blurred).
  * Mouse first (hover, click), the keyboard (arrows / WASD move, Enter / Space choose, Esc back, Tab the
  * screen's second action, F11 fullscreen) and controllers (hints then show the buttons).
@@ -78,6 +78,9 @@ final class PcLauncher extends JPanel implements Platform {
     private JFrame frame;
     private BufferedImage picture;
     private float unit = 0.5f;
+    /** Window pixels above the picture (bars when the window is between two whole scales). */
+    private volatile int top;
+    private final FineText fine = new FineText();
     private String mode;
     private Rectangle windowed;
     private volatile Process game;
@@ -117,24 +120,24 @@ final class PcLauncher extends JPanel implements Platform {
             @Override
             public void mousePressed(MouseEvent e) {
                 padInUse = false;
-                if (e.getButton() == MouseEvent.BUTTON1) launcher.ui.pointer(Ui.P_DOWN, e.getX(), e.getY(), true);
+                if (e.getButton() == MouseEvent.BUTTON1) launcher.ui.pointer(Ui.P_DOWN, e.getX(), e.getY() - top, true);
                 requestFocusInWindow();
             }
 
             @Override
             public void mouseReleased(MouseEvent e) {
-                if (e.getButton() == MouseEvent.BUTTON1) launcher.ui.pointer(Ui.P_UP, e.getX(), e.getY(), true);
+                if (e.getButton() == MouseEvent.BUTTON1) launcher.ui.pointer(Ui.P_UP, e.getX(), e.getY() - top, true);
             }
 
             @Override
             public void mouseMoved(MouseEvent e) {
                 padInUse = false;
-                launcher.ui.pointer(Ui.P_MOVE, e.getX(), e.getY(), true);
+                launcher.ui.pointer(Ui.P_MOVE, e.getX(), e.getY() - top, true);
             }
 
             @Override
             public void mouseDragged(MouseEvent e) {
-                launcher.ui.pointer(Ui.P_MOVE, e.getX(), e.getY(), true);
+                launcher.ui.pointer(Ui.P_MOVE, e.getX(), e.getY() - top, true);
             }
 
             @Override
@@ -248,9 +251,16 @@ final class PcLauncher extends JPanel implements Platform {
 
     // ---------------- drawing ----------------
 
-    /** The whole-number scale for a window {@code h} pixels high (the launcher is drawn about 270 high). */
+    /** The launcher picture's height: its pixel font is sharp at exactly this size (8-pixel letters). */
+    static final int PICTURE_H = 270;
+
+    /**
+     * The whole-number scale for a window {@code h} pixels high: the largest that fits the 270-pixel
+     * picture (a window between two sizes gets dark bars above and below, never blurred or uneven
+     * letters).
+     */
     static int scaleFor(int h) {
-        return Math.max(1, Math.round(h / 270f));
+        return Math.max(1, h / PICTURE_H);
     }
 
     @Override
@@ -258,20 +268,34 @@ final class PcLauncher extends JPanel implements Platform {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
         int k = scaleFor(h);
-        int fw = (w + k - 1) / k, fh = (h + k - 1) / k;
+        int fw = (w + k - 1) / k, fh = PICTURE_H;
         if (picture == null || picture.getWidth() != fw || picture.getHeight() != fh) {
             picture = new BufferedImage(fw, fh, BufferedImage.TYPE_INT_RGB);
         }
+        top = (h - fh * k) / 2;
         Graphics2D pg = picture.createGraphics();
-        unit = fh / 540f; // launcher pixels per virtual unit
+        unit = fh / 540f; // launcher pixels per virtual unit (0.5)
         pg.scale(unit, unit);
         gfx.begin(pg);
+        fine.begin(unit * k);
         launcher.frame(gfx, fw / unit, unit * k);
         pg.dispose();
         Graphics2D g2 = (Graphics2D) g;
+        if (top > 0) {
+            g2.setColor(new java.awt.Color(unleashed.launcher.Ui.K_NIGHT));
+            g2.fillRect(0, 0, w, h);
+        }
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g2.drawImage(picture, 0, 0, fw * k, fh * k, null);
+        g2.drawImage(picture, 0, top, fw * k, fh * k, null);
+        g2.translate(0, top);
+        fine.draw(g2, unleashed.launcher.Ui.K_NIGHT);
+        g2.translate(0, -top);
         Toolkit.getDefaultToolkit().sync();
+    }
+
+    /** Smaller lettering drawn on the window after the scale-up (KEYS & BUTTONS lists). */
+    FineText fine() {
+        return fine;
     }
 
     /** For the PC screens: launcher pixels per virtual unit, and the drawing. */
