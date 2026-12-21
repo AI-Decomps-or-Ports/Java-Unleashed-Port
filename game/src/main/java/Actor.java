@@ -6842,6 +6842,26 @@ public class Actor extends Entity {
     * player. Variants 15 and 21 instead crumble once the player stands on them (state 3) and
     * break when the animation ends or they near the screen edge.
     */
+   /**
+    * PORT (stages125, docs/STAGES125.md): Actor.updateMovingPlatform state 3 as the 240x320 build has it
+    * (read from its classes): when the crumble animation ends or the piece nears the view's side (40 of its
+    * pixels: 32 game pixels), the player is let go, the burst is shown, and the piece turns into its empty
+    * animation (26) and keeps updating (state 4) until it is outside the area around the view; then it
+    * starts again (state 0). The 176x220 build removes it for good instead.
+    */
+   private void stages125Crumble() {
+      if ((this).animationCompleted || this.xFixed < Game.updateRect[0] + 8192 || this.xFixed > Game.updateRect[2] - 8192) {
+         if (player.attachedActor == this) {
+            player.attachedActor = null;
+         }
+
+         spawnAnimatedActor(TYPE_HAZARD_EFFECT, 21, 0, this.xFixed >> 8, this.yFixed >> 8, 30, 0);
+         this.setAnim(26, 0);
+         this.state = 4;
+         super.drawFlags |= DRAW_ALWAYS_UPDATE;
+      }
+   }
+
    private void updateMovingPlatform() {
       if ((this).animationCompleted) {
          switch (this.getAnim() % 3) {
@@ -6858,6 +6878,9 @@ public class Actor extends Entity {
          case 0:
             this.setAnim(this.params[0], 0);
             this.state = 1;
+            if (unleashed.stages125.Stages125.playing(Game.levelIndex)) { // PORT (stages125): as the 240x320 build
+               super.drawFlags &= ~DRAW_ALWAYS_UPDATE;
+            }
             break;
          case 1:
             if (this.params[0] == 15 || this.params[0] == 21) {
@@ -6906,6 +6929,11 @@ public class Actor extends Entity {
             }
             break;
          case 3:
+            // PORT (stages125, docs/STAGES125.md): a 240x320 stage's pieces crumble as that build's do
+            if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
+               this.stages125Crumble();
+               break;
+            }
             if ((this).animationCompleted || this.xFixed < Game.updateRect[0] + 16640 || this.xFixed > Game.updateRect[2] - 16640) {
                if (player.attachedActor == this) {
                   player.attachedActor = null;
@@ -6913,6 +6941,11 @@ public class Actor extends Entity {
 
                spawnAnimatedActor(TYPE_HAZARD_EFFECT, 21, 0, this.xFixed >> 8, this.yFixed >> 8, 30, 0);
                Game.removeActorPermanently(this);
+            }
+            break;
+         case 4: // PORT (stages125): only reached on a 240x320 stage (stages125Crumble)
+            if (!pointInRect(this.xFixed, this.yFixed, Game.nearRect)) {
+               this.state = 0;
             }
       }
 

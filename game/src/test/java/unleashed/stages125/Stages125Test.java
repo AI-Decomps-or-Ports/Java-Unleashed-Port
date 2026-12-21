@@ -109,9 +109,9 @@ public class Stages125Test {
         }
         assertEquals(1, players);
         assertEquals(Integer.valueOf(1), kinds.get(41));
-        for (int left : new int[] {18, 23, 108}) {
-            assertFalse("kind " + left + " is left out", kinds.containsKey(left));
-        }
+        assertFalse("kind 108 is left out", kinds.containsKey(108));
+        assertTrue(kinds.containsKey(23));
+        assertTrue(kinds.containsKey(18));
         assertTrue(report.skipped.size() > 0);
         assertNotNull(LevelConvert.convertTasks(hd.entry("20", 8)));
         assertEquals(hd.entry("20", 8).length, e[9].length);

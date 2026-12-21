@@ -47,6 +47,14 @@ public final class Stages125 {
     /** The game's sound slot the level's music is loaded into (Game.MUSIC_TILESET2: tileset value 2). */
     private static final int MUSIC_SLOT = 5;
 
+    /** Desktop testing: print the player each update of a 240x320 stage (-Dunleashed.stages125.trace). */
+    public static final boolean TRACE = Boolean.getBoolean("unleashed.stages125.trace");
+
+    /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim). */
+    public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim) {
+        System.out.println("s125trace t=" + levelMs + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim);
+    }
+
     private static volatile int startRequest = -1;
     private static int current = -1;
     private static int realLevel = -1;
@@ -146,6 +154,10 @@ public final class Stages125 {
         current = -1;
         levelEntries = null;
         groundCache.clear();
+        synchronized (Stages125.class) {
+            served.clear();
+            ownBindings.clear();
+        }
         return realLevel;
     }
 
@@ -208,8 +220,57 @@ public final class Stages125 {
         }
     }
 
+    /**
+     * Sprite slots (pack "/7" entries) for which the game uses the 240x320 sprite itself while a 240x320
+     * stage is played: the 176x220 sprite lacks what the stage needs (empty slots 18 and 23: scenery;
+     * 7/1 anim 54: the jet pillar launcher; 7/12 anims 15-17, 26: the spiked-ball chain bridge; 7/28: the
+     * flame jets' timing and boxes). The game's actor code for these kinds is the same in both builds;
+     * the sprite is scaled to game pixels and drawn at its own pixels (Sprite.hdUseAsGameSprite).
+     */
+    static final int[] OWN_SPRITES = {1, 12, 18, 23, 28};
+    /** The 240x320 payloads handed out for OWN_SPRITES while the stage is played -> their slot. */
+    private static final Map<byte[], Integer> served = new java.util.IdentityHashMap<byte[], Integer>();
+    private static final Map<Integer, unleashed.hdart.Binding> ownBindings = new HashMap<Integer, unleashed.hdart.Binding>();
+
+    static boolean ownSprite(int slot) {
+        for (int s : OWN_SPRITES) {
+            if (s == slot) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Sprite.load: the binding that draws a 240x320 sprite handed out by {@link #replaceEntry} for one of
+     * {@link #OWN_SPRITES} (the same sprite: every animation by number), or null for any other payload.
+     */
+    public static synchronized unleashed.hdart.Binding gameSpriteBinding(byte[] data) {
+        Integer slot = data == null || current < 0 ? null : served.get(data);
+        if (slot == null) {
+            return null;
+        }
+        unleashed.hdart.Binding b = ownBindings.get(slot);
+        if (b == null) {
+            b = unleashed.hdart.Binding.to("7", slot.intValue()).noAutoOwnTime().note("stages125: the game's own 240x320 sprite");
+            ownBindings.put(slot, b);
+        }
+        return b;
+    }
+
     /** GameLib.readPackEntry of a real pack: the extra level's music in place of its tileset's (sound pack "/3"). */
     public static byte[] replaceEntry(String pack, int entry, byte[] data) {
+        if (current >= 0 && "/7".equals(pack) && ownSprite(entry)) {
+            try {
+                byte[] own = HdArt.packs().entry("7", entry).clone();
+                synchronized (Stages125.class) {
+                    served.put(own, Integer.valueOf(entry));
+                }
+                return own;
+            } catch (IOException e) {
+                return data;
+            }
+        }
         if (current < 0 || entry != MUSIC_SLOT || !"/3".equals(pack)) {
             return data;
         }

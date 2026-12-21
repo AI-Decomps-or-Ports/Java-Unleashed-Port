@@ -77,7 +77,12 @@ public class LevelConvertTest {
         assertArrayEquals(rec(6, 5, 80, 160, 1, 0, 8, 10, 3, 16, -16), conv(6, 5, 100, 200, 1, 0, 8, 10, 3, 20, -20));
         // moving platform: speed and travel; chain-bridge piece -> plain platform
         assertArrayEquals(rec(12, 9, 4000, 560, 10, 6, 0, 0, 1, 20, 16, -120), conv(12, 9, 5000, 700, 10, 6, 0, 0, 1, 25, 16, -150));
-        assertEquals(3, conv(12, 3, 1000, 1500, 1, 15, 0, 0, 0, 0, 16, 0)[5]);
+        assertEquals(15, conv(12, 3, 1000, 1500, 1, 15, 0, 0, 0, 0, 16, 0)[5]); // chain-bridge piece kept
+        // scenery: position only
+        assertArrayEquals(rec(23, 1, 80, 80, 1, 0, 7, 10), conv(23, 1, 100, 100, 1, 0, 7, 10));
+        assertArrayEquals(rec(18, 1, 80, 80, 1, 0, 6, 10), conv(18, 1, 100, 100, 1, 0, 6, 10));
+        // the jet pillar launcher (variant 54): kept, launch speed scaled
+        assertArrayEquals(rec(1, 2, 80, 80, 1, 0, 54, 0, -43, 30, 10, 0), conv(1, 2, 100, 100, 1, 0, 54, 0, -48, 30, 10, 0));
         // camera region: extent and trigger box
         assertArrayEquals(rec(106, 4, 2400, 800, 11, 400, 240, 2, 0, 0, 400, 240), conv(106, 4, 3000, 1000, 11, 500, 300, 2, 0, 0, 500, 300));
         // region trigger: size only (ids untouched)
@@ -91,20 +96,18 @@ public class LevelConvertTest {
     @Test
     public void unknownKindsAreLeftOutAndListed() {
         LevelConvert.Report r = new LevelConvert.Report();
-        assertNull(LevelConvert.convertRecord(rec(23, 1, 100, 100, 1, 0, 7, 10), r));
-        assertNull(LevelConvert.convertRecord(rec(18, 1, 100, 100, 1, 0, 6, 10), r));
         assertNull(LevelConvert.convertRecord(rec(108, 1, 100, 100, 1, 40, 160, 0, 0, 1, 10, 1), r));
         assertNull(LevelConvert.convertRecord(rec(1, 1, 100, 100, 1, 0, 74, -23, -27, 30, 10, 0), r));
         assertNull(LevelConvert.convertRecord(rec(4, 1, 100, 100, 1, 0, 116, 0, 0, 0, 0, 10, -1, 1, 1), r));
         assertNull(LevelConvert.convertRecord(rec(12, 1, 100, 100, 1, 27, 0, 0, 0, 0, 16, 0), r));
         assertNull(LevelConvert.convertRecord(rec(99, 1, 100, 100, 1), r));
-        assertEquals(7, r.skipped.size());
-        assertTrue(r.skipped.get(0), r.skipped.get(0).startsWith("kind 23 p1 7 at 100,100"));
+        assertEquals(5, r.skipped.size());
+        assertTrue(r.skipped.get(0), r.skipped.get(0).startsWith("kind 108 p1 160 at 100,100"));
     }
 
     @Test
     public void recordsRoundTripAndGetChipsSprite() {
-        List<short[]> in = Arrays.asList(rec(23, 1, 0, 0, 1, 0, 7, 10), rec(0, 6, 50, 1000, 0, 0), rec(6, 9, 100, 1000, 1, 0, 8, 10));
+        List<short[]> in = Arrays.asList(rec(99, 1, 0, 0, 1, 0, 7, 10), rec(0, 6, 50, 1000, 0, 0), rec(6, 9, 100, 1000, 1, 0, 8, 10));
         LevelConvert.Report r = new LevelConvert.Report();
         List<short[]> out = LevelConvert.parseRecords(LevelConvert.convertRecords(LevelConvert.writeRecords(in), r));
         assertEquals(3, out.size());

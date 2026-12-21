@@ -168,12 +168,21 @@ public final class Sprite {
 
    /** Loads the sprite from sprite file {@code data} (a pack entry). {@code unused} is ignored (the game passes 0). */
    final void load(byte[] data, int unused) {
+      this.hdGameScale = false; // PORT (stages125): a reused sprite object starts as the game's own again
       this.loadFromBytes(data, getDataStart(), getDefaultPaletteMask(), true, null);
       // PORT (ART: MOBILE JAVA, docs/GAME-CHANGES.md): find the 240x320 art for this sprite, if any
       if (!this.hdLoading) {
          HdArtBridge.touch();
          this.hdBinding = unleashed.hdart.HdArt.bindClassic(data);
          this.hdView = null;
+         // PORT (stages125, docs/STAGES125.md): a 240x320 sprite the game uses itself while a 240x320
+         // stage is played (null otherwise: nothing changes)
+         if (this.hdBinding == null) {
+            unleashed.hdart.Binding own = unleashed.stages125.Stages125.gameSpriteBinding(data);
+            if (own != null) {
+               this.hdUseAsGameSprite(own);
+            }
+         }
       }
    }
 
@@ -751,12 +760,23 @@ public final class Sprite {
       boundsMaxX = Integer.MIN_VALUE;
       boundsMaxY = Integer.MIN_VALUE;
       boundsMode = BOUNDS_MEASURE;
-      this.paintAFrameAt(null, anim, aframe, getBoundsOrigin(), getBoundsOrigin(), flipFlags);
+      byte[] gameX = this.aframeX, gameY = this.aframeY;
+      if (this.hdGameScale) { // PORT (stages125): measured at the 240x320 size, then scaled
+         this.aframeX = this.hdAFrameX125;
+         this.aframeY = this.hdAFrameY125;
+      }
+      try {
+         this.paintAFrameAt(null, anim, aframe, getBoundsOrigin(), getBoundsOrigin(), flipFlags);
+      } finally {
+         this.aframeX = gameX;
+         this.aframeY = gameY;
+      }
       boundsMode = 0;
       out[0] = boundsMinX;
       out[1] = boundsMinY;
       out[2] = boundsMaxX;
       out[3] = boundsMaxY;
+      this.hdScaleBounds(out);
    }
 
    /** Paints frame {@code frame} of animation {@code anim} at x, y. Inlined by the original's optimizer. */
@@ -789,6 +809,7 @@ public final class Sprite {
       out[1] = boundsMinY;
       out[2] = boundsMaxX;
       out[3] = boundsMaxY;
+      this.hdScaleBounds(out); // PORT (stages125): nothing for the game's own sprites
    }
 
    /** Returns the number of frames. */
@@ -1959,6 +1980,64 @@ public final class Sprite {
          this.paintFrameAt(g, frame, x, y, flipFlags, 0, 0);
       } finally {
          this.currentPalette = old;
+      }
+   }
+
+   // ---- PORT (stages125, docs/STAGES125.md): a 240x320 sprite used as the game's own sprite ----
+
+   /**
+    * True for a 240x320 sprite the game uses itself while a 240x320 stage is played: its geometry
+    * (animation offsets, collision rectangles, measured bounds) is in game pixels (4/5 of its own), its
+    * animation times in the game's 40 ms units (the 240x320 build plays a unit in 62 ms), and its
+    * pictures are drawn by {@link #hdBinding} at their own pixels. False for every other sprite.
+    */
+   boolean hdGameScale;
+   private byte[] hdAFrameX125, hdAFrameY125;
+
+   /** Makes this (240x320) sprite the game's own: see {@link #hdGameScale}. */
+   void hdUseAsGameSprite(unleashed.hdart.Binding binding) {
+      if (this.aframeX != null) {
+         this.hdAFrameX125 = this.aframeX.clone();
+         this.hdAFrameY125 = this.aframeY.clone();
+         for (int i = 0; i < this.aframeX.length; i++) {
+            this.aframeX[i] = (byte) unleashed.stages125.LevelConvert.pos(this.aframeX[i]);
+            this.aframeY[i] = (byte) unleashed.stages125.LevelConvert.pos(this.aframeY[i]);
+            this.aframeTime[i] = (byte) unleashed.stages125.LevelConvert.animTime(this.aframeTime[i] & 255);
+         }
+      }
+      if (this.frameRects != null) {
+         for (int r = 0; r + 3 < this.frameRects.length; r += 4) {
+            int x0 = this.frameRects[r], y0 = this.frameRects[r + 1];
+            int x1 = x0 + (this.frameRects[r + 2] & 255), y1 = y0 + (this.frameRects[r + 3] & 255);
+            int nx0 = unleashed.stages125.LevelConvert.pos(x0), ny0 = unleashed.stages125.LevelConvert.pos(y0);
+            this.frameRects[r] = (byte) nx0;
+            this.frameRects[r + 1] = (byte) ny0;
+            this.frameRects[r + 2] = (byte) (unleashed.stages125.LevelConvert.pos(x1) - nx0);
+            this.frameRects[r + 3] = (byte) (unleashed.stages125.LevelConvert.pos(y1) - ny0);
+         }
+      }
+      if (this.frameRectsShort != null) {
+         for (int r = 0; r + 3 < this.frameRectsShort.length; r += 4) {
+            int x0 = this.frameRectsShort[r], y0 = this.frameRectsShort[r + 1];
+            int x1 = x0 + this.frameRectsShort[r + 2], y1 = y0 + this.frameRectsShort[r + 3];
+            int nx0 = unleashed.stages125.LevelConvert.pos(x0), ny0 = unleashed.stages125.LevelConvert.pos(y0);
+            this.frameRectsShort[r] = (short) nx0;
+            this.frameRectsShort[r + 1] = (short) ny0;
+            this.frameRectsShort[r + 2] = (short) (unleashed.stages125.LevelConvert.pos(x1) - nx0);
+            this.frameRectsShort[r + 3] = (short) (unleashed.stages125.LevelConvert.pos(y1) - ny0);
+         }
+      }
+      this.hdGameScale = true;
+      this.hdBinding = binding;
+      this.hdView = null;
+   }
+
+   /** Measured bounds (min x, min y, max x, max y) of a game-scale 240x320 sprite in game pixels; others unchanged. */
+   private void hdScaleBounds(int[] out) {
+      if (this.hdGameScale && out[2] >= out[0]) {
+         for (int i = 0; i < 4; i++) {
+            out[i] = unleashed.stages125.LevelConvert.pos(out[i]);
+         }
       }
    }
 }

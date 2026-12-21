@@ -55,6 +55,14 @@ public final class LevelConvert {
         return s == 0 ? (v > 0 ? 1 : -1) : s;
     }
 
+    /**
+     * A 240x320 sprite's animation frame time (units its build plays in 62 ms) in the game's units of
+     * 40 ms (Entity.frameTimeUnitMs): t * 62 / 40, rounded, at most 255; 0 stays 0.
+     */
+    public static int animTime(int t) {
+        return t <= 0 ? 0 : Math.min(255, (t * 62 + 20) / 40);
+    }
+
     private static int floorDiv(int a, int b) {
         int q = a / b;
         if ((a % b != 0) && ((a < 0) != (b < 0))) {
@@ -207,13 +215,17 @@ public final class LevelConvert {
             case 1: // launcher {orientation, variant, vx, vy, layer, p5, p6}
             case 37: {
                 int v = p(r, 1);
-                if (v >= 54 && v <= 56 || v >= 73 && v <= 77) {
-                    // 240x320-only variants: art the 176x220 sprite 7/1 doesn't have (empty animations there)
+                if (v >= 73 && v <= 77) {
+                    // the plants on vines: the 240x320 build's launcher update skips these variants and never
+                    // sets their animation, so they are neither drawn nor touched there (the walkthrough shows
+                    // nothing at their places): leaving them out is the same
                     if (report != null) {
-                        report.skip(src, "launcher variant with no 176x220 art (240x320 pillar / plant)");
+                        report.skip(src, "inert and undrawn in the 240x320 build (plant launcher variant)");
                     }
                     return null;
                 }
+                // 54-56 (the jet pillars): the 176x220 code has their launch (Actor.initTypeParams); their
+                // picture and boxes come from the 240x320 sprite 7/1 (Stages125.OWN_SPRITES)
                 scale(r, 2, SPEED_LAUNCH);
                 scale(r, 3, SPEED_LAUNCH);
                 return r;
@@ -257,16 +269,8 @@ public final class LevelConvert {
                     }
                     return null;
                 }
-                if (p(r, 0) >= 15 && p(r, 0) <= 17 || p(r, 0) >= 21 && p(r, 0) <= 23) {
-                    // the crumbling chain-bridge pieces: the 176x220 code has their behaviour (Actor.
-                    // updateMovingPlatform, anims 15 and 21) but its sprite 7/12 has an empty frame there
-                    // (no picture, no collision box), so the player would fall through: for now a plain
-                    // standing platform (anim 3), which doesn't crumble
-                    set(r, 0, 3);
-                    if (report != null) {
-                        report.change(src, "chain-bridge piece played as a plain platform (anim 3): no 176x220 art or box");
-                    }
-                }
+                // anims 15 and 21, the crumbling spiked-ball chain-bridge pieces: picture and box from the
+                // 240x320 sprite 7/12 (Stages125.OWN_SPRITES), crumbling as that build does (Actor hook)
                 scale(r, 4, SPEED_MOVE);
                 scale(r, 6, LENGTH);
                 return r;
@@ -291,10 +295,9 @@ public final class LevelConvert {
                 return r;
             case 18:
             case 23:
-                if (report != null) {
-                    report.skip(src, "scenery sprite 7/" + kind + " exists only in the 240x320 build");
-                }
-                return null;
+                // scenery {orientation, anim, layer}: the generic sprite actor, as in the 240x320 build; the
+                // sprite (empty in 176x220) is the 240x320 one (Stages125.OWN_SPRITES)
+                return r;
             case 108:
                 if (report != null) {
                     report.skip(src, "toppling 3D column (rome.m3g): no 176x220 code");

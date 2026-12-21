@@ -4119,6 +4119,10 @@ public final class Game extends GameLib implements Constants {
       }
 
       this.runFrame();
+      // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
+      if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
+         unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim());
+      }
       // PORT (touch): the touch controls show the Werehog's 1 and 3 while he is played (read only)
       unleashed.port.TouchHints.werehogInPlay = gameState == STATE_LEVEL && !AdvanceHooks.active() && Actor.player != null && Player.hasAbilityFlag(4);
       // PORT (status): report the stage to the platform's second screen, if it asked (read only).

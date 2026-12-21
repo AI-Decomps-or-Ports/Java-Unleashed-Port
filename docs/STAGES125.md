@@ -77,7 +77,7 @@ gravity constants (512, 1024, 1280 in 8.8), so this keeps the launch arcs at 4/5
 (checked in play: the diagonal spring at the first quarter-pipe lands Sonic on the slope above it, as in the
 walkthrough). Platform and crusher
 speeds x 4/5. Record capacity: the game's record table (360) grows for this stage only
-(`Stages125.recordCapacity`; Mazuri act 1 has 1061 records after conversion).
+(`Stages125.recordCapacity`; Mazuri act 1 has 1306 records after conversion).
 
 ### Objects of Mazuri act 1
 
@@ -86,10 +86,11 @@ Every record kind in the stage, against the 176x220 code (`Game.instantiateLevel
 | Kind | Count | What | Done |
 | --- | --- | --- | --- |
 | 0 | 1 | player start | position |
+| 23, 18 | 240, 4 | scenery | position (below) |
 | 100, 101 | 45, 441 | paths (ground, rails, loops, corkscrews) | positions |
 | 6 | 318 | rings (301), item boxes | position; the copy fields the 176x220 loader reads without a length check are added as 0 |
-| 1 | 59 | springs, boost rings, dash panels | position, launch speed; variants 54 and 74 left out (below) |
-| 12 | 123 | platforms | 110 chain-bridge pieces (anim 15) **played as plain platforms (anim 3)**, see below; 13 others (anims 3 and 6, three of them moving) as they are, speed and travel x 4/5 |
+| 1 | 59 | springs, boost rings, dash panels, a jet pillar (54) | position, launch speed; variant 74 left out (below) |
+| 12 | 123 | platforms | 110 chain-bridge pieces (anim 15, below); 13 others (anims 3 and 6, three of them moving), speed and travel x 4/5 |
 | 4 | 22 | robots, variants 13 (9), 19 (11), 119 (2) | all **played and drawn as the Egg Fighter** (variant 0): the 176x220 patrolling enemy sets its animations only for variant 0; box x 4/5 |
 | 28 | 18 | flame jets (touch hazards) | position |
 | 26 | 11 | checkpoints | position |
@@ -101,22 +102,38 @@ Every record kind in the stage, against the 176x220 code (`Game.instantiateLevel
 | 106 | 2 | camera regions | position, extent, trigger box |
 | (41) | +1 | added: Chip's sprite (7/41) is loaded only for a level with a kind-41 record; every 176x220 level has one at the start, the 240x320 levels don't | |
 
-**Left out (work still needed)**, 251 records, listed when the stage loads with `-Dunleashed.stages125.log=true`:
+**The game's own 240x320 sprites.** For five sprite slots the 176x220 sprite lacks what Mazuri needs:
+18 and 23 are empty (scenery), 7/1 has no picture for anim 54 (the jet pillar launcher), 7/12 has an empty
+frame for anims 15-17 and 21-23 (the spiked-ball chain bridge: no picture and no collision box) and 26, and
+7/28's flame jets differ in timing and boxes. While a 240x320 stage is played the game loads the 240x320
+sprite itself for these slots (`Stages125.OWN_SPRITES`, served through the pack reader), and
+`Sprite.hdUseAsGameSprite` makes it the game's own: its geometry (animation offsets, collision rectangles,
+measured bounds) is scaled to game pixels (x 4/5, rounded), its animation times to the game's 40 ms units
+(the 240x320 build plays a unit in 62 ms: x 62/40), and its pictures are drawn by a binding to the same
+sprite at their own pixels. The actor code for these kinds is the same in both builds (kind dispatch
+read in the 240x320 classes: 18 and 23 are the plain sprite actor, 1 the launcher, 12 the platform, 28 the
+touch hazard), so the 176x220 code runs them with the 240x320 sprite.
+
+- **Scenery (kinds 23, 18)**: 244 records, drawn: acacia trees, fences, urns, rail posts and chains...
+  (the plain sprite actor: animation p1, flip p0, draw layer p2, as in both builds).
+- **Chain bridges (kind 12 anims 15, 21)**: the real pieces (picture and box from 7/12). They crumble as
+  the 240x320 build's do (read in its platform update, `Actor.stages125Crumble`): when the crumble
+  animation ends or the piece nears the view's side (40 px of that build, 32 game px; 176x220: 65 px) the
+  player is let go, the burst is shown and the piece turns into its empty animation 26 until it is out of
+  the area around the view, then it is back (the 176x220 build removes it for good).
+- **Jet pillar (kind 1 variant 54)**: the 176x220 launcher code already has this variant; with the
+  240x320 picture and boxes it rises and launches.
+- **Plant (kind 1 variant 74)**: left out: the 240x320 launcher update skips variants 73-77 and never sets
+  their animation, so there it is neither drawn nor touched (the walkthrough shows nothing there).
+
+**Left out**, 6 records, listed when the stage loads with `-Dunleashed.stages125.log=true`:
 
 | Kind | Count | Where (240x320 px) | Why | 240x320 sprite |
 | --- | --- | --- | --- | --- |
-| 23 | 240 | the whole stage, x 192-11731 | scenery (urns, columns, rail posts and chains, spike-ball chains, ...); the 176x220 game knows the kind (a plain sprite) but its sprite slot 7/23 is empty | 7/23 (74 anims; 29 used here: 7 x34, 2 x22, 31/32/33 x20 each, ...) |
-| 18 | 4 | x 2491, y 922-1093 | scenery, slot 7/18 empty in 176x220 | 7/18 anim 6 |
-| 108 | 5 | (1397,1400) (7776,600) (8340,1300) (10160,1401) (10460,1140) | the toppling column (3D model rome.m3g + rome.png): no 176x220 code | m3g model |
-| 1 p1 54 | 1 | (2829,1552) | launcher variant with an empty animation in 176x220's 7/1 | 7/1 anim 54 |
-| 1 p1 74 | 1 | (1956,1151) | the plant on a launcher (its update does nothing in 240x320 too) | 7/1 anim 74 |
+| 108 | 5 | (1397,1400) (7776,600) (8340,1300) (10160,1401) (10460,1140) | the toppling column (3D model rome.m3g + rome.png): no 176x220 code (step 5) | m3g model |
+| 1 p1 74 | 1 | (1956,1151) | inert and undrawn in the 240x320 build | 7/1 anim 74 |
 
 **Changed (work still needed):**
-- Chain-bridge pieces (kind 12 anim 15, crumbling): the 176x220 code has their behaviour (anims 15 and 21
-  crumble) but its sprite 7/12 has an empty frame there, so there is no picture and no collision box and the
-  player falls through. For now they are plain standing platforms (anim 3, drawn with 240x320 art): solid,
-  but not a chain bridge and they don't crumble. Real fix: the 240x320 sprite's anims 15-17 and its box for
-  this slot.
 - Robots: variant 19 is a flying bird in 240x320 and variant 119 a shielded robot; both walk as Egg Fighters.
 - The level tasks' dialog lines use the 176x220 text pack: Chip's opening line happens to be the same, the
   others may show other texts.
