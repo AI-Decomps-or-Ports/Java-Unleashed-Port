@@ -60,7 +60,7 @@ public final class Stages125 {
 
     /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim, path, segment, path speed). */
     public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim, int path, int segment, int pathSpeed) {
-        System.out.println("s125trace t=" + levelMs + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
+        System.out.println("s125trace t=" + levelMs + " c=" + (unleashed.port.Clock.millis() - 1230768000000L) + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
                 + " path=" + path + "/" + segment + " ps=" + pathSpeed);
     }
 
@@ -196,6 +196,14 @@ public final class Stages125 {
         current = level;
         groundCache.clear();
         return true;
+    }
+
+    /**
+     * Game.loadLevelStep: the sprites the level's tasks need besides those its records need (only
+     * while an extra level is played; 0 otherwise).
+     */
+    public static long taskSprites(byte[] tasks) {
+        return current < 0 ? 0 : LevelConvert.taskSpriteMask(tasks);
     }
 
     /** What the last conversion left out (for tools and tests), or null. */
@@ -441,11 +449,12 @@ public final class Stages125 {
      * sheet: the caterpillar robot and the leaping fish), 7/5 (scenery: 3 animations in the 176x220
      * jar, 151 in the 240x320 one), 7/8 (the water's surface, splashes and weeds), 7/9 (pagoda
      * lanterns, banners: empty in the 176x220 jar), 7/37 (the red drum launchers: no picture in the
-     * 176x220 sprite for anims 1 and 3). The game's actor code for these kinds is the same in both
+     * 176x220 sprite for anims 1 and 3), 7/20 (Eggman in his Egg Mobile, anim 3, flying over at the start:
+     * a level task sprite). The game's actor code for these kinds is the same in both
      * builds; the sprite is scaled to game pixels and drawn at its own pixels (Sprite.hdUseAsGameSprite).
      */
     static final int[] OWN_SPRITES = {1, 4, 12, 18, 23, 28};
-    private static final int[][] OWN_SPRITES_OF = {OWN_SPRITES, {1, 4, 5, 8, 9, 37}};
+    private static final int[][] OWN_SPRITES_OF = {OWN_SPRITES, {1, 4, 5, 8, 9, 20, 37}};
     /** The 240x320 payloads handed out for OWN_SPRITES while the stage is played -> their slot. */
     private static final Map<byte[], Integer> served = new java.util.IdentityHashMap<byte[], Integer>();
     private static final Map<Integer, unleashed.hdart.Binding> ownBindings = new HashMap<Integer, unleashed.hdart.Binding>();

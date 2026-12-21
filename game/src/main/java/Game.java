@@ -4683,6 +4683,7 @@ public final class Game extends GameLib implements Constants {
          return;
       } else if (screenStepOrScrollY == 11) {
          levelTaskData = GameLib.readPackEntry(9);
+         requiredSpriteMask |= unleashed.stages125.Stages125.taskSprites(levelTaskData); // PORT (stages125): 0 unless a 240x320 stage is played
          return;
       } else if (screenStepOrScrollY == 12) {
          loadStatusText = "CLOSE Level PACK --";
@@ -4748,6 +4749,7 @@ public final class Game extends GameLib implements Constants {
          return;
       } else if (screenStepOrScrollY == 99) {
          cameraLeadX = 0;
+         Actor.stages125InPillar = false; // PORT (stages125): only ever set on a 240x320 stage
          levelElapsedMs = 0L;
          Player.clearInputBlock();
          saveCheckpointState();
@@ -4961,7 +4963,8 @@ public final class Game extends GameLib implements Constants {
                && actor.type != 49
                && (actor.type != 37 || actor.params[2] != 3)
                && (actor.type != 65543 || actor.params[2] != 1)
-               && (actor.type != 45 || actor.stateFrameCounter <= 0)) {
+               && (actor.type != 45 || actor.stateFrameCounter <= 0)
+               && !(actor.type == 43 && unleashed.stages125.Stages125.current() >= 0)) { // PORT (stages125): a dragon pillar stays
                if (Actor.bossSpawnedHazards != null) {
                   boolean isSpawnedType58 = false;
 
@@ -5046,6 +5049,9 @@ public final class Game extends GameLib implements Constants {
             }
 
             if ((kind = record[2]) == 19 || kind == RECORD_KIND_PLAYER) {
+               spawnLevelActor(record);
+            } else if (kind == 107 && unleashed.stages125.Stages125.playing(levelIndex)) {
+               // PORT (stages125): the 3D dragon pillar is there from the start (its box is far taller than the view)
                spawnLevelActor(record);
             } else if (kind == 17) {
                spawnLevelActor(record);
@@ -5382,6 +5388,11 @@ public final class Game extends GameLib implements Constants {
             case 98:
             case 99:
             default:
+               // PORT (stages125): the 240x320 build's 3D dragon pillar (record kind 107) as type 43, only on its stages
+               if (kind == 107 && unleashed.stages125.Stages125.playing(levelIndex) && actor != null) {
+                  Actor.initActor(actor, 43, -1, x, y, actorParams);
+                  break;
+               }
                return null;
          }
 
@@ -5931,6 +5942,11 @@ public final class Game extends GameLib implements Constants {
          leadTarget = leadDistance * Math.abs(Actor.player.velX) / 5120;
       }
 
+      if (Actor.stages125InPillar) { // PORT (stages125): the 240x320 build holds the player in the middle of a dragon pillar
+         leadTarget = 0;
+         cameraLeadX = 0;
+      }
+
       if (cameraLeadX != leadTarget) {
          if (cameraLeadX < leadTarget) {
             cameraLeadX += 4;
@@ -6457,6 +6473,7 @@ public final class Game extends GameLib implements Constants {
          levelDrawWarmupCounter = 0;
       } else if (mode == RESTART_CHECKPOINT) {
          removeActorsAbovePlayer();
+         stages125RespawnPillars(); // PORT (stages125): does nothing unless a 240x320 stage is played
 
          activeCameraRegionActor = null;
          Actor.encounterZoneActor = null;
@@ -7848,6 +7865,7 @@ public final class Game extends GameLib implements Constants {
       stages125SavedFlags = stageTypeFlags;
       stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
       Player.stages125Physics(true);
+      Actor.stages125InPillar = false;
       levelIndex = level;
       return true;
    }
@@ -8004,6 +8022,20 @@ public final class Game extends GameLib implements Constants {
       return unleashed.stages125.Stages125.isExtraLevel(level) ? unleashed.stages125.Stages125.titleTextId(level) : levelTitleTextIds[level];
    }
 
+   /** Checkpoint restart: the 3D dragon pillars (spawned with the level, removed with the actors after the player) come back. */
+   private static void stages125RespawnPillars() {
+      if (!unleashed.stages125.Stages125.playing(levelIndex)) {
+         return;
+      }
+      for (int i = 0; i < levelActorParamCount; i++) {
+         short[] record = levelActorParams[i];
+         if (record != null && record[2] == 107) {
+            record[0] &= ~RECORD_SPAWNED;
+            spawnLevelActor(record);
+         }
+      }
+   }
+
    /** Main menu (enter): a 240x320 stage was left; the real level and stage table come back. */
    private static void stages125Leave() {
       if (unleashed.stages125.Stages125.current() < 0) {
@@ -8011,6 +8043,8 @@ public final class Game extends GameLib implements Constants {
       }
       levelIndex = unleashed.stages125.Stages125.end(levelIndex);
       Player.stages125Physics(false);
+      Actor.stages125InPillar = false;
+      unleashed.stages125.Pillar3D.clear();
       if (stages125SavedFlags != null) {
          stageTypeFlags = stages125SavedFlags;
          stages125SavedFlags = null;

@@ -391,6 +391,47 @@ public final class LevelConvert {
         return b;
     }
 
+    /**
+     * The sprite slots the level tasks create task sprites from (op 21's sprite), as a mask of bits
+     * (bit n: pack "/7" entry n): the game loads only the sprites its records need, and a 240x320
+     * level's tasks may use one no record does (Chun-Nan act 3's Eggman, 7/20).
+     */
+    public static long taskSpriteMask(byte[] tasks) {
+        long mask = 0;
+        if (tasks == null) {
+            return 0;
+        }
+        int at = 1;
+        while (at + 2 <= tasks.length) {
+            int len = (short) ((tasks[at] & 0xFF) | (tasks[at + 1] & 0xFF) << 8);
+            at += 2;
+            if (len < 0 || at + len > tasks.length) {
+                break;
+            }
+            int end = at + len;
+            int p = at;
+            while (p < end) {
+                int op = tasks[p++];
+                int n = operandBytes(op);
+                if (n < 0) {
+                    continue;
+                }
+                if (p + n > end) {
+                    break;
+                }
+                if (op == 21) {
+                    int sprite = tasks[p + 2] & 0xFF;
+                    if (sprite < 64) {
+                        mask |= 1L << sprite;
+                    }
+                }
+                p += n;
+            }
+            at = end;
+        }
+        return mask;
+    }
+
     private static void scaleS16(byte[] b, int at) {
         int v = pos((short) ((b[at] & 0xFF) | (b[at + 1] & 0xFF) << 8));
         b[at] = (byte) v;

@@ -514,7 +514,9 @@ public class Actor extends Entity {
     */
    final void updateVisibility() {
       this.visibilityFlags = 0;
-      if (player.xFixed - this.xFixed > Game.viewWidth << 8 || player.xFixed - this.xFixed < -(Game.viewWidth << 8)) {
+      // PORT (stages125): a dragon pillar is as wide as a few views: its box decides (below), not its corner
+      if (!(this.type == 43 && unleashed.stages125.Stages125.current() >= 0)
+         && (player.xFixed - this.xFixed > Game.viewWidth << 8 || player.xFixed - this.xFixed < -(Game.viewWidth << 8))) {
          return;
       }
 
@@ -1178,6 +1180,9 @@ public class Actor extends Entity {
 
          this.layer = (byte)levelParams[2];
          return;
+      case 43: // PORT (stages125): the 240x320 build's 3D dragon pillar (record kind 107; only on its stages)
+         this.stages125InitPillar(levelParams);
+         return;
       case TYPE_BREAKABLE:
          this.setFacingFlag(levelParams[0]);
          this.params = new int[levelParams.length];
@@ -1642,6 +1647,9 @@ public class Actor extends Entity {
       switch (this.type) {
       case TYPE_LAUNCHER:
          this.updatePlayerLauncher();
+         return;
+      case 43: // PORT (stages125): the 3D dragon pillar
+         this.stages125UpdatePillar();
          return;
       case TYPE_LASER_BOSS:
          this.updateLaserBoss();
@@ -2678,6 +2686,10 @@ public class Actor extends Entity {
     * remaining hits, and debug boxes when debug flag 1 is set. Player overrides this.
     */
    void drawActor() {
+      if (this.type == 43 && unleashed.stages125.Stages125.current() >= 0) { // PORT (stages125): the 3D dragon pillar
+         this.stages125DrawPillar();
+         return;
+      }
       if (super.sprite == null && this.type != 43 && this.type != 47 && this.type != 57) {
          return;
       }
@@ -8010,6 +8022,70 @@ public class Actor extends Entity {
           }
    }
 
+
+   // ---------------------------------------------------------------------------------------
+   // PORT (stages125, docs/STAGES125.md, "The dragon pillar"): the 240x320 build's 3D dragon pillar
+   // (record kind 107, runtime type 43: the 176x220 engine still knows the type's box and activation,
+   // but has no code for it). Port code written from the behaviour notes: a box the player runs
+   // through on an ordinary ramp; while he is inside, the camera holds him in the middle and the
+   // pillar, drawn at his place, turns with his speed as if he ran round it (unleashed.stages125.Pillar3D
+   // draws the jar's own model).
+
+   /** True while the player is inside a pillar's box (the camera holds him in the middle). */
+   static boolean stages125InPillar;
+
+   /** The pillar's radius in its build's pixels (the turn per pixel run). */
+   private static final int PILLAR_RADIUS = 110;
+
+   /** {w, h, -, mirror, layer}: params 0-3 the box (fixed point), 4 the turn (1/1000 degree), 5-6 its screen place, 7-8 p2 p3, 9 the side entered from. */
+   private void stages125InitPillar(int[] levelParams) {
+      this.params = new int[10];
+      this.params[0] = this.xFixed;
+      this.params[1] = this.yFixed;
+      this.params[2] = this.xFixed + (levelParams[0] << 8);
+      this.params[3] = this.yFixed + (levelParams[1] << 8);
+      this.params[7] = Math.max(0, levelParams[2]);
+      this.params[8] = levelParams[3];
+      this.params[9] = -1;
+      this.layer = (byte) -9; // after the tile layers, before every other actor: the player and rings stay in front
+      this.state = 0;
+      super.drawFlags |= DRAW_ALWAYS_UPDATE;
+   }
+
+   private void stages125UpdatePillar() {
+
+      int r = s125(PILLAR_RADIUS << 8);
+      boolean inside = pointInRect(player.xFixed, player.yFixed, this.params[0], this.params[1], this.params[2], this.params[3])
+         || player.xFixed + player.bbox[2] >= this.params[0] && player.xFixed + player.bbox[0] <= this.params[2]
+            && player.yFixed + player.bbox[3] >= this.params[1] && player.yFixed + player.bbox[1] <= this.params[3];
+      this.state = inside ? 1 : 0;
+      stages125InPillar = inside;
+      if (inside && this.params[9] == -1) {
+         this.params[9] = player.xFixed < (this.params[0] + this.params[2]) >> 1 ? 1 : 0;
+      }
+      if (inside && player.xFixed > this.params[0] + r && player.xFixed < this.params[2]) {
+         // turns as far as the player runs round its radius: his speed (its units) over the circumference
+         this.params[4] += (int) (player.velX / 256f * 360f / (6.28f * PILLAR_RADIUS) * 1000f);
+         this.params[5] = Integer.MIN_VALUE; // drawn at the middle of the view
+      } else {
+         if (inside && (player.xFixed < this.params[0] + r && this.params[9] == 1 || player.xFixed > this.params[2] - r && this.params[9] == 0)) {
+            this.params[4] = 0;
+         }
+         int at = Math.min(this.xFixed, this.params[2] - r);
+         if (player.xFixed > this.params[2] - r) {
+            at = this.params[2] - r;
+         }
+         this.params[5] = at + r;
+      }
+   }
+
+   private void stages125DrawPillar() {
+      int viewW = Game.viewWidth, viewY = Game.viewOffsetY, viewH = Game.viewHeight;
+      int baseX = this.params[5] == Integer.MIN_VALUE ? viewW >> 1 : (this.params[5] >> 8) - Entity.getScrollX(1);
+      int baseY = (this.params[3] >> 8) - (Entity.getScrollY(1) - viewY);
+      float degrees = this.params[4] / 1000f * (this.params[8] == 0 ? 1.15f : 1.71f);
+      unleashed.stages125.Pillar3D.draw(GameLib.graphics, this.params[8] == 0 ? 0 : 1, degrees, baseX, baseY, viewW, viewY, viewH);
+   }
 
    // ---------------------------------------------------------------------------------------
    // PORT (stages125, docs/STAGES125.md): the 240x320 build's launchers (springs, dash panels, drums,
