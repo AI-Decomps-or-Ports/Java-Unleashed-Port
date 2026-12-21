@@ -5,9 +5,9 @@ the Android app it runs the game's own code (the decompilation) on the shim, and
 graphics, music and levels from **the player's own game file** at runtime. Nothing from the game is
 in the repository, the download or any CI artifact.
 
-Status: **phase 2** on the `pc` branch: the Android app and the PC version share one launcher; the PC
-version has REPORT BUG and UPDATES; the Windows zip is built by hand on GitHub Actions. Nothing is
-released yet.
+Status: **phase 3** on the `pc` branch: one launcher for Android and PC, the PC one in a desktop style
+of its own (side menu, settings in tabs, key and button binding, news); the Windows zip is built by
+hand on GitHub Actions. Nothing is released yet.
 
 ## Rules the PC version keeps
 
@@ -91,14 +91,54 @@ shared version separates the drawing from `android.view`:
    launcher and second-screen screenshot tests render (`ShotTest`, `ExtrasShotTest`, `DuoShotTest`)
    are identical, pixel for pixel, to the ones rendered before the move.
 
-The OPTIONS screen keeps a layout per kind of device: on a touch screen (Android) the scaling choice
-and the touch controls' rows, on the PC the window, pixels and controller rows; the rest is shared.
+**The desktop style (PC only).** `Platform.desktop()` (false on Android, which never takes these
+paths; its 28 launcher pictures stay identical) switches the shared screens to a desktop look:
+
+- A key-hint bar at the bottom instead of the phone's soft-key bar: `[ENTER] SELECT`, `[ESC] BACK`
+  (or EXIT / CANCEL), `[TAB]` the screen's second action (the old left soft key: INSTALL, SOUND TEST,
+  AI INFO, ...), `[F11] FULLSCREEN`; every hint can be clicked. With a controller in use the hints show
+  its buttons: (A) select, (B) back, (Y) second action.
+- Mouse first: whatever the pointer is over is highlighted, everything can be clicked; Esc goes back.
+  Leaving from the first screen asks first (QUIT SONIC UNLEASHED?).
+- The PC's own screens (`PcScreens`, through `Platform.screens()`):
+  - **Main menu** for a monitor: the menu down the side (PLAY, SETTINGS, EXTRAS, CONTROLS, CREDITS,
+    UPDATES, REPORT BUG, QUIT), a title area, and a NEWS panel. The title area shows the title picture
+    from the player's own 240x320 jar (read at runtime, scaled by whole pixels; never shipped), or the
+    name in the launcher's lettering without that jar. NEWS shows this build's version and the latest
+    release's tag and notes as plain text; they are read by the same request as the update check at
+    start (so AUTO CHECK AT START off means no news), and kept in `news.properties` for offline use.
+  - **Settings** in tabs: DISPLAY (screen: window / borderless / fullscreen, window size presets
+    1280x720 to 2560x1440 or auto, V-Sync, pixels whole / fill, widescreen, frame rate), SOUND (music
+    and effects volume, launcher music, what happens when the window isn't active: pause the game,
+    mute, or keep playing; the sound output), CONTROLS (controller on / off, KEYS & BUTTONS), GAME
+    (gameplay, fast spin dash, art, HUD, extras), FILES (the 240x320 jar, forget game data, back up and
+    restore saves and settings, F12 screenshot size, the screenshots folder).
+  - **Keys & buttons**: every game action with its keys and controller buttons; click (or Enter) a
+    cell and press a key or button to add it, Backspace clears; a key or button already used elsewhere
+    is moved, and the screen says from where; F11 and F12 stay the program's; RESTORE DEFAULTS (Tab)
+    asks first. Saved per user (`input.properties`: `keymap`, `padmap`), used by the game.
 
 ## (b) The game window
 
-- **Window or fullscreen**: borderless fullscreen on the window's screen, or a window (default).
-  OPTIONS > SCREEN, or F11 / Alt+Enter in the game or the launcher; the choice is kept.
-- **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. OPTIONS > PIXELS:
+- **Window, borderless or fullscreen**: a resizable window (default), borderless fullscreen on the
+  window's screen, or exclusive fullscreen. SETTINGS > DISPLAY > SCREEN, or F11 / Alt+Enter in the
+  game or the launcher (between the window and the fullscreen kind last chosen); the choice is kept.
+  Each window (launcher, game) remembers its size, place and monitor; a remembered place on a monitor
+  that is no longer there is dropped. WINDOW SIZE presets set the window's inside size.
+- **V-Sync** (SETTINGS > DISPLAY, on by default): the game is drawn by a render thread on a buffer
+  strategy; where Java2D can wait for the screen (its Direct3D pipeline on Windows, through
+  `ExtendedBufferCapabilities`, which needs `--add-exports java.desktop/sun.java2d.pipe.hw`, set in the
+  program's options) the flip waits for it; elsewhere frames are paced to the monitor's refresh rate.
+  Off: frames are shown as they come.
+- **In the background**: when the game window loses the focus the game pauses (`Port.pause`, as the
+  Android app does) and held keys are released; it resumes when the window is active again. SETTINGS >
+  SOUND can make it mute instead, or keep playing.
+- **F12** saves a PNG of the game picture in `Pictures/SonicUnleashedJava` (the player's own files;
+  nothing is uploaded), at a whole-number scale (1x to 4x, SETTINGS > FILES) with nearest neighbour;
+  a short notice shows in the corner of the window (not in the picture).
+- **Title and icon**: the windows are titled "Sonic Unleashed (Java Edition)"; the icon is the
+  launcher's original pixel-art icon, and the workflow turns it into the program's `.ico`.
+- **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. SETTINGS > PIXELS:
   WHOLE (default; the largest whole-number scale, every pixel the same size, may leave borders) or
   FILL (the largest size that fits, still nearest neighbour, so a few pixel rows are one screen pixel
   bigger). There is no filtered mode. High-DPI screens: the program runs with
@@ -121,9 +161,9 @@ and the touch controls' rows, on the PC the window, pixels and controller rows; 
 Z / Space / J / Up jump (2), X / Enter / K / Shift boost and confirm (5), the digit row and numpad
 are the phone's keypad (1 and 3 diagonal jumps), Q / F1 the left soft key (select), Esc / E / F2 the
 right soft key (pause, back). The table is saved in `input.properties` (`keymap`), so it can be
-changed; a remapping screen (CONTROLS > choose an action, press a key) is a later step. In the
-launcher: arrows / WASD move, Enter / Space / X / K choose, Esc / Backspace go back. Linux X11 key
-repeat (which sends release + press pairs) is filtered so held keys stay held.
+changed on KEYS & BUTTONS (see the desktop style above). In the launcher: arrows / WASD move, Enter /
+Space / X / K choose, Esc / Backspace go back, Tab is the screen's second action. Linux X11 key repeat
+(which sends release + press pairs) is filtered so held keys stay held.
 
 **Controllers**: [Jamepad](https://github.com/libgdx/jamepad) 2.30.0.0
 (`com.badlogicgames.jamepad:jamepad`), the libGDX build of SDL2's GameController API (SDL 2.30). Its
@@ -131,8 +171,9 @@ jar carries the native library for Windows (x86, x64), macOS (x64, arm64) and Li
 and SDL's controller database (Xbox, PlayStation, Switch Pro, 8BitDo and many more, with hot-plugging).
 Gradle fetched it from Maven Central here without trouble (it is in the local cache, so offline builds
 work). Buttons follow the Android defaults: D-pad / left stick 2 8 4 6, A 5, B 2, X / Y 1 / 3,
-LB / RB 7 / 9, LT 8, RT 5, Start left soft key, Back right soft key; in the launcher A / Start choose
-and B / Back go back. OPTIONS > CONTROLLER turns it off. Still to check on real hardware: the sign of
+LB / RB 7 / 9, LT 8, RT 5, Start left soft key, Back right soft key (changeable on KEYS & BUTTONS;
+the left stick follows the D-pad's bindings); in the launcher A / Start choose, B / Back go back and Y
+is the second action. SETTINGS > CONTROLS > CONTROLLER turns it off. Still to check on real hardware: the sign of
 the stick's Y axis, Windows on ARM (no native library in this version), and on macOS whether SDL's
 controller code is happy off the main thread next to AWT and whether SDL's signal handlers get in the
 JVM's way (to be checked in the macOS step).
@@ -158,6 +199,15 @@ the unpacked data, as on Android. The port's own sound effects (EXTRAS) are synt
 and mixed on one audio line. To compare by ear on Windows: Gervill's default instruments sound
 different from Android's MIDI synth; a small free SoundFont could be offered later (licence to check).
 
+**Sound settings** (SETTINGS > SOUND): music volume and the extras' effects and their volume (the same
+settings as EXTRAS), launcher music, what happens when the window isn't active (pause the game and
+mute the launcher, mute only, or keep playing), and the output. The output list is Java Sound's
+mixers that can play sound; the choice is applied through Java Sound's documented default-line
+property (`javax.sound.sampled.SourceDataLine`), which the synthesizer and the effects both use when
+they open, so it takes effect when sound opens (the game at its start, the launcher music at once).
+Whether every Windows device shows up under a clear name depends on Java Sound's DirectSound list;
+to be checked on Windows.
+
 ## (e) Saves and settings
 
 Per user, in each system's usual place (`PcPaths`):
@@ -172,6 +222,13 @@ Settings are small `.properties` files with the Android keys, written at once (t
 moved). Saves are the shim's RecordStore files (`rms-sn.rs`), written at once as on Android.
 `UNLEASHED_PC_HOME` puts everything in one folder (a portable copy, tests). The program never
 writes next to itself (so it works from Program Files).
+
+**Back up and restore** (SETTINGS > FILES): BACK UP writes the saves and settings to one zip the player
+chooses (`manifest.properties` with the format, version and date; `saves/rms-*.rs`;
+`settings/*.properties`; never the game's data, the 240x320 jar, logs or news). RESTORE reads a zip,
+checks all of it first (only those names, size limits, readable settings, the known format), says
+what it holds and asks, copies the current saves and settings to `backups/before-restore-<time>.zip`
+in the data folder, and only then replaces them.
 
 ## (f) Packaging
 
@@ -239,6 +296,10 @@ crash as `LastCrash` keeps it (exception class and app frames only, no messages 
 process writes that file when it crashes; its full stack trace goes to `game.log`, which stays on the
 computer.
 
+**Crash help**: when the game process crashes, the launcher says so and offers REPORT BUG, which
+shows the report with the crash summary (`LastCrash`: exception class and the program's own frames;
+no messages, files or paths) before anything is copied or opened.
+
 ## (h) Tests
 
 - `launcher`: the screen flow with a fake platform (first-run notice, set up, file check, art and
@@ -273,11 +334,14 @@ the per-user folders, and the launcher came back after the game process ended. N
    game window with keyboard, sharp scaling, settings saved.
 2. **W2 (done):** Android on the shared launcher (pictures identical); REPORT BUG and UPDATES on the
    PC; the Windows zip workflow with README-PC.txt.
-3. **W3:** a first workflow run on GitHub and play-testing on Windows by the owner (keyboard, a
+3. **W2b (done):** the desktop style: hint bar, side-menu main menu with title art and news, settings
+   in tabs, key and button binding, window modes and remembered places, V-Sync, pause in the
+   background, F12 screenshots, back up and restore, crash help, sound settings.
+4. **W3:** a first workflow run on GitHub and play-testing on Windows by the owner (keyboard, a
    controller, windowed/fullscreen, high-DPI laptop, 60/120 fps, MOBILE JAVA, sound); fixes; a key
    remapping screen; a proper `.ico`.
-4. **W4:** first Windows release (the zip attached to a GitHub release).
-5. **M1-M3:** macOS (controller threading check, .app/.dmg, Gatekeeper notes). **L1-L3:** Linux.
+5. **W4:** first Windows release (the zip attached to a GitHub release).
+6. **M1-M3:** macOS (controller threading check, .app/.dmg, Gatekeeper notes). **L1-L3:** Linux.
 
 ## Dependencies
 

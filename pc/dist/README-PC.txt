@@ -35,14 +35,28 @@ Get-FileHash SonicUnleashed-PC-Windows-x64-@VERSIONCODE@.zip).
 Controls
 --------
 Arrows or WASD move, Z / Space jump, X / Enter boost and confirm, 1 / 3 diagonal jumps,
-Q select, Esc pause and back, F11 or Alt+Enter fullscreen. Game controllers (Xbox,
-PlayStation, Switch Pro and others) work too. The launcher's CONTROLS screen lists them.
+Q select, Esc pause and back, F11 or Alt+Enter fullscreen, F12 screenshot. Game controllers
+(Xbox, PlayStation, Switch Pro and others) work too. CONTROLS in the launcher changes the
+keys and buttons (click a cell, press a key; Backspace clears; Tab restores the defaults).
+In the launcher the mouse, the keyboard (Enter, Esc, Tab) and a controller all work.
+
+Settings
+--------
+SETTINGS has tabs: DISPLAY (window, borderless or fullscreen; window size; V-Sync; whole
+pixels; widescreen; 60 / 120 fps), SOUND (volumes, what happens when the window isn't
+active, the sound output), CONTROLS, GAME (Classic or Advance gameplay, art) and FILES.
+The windows remember their size and place. The game pauses while its window is in the
+background and goes on when you come back.
 
 Where your files go
 -------------------
 Settings and saves:   %APPDATA%\SonicUnleashedJava\settings and \saves
-Game data, 240x320 art and logs:   %LOCALAPPDATA%\SonicUnleashedJava
+Game data, 240x320 art, logs and restore backups:   %LOCALAPPDATA%\SonicUnleashedJava
+F12 screenshots:   Pictures\SonicUnleashedJava (your own files; nothing is uploaded)
 Nothing is written into this program's folder.
+
+SETTINGS > FILES > BACK UP saves your saves and settings to one .zip you choose (never the
+game's data); RESTORE reads one back, asks first, and keeps a copy of what it replaces.
 
 Updating
 --------
@@ -60,7 +74,14 @@ Bugs
 ----
 REPORT BUG in the launcher shows a short report first (version, Windows version, settings,
 the last crash); nothing is sent unless you copy it or open the pre-filled GitHub issue.
-Never attach game files.
+If the game crashes, the launcher offers REPORT BUG with a short crash summary (no files or
+paths). Never attach game files.
+
+News
+----
+The main menu's NEWS panel shows the latest release's notes from the project's GitHub
+Releases. They are read with the update check at start (turn AUTO CHECK AT START off in
+UPDATES to stop both) and kept, so they also show offline.
 
 Not affiliated with, endorsed by or connected to SEGA or Gameloft. Sonic the Hedgehog and
 Sonic Unleashed are trademarks and copyrights of SEGA; the mobile game is by Gameloft.

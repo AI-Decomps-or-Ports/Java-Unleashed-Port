@@ -78,9 +78,13 @@ jobs:
           MODULES=$(jdeps --multi-release 21 --ignore-missing-deps --print-module-deps $LIB/*.jar | tr -d '\r')
           MODULES="$MODULES,jdk.crypto.ec"
           echo "modules $MODULES"
-          jpackage --type app-image --name SonicUnleashed --dest out \
+          mkdir -p out
+          # the program's icon: the launcher's original pixel-art icon (unleashed.pc.PcIcon), as .ico
+          java -cp "$LIB/*" unleashed.pc.PcIcon out/SonicUnleashed.ico
+          jpackage --type app-image --name SonicUnleashed --dest out --icon out/SonicUnleashed.ico \
             --input "$LIB" --main-jar "$(cd $LIB && ls pc-*.jar)" --main-class unleashed.pc.PcMain \
             --add-modules "$MODULES" --java-options '-Dsun.java2d.uiScale=1' \
+            --java-options '--add-exports=java.desktop/sun.java2d.pipe.hw=ALL-UNNAMED' \
             --app-version "$APPVER" --vendor "AI-Decomps-or-Ports" \
             --description "Sonic Unleashed (Java Edition) port: needs your own game file"
           D=out/SonicUnleashed
