@@ -5766,6 +5766,10 @@ public final class Game extends GameLib implements Constants {
             }
          }
 
+         if (unleashed.stages125.Stages125.scalesPlayer() && Actor.player != null) { // PORT (stages125): after-boost time, after-images
+            Actor.player.stages125EndOfUpdate();
+         }
+
          for (int i5 = 0; i5 < activeActorCount; i5++) {
             if ((activeActors[i5] != Actor.player || activeActors[i5].state != 7)
                && activeActors[i5].type != 42
@@ -6223,8 +6227,9 @@ public final class Game extends GameLib implements Constants {
             int point2 = rawPathSegmentRecords[start][5];
 
             for (int k = 0; k < pointCount; k++) {
-               path[pos++] = rawPathSegmentRecords[point2][3] << 8;
-               path[pos++] = rawPathSegmentRecords[point2][4] << 8;
+               // PORT (stages125): on a 240x320 stage the exact 4/5 of its point (the game's own: << 8)
+               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][3], false);
+               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][4], true);
                point2 = rawPathSegmentRecords[point2][5];
             }
 
@@ -6235,7 +6240,8 @@ public final class Game extends GameLib implements Constants {
                   int y1 = rawPathSegmentRecords[point3][4];
                   int x2 = rawPathSegmentRecords[next][3];
                   int y2 = rawPathSegmentRecords[next][4];
-                  path[pos++] = Actor.approxDistance(x1 - x2, y1 - y2) << 8;
+                  path[pos++] = unleashed.stages125.Stages125.pathLengthFixed( // PORT (stages125): the 240x320 length x 4/5 there
+                     rawPathSegmentRecords[point3][0], rawPathSegmentRecords[next][0], Actor.approxDistance(x1 - x2, y1 - y2) << 8);
                }
             }
 
@@ -7837,6 +7843,7 @@ public final class Game extends GameLib implements Constants {
       if (!unleashed.stages125.Stages125.begin(level, unleashed.stages125.Stages125.STORY_BEFORE)) {
          return false;
       }
+      unleashed.stages125.Stages125.approxDistanceImpl = Actor::approxDistance;
       stages125SavedFlags = stageTypeFlags;
       stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
       Player.stages125Physics(true);

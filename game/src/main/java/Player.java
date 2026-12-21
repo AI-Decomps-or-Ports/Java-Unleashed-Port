@@ -761,6 +761,7 @@ final class Player extends Actor {
             this.params[P_HOMING_TARGET_X] = homingTarget.xFixed;
             this.params[P_HOMING_TARGET_Y] = homingTarget.yFixed;
             this.stateArg |= AIR_HOMING;
+            this.stages125BoostTimer = 30; // PORT (stages125): as the boost (240x320 build); 0 otherwise unused
          } else {
             // Homing attack under way: fly at the target until reached or stopped
             if ((this.stateArg & AIR_HOMING) != 0) {
@@ -1113,7 +1114,7 @@ final class Player extends Actor {
                   }
 
                   // Cap the falling speed (only on this path; see MAX_FALL_SPEED)
-                  if (self.velY >= MAX_FALL_SPEED) {
+                  if (self.velY >= MAX_FALL_SPEED && !stages125On) { // PORT (stages125): no cap in the 240x320 build
                      self.velY = MAX_FALL_SPEED;
                   }
                }
@@ -1599,7 +1600,11 @@ final class Player extends Actor {
 
          // Top speed for this frame (applyMeteredSpeedBoost may raise it)
          if (hasAbilityFlag(ABILITY_BOOST)) {
-            if (this.isFollowingPath()) {
+            if (stages125On && (this.stages125BoostTimer > 0 || this.getAnim() == ANIM_SPIN)) {
+               // PORT (stages125): the 240x320 build keeps the boost's top speed for 30 updates after the
+               // boost (or a homing attack), and while in the ball
+               this.maxMoveSpeedFixed = BOOST_SPEED;
+            } else if (this.isFollowingPath()) {
                this.maxMoveSpeedFixed = MAX_SPEED_BOOST;
             } else {
                this.maxMoveSpeedFixed = MAX_SPEED_BOOST;
@@ -3274,6 +3279,7 @@ final class Player extends Actor {
          Actor.spawnAnimatedActor(1073741824, 3, 0, super.xFixed >> 8, super.yFixed >> 8, 30, super.drawFlags);
          Game.playGameSound(1, -1, false);
       }
+      this.stages125BoostTimer = 30; // PORT (stages125): the 240x320 build's after-boost time (top speed, after-images)
    }
 
    /**
@@ -3509,13 +3515,24 @@ final class Player extends Actor {
             super.sprite.setPalette(0);
          }
       if (super.params[P_HURT_COOLDOWN] % 2 == 0) {
+            this.stages125DrawAfterImages(); // PORT (stages125): the 240x320 build's after-images; nothing otherwise
             ExtrasHooks.beforePlayerDrawn(this); // PORT (extras): boost aura, Time Attack ghost
             // PORT (ART: MOBILE JAVA): the 240x320 build's boost aura, behind Sonic, replaces the streak
-            boolean hdAura = hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)
+            boolean hdAura = !stages125On && hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)
                && unleashed.hdart.HdArt.boostAura(GameLib.graphics, this.getAnim(), Game.frameCounter,
                   // where drawActor puts Sonic (the level view starts viewOffsetY rows down the screen)
                   (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags & 1);
             super.drawActor();
+            if (stages125On && hasAbilityFlag(ABILITY_BOOST) && this.stages125BoostTimer > 0 && Game.isKeyMaskActive(KEYS_FIRE, true)) {
+               // PORT (stages125): the 240x320 build draws the aura over Sonic, its colours at alpha 179
+               GameLib.graphics.setPortAlpha(179);
+               try {
+                  hdAura = unleashed.hdart.HdArt.boostAura(GameLib.graphics, this.getAnim(), Game.frameCounter,
+                     (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags & 1);
+               } finally {
+                  GameLib.graphics.setPortAlpha(255);
+               }
+            }
             if (!hdAura && hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)) {
                Player self = Actor.player;
                Game.sprites[3]
@@ -3813,6 +3830,73 @@ final class Player extends Actor {
       }
    }
 
+   /** PORT (stages125): the 240x320 build's boost after-time (updates left; see stages125EndOfUpdate). */
+   int stages125BoostTimer;
+   /** PORT (stages125): stages125Physics is on. */
+   static boolean stages125On;
+
+   /**
+    * PORT (stages125): end of the player's update on a 240x320 stage: the after-boost time counts down
+    * (not on the hurt blink's odd updates, as that build counts it where it draws the player) and the
+    * after-image history moves on (Stages125Trail).
+    */
+   final void stages125EndOfUpdate() {
+      if (hasAbilityFlag(ABILITY_BOOST) && super.params[P_HURT_COOLDOWN] % 2 == 0) {
+         if (this.stages125BoostTimer > 0 && --this.stages125BoostTimer <= 0) {
+            this.stages125TrailFading = true;
+         }
+         if (this.stages125TrailFading && --this.stages125TrailLength <= 0) {
+            this.stages125TrailLength = 3;
+            this.stages125TrailFading = false;
+         }
+      }
+      // the history: two updates ago, one update ago, now (position, animation, frame, flip)
+      System.arraycopy(this.stages125Trail, 5, this.stages125Trail, 0, 10);
+      this.stages125Trail[10] = super.xFixed;
+      this.stages125Trail[11] = super.yFixed;
+      this.stages125Trail[12] = this.getAnim();
+      this.stages125Trail[13] = this.getClampedAFrame();
+      this.stages125Trail[14] = super.drawFlags;
+   }
+
+   /** PORT (stages125): the after-image history, 3 entries of {x, y, anim, frame, flags}, oldest first. */
+   private final int[] stages125Trail = new int[15];
+   /** PORT (stages125): the after-images' length (3, shorter while fading) and fading flag (240x320 build). */
+   private int stages125TrailLength = 3;
+   private boolean stages125TrailFading;
+
+   /**
+    * PORT (stages125, docs/STAGES125.md "Speed effect"): the 240x320 build's after-images, drawn behind
+    * the player while the after-boost time runs: Sonic's own sprite at the history's older entries and
+    * half-way between each and the next, the oldest faintest (alpha 51 + k * 153 / (2 * length - 1), k =
+    * 0, 1, 2, 3 from the oldest), each pixel of the sprite at that alpha (Graphics.setPortAlpha: the
+    * build sets its palette's alpha). Whole pixels; nothing smoothed.
+    */
+   private void stages125DrawAfterImages() {
+      if (!stages125On || !hasAbilityFlag(ABILITY_BOOST) || this.stages125BoostTimer <= 0 || super.sprite == null) {
+         return;
+      }
+      javax.microedition.lcdui.Graphics g = GameLib.graphics;
+      int scrollX = Entity.getScrollX(1), scrollY = Entity.getScrollY(1) - Game.viewOffsetY;
+      int len = this.stages125TrailLength;
+      int[] t = this.stages125Trail;
+      try {
+         for (int i = 3 - len; i < 2; i++) {
+            int e = i * 5, n = (i + 1) * 5;
+            int anim = t[e + 2], frame = t[e + 3], flags = t[e + 4];
+            if (anim < 0 || anim >= super.sprite.animFirstAFrame.length || frame < 0 || frame >= super.sprite.getAFrameCount(anim)) {
+               continue;
+            }
+            g.setPortAlpha(51 + (i << 1) * 153 / ((len << 1) - 1));
+            super.sprite.paintAFrame(g, anim, frame, (t[e] >> 8) - scrollX, (t[e + 1] >> 8) - scrollY, flags, 0, 0);
+            g.setPortAlpha(51 + ((i << 1) + 1) * 153 / ((len << 1) - 1));
+            super.sprite.paintAFrame(g, anim, frame, ((t[e] + t[n]) / 2 >> 8) - scrollX, ((t[e + 1] + t[n + 1]) / 2 >> 8) - scrollY, flags, 0, 0);
+         }
+      } finally {
+         g.setPortAlpha(255);
+      }
+   }
+
    /** PORT (stages125): the speed above which the player is "fast" for the 240x320 enemies (that build's e.i(): its top boost speed). */
    static int stages125FastSpeed() {
       return MAX_SPEED_BOOST;
@@ -3828,6 +3912,7 @@ final class Player extends Actor {
     * in both builds.
     */
    static void stages125Physics(boolean on) {
+      stages125On = on;
       JUMP_SPEED = (on ? 6400 : 5152);
       JUMP_SPEED_ALT_STAGE = (on ? 6400 : 5600);
       HANG_JUMP_SPEED = (on ? 7680 : 6720);

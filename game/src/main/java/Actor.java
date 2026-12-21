@@ -4305,7 +4305,10 @@ public class Actor extends Entity {
                   this.pathYFixed = scratchInts[2];
                   this.xFixed = this.pathXFixed;
                   this.yFixed = this.pathYFixed;
-                  int leftover = distance - approxDistance(startPathX - this.pathXFixed, startPathY - this.pathYFixed) + this.pathSlopeAccelerationFixed;
+                  // PORT (stages125): the player's distance is in game pixels there (4/5): so is the slope's part
+                  int leftover = distance - approxDistance(startPathX - this.pathXFixed, startPathY - this.pathYFixed)
+                     + (this.type == TYPE_PLAYER && unleashed.stages125.Stages125.scalesPlayer()
+                        ? unleashed.stages125.Stages125.toGame(this.pathSlopeAccelerationFixed) : this.pathSlopeAccelerationFixed);
                   if ((this.flags & FLAG_CARRIES_PLAYER) != 0 && player.attachedActor == this) {
                      player.xFixed += (this.xFixed - startX);
                      player.yFixed += (this.yFixed - startY);

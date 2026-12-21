@@ -52,7 +52,8 @@ public final class Stages125 {
 
     /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim). */
     public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim) {
-        System.out.println("s125trace t=" + levelMs + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim);
+        System.out.println("s125trace t=" + levelMs + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
+                + " c=" + unleashed.port.Clock.millis() + " xf=" + xFixed + " yf=" + yFixed);
     }
 
     private static volatile int startRequest = -1;
@@ -431,10 +432,51 @@ public final class Stages125 {
         int cols = (header[0] & 0xFF) | (header[1] & 0xFF) << 8, rows = (header[2] & 0xFF) | (header[3] & 0xFF) << 8;
         out[6] = new byte[0];
         out[7] = LevelConvert.packCollision(hd.entry(p, 6), cols * rows, report);
-        out[8] = LevelConvert.convertRecords(hd.entry(p, 7), report);
+        byte[] records = hd.entry(p, 7);
+        out[8] = LevelConvert.convertRecords(records, report);
+        pathPoints.clear();
+        for (short[] r : LevelConvert.parseRecords(records)) {
+            if (r.length > 3 && (r[0] == 100 || r[0] == 101)) {
+                pathPoints.put(Integer.valueOf(r[1]), new int[] {r[2], r[3]});
+            }
+        }
         out[9] = LevelConvert.convertTasks(hd.entry(p, 8));
         return out;
     }
+
+    /** The 240x320 position of each path point (record id -> {x, y}) of the stage being played. */
+    private static final Map<Integer, int[]> pathPoints = new HashMap<Integer, int[]>();
+
+    /**
+     * Game.buildPathSegments: a path point's coordinate (8.8) for record {@code id}: on a 240x320 stage
+     * its exact 4/5 (the 240x320 value x 1024 / 5), so loops and slopes keep their angles; else
+     * {@code px << 8} (the game's own).
+     */
+    public static int pathPointFixed(int id, int px, boolean y) {
+        int[] v = current >= 0 ? pathPoints.get(Integer.valueOf(id)) : null;
+        return v == null ? px << 8 : Math.round(v[y ? 1 : 0] * 1024f / 5f);
+    }
+
+    /**
+     * Game.buildPathSegments: a segment's length (8.8) between points {@code id1} and {@code id2}: on a
+     * 240x320 stage the 240x320 build's length (its approximate distance) x 4/5; else {@code fallback}.
+     */
+    public static int pathLengthFixed(int id1, int id2, int fallback) {
+        int[] a = current >= 0 ? pathPoints.get(Integer.valueOf(id1)) : null;
+        int[] b = current >= 0 ? pathPoints.get(Integer.valueOf(id2)) : null;
+        if (a == null || b == null) {
+            return fallback;
+        }
+        return Math.round((approxDistance(a[0] - b[0], a[1] - b[1]) << 8) * 4f / 5f);
+    }
+
+    /** The game's approximate distance (Actor.approxDistance), here for the 240x320 lengths. */
+    private static int approxDistance(int dx, int dy) {
+        return approxDistanceImpl.applyAsInt(dx, dy);
+    }
+
+    /** Set by the game (Actor.approxDistance), so the same approximation is used. */
+    public static java.util.function.IntBinaryOperator approxDistanceImpl = (dx, dy) -> (int) Math.round(Math.hypot(dx, dy));
 
     // ---------------------------------------------------------------- drawing the ground
 
