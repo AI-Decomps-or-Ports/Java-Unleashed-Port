@@ -23,6 +23,18 @@ What's planned for the port, roughly in order. Nothing here has a date.
 A stage editor (make and change the day stages, test-play them) is being worked on separately. It
 is **not** in this release. When it is finished, it will be merged back into the port.
 
+## Later: mod support
+Mods that players make and share themselves; the port never ships or hosts any.
+- [ ] Art packs: replacement sprites, tiles, backgrounds and HUD as PNG files (drawn at whole
+      pixels, never blurred); anything a pack doesn't cover keeps the original art.
+- [ ] Music and sound packs: replacement songs and sound effects.
+- [ ] Level mods: stages made with the stage editor (after the editor is merged back).
+- [ ] Gameplay tweaks as settings files (speeds, jump height and the like), no code.
+- [ ] A MODS screen in the launcher (Android and PC): import a mod, turn mods on and off, set their order.
+
+Mods that run their own code are not planned for now (running other people's code on players'
+devices is a security risk, and game updates would break them).
+
 ## Maybe later: the 240x320 build's own stages
 The 240x320 build (v1.2.5) has longer stages, a third Chun-Nan act, and Mazuri 1 and 2 (night),
 which the 176x220 build this port runs (v1.2.9) never had. MOBILE JAVA already uses that build's
