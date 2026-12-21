@@ -1,0 +1,58 @@
+// The PC release (docs/PC.md): the launcher (shared :launcher screens drawn with Java2D), the game
+// window, keyboard and controllers, sound. Needs the player's own game file, like the Android app.
+// Run from source: gradle :pc:run   Packaged per OS with jpackage (docs/PC.md, .github/workflows/pc-windows.yml).
+plugins { id 'application' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+version = '0.3.0-pc.1'
+
+repositories { mavenCentral() }
+dependencies {
+    implementation project(':launcher')
+    implementation project(':game')
+    implementation project(':advance')
+    // Game controllers: SDL2's GameController API with natives for Windows, macOS and Linux bundled in
+    // the jar. Apache-2.0 (Jamepad, libGDX) + zlib (SDL2); its loader gdx-jnigen-loader is Apache-2.0.
+    implementation 'com.badlogicgames.jamepad:jamepad:2.30.0.0'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+application {
+    mainClass = 'unleashed.pc.PcMain'
+    applicationName = 'SonicUnleashed'
+    // whole device pixels on high-DPI screens (no fractional scaling, so no uneven or blurred pixels)
+    applicationDefaultJvmArgs = ['-Dsun.java2d.uiScale=1']
+}
+
+// The launcher's font (Silkscreen, OFL) from the Android app's assets: one copy in the repository.
+sourceSets.main.resources {
+    srcDir '../app/src/main/assets'
+    include 'fonts/**', 'licenses/**', 'unleashed/**'
+}
+
+// The version and git commit, shown on the CREDITS screen.
+def gitCommit = 'unknown'
+try {
+    def out = providers.exec {
+        commandLine 'git', 'rev-parse', '--short=7', 'HEAD'
+        workingDir rootDir
+        ignoreExitValue true
+    }.standardOutput.asText.get().trim()
+    if (out ==~ /[0-9a-f]{4,40}/) gitCommit = out
+} catch (Exception ignored) {
+}
+def buildInfo = tasks.register('buildInfo') {
+    def outDir = layout.buildDirectory.dir('generated/buildinfo')
+    def v = project.version.toString()
+    def c = gitCommit
+    inputs.property('version', v)
+    inputs.property('commit', c)
+    outputs.dir(outDir)
+    doLast {
+        def f = outDir.get().file('unleashed/pc/build.properties').asFile
+        f.parentFile.mkdirs()
+        f.text = "version=${v}\ncommit=${c}\n"
+    }
+}
+sourceSets.main.resources.srcDir(buildInfo)
+
+tasks.named('run') { workingDir = rootDir }
