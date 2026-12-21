@@ -312,9 +312,9 @@ final class Player extends Actor {
    /** Gravity after a jump in water. */
    private static final int GRAVITY_JUMP_WATER = 819;
    /** Gravity with AIR_HEAVY_GRAVITY. */
-   private static final int GRAVITY_HEAVY = 1280;
+   private static short GRAVITY_HEAVY = 1280; // PORT (stages125): not final, see stages125Physics
    /** Gravity with AIR_HEAVY_GRAVITY in water. */
-   private static final int GRAVITY_HEAVY_WATER = 1024;
+   private static short GRAVITY_HEAVY_WATER = 1024; // PORT (stages125): not final, see stages125Physics
    /** Gravity along a sloped path (scaled by the slope in computeSlopeAcceleration). */
    private static final int SLOPE_GRAVITY = 512;
    /** Gravity along a sloped path in STATE_ON_KIND1_PATH. */
@@ -322,7 +322,7 @@ final class Player extends Actor {
    /** Gravity along a path segment with flag 16384. */
    private static final int SLOPE_GRAVITY_STRONG = 2560;
    /** Gravity in the hurt state. */
-   private static final int GRAVITY_HURT = 672;
+   private static int GRAVITY_HURT = 672; // PORT (stages125): not final, see stages125Physics
    /**
     * Falling-speed cap of the ordinary airborne update. Not a universal limit: it is skipped when
     * both AIR_NO_CONTROL_RISING and AIR_NO_CONTROL_FALLING are set and after plain gravity with
@@ -330,23 +330,23 @@ final class Player extends Actor {
     */
    private static final int MAX_FALL_SPEED = 4608;
    /** Falling speed when the ground pound starts its fall. */
-   private static final int GROUND_POUND_FALL_SPEED = 4032;
+   private static int GROUND_POUND_FALL_SPEED = 4032; // PORT (stages125): not final, see stages125Physics
    /** Upward speed of a jump from the ground. */
-   private static final int JUMP_SPEED = 5152;
+   private static int JUMP_SPEED = 5152; // PORT (stages125): not final, see stages125Physics
    /** Upward speed of a jump on an alternate-mode stage (Game.isWerehogStage). */
-   private static final int JUMP_SPEED_ALT_STAGE = 5600;
+   private static int JUMP_SPEED_ALT_STAGE = 5600; // PORT (stages125): not final, see stages125Physics
    /** Speed of a jump off a path, along the segment's normal. */
-   private static final int PATH_JUMP_SPEED = 3584;
+   private static int PATH_JUMP_SPEED = 3584; // PORT (stages125): not final, see stages125Physics
    /** Vertical speed of a werehog jump on a PATH_FLAG_HANGING path (upward from a path, downward otherwise). */
-   private static final int HANG_JUMP_SPEED = 6720;
+   private static int HANG_JUMP_SPEED = 6720; // PORT (stages125): not final, see stages125Physics
    /** Sideways speed of a diagonal jump (keypad 1 or 3) from standing. */
-   private static final int DIAGONAL_JUMP_SPEED_X = 1120;
+   private static int DIAGONAL_JUMP_SPEED_X = 1120; // PORT (stages125): not final, see stages125Physics
    /** Extra upward speed each update while the jump key is held. */
-   private static final int JUMP_HOLD_LIFT = 280;
+   private static short JUMP_HOLD_LIFT = 280; // PORT (stages125): not final, see stages125Physics
    /** Extra upward speed each update while the jump key is held, in water. */
-   private static final int JUMP_HOLD_LIFT_WATER = 196;
+   private static short JUMP_HOLD_LIFT_WATER = 196; // PORT (stages125): not final, see stages125Physics
    /** Holding the jump key never makes the upward speed larger than this. */
-   private static final int MAX_JUMP_HOLD_RISE_SPEED = 5376;
+   private static int MAX_JUMP_HOLD_RISE_SPEED = 5376; // PORT (stages125): not final, see stages125Physics
    /** Air control: acceleration while pressing toward the facing direction. */
    private static final int AIR_ACCEL = 768;
    /** Air control: acceleration with AIR_WEAK_RISE_CONTROL while moving up. */
@@ -354,74 +354,74 @@ final class Player extends Actor {
    /** Air drag when no direction is pressed. */
    private static final int AIR_DRAG = 128;
    /** Highest horizontal speed that air control accelerates to. */
-   private static final int MAX_AIR_SPEED_X = 1792;
+   private static int MAX_AIR_SPEED_X = 1792; // PORT (stages125): not final, see stages125Physics
    /** Speed limit value that means "no limit" for Actor.adjustFacingRelativeVelocityX. */
    private static final int SPEED_UNLIMITED = 2139062143;
    /** Ground acceleration while pressing toward the facing direction. */
-   private static final int GROUND_ACCEL = 168;
+   private static int GROUND_ACCEL = 168; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration with no key pressed (and against the facing while spinning). */
-   private static final int GROUND_FRICTION = 168;
+   private static int GROUND_FRICTION = 168; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration while braking. */
-   private static final int BRAKE_DECEL = 140;
+   private static int BRAKE_DECEL = 140; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration while braking with ABILITY_BOOST. */
-   private static final int BRAKE_DECEL_BOOST = 588;
+   private static int BRAKE_DECEL_BOOST = 588; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration above MAX_SPEED_BOOST. */
    private static final int OVERSPEED_DECEL = 112;
    /** Ground deceleration while walking or running with no key pressed. */
-   private static final int RUN_FRICTION = 294;
+   private static int RUN_FRICTION = 294; // PORT (stages125): not final, see stages125Physics
    /** Path acceleration while pressing toward the facing direction. */
-   private static final int PATH_ACCEL = 336;
+   private static int PATH_ACCEL = 336; // PORT (stages125): not final, see stages125Physics
    /** Top speed. */
-   private static final int MAX_SPEED = 2482;
+   private static int MAX_SPEED = 2482; // PORT (stages125): not final, see stages125Physics
    /** Top speed with ABILITY_BOOST. */
-   private static final int MAX_SPEED_BOOST = 5824;
+   private static int MAX_SPEED_BOOST = 5824; // PORT (stages125): not final, see stages125Physics
    /** Top speed on a path with flag 2048. */
-   private static final int MAX_SPEED_HANGING = 1344;
+   private static int MAX_SPEED_HANGING = 1344; // PORT (stages125): not final, see stages125Physics
    /** Below this path speed the player falls off a steep segment (and the least speed on a flag-512 segment). */
-   private static final int MIN_PATH_SPEED = 1344;
+   private static int MIN_PATH_SPEED = 1344; // PORT (stages125): not final, see stages125Physics
    /** Least speed to stay on (or attach to) a path with flag 4096. */
-   private static final int MIN_FLAG4096_PATH_SPEED = 3449;
+   private static int MIN_FLAG4096_PATH_SPEED = 3449; // PORT (stages125): not final, see stages125Physics
    /** Path speed on a PATH_FLAG_AUTO_SPIN path. */
-   private static final int AUTO_SPIN_PATH_SPEED = 4480;
+   private static int AUTO_SPIN_PATH_SPEED = 4480; // PORT (stages125): not final, see stages125Physics
    /** Speed, along the segment's normal, of a fall off a path that is too steep for the current speed. */
-   private static final int PATH_FALL_OFF_SPEED = 2240;
+   private static int PATH_FALL_OFF_SPEED = 2240; // PORT (stages125): not final, see stages125Physics
    /** Speed given when starting to walk from standing. */
-   private static final int START_WALK_SPEED = 896;
+   private static int START_WALK_SPEED = 896; // PORT (stages125): not final, see stages125Physics
    /** Inside a region (probably water) ground speeds below this are cut by 10% each update. */
-   private static final int WATER_SLOW_SPEED_LIMIT = 3360;
+   private static int WATER_SLOW_SPEED_LIMIT = 3360; // PORT (stages125): not final, see stages125Physics
    /** Least horizontal speed, mostly horizontal, to attach to a flag-256 (loop) segment. */
-   private static final int MIN_LOOP_ATTACH_SPEED = 3017;
+   private static int MIN_LOOP_ATTACH_SPEED = 3017; // PORT (stages125): not final, see stages125Physics
    /** Rising slower than this (horizontally, not spinning), the player does not attach to paths. */
-   private static final int MIN_RISING_ATTACH_SPEED_X = 896;
+   private static int MIN_RISING_ATTACH_SPEED_X = 896; // PORT (stages125): not final, see stages125Physics
    /**
     * Walk threshold of selectMoveAnimationBySpeed (idle below it), and the least speed that
     * updateLandingAnimation gives a player landing with a direction held. Not a general minimum:
     * updateSpeedAnimation switches from idle to ANIM_WALK at any nonzero speed and keeps walking
     * at any speed below RUN_SPEED.
     */
-   private static final int WALK_SELECTION_SPEED = 448;
+   private static int WALK_SELECTION_SPEED = 448; // PORT (stages125): not final, see stages125Physics
    /** Least speed for ANIM_RUN. */
-   private static final int RUN_SPEED = 1792;
+   private static int RUN_SPEED = 1792; // PORT (stages125): not final, see stages125Physics
    /** Least speed for ANIM_DASH. */
-   private static final int DASH_SPEED = 4928;
+   private static int DASH_SPEED = 4928; // PORT (stages125): not final, see stages125Physics
    /** Speed given by the boost (fire held with ABILITY_BOOST). */
-   private static final int BOOST_SPEED = 7168;
+   private static int BOOST_SPEED = 7168; // PORT (stages125): not final, see stages125Physics
    /** Speed given by releasing a spin dash started from standing. */
-   private static final int SPIN_DASH_SPEED = 4076;
+   private static int SPIN_DASH_SPEED = 4076; // PORT (stages125): not final, see stages125Physics
    /** Speed of the homing attack. */
-   private static final int HOMING_SPEED = 7168;
+   private static int HOMING_SPEED = 7168; // PORT (stages125): not final, see stages125Physics
    /** Range of the homing attack and of target search (128 pixels). */
    private static final int TARGET_RANGE = 32768;
    /** Range of the grab, of a combo that needs no approach, and of the "too close to throw" test (48 pixels). */
    private static final int CLOSE_RANGE = 12288;
    /** Upward speed of a jump off a swinging attachment. */
-   private static final int SWING_JUMP_SPEED = 5600;
+   private static int SWING_JUMP_SPEED = 5600; // PORT (stages125): not final, see stages125Physics
    /** Sideways push of a diagonal jump off a swinging attachment. */
-   private static final int SWING_JUMP_PUSH_X = 672;
+   private static int SWING_JUMP_PUSH_X = 672; // PORT (stages125): not final, see stages125Physics
    /** Horizontal speed of a jump off a swinging attachment near the end of its swing. */
-   private static final int SWING_FLING_SPEED_X = 1792;
+   private static int SWING_FLING_SPEED_X = 1792; // PORT (stages125): not final, see stages125Physics
    /** Speed of the launch out of a grab. */
-   private static final int GRAB_LAUNCH_SPEED = 1792;
+   private static int GRAB_LAUNCH_SPEED = 1792; // PORT (stages125): not final, see stages125Physics
    /** Least horizontal speed of the launch out of a grab. */
    private static final int GRAB_LAUNCH_MIN_SPEED_X = 512;
    /** Speed of the move toward a combo target (state 11). */
@@ -435,7 +435,7 @@ final class Player extends Actor {
    /** Extra arm-throw speed per unit of power. */
    private static final int ARM_THROW_SPEED_PER_POWER = 768;
    /** Horizontal and vertical speed of the hurt knockback. */
-   private static final int KNOCKBACK_SPEED = 2688;
+   private static int KNOCKBACK_SPEED = 2688; // PORT (stages125): not final, see stages125Physics
    /** Frames of damage protection after a hit. */
    private static final int HURT_COOLDOWN_FRAMES = 25;
    /** Full air meter (params[P_AIR_LEFT]). */
@@ -633,7 +633,8 @@ final class Player extends Actor {
     */
    public final void advanceAlongPath() {
       int segmentKeyBefore = (super.pathIndex << 16) + super.pathSegmentIndex;
-      this.advanceAlongPath(super.pathSpeedFixed, 0);
+      // PORT (stages125): on a 240x320 stage 4/5 of the path speed in game pixels (see Actor.moveWithCollisionChecks)
+      this.advanceAlongPath(unleashed.stages125.Stages125.scalesPlayer() ? unleashed.stages125.Stages125.toGame(super.pathSpeedFixed) : super.pathSpeedFixed, 0);
       if (segmentKeyBefore == (super.pathIndex << 16) + super.pathSegmentIndex) {
          this.setAnim(this.selectPathAnimation(this.getAnim()), ANIM_KEEP_MOTION);
          super.drawFlags = Actor.scratchInts[0];
@@ -3815,5 +3816,58 @@ final class Player extends Actor {
    /** PORT (stages125): the speed above which the player is "fast" for the 240x320 enemies (that build's e.i(): its top boost speed). */
    static int stages125FastSpeed() {
       return MAX_SPEED_BOOST;
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the player's speeds, accelerations and the stronger gravities
+    * as the 240x320 build has them (read in its player class, method by method against this one's: most
+    * are this game's x 8/7, the jump x 5/4, the top speeds more) while a 240x320 stage is played
+    * ({@code on}); this game's own values otherwise. Together with the 4/5 scale of the player's
+    * movement (Actor.moveWithCollisionChecks, advanceAlongPath) the player moves as on the 240x320 build,
+    * in game pixels. Gravity (512, 1024), air acceleration and drag and the slope gravities are the same
+    * in both builds.
+    */
+   static void stages125Physics(boolean on) {
+      JUMP_SPEED = (on ? 6400 : 5152);
+      JUMP_SPEED_ALT_STAGE = (on ? 6400 : 5600);
+      HANG_JUMP_SPEED = (on ? 7680 : 6720);
+      DIAGONAL_JUMP_SPEED_X = (on ? 1280 : 1120);
+      PATH_JUMP_SPEED = (on ? 4096 : 3584);
+      MAX_JUMP_HOLD_RISE_SPEED = (on ? 7680 : 5376);
+      JUMP_HOLD_LIFT = (short) (on ? 320 : 280);
+      JUMP_HOLD_LIFT_WATER = (short) (on ? 224 : 196);
+      SWING_JUMP_SPEED = (on ? 6400 : 5600);
+      SWING_JUMP_PUSH_X = (on ? 768 : 672);
+      SWING_FLING_SPEED_X = (on ? 2048 : 1792);
+      GRAVITY_HURT = (on ? 768 : 672);
+      KNOCKBACK_SPEED = (on ? 3072 : 2688);
+      MAX_SPEED_BOOST = (on ? 6656 : 5824);
+      MAX_SPEED_HANGING = (on ? 1536 : 1344);
+      MAX_SPEED = (on ? 3242 : 2482);
+      BRAKE_DECEL_BOOST = (on ? 672 : 588);
+      BRAKE_DECEL = (on ? 160 : 140);
+      GROUND_ACCEL = (on ? 192 : 168);
+      GROUND_FRICTION = (on ? 192 : 168);
+      SPIN_DASH_SPEED = (on ? 7680 : 4076);
+      RUN_FRICTION = (on ? 336 : 294);
+      AUTO_SPIN_PATH_SPEED = (on ? 5120 : 4480);
+      PATH_ACCEL = (on ? 384 : 336);
+      WALK_SELECTION_SPEED = (on ? 512 : 448);
+      MIN_PATH_SPEED = (on ? 1536 : 1344);
+      MIN_FLAG4096_PATH_SPEED = (on ? 4505 : 3449);
+      PATH_FALL_OFF_SPEED = (on ? 2560 : 2240);
+      GRAVITY_HEAVY = (short) (on ? 1536 : 1280);
+      GRAVITY_HEAVY_WATER = (short) (on ? 1228 : 1024);
+      MAX_AIR_SPEED_X = (on ? 1536 : 1792);
+      MIN_LOOP_ATTACH_SPEED = (on ? 3942 : 3017);
+      WATER_SLOW_SPEED_LIMIT = (on ? 3840 : 3360);
+      DASH_SPEED = (on ? 5632 : 4928);
+      MIN_RISING_ATTACH_SPEED_X = (on ? 1024 : 896);
+      START_WALK_SPEED = (on ? 1024 : 896);
+      RUN_SPEED = (on ? 2048 : 1792);
+      BOOST_SPEED = (on ? 7680 : 7168);
+      HOMING_SPEED = (on ? 7680 : 7168);
+      GRAB_LAUNCH_SPEED = (on ? 3072 : 1792);
+      GROUND_POUND_FALL_SPEED = (on ? 4608 : 4032);
    }
 }

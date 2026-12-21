@@ -7652,6 +7652,7 @@ public final class Game extends GameLib implements Constants {
       }
       stages125SavedFlags = stageTypeFlags;
       stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
+      Player.stages125Physics(true);
       levelIndex = level;
       timeTrialMode = false;
       pendingMenuAction = MENU_ACTION_LOAD;
@@ -7665,6 +7666,7 @@ public final class Game extends GameLib implements Constants {
          return;
       }
       levelIndex = unleashed.stages125.Stages125.end(levelIndex);
+      Player.stages125Physics(false);
       if (stages125SavedFlags != null) {
          stageTypeFlags = stages125SavedFlags;
          stages125SavedFlags = null;

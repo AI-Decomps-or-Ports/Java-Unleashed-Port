@@ -83,6 +83,21 @@ public final class Stages125 {
         return current >= 0 && level == current;
     }
 
+    /** True while a 240x320 stage is played: the player's movement is scaled to game pixels (Actor.moveWithCollisionChecks). */
+    public static boolean scalesPlayer() {
+        return current >= 0;
+    }
+
+    /** A distance in the 240x320 build's pixels (8.8) in game pixels: x 4/5. */
+    public static int toGame(int v) {
+        return v * 4 / 5;
+    }
+
+    /** Back: x 5/4. */
+    public static int fromGame(int v) {
+        return v * 5 / 4;
+    }
+
     /** Asks the game to start extra level {@code level} from the main menu (desktop runner; debug entry). */
     public static void requestStart(int level) {
         startRequest = level;

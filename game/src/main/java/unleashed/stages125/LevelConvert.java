@@ -226,8 +226,7 @@ public final class LevelConvert {
                 }
                 // 54-56 (the jet pillars): the 176x220 code has their launch (Actor.initTypeParams); their
                 // picture and boxes come from the 240x320 sprite 7/1 (Stages125.OWN_SPRITES)
-                scale(r, 2, SPEED_LAUNCH);
-                scale(r, 3, SPEED_LAUNCH);
+                // launch speeds stay the 240x320 build's: the player's movement is scaled on these stages
                 return r;
             }
             case 4: { // enemy {orientation, variant, box x, y, w, h, layer, group, order, hits}

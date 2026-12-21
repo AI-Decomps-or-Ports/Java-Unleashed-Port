@@ -64,8 +64,8 @@ public class LevelConvertTest {
 
     @Test
     public void recordsConvertPerKind() {
-        // launcher: position and launch speed
-        assertArrayEquals(rec(1, 5, 800, 400, 1, 0, 19, -18, -27, 10, 10, 0), conv(1, 5, 1000, 500, 1, 0, 19, -20, -30, 10, 10, 0));
+        // launcher: position; the launch speed stays the 240x320 one (the player's movement is scaled)
+        assertArrayEquals(rec(1, 5, 800, 400, 1, 0, 19, -20, -30, 10, 10, 0), conv(1, 5, 1000, 500, 1, 0, 19, -20, -30, 10, 10, 0));
         // robot (variant 13): kept; its box scaled
         assertArrayEquals(rec(4, 7, 1600, 800, 1, 1, 13, -80, -32, 160, 32, 10, -1, 1, 1),
                 conv(4, 7, 2000, 1000, 1, 1, 13, -100, -40, 200, 40, 10, -1, 1, 1));
@@ -81,8 +81,8 @@ public class LevelConvertTest {
         // scenery: position only
         assertArrayEquals(rec(23, 1, 80, 80, 1, 0, 7, 10), conv(23, 1, 100, 100, 1, 0, 7, 10));
         assertArrayEquals(rec(18, 1, 80, 80, 1, 0, 6, 10), conv(18, 1, 100, 100, 1, 0, 6, 10));
-        // the jet pillar launcher (variant 54): kept, launch speed scaled
-        assertArrayEquals(rec(1, 2, 80, 80, 1, 0, 54, 0, -43, 30, 10, 0), conv(1, 2, 100, 100, 1, 0, 54, 0, -48, 30, 10, 0));
+        // the jet pillar launcher (variant 54): kept
+        assertArrayEquals(rec(1, 2, 80, 80, 1, 0, 54, 0, -48, 30, 10, 0), conv(1, 2, 100, 100, 1, 0, 54, 0, -48, 30, 10, 0));
         // camera region: extent and trigger box
         assertArrayEquals(rec(106, 4, 2400, 800, 11, 400, 240, 2, 0, 0, 400, 240), conv(106, 4, 3000, 1000, 11, 500, 300, 2, 0, 0, 500, 300));
         // region trigger: size only (ids untouched)

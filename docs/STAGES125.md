@@ -71,13 +71,52 @@ position. Mazuri act 1: 600 x 90 tiles (9600 x 1440 game px; the longest 176x220
 | 9 level tasks | 240x320 entry 8; camera moves (op 11), task sprites (op 21), their positions (op 30) and moves (op 31) x 4/5; everything else copied |
 
 Rounding: `pos(v) = round(v * 4 / 5)` (to nearest), for every position, offset and length, so a tile
-boundary stays a tile boundary (1620 -> 1296) and a path vertex keeps its place on the ground. Launch speeds
-(springs, dash panels, boost rings) x sqrt(4/5) (`launchSpeed`): both builds' player classes use the same
-gravity constants (512, 1024, 1280 in 8.8), so this keeps the launch arcs at 4/5 of their 240x320 size
-(checked in play: the diagonal spring at the first quarter-pipe lands Sonic on the slope above it, as in the
-walkthrough). Platform and crusher
-speeds x 4/5. Record capacity: the game's record table (360) grows for this stage only
-(`Stages125.recordCapacity`; Mazuri act 1 has 1306 records after conversion).
+boundary stays a tile boundary (1620 -> 1296) and a path vertex keeps its place on the ground. Platform,
+crusher and enemy speeds x 4/5. Launch speeds (springs, dash panels, boost rings) stay the 240x320 build's
+(see "Pace" below). Record capacity: the game's record table (360) grows for this stage only
+(`Stages125.recordCapacity`).
+
+### Pace: the 240x320 build's player physics
+
+Measured in the code, not guessed: the player class of each build was disassembled (the owner's own jars;
+nothing of it is in the repository) and its methods aligned with this game's `Player` by their constants.
+The update loop is the same (62 ms a tick in both, `m.h = 62` in the 240x320 classes); gravity (512, 1024),
+air acceleration and drag and the slope gravities are the same numbers; the speeds and accelerations differ:
+
+| Constant (Player.java) | 176x220 | 240x320 | | Constant | 176x220 | 240x320 |
+| --- | --- | --- | --- | --- | --- | --- |
+| JUMP_SPEED | 5152 | 6400 | | MAX_SPEED (run) | 2482 | 3242 |
+| JUMP_SPEED_ALT_STAGE | 5600 | 6400 | | MAX_SPEED_BOOST | 5824 | 6656 |
+| MAX_JUMP_HOLD_RISE_SPEED | 5376 | 7680 | | BOOST_SPEED, HOMING_SPEED | 7168 | 7680 |
+| JUMP_HOLD_LIFT (water) | 280 (196) | 320 (224) | | SPIN_DASH_SPEED | 4076 | 7680 |
+| HANG_JUMP_SPEED | 6720 | 7680 | | DASH_SPEED | 4928 | 5632 |
+| DIAGONAL_JUMP_SPEED_X | 1120 | 1280 | | GROUND_ACCEL, GROUND_FRICTION | 168 | 192 |
+| PATH_JUMP_SPEED | 3584 | 4096 | | RUN_FRICTION | 294 | 336 |
+| SWING_JUMP_SPEED / PUSH_X / FLING_X | 5600 / 672 / 1792 | 6400 / 768 / 2048 | | BRAKE_DECEL (boost) | 140 (588) | 160 (672) |
+| KNOCKBACK_SPEED | 2688 | 3072 | | PATH_ACCEL | 336 | 384 |
+| GRAVITY_HURT | 672 | 768 | | MIN_PATH_SPEED, MAX_SPEED_HANGING | 1344 | 1536 |
+| GRAVITY_HEAVY (water) | 1280 (1024) | 1536 (1228) | | MIN_FLAG4096_PATH_SPEED | 3449 | 4505 |
+| MAX_AIR_SPEED_X | 1792 | 1536 | | MIN_LOOP_ATTACH_SPEED | 3017 | 3942 |
+| RUN_SPEED | 1792 | 2048 | | PATH_FALL_OFF_SPEED | 2240 | 2560 |
+| START_WALK_SPEED, MIN_RISING_ATTACH_X | 896 | 1024 | | AUTO_SPIN_PATH_SPEED | 4480 | 5120 |
+| WALK_SELECTION_SPEED | 448 | 512 | | WATER_SLOW_SPEED_LIMIT | 3360 | 3840 |
+| GRAB_LAUNCH_SPEED, GROUND_POUND_FALL (Werehog) | 1792, 4032 | 3072, 4608 | | | | |
+
+These are in each build's own pixels per tick, and the 240x320 world is 5/4 of this game's. So, while a
+240x320 stage is played (and only then):
+- the player uses the 240x320 values (`Player.stages125Physics`: the constants above are plain static fields
+  instead of finals, set at the stage's start, put back at the main menu);
+- the player's movement is 4/5 of its speed in game pixels (`Actor.moveWithCollisionChecks` and the path
+  advance: a speed the move changes, at a wall, is scaled back);
+- the "fast player" threshold (enemies, breakables) is the 240x320 build's top boost speed (6656).
+Everything the player does then happens at the 240x320 build's pace and size, in this game's world. Why
+this and not a single speed factor: the jump is x 1.24 while gravity is unchanged, so a single factor can't
+give both the walkthrough's speed and its jump heights (a single 4/5 or sqrt(4/5) factor on this game's
+player makes the jumps too low, which the first spike had). Launch speeds therefore stay the 240x320
+numbers (the movement scale converts them). Distances in the player code (tile probes, ranges: 4096,
+12288, 32768 against 5120, 15360, 40960) are 5/4 in that build because its world is; they stay this game's.
+Not ported (differs in the 240x320 code): the swing's angle step (2275 against 1661; the swing pictures
+are this game's Sonic), OVERSPEED_DECEL, the fall-speed cap.
 
 ### Objects of Mazuri act 1
 

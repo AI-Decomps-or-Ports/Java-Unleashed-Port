@@ -4041,6 +4041,26 @@ public class Actor extends Entity {
     * Guarded against re-entry by isUpdatingMotion.
     */
    public final void moveWithCollisionChecks() {
+      // PORT (stages125, docs/STAGES125.md): on a 240x320 stage the player's speeds are that build's, in its
+      // pixels: it moves 4/5 of them in game pixels (a speed changed by the move is scaled back)
+      if (this.type == TYPE_PLAYER && !this.isUpdatingMotion && unleashed.stages125.Stages125.scalesPlayer()) {
+         int speedX = this.velX, speedY = this.velY;
+         int moveX = unleashed.stages125.Stages125.toGame(speedX), moveY = unleashed.stages125.Stages125.toGame(speedY);
+         this.velX = moveX;
+         this.velY = moveY;
+         try {
+            this.moveWithCollisionChecksAsOriginal();
+         } finally {
+            this.velX = this.velX == moveX ? speedX : unleashed.stages125.Stages125.fromGame(this.velX);
+            this.velY = this.velY == moveY ? speedY : unleashed.stages125.Stages125.fromGame(this.velY);
+         }
+         return;
+      }
+      this.moveWithCollisionChecksAsOriginal();
+   }
+
+   /** The original moveWithCollisionChecks (PORT (stages125): split off for the scaled player move above). */
+   private void moveWithCollisionChecksAsOriginal() {
       if (this.isUpdatingMotion) {
          return;
       }
@@ -5890,10 +5910,10 @@ public class Actor extends Entity {
     */
    private static boolean isPlayerAboveSpeedThreshold() {
       if (player.isFollowingPath()) {
-         if (player.pathSpeedFixed >= 5824) {
+         if (player.pathSpeedFixed >= Player.stages125FastSpeed()) { // PORT (stages125): as above
             return true;
          }
-      } else if (Math.abs(player.velX) > 5824) {
+      } else if (Math.abs(player.velX) > Player.stages125FastSpeed()) { // PORT (stages125): 5824, or the 240x320 build's 6656 on its stages
          return true;
       }
 
