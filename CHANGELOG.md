@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5
+
+- **Widescreen boss fights:** the arena is now centered and the level beyond its walls is blacked
+  out. Before, the wider picture showed open ground past the arena's edges (in the Apotos boss up to
+  the lion pillar, in the final boss along the road), but the player stopped at an invisible wall
+  there. The fights themselves are unchanged.
+
 ## 0.2.4
 
 - **REPORT BUG** (main menu and setup screen): shows a report of the app version, device and

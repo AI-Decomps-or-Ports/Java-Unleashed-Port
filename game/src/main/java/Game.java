@@ -3139,6 +3139,7 @@ public final class Game extends GameLib implements Constants {
 
          if (wideExtra() > 0) {
             blankOutsideMap();
+            blankOutsideArena(stageInBands); // PORT (widescreen): the walls of a camera region show
          }
 
          if (isDebugFlagSet(DEBUG_SHOW_COLLISION)) {
@@ -7264,7 +7265,11 @@ public final class Game extends GameLib implements Constants {
             x = clampInt(x, cameraMinX, cameraMaxX);
          }
          int mapMaxX = (mapWidthTiles << 4) - viewWidth;
-         cameraX = mapMaxX < 0 ? mapMaxX >> 1 : clampInt(x, 0, mapMaxX);
+         if (cameraMaxX < cameraMinX && activeCameraRegionActor != null && activeCameraRegionActor.state == 1) {
+            cameraX = x; // a region narrower than the picture: centered, its sides blacked out (blankOutsideArena)
+         } else {
+            cameraX = mapMaxX < 0 ? mapMaxX >> 1 : clampInt(x, 0, mapMaxX);
+         }
       }
       logicViewRect[0] = logicCameraX << 8;
       logicViewRect[1] = cameraY << 8;
@@ -7284,6 +7289,39 @@ public final class Game extends GameLib implements Constants {
       }
       if (mapRight < viewWidth) {
          GameLib.fillRect(mapRight, viewOffsetY, viewWidth - mapRight, viewHeight);
+      }
+   }
+
+   /**
+    * Widescreen: while a camera region holds the player (boss arenas and other locked areas), blacks
+    * out the parts of the wider picture beyond the region's edges, which the player can't enter
+    * (Actor.enforceHorizontalCameraBounds stops the player 24 pixels inside them). On the original
+    * screen the region is always at least as wide as the view, so it never showed; in a wider view
+    * the level beyond it showed as open ground behind an invisible wall. Only the picture changes.
+    *
+    * @param bands true when the stage is also drawn in the bands under the MOBILE HUD
+    */
+   static void blankOutsideArena(boolean bands) {
+      Actor region = activeCameraRegionActor;
+      if (region == null || region.state != 1) {
+         return;
+      }
+      int limits = region.params[2];
+      int top = bands ? 0 : viewOffsetY;
+      int height = bands ? GameLib.getScreenHeight() : viewHeight;
+      GameLib.setColor(0);
+      if ((limits & 1) != 0) { // CAMERA_LIMIT_LEFT
+         int left = cameraMinX - cameraX;
+         if (left > 0) {
+            GameLib.fillRect(0, top, Math.min(left, viewWidth), height);
+         }
+      }
+      if ((limits & 4) != 0) { // CAMERA_LIMIT_RIGHT
+         int right = cameraMaxX + viewWidth - cameraX;
+         if (right < viewWidth) {
+            int x = Math.max(right, 0);
+            GameLib.fillRect(x, top, viewWidth - x, height);
+         }
       }
    }
 
