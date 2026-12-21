@@ -97,7 +97,7 @@ public final class Ui {
             downX = tx;
             downY = ty;
         } else if (action == P_UP) {
-            if (down && Math.abs(tx - downX) < 24 && Math.abs(ty - downY) < 24) {
+            if ((down || !mouse) && Math.abs(tx - downX) < 24 && Math.abs(ty - downY) < 24) {
                 tapPending = true;
                 tapX = tx;
                 tapY = ty;
@@ -112,6 +112,20 @@ public final class Ui {
     public void pointerGone() {
         down = false;
         tx = ty = -1000;
+    }
+
+    /** Window pixels per virtual unit, as given to the last {@link #begin}. */
+    public float pointerScale() {
+        return pointerScale;
+    }
+
+    /** How many widgets the last frame drew, and where widget {@code i} was: {left, top, right, bottom}. */
+    public int widgetCount() {
+        return focusables.size();
+    }
+
+    public float[] widgetRect(int i) {
+        return focusables.get(i).clone();
     }
 
     /** A navigation key (NAV_*). Returns true if it was used. */

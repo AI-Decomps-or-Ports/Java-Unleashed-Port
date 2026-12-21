@@ -1,4 +1,4 @@
-package unleashed.android.launcher;
+package unleashed.launcher;
 
 import javax.net.ssl.HttpsURLConnection;
 import java.io.*;
@@ -14,39 +14,43 @@ import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** A fixed, public-only GitHub release protocol. No account, game files, or Android dependency. */
-final class ReleaseUpdate {
-    static final String REPOSITORY = "AI-Decomps-or-Ports/Java-Unleashed-Port";
+/**
+ * A fixed, public-only GitHub release protocol (docs/UPDATES.md). No account, game files, or Android
+ * dependency. Each platform looks for its own asset in the same latest release: the Android app for
+ * one {@link #APK} ("SonicUnleashed-&lt;versionCode&gt;.apk"), the PC version for one
+ * {@link #PC_WINDOWS} zip ("SonicUnleashed-PC-Windows-x64-&lt;versionCode&gt;.zip").
+ */
+public final class ReleaseUpdate {
+    public static final String REPOSITORY = "AI-Decomps-or-Ports/Java-Unleashed-Port";
     private static final String API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
-    private static final Pattern APK_NAME = Pattern.compile("SonicUnleashed-([1-9][0-9]{0,9})\\.apk");
     private static final Pattern TAG = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+\\-]{0,79}");
     private static final Pattern DIGEST = Pattern.compile("sha256:([0-9a-fA-F]{64})");
-    private static final long MAX_APK = 128L * 1024 * 1024;
+    static final long MAX_APK = 128L * 1024 * 1024;
     private static final int MAX_JSON = 1024 * 1024, MAX_NOTES = 16384;
     private static final int READ_TIMEOUT_MS = 10000;
 
     private ReleaseUpdate() {}
 
-    static final class Problem extends IOException {
-        Problem(String safeMessage) { super(safeMessage); }
+    public static final class Problem extends IOException {
+        public Problem(String safeMessage) { super(safeMessage); }
     }
 
     /** Cooperatively cancelled by the UI; socket reads have their own finite timeout. */
-    static final class Task {
+    public static final class Task {
         private volatile boolean cancelled;
         private final long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(4);
-        void cancel() { cancelled = true; }
-        boolean cancelled() { return cancelled || Thread.currentThread().isInterrupted(); }
-        void check() throws IOException {
+        public void cancel() { cancelled = true; }
+        public boolean cancelled() { return cancelled || Thread.currentThread().isInterrupted(); }
+        public void check() throws IOException {
             if (cancelled()) throw new InterruptedIOException("Cancelled");
             if (System.nanoTime() - deadline >= 0) throw new Problem("The update request timed out.");
         }
     }
 
-    static final class Release {
-        final String tag, notes, assetName;
-        final int versionCode;
-        final long size;
+    public static final class Release {
+        public final String tag, notes, assetName;
+        public final int versionCode;
+        public final long size;
         private final byte[] sha256;
         private final URL url;
 
@@ -58,20 +62,64 @@ final class ReleaseUpdate {
         }
     }
 
-    static Release latest(Task task) throws IOException {
+    /** The latest release's Android APK. */
+    public static Release latest(Task task) throws IOException {
+        return latest(task, APK);
+    }
+
+    /** The latest release's asset of the given kind. */
+    public static Release latest(Task task, Asset kind) throws IOException {
         HttpsURLConnection c = connect(new URL(API), false, task);
         try (InputStream in = c.getInputStream()) {
             byte[] bytes = readBounded(in, MAX_JSON, task);
             String json = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
-            return parse(json);
+            return parse(json, kind);
         } finally {
             c.disconnect();
         }
     }
 
+    /**
+     * Which asset of a release a platform takes: the assets it {@code considers} (exactly one may be
+     * there), the name they must have (group 1: the positive decimal version code) and the size limit.
+     */
+    public static final class Asset {
+        final String what, missing, several;
+        final java.util.function.Predicate<String> considers;
+        final Pattern name;
+        final long max;
+
+        Asset(String what, String missing, String several, java.util.function.Predicate<String> considers,
+              Pattern name, long max) {
+            this.what = what; this.missing = missing; this.several = several;
+            this.considers = considers; this.name = name; this.max = max;
+        }
+    }
+
+    /** The Android app: the one .apk of the release, "SonicUnleashed-<versionCode>.apk". */
+    public static final Asset APK = new Asset("APK", "The release does not include an APK.",
+            "The release contains more than one APK.", n -> n.toLowerCase(Locale.ROOT).endsWith(".apk"),
+            Pattern.compile("SonicUnleashed-([1-9][0-9]{0,9})\\.apk"), MAX_APK);
+
+    /** The PC version for Windows: "SonicUnleashed-PC-Windows-x64-<versionCode>.zip" (other assets are ignored). */
+    public static final Asset PC_WINDOWS = new Asset("Windows download", "The release does not include the Windows download.",
+            "The release contains more than one Windows download.",
+            n -> n.toLowerCase(Locale.ROOT).startsWith("sonicunleashed-pc-windows-"),
+            Pattern.compile("SonicUnleashed-PC-Windows-x64-([1-9][0-9]{0,9})\\.zip"), 512L * 1024 * 1024);
+
+    /** The release's page on GitHub (for platforms that don't install in the app). */
+    public static String releasePage(Release r) {
+        return "https://github.com/" + REPOSITORY + "/releases/tag/" + r.tag;
+    }
+
     /** Select one APK unambiguously; filenames carry the real Android versionCode. */
     static Release parse(String json) throws IOException {
+        return parse(json, APK);
+    }
+
+    /** Select the platform's one asset unambiguously; its filename carries the real version code. */
+    static Release parse(String json, Asset kind) throws IOException {
         if (json.length() > MAX_JSON) throw new Problem("The release information is too large.");
         Map<?, ?> root = object(new Json(json).read());
         if (!Boolean.FALSE.equals(root.get("draft")) || !Boolean.FALSE.equals(root.get("prerelease")))
@@ -85,23 +133,23 @@ final class ReleaseUpdate {
         for (Object entry : (List<?>) root.get("assets")) {
             Map<?, ?> asset = object(entry);
             String name = string(asset.get("name"));
-            if (name.toLowerCase(Locale.ROOT).endsWith(".apk")) {
-                if (apk != null) throw new Problem("The release contains more than one APK.");
+            if (kind.considers.test(name)) {
+                if (apk != null) throw new Problem(kind.several);
                 apk = asset;
             }
         }
-        if (apk == null) throw new Problem("The release does not include an APK.");
+        if (apk == null) throw new Problem(kind.missing);
         String name = string(apk.get("name"));
-        Matcher named = APK_NAME.matcher(name);
-        if (!named.matches()) throw new Problem("The update APK has an unsupported name.");
+        Matcher named = kind.name.matcher(name);
+        if (!named.matches()) throw new Problem("The update " + kind.what + " has an unsupported name.");
         int code;
         try { code = Integer.parseInt(named.group(1)); }
         catch (NumberFormatException e) { throw new Problem("The update version code is invalid."); }
         if (code <= 0) throw new Problem("The update version code is invalid.");
-        if (!"uploaded".equals(apk.get("state"))) throw new Problem("The update APK is not available.");
+        if (!"uploaded".equals(apk.get("state"))) throw new Problem("The update " + kind.what + " is not available.");
         Object sizeValue = apk.get("size");
-        if (!(sizeValue instanceof Long) || (Long) sizeValue <= 0 || (Long) sizeValue > MAX_APK)
-            throw new Problem("The update APK has an invalid size.");
+        if (!(sizeValue instanceof Long) || (Long) sizeValue <= 0 || (Long) sizeValue > kind.max)
+            throw new Problem("The update " + kind.what + " has an invalid size.");
         String digest = apk.get("digest") instanceof String ? (String) apk.get("digest") : "";
         Matcher hash = DIGEST.matcher(digest);
         if (!hash.matches()) throw new Problem("The release has no valid SHA-256 digest.");
@@ -116,11 +164,11 @@ final class ReleaseUpdate {
             URI given = new URI(string(apk.get("browser_download_url")));
             if (!safeHttps(given) || !"github.com".equalsIgnoreCase(given.getHost())
                     || given.getRawQuery() != null || !path.equals(given.getPath()))
-                throw new Problem("The release APK address is not valid.");
+                throw new Problem("The release " + kind.what + " address is not valid.");
             URL download = new URI("https", "github.com", path, null).toURL();
             return new Release(tag, notes, name, code, (Long) sizeValue, sha256, download);
         } catch (URISyntaxException | IllegalArgumentException e) {
-            throw new Problem("The release APK address is not valid.");
+            throw new Problem("The release " + kind.what + " address is not valid.");
         }
     }
 
@@ -157,12 +205,12 @@ final class ReleaseUpdate {
         return s.toString();
     }
 
-    static boolean newer(long installed, Release release) {
+    public static boolean newer(long installed, Release release) {
         return installed >= 0 && release.versionCode > installed;
     }
 
     /** Download a selected release into an app-private temporary file; delete all partial failures. */
-    static void download(Release release, File part, Task task, IntConsumer progress) throws IOException {
+    public static void download(Release release, File part, Task task, IntConsumer progress) throws IOException {
         boolean complete = false;
         HttpsURLConnection c = null;
         try {
@@ -181,7 +229,7 @@ final class ReleaseUpdate {
     }
 
     /** Also used to re-check the immutable selected file immediately before installer handoff. */
-    static void verifyFile(File file, Release release, Task task) throws IOException {
+    public static void verifyFile(File file, Release release, Task task) throws IOException {
         if (!file.isFile() || file.length() != release.size) throw new Problem("The downloaded APK is missing or incomplete.");
         try (InputStream in = new FileInputStream(file)) {
             copyAndVerify(in, null, release, task, percent -> {});
@@ -212,7 +260,7 @@ final class ReleaseUpdate {
     }
 
     /** Require exact package, strictly greater and advertised versionCode, and the current signer set. */
-    static void verifyCandidate(String installedPackage, long installedCode, byte[][] installedSigners,
+    public static void verifyCandidate(String installedPackage, long installedCode, byte[][] installedSigners,
                                 String candidatePackage, long candidateCode, byte[][] candidateSigners,
                                 Release release) throws IOException {
         if (installedPackage == null || !installedPackage.equals(candidatePackage))

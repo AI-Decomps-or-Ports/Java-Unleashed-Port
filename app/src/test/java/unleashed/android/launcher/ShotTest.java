@@ -1,5 +1,8 @@
 package unleashed.android.launcher;
 
+import unleashed.launcher.Texts;
+import unleashed.launcher.Launcher;
+import unleashed.launcher.GameFile;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import java.io.File;
@@ -41,33 +44,33 @@ public class ShotTest {
         File gd = new File(ctx.getFilesDir(), "game");
         LauncherView v = new LauncherView(ctx, none, gd, "0.1.0");
         int w = 2400, h = 1080;
-        v.screen = LauncherView.S_DISCLOSURE;
+        v.launcher.screen = Launcher.S_DISCLOSURE;
         shot(v, "0-ai-disclosure", w, h);
         shot(v, "0b-ai-disclosure-16x9", 1920, 1080);
-        v.screen = LauncherView.S_SETUP;
+        v.launcher.screen = Launcher.S_SETUP;
         shot(v, "1-setup", w, h);
         // a passed check, without needing the game file
         v.fileChosen("SonicUnleashed_176x220.jar", new GameFile.Check(true, "Sonic Unleashed 1.2.9 (English, 176x220). Good to go!", null));
         shot(v, "2-setup-ok", w, h);
         v.fileChosen("other.jar", GameFile.check(new java.io.ByteArrayInputStream("PK\3\4nope".getBytes())));
         shot(v, "3-setup-bad", w, h);
-        v.screen = LauncherView.S_WORK; v.jobStep = 2; v.jobFrac = 0.6; v.jobStatus = "7.2"; v.jobDone = 0;
+        v.launcher.screen = Launcher.S_WORK; v.launcher.jobStep = 2; v.launcher.jobFrac = 0.6; v.launcher.jobStatus = "7.2"; v.launcher.jobDone = 0;
         shot(v, "4-work", w, h);
-        v.screen = LauncherView.S_HOME; shot(v, "5-home", w, h);
-        v.screen = LauncherView.S_OPTIONS; shot(v, "6-options", w, h);
+        v.launcher.screen = Launcher.S_HOME; shot(v, "5-home", w, h);
+        v.launcher.screen = Launcher.S_OPTIONS; shot(v, "6-options", w, h);
         shot(v, "6b-options-800x480", 800, 480);
-        v.screen = LauncherView.S_CONTROLS; shot(v, "7-controls", w, h);
-        v.screen = LauncherView.S_CREDITS; shot(v, "8-credits", w, h);
-        Credits.spritePackLoaded = true; // the row a loaded sprite pack adds (no pack loader yet)
+        v.launcher.screen = Launcher.S_CONTROLS; shot(v, "7-controls", w, h);
+        v.launcher.screen = Launcher.S_CREDITS; shot(v, "8-credits", w, h);
+        Texts.spritePackLoaded = true; // the row a loaded sprite pack adds (no pack loader yet)
         shot(v, "8b-credits-sprite-pack", w, h);
         shot(v, "8c-credits-sprite-pack-16x9", 1920, 1080);
-        Credits.spritePackLoaded = false;
-        v.screen = LauncherView.S_HOME; v.modal = LauncherView.M_FORGET; shot(v, "9-forget", w, h);
-        v.modal = 0; v.screen = LauncherView.S_HOME; shot(v, "10-home-16x9", 1920, 1080);
+        Texts.spritePackLoaded = false;
+        v.launcher.screen = Launcher.S_HOME; v.launcher.modal = Launcher.M_FORGET; shot(v, "9-forget", w, h);
+        v.launcher.modal = 0; v.launcher.screen = Launcher.S_HOME; shot(v, "10-home-16x9", 1920, 1080);
         shot(v, "10b-home-800x480", 800, 480); // the 240x320 jar link must not touch the text above it
-        v.bugReport.enter(LauncherView.S_HOME);
+        v.launcher.bugReport.enter(Launcher.S_HOME);
         shot(v, "11-bug-report", w, h);
         shot(v, "11b-bug-report-16x9", 1920, 1080);
-        v.screen = LauncherView.S_UPDATES; shot(v, "12-updates", w, h);
+        v.launcher.screen = Launcher.S_UPDATES; shot(v, "12-updates", w, h);
     }
 }

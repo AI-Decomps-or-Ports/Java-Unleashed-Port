@@ -1,6 +1,7 @@
 package unleashed.pc;
 
 import java.awt.Color;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FileDialog;
 import java.awt.Graphics;
@@ -14,12 +15,15 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +32,7 @@ import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import unleashed.launcher.BugReport;
 import unleashed.launcher.GameFile;
 import unleashed.launcher.Launcher;
 import unleashed.launcher.Platform;
@@ -47,6 +52,7 @@ final class PcLauncher extends JPanel implements Platform {
     private final PcPaths paths;
     private final PcPrefs prefs;
     private final Launcher launcher;
+    private final PcUpdates updates;
     private final Java2dGfx gfx = new Java2dGfx();
     private final PcMusic music = new PcMusic();
     private final long t0 = System.nanoTime();
@@ -62,6 +68,7 @@ final class PcLauncher extends JPanel implements Platform {
         this.paths = paths;
         this.prefs = new PcPrefs(paths.settings);
         this.launcher = new Launcher(this, prefs);
+        this.updates = new PcUpdates(launcher);
         setBackground(Color.BLACK);
         setFocusable(true);
         setFocusTraversalKeysEnabled(false);
@@ -162,6 +169,7 @@ final class PcLauncher extends JPanel implements Platform {
             p.requestFocusInWindow();
             new Timer(16, a -> p.repaint()).start();
             p.musicChanged();
+            p.updates.start();
             if (p.prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)) {
                 Gamepads.start(new Gamepads.Sink() {
                     @Override
@@ -442,6 +450,76 @@ final class PcLauncher extends JPanel implements Platform {
         frame.setBounds(on ? screen : windowedBounds);
         if (show) frame.setVisible(true);
         requestFocusInWindow();
+    }
+
+    @Override
+    public String appName() {
+        return "Sonic Unleashed";
+    }
+
+    @Override
+    public String versionKind() {
+        return "PC";
+    }
+
+    @Override
+    public BugReport bugReport() {
+        return PcBugReport.collect(paths, prefs);
+    }
+
+    @Override
+    public boolean copyText(String text) {
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Opens a GitHub page of this project in the browser (on its own thread: browse() can be slow). */
+    @Override
+    public boolean openUrl(String url) {
+        if (!PcBugReport.allowedUrl(url) || !Desktop.isDesktopSupported()
+                || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            return false;
+        }
+        final URI uri;
+        try {
+            uri = new URI(url);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        Thread t = new Thread(() -> {
+            try {
+                Desktop.getDesktop().browse(uri);
+            } catch (Exception e) {
+                SwingUtilities.invokeLater(() -> launcher.toast("NO BROWSER: COPY THE REPORT INSTEAD"));
+            }
+        }, "browse");
+        t.setDaemon(true);
+        t.start();
+        return true;
+    }
+
+    @Override
+    public void checkForUpdates() {
+        updates.check(true);
+    }
+
+    @Override
+    public void cancelUpdate() {
+        updates.cancel();
+    }
+
+    @Override
+    public void automaticUpdatesChanged(boolean enabled) {
+        updates.automaticChanged(enabled);
+    }
+
+    @Override
+    public boolean updatesInstallInApp() {
+        return false;
     }
 
     @Override

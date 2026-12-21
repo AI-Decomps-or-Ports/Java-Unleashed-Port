@@ -1,6 +1,6 @@
 package unleashed.android.launcher;
 
-import static unleashed.android.launcher.Ui.*;
+import static unleashed.launcher.Ui.*;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -10,14 +10,16 @@ import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.View;
 import unleashed.android.duo.GameStatus;
+import unleashed.launcher.Ui;
 
 /**
  * The second screen's picture (Retroid Pocket Duo bottom screen), in the same game-menu style as
  * the launcher: the stage's name, a live map with the player's position, and time, rings and lives.
- * Lives in this package to share the launcher's drawing code; shown by unleashed.android.duo.DuoScreen.
+ * Drawn with the shared launcher's Ui (unleashed.launcher) and this package's AndroidGfx; shown by unleashed.android.duo.DuoScreen.
  */
 public final class DuoView extends View {
-    private final Ui ui;
+    private final Ui ui = new Ui();
+    private final AndroidGfx gfx;
     private Bitmap frame, mapBitmap;
     private Canvas frameCanvas;
     private int[] mapSource;
@@ -25,7 +27,7 @@ public final class DuoView extends View {
 
     public DuoView(Context ctx) {
         super(ctx);
-        ui = new Ui(ctx.getAssets());
+        gfx = new AndroidGfx(ctx.getAssets());
         sharp.setFilterBitmap(false);
     }
 
@@ -38,9 +40,12 @@ public final class DuoView extends View {
             frame = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888);
             frameCanvas = new Canvas(frame);
         }
-        ui.begin(frameCanvas, fw, fh, h);
+        float scale = fh / 540f;
+        gfx.begin(frameCanvas, scale);
+        ui.begin(gfx, fw / scale, h / 540f);
         draw();
         ui.end();
+        gfx.end();
         canvas.drawBitmap(frame, new Rect(0, 0, fw, fh), new Rect(0, 0, w, h), sharp);
         postInvalidateOnAnimation();
     }
@@ -118,7 +123,7 @@ public final class DuoView extends View {
                 sx = x - Math.max(0, Math.min(dw - w, px - w / 2));
             }
             ui.clip(x, y, w, h);
-            ui.c.drawBitmap(mapBitmap, new Rect(0, 0, sw, sh),
+            gfx.canvas().drawBitmap(mapBitmap, new Rect(0, 0, sw, sh),
                     new Rect(Math.round(sx), Math.round(sy), Math.round(sx + dw), Math.round(sy + dh)), sharp);
             ui.noclip();
         }

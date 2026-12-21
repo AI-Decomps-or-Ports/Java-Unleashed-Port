@@ -46,7 +46,8 @@ public final class GameFile {
         public final String message;
         final byte[] data;
 
-        Check(boolean ok, String message, byte[] data) {
+        /** A check result; {@code data} is the file's bytes when ok (screenshot tests pass null and never install). */
+        public Check(boolean ok, String message, byte[] data) {
             this.ok = ok;
             this.message = message;
             this.data = data;

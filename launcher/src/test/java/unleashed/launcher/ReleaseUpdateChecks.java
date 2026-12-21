@@ -1,4 +1,4 @@
-package unleashed.android.launcher;
+package unleashed.launcher;
 
 import java.io.*;
 import java.net.URI;
@@ -30,6 +30,30 @@ final class ReleaseUpdateChecks {
     private static String release(String assets) {
         return "{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v0.42\","
                 + "\"body\":\"Fixed a test case.\\nSecond entry.\",\"assets\":[" + assets + "]}";
+    }
+
+    private static String pcAsset(String name) {
+        return "{\"name\":\"" + name + "\",\"state\":\"uploaded\",\"size\":" + PAYLOAD.length
+                + ",\"browser_download_url\":\"https://github.com/" + ReleaseUpdate.REPOSITORY
+                + "/releases/download/v0.42/" + name + "\",\"digest\":\"" + SHA + "\"}";
+    }
+
+    /** The PC takes its own zip from the same release; the Android selection is unchanged by it. */
+    static void pcAssets() throws Exception {
+        String zip = "SonicUnleashed-PC-Windows-x64-7.zip";
+        String both = release(asset() + "," + pcAsset(zip) + ",{\"name\":\"SonicUnleashed-PC-macOS-7.zip\"}");
+        ReleaseUpdate.Release pc = ReleaseUpdate.parse(both, ReleaseUpdate.PC_WINDOWS);
+        require(pc.versionCode == 7 && pc.assetName.equals(zip) && pc.size == PAYLOAD.length);
+        require(ReleaseUpdate.releasePage(pc).equals("https://github.com/" + ReleaseUpdate.REPOSITORY + "/releases/tag/v0.42"));
+        require(ReleaseUpdate.parse(both).versionCode == 42); // Android still finds its one APK
+        fail(() -> ReleaseUpdate.parse(release(asset()), ReleaseUpdate.PC_WINDOWS)); // no Windows zip
+        fail(() -> ReleaseUpdate.parse(release(pcAsset(zip) + "," + pcAsset("SonicUnleashed-PC-Windows-x64-8.zip")),
+                ReleaseUpdate.PC_WINDOWS)); // two
+        for (String bad : new String[] {"SonicUnleashed-PC-Windows-x64-07.zip", "SonicUnleashed-PC-Windows-x64-0.zip",
+                "SonicUnleashed-PC-Windows-7.zip", "SonicUnleashed-PC-Windows-x64-7.exe"}) {
+            fail(() -> ReleaseUpdate.parse(release(pcAsset(bad)), ReleaseUpdate.PC_WINDOWS));
+        }
+        fail(() -> ReleaseUpdate.parse(release(pcAsset(zip)).replace(SHA, "sha256:bad"), ReleaseUpdate.PC_WINDOWS));
     }
 
     interface Action { void run() throws Exception; }

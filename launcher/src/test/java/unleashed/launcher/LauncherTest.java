@@ -33,6 +33,13 @@ public class LauncherTest {
         @Override public boolean touchScreen() { return false; }
         @Override public void displayChanged() { calls.add("displayChanged"); }
         @Override public String[][] controls() { return new String[][] {{"JUMP", "Z"}}; }
+        @Override public String appName() { return "Sonic Unleashed"; }
+        @Override public String versionKind() { return "PC"; }
+        @Override public BugReport bugReport() { calls.add("bugReport"); return BugReport.of("Version: 0.0\n", ""); }
+        @Override public boolean copyText(String text) { calls.add("copy"); return true; }
+        @Override public boolean openUrl(String url) { calls.add("open " + url); return true; }
+        @Override public void checkForUpdates() { calls.add("check"); }
+        @Override public boolean updatesInstallInApp() { return false; }
     }
 
     private static void frames(Launcher l, int n) {
@@ -94,6 +101,45 @@ public class LauncherTest {
     }
 
     @Test
+    public void reportBugShowsTheReportFirstAndBackReturns() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, true);
+        Launcher l = new Launcher(p, prefs);
+        l.bugReport.enter(Launcher.S_SETUP);
+        frames(l, 2);
+        assertEquals(Launcher.S_BUG_REPORT, l.screen());
+        assertTrue(p.calls.contains("bugReport"));
+        assertFalse("nothing sent or copied by opening it", p.calls.contains("copy") || p.calls.toString().contains("open "));
+        nav(l, Ui.NAV_BACK);
+        assertEquals(Launcher.S_SETUP, l.screen());
+    }
+
+    @Test
+    public void bugReportUrlCarriesExactlyTheBody() throws Exception {
+        BugReport r = BugReport.of("Version: 1\nOS: Windows 11\n", "Exception: java.lang.IllegalStateException\nat unleashed.pc.PcGame#main:3\n");
+        assertNotNull(r.url);
+        assertTrue(r.url.startsWith(BugReport.ISSUE_URL + "?title="));
+        String body = r.url.substring(r.url.indexOf("&body=") + 6);
+        assertEquals(r.body, java.net.URLDecoder.decode(body.replace("+", "%2B"), "UTF-8"));
+        assertEquals("unknown", BugReport.safeLabel("C:\\Users\\me"));
+    }
+
+    @Test
+    public void updatesOnThePcOpenTheReleasePage() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, true);
+        Launcher l = new Launcher(p, prefs);
+        l.updates.open();
+        frames(l, 1);
+        assertEquals(Launcher.S_UPDATES, l.screen());
+        assertTrue("on by default, as on Android", l.updates.automatic());
+        nav(l, Ui.NAV_BACK);
+        assertEquals(Launcher.S_SETUP, l.screen());
+    }
+
+    @Test
     public void hdJarChosenSwitchesTheArtOrExplains() {
         FakePlatform p = new FakePlatform();
         MemPrefs prefs = new MemPrefs();
@@ -150,7 +196,7 @@ public class LauncherTest {
         }
         assertTrue(ai);
         assertTrue(data);
-        assertEquals("SONIC UNLEASHED 0.3 - PC - COMMIT UNKNOWN", Texts.versionLine("Sonic Unleashed", "0.3", "PC", null));
+        assertEquals("SONIC UNLEASHED 0.3 - PC BUILD - COMMIT UNKNOWN", Texts.versionLine("Sonic Unleashed", "0.3", "PC", null));
         assertTrue(Texts.aiDevelopment("PC").contains("this PC port"));
     }
 }

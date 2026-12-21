@@ -16,6 +16,8 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import java.io.File;
 import java.io.InputStream;
+import unleashed.launcher.GameFile;
+import unleashed.launcher.Launcher;
 
 /**
  * The launcher: choose your own copy of the Java game once, unpack its data into private storage,
@@ -166,7 +168,7 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
     @Override
     public void playTrack(int track) {
         File game = new File(getFilesDir(), "game");
-        if (track == LauncherExtras.TRACK_SILENCE) {
+        if (track == Launcher.TRACK_SILENCE) {
             music.release();
             return;
         }

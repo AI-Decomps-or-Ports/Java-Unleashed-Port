@@ -1,9 +1,5 @@
 package unleashed.pc;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import unleashed.launcher.GameFile;
 import unleashed.launcher.PrefKeys;
 import unleashed.launcher.Prefs;
@@ -19,7 +15,7 @@ import unleashed.port.Port;
  * the launcher comes back.
  *
  * <p>Exit codes: 0 the game ended; 3 no game data (the launcher shows its set-up screen); 1 a crash
- * (its stack trace is in the logs folder, last-crash.txt).
+ * (the app frames are in the logs folder, last-crash.txt, which REPORT BUG shows; the full trace in game.log).
  */
 final class PcGame {
     static final int EXIT_NO_DATA = 3, EXIT_CRASH = 1;
@@ -89,23 +85,13 @@ final class PcGame {
         }
     }
 
-    static File crashFile(PcPaths paths) {
-        return new File(paths.logs, "last-crash.txt");
-    }
-
+    /**
+     * A crash: the app frames only, without messages, in logs/last-crash.txt (what REPORT BUG shows,
+     * as on Android); the full stack trace goes to logs/game.log, which stays on this computer.
+     */
     private static void recordCrash(PcPaths paths, Thread t, Throwable e) {
-        try {
-            paths.logs.mkdirs();
-            try (PrintStream out = new PrintStream(new FileOutputStream(crashFile(paths)), true, StandardCharsets.UTF_8.name())) {
-                out.println("Sonic Unleashed (Java) PC " + PcMain.version() + " (" + PcMain.commit() + "), "
-                        + System.getProperty("os.name") + " " + System.getProperty("os.arch") + ", Java "
-                        + System.getProperty("java.version"));
-                out.println("thread " + t.getName());
-                e.printStackTrace(out);
-            }
-        } catch (Exception ignored) {
-            // nothing more to do
-        }
+        unleashed.launcher.LastCrash.record(paths.logs, e);
+        System.err.println("crash in thread " + t.getName());
         e.printStackTrace();
     }
 }

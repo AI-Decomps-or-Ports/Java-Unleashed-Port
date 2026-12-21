@@ -138,6 +138,32 @@ public class PcTest {
         assertTrue(cmd.contains(PcMain.class.getName()));
     }
 
+    @Test
+    public void bugReportHasOnlyTheAllowlistAndNoPrivateText() throws Exception {
+        File home = Files.createTempDirectory("pcreport").toFile();
+        PcPaths paths = PcPaths.of(env("UNLEASHED_PC_HOME", home.getPath()), "Windows 11", "C:\\Users\\someone");
+        PcPrefs prefs = new PcPrefs(paths.settings);
+        prefs.putString("input", "keymap", "65:50");
+        prefs.putInt("display", "width", 99999);
+        prefs.putString("display", "scaling", "C:/private/game.jar");
+        Throwable t = new IllegalStateException("C:\\Users\\someone\\game.jar");
+        t.setStackTrace(new StackTraceElement[] {new StackTraceElement("unleashed.pc.PcGame", "main", "x", 12)});
+        unleashed.launcher.LastCrash.record(paths.logs, t);
+        unleashed.launcher.BugReport r = PcBugReport.collect(paths, prefs);
+        assertTrue(r.body, r.body.contains("Width: 528"));
+        assertTrue(r.body.contains("Keys: changed"));
+        assertTrue(r.body.contains("Platform: PC"));
+        assertTrue(r.body.contains("at unleashed.pc.PcGame#main:12"));
+        assertFalse(r.body.contains("someone"));
+        assertFalse(r.body.contains("private"));
+        assertFalse(r.body.contains("65:50"));
+        assertFalse(r.body.contains(home.getPath()));
+        assertTrue(PcBugReport.allowedUrl(r.url));
+        assertTrue(PcBugReport.allowedUrl("https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/tag/v1"));
+        assertFalse(PcBugReport.allowedUrl("https://example.com/AI-Decomps-or-Ports/Java-Unleashed-Port/"));
+        assertFalse(PcBugReport.allowedUrl("file:///C:/Windows"));
+    }
+
     /** No blur: the launcher's text and shapes are drawn with no in-between colours. */
     @Test
     public void launcherDrawingHasNoAntiAliasing() {

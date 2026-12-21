@@ -40,6 +40,15 @@ public final class PcMain {
         return build().getProperty("version", "dev");
     }
 
+    /** This build's version code (a positive integer, larger for every release), or -1 if unknown. */
+    static long versionCode() {
+        try {
+            return Long.parseLong(build().getProperty("versionCode", "-1").trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     static String commit() {
         return build().getProperty("commit", "unknown");
     }

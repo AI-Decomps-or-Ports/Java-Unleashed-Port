@@ -1,4 +1,4 @@
-package unleashed.android;
+package unleashed.launcher;
 
 import static org.junit.Assert.*;
 

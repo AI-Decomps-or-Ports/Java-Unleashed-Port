@@ -10,16 +10,17 @@ import static unleashed.launcher.Ui.*;
  *
  * <p>Screens: first-run AI notice, set up (choose your game file), unpacking, main menu, options,
  * extras and sound test, controls, credits. The same screens, layout and words as the Android
- * launcher (unleashed.android.launcher.LauncherView), drawn through {@link Gfx} and reading settings
- * through {@link Prefs}, so every platform can use it. Not yet here: REPORT BUG and UPDATES (they
- * show what is planned), Android's touch-control rows (on a touch screen).
+ * launcher had, drawn through {@link Gfx} and reading settings through {@link Prefs}, so the Android
+ * app and the PC version share one copy. Platform differences are asked of the {@link Platform}
+ * (touch screen or not, its name, how updates are applied).
  *
- * <p>Call {@link #frame} once per displayed frame on the UI thread; input goes to {@link #ui}.
+ * <p>Call {@link #frame} once per displayed frame on the UI thread; input goes to {@link #ui}. The
+ * screen and job fields are public for the platforms' screenshot tests.
  */
 public final class Launcher {
     public static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5,
-            S_EXTRAS = 6, S_SOUND_TEST = 7, S_DISCLOSURE = 8, S_LATER = 9;
-    static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2, M_FORGET_ART = 3;
+            S_EXTRAS = 6, S_SOUND_TEST = 7, S_DISCLOSURE = 8, S_UPDATES = 9, S_BUG_REPORT = 10;
+    public static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2, M_FORGET_ART = 3;
     /** Sound test: stop the test track and play nothing / back to the launcher's own music. */
     public static final int TRACK_SILENCE = -2, TRACK_LAUNCHER = -1;
 
@@ -27,26 +28,26 @@ public final class Launcher {
     final Platform platform;
     final Prefs prefs;
 
-    int screen;
+    public int screen;
     private boolean disclosureFromCredits;
-    int modal = M_NONE;
+    public int modal = M_NONE;
     String modalTitle = "", modalText = "";
     String toast = "";
     long toastUntil;
-    /** S_LATER: what it is about, and where back goes. */
-    private String laterWhat = "";
-    private int laterFrom = S_HOME;
     private int lastTrack = -1;
+    /** The UPDATES and REPORT BUG screens. */
+    public final LauncherUpdates updates;
+    public final LauncherBugReport bugReport;
 
     // the chosen file and what checking it said
     String fileName;
     GameFile.Check check;
 
     // the install job (runs on its own thread)
-    volatile int jobStep;
-    volatile double jobFrac;
-    volatile String jobStatus = "";
-    volatile int jobDone; // 0 running, 1 done, -1 failed, -2 cancelled
+    public volatile int jobStep;
+    public volatile double jobFrac;
+    public volatile String jobStatus = "";
+    public volatile int jobDone; // 0 running, 1 done, -1 failed, -2 cancelled
     volatile boolean jobCancel;
     volatile String jobError = "";
 
@@ -54,6 +55,8 @@ public final class Launcher {
         this.platform = platform;
         this.prefs = prefs;
         screen = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, false) ? initialMenu() : S_DISCLOSURE;
+        updates = new LauncherUpdates(this);
+        bugReport = new LauncherBugReport(this);
     }
 
     private int initialMenu() {
@@ -122,7 +125,8 @@ public final class Launcher {
         else if (screen == S_DISCLOSURE) leaveDisclosure();
         else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
         else if (screen == S_EXTRAS || screen == S_SOUND_TEST) extrasBack();
-        else if (screen == S_LATER) screen = laterFrom;
+        else if (screen == S_BUG_REPORT) bugReport.back();
+        else if (screen == S_UPDATES) updates.back();
         else if (screen == S_WORK) jobCancel = true;
         else platform.quit();
     }
@@ -138,7 +142,8 @@ public final class Launcher {
             case S_CREDITS: screenCredits(); break;
             case S_EXTRAS: screenExtras(); break;
             case S_SOUND_TEST: screenSoundTest(); break;
-            case S_LATER: screenLater(); break;
+            case S_BUG_REPORT: bugReport.draw(); break;
+            case S_UPDATES: updates.draw(); break;
             default: break;
         }
     }
@@ -396,8 +401,9 @@ public final class Launcher {
         float iy = Math.min(cy + 80, y + 390 - 30 - 60);
         if (can && button(ui.vw / 2 - 130, iy, 260, 52, "INSTALL", true, true) || sk == 1) startInstall();
         if (sk == 2) platform.quit();
-        if (button(ui.vw / 2 - 100, 486, 200, 40, "REPORT BUG")) later("REPORT BUG", S_SETUP);
-        if (updateShortcut(can ? "INSTALL" : null, "EXIT", ui.vw / 2 + 110)) later("UPDATES", S_SETUP);
+        if (button(ui.vw / 2 - 100, 486, 200, 40, "REPORT BUG")) bugReport.enter(S_SETUP);
+        // Leave the center available for the independent REPORT BUG shortcut.
+        if (updateShortcut(can ? "INSTALL" : null, "EXIT", ui.vw / 2 + 110)) updates.open();
     }
 
     void startInstall() {
@@ -502,7 +508,7 @@ public final class Launcher {
         if (button(x, y + 2 * (bh + gap), bw, bh, "EXTRAS")) screen = S_EXTRAS;
         if (button(x, y + 3 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
         if (button(x, y + 4 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
-        if (button(x, y + 5 * (bh + gap), bw, bh, "REPORT BUG")) later("REPORT BUG", S_HOME);
+        if (button(x, y + 5 * (bh + gap), bw, bh, "REPORT BUG")) bugReport.enter(S_HOME);
         float pw = Math.min(520, x - 80);
         float linkY = 338;
         if (pw > 300) {
@@ -540,6 +546,10 @@ public final class Launcher {
     }
 
     void screenOptions() {
+        if (platform.touchScreen()) {
+            screenOptionsTouch();
+            return;
+        }
         background();
         header("OPTIONS");
         // (rows 44 apart, sections 46, headings 26; one row less than Android's, which has two of touch controls)
@@ -581,6 +591,16 @@ public final class Launcher {
         heading(rx + col + 20, ry, "ART");
         heading(rx + 2 * (col + 20), ry, "LAUNCHER");
         ry += 26;
+        enhancementArtMusic(rx, ry, col);
+        String gameplayLabel = gameplaySoftKey();
+        int sk = softKeys(gameplayLabel, "BACK");
+        if (sk == 1) toggleGameplay();
+        if (sk == 2) screen = S_HOME;
+        if (updateShortcut(gameplayLabel, "BACK", 0)) updates.open();
+    }
+
+    /** OPTIONS' last row: FAST DASH, ART and HUD, launcher MUSIC (the same on every platform). */
+    private void enhancementArtMusic(float rx, float ry, float col) {
         boolean fastDash = prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false);
         if (choice(rx, ry, col, "FAST DASH", fastDash ? "ON" : "OFF")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
@@ -610,16 +630,81 @@ public final class Launcher {
             prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, !music);
             platform.musicChanged();
         }
-        // the gameplay switch (docs/ADVANCE.md) on the left soft key: Advance / Classic
-        boolean advance = PrefKeys.advance(prefs);
-        String gameplayLabel = advance ? "GAMEPLAY: ADVANCE" : "GAMEPLAY: CLASSIC";
-        int sk = softKeys(gameplayLabel, "BACK");
-        if (sk == 1) {
-            prefs.putString(PrefKeys.GAMEPLAY, PrefKeys.MODE, advance ? PrefKeys.CLASSIC : PrefKeys.ADVANCE);
-            toast(!advance ? "DAY STAGES: ADVANCE ENGINE" : "CLASSIC: THE ORIGINAL GAME");
+    }
+
+    /** The gameplay switch (docs/ADVANCE.md) on OPTIONS' left soft key: its label. */
+    private String gameplaySoftKey() {
+        return PrefKeys.advance(prefs) ? "GAMEPLAY: ADVANCE" : "GAMEPLAY: CLASSIC";
+    }
+
+    /** Flips Advance / Classic and says which. */
+    private void toggleGameplay() {
+        boolean advance = !PrefKeys.advance(prefs);
+        prefs.putString(PrefKeys.GAMEPLAY, PrefKeys.MODE, advance ? PrefKeys.ADVANCE : PrefKeys.CLASSIC);
+        toast(advance ? "DAY STAGES: ADVANCE ENGINE" : "CLASSIC: THE ORIGINAL GAME");
+    }
+
+    /** OPTIONS on a touch screen (Android): scaling choices and the touch controls' rows. */
+    private void screenOptionsTouch() {
+        background();
+        header("OPTIONS");
+        // (rows 44 apart, sections 46, headings 26: room for the ART column's second row, HUD)
+        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 78;
+        panel(x, y, w, 408);
+        float rx = x + 30, rw = w - 60, ry = y + 36;
+        String D = PrefKeys.DISPLAY, I = PrefKeys.INPUT;
+        heading(rx, ry, "DISPLAY");
+        ry += 26;
+        // Sharp (nearest) -> Smooth (pixel-art upscaler) -> Soft (bilinear) -> Sharp.
+        String scaling = prefs.getString(D, PrefKeys.SCALING, "sharp");
+        boolean up = "upscale".equals(scaling), soft = "smooth".equals(scaling);
+        if (choice(rx, ry, rw, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
+            prefs.putString(D, PrefKeys.SCALING, up ? "smooth" : soft ? "sharp" : "upscale");
         }
+        ry += 44;
+        boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
+        float dh = (rw - 20) / 2;
+        if (choice(rx, ry, dh, "WIDESCREEN", wide ? "ON" : "OFF")) {
+            prefs.putInt(D, PrefKeys.WIDTH, wide ? PrefKeys.DEFAULT_WIDTH : platform.widescreenWidth());
+        }
+        int fps = prefs.getInt(D, PrefKeys.FPS, 60);
+        if (choice(rx + dh + 20, ry, dh, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
+            prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
+        }
+        ry += 46;
+        heading(rx, ry, "TOUCH CONTROLS");
+        ry += 26;
+        String touch = prefs.getString(I, PrefKeys.TOUCH, "auto");
+        String tl = "on".equals(touch) ? "ALWAYS" : "off".equals(touch) ? "NEVER" : "AUTO";
+        float third = (rw - 40) / 3;
+        if (choice(rx, ry, third, "SHOW", tl)) {
+            prefs.putString(I, PrefKeys.TOUCH, "auto".equals(touch) ? "on" : "on".equals(touch) ? "off" : "auto");
+        }
+        boolean round = "round".equals(prefs.getString(I, PrefKeys.TOUCH_STYLE, "classic"));
+        if (choice(rx + third + 20, ry, third, "STYLE", round ? "ROUND" : "CLASSIC")) {
+            prefs.putString(I, PrefKeys.TOUCH_STYLE, round ? "classic" : "round");
+        }
+        if (choice(rx + 2 * (third + 20), ry, third, "LAYOUT", "EDIT")) platform.editTouchLayout();
+        ry += 44;
+        int op = prefs.getInt(I, PrefKeys.TOUCH_OPACITY, 70);
+        boolean vib = prefs.getBoolean(I, PrefKeys.VIBRATE, true);
+        float half = (rw - 20) / 2;
+        if (choice(rx, ry, half, "OPACITY", op + "%")) prefs.putInt(I, PrefKeys.TOUCH_OPACITY, op >= 100 ? 30 : op + 10);
+        if (choice(rx + half + 20, ry, half, "VIBRATE", vib ? "ON" : "OFF")) prefs.putBoolean(I, PrefKeys.VIBRATE, !vib);
+
+        ry += 46;
+        float col = (rw - 40) / 3;
+        heading(rx, ry, "ENHANCEMENTS");
+        heading(rx + col + 20, ry, "ART");
+        heading(rx + 2 * (col + 20), ry, "LAUNCHER");
+        ry += 26;
+        enhancementArtMusic(rx, ry, col);
+        // Gameplay switch (docs/ADVANCE.md) on the left soft key: Advance / Classic
+        String gameplayLabel = gameplaySoftKey();
+        int sk = softKeys(gameplayLabel, "BACK");
+        if (sk == 1) toggleGameplay();
         if (sk == 2) screen = S_HOME;
-        if (updateShortcut(gameplayLabel, "BACK", 0)) later("UPDATES", S_OPTIONS);
+        if (updateShortcut(gameplayLabel, "BACK", 0)) updates.open();
     }
 
     /** UPDATES in the spare middle of the soft-key bar, as on Android. */
@@ -627,7 +712,8 @@ public final class Launcher {
         float l = Math.max(minLeft, left == null ? 0 : ui.textW(F_BOLD, 16, left, 1) + 70);
         float r = rightLabel == null ? ui.vw : ui.vw - ui.textW(F_BOLD, 16, rightLabel, 1) - 70;
         float w = Math.min(250, r - l - 20);
-        String label = "UPDATES";
+        String label = updates.release == null ? "UPDATES" : "UPDATE AVAILABLE";
+        if (ui.textW(F_BOLD, 16, label, 1) + 20 > w) label = "UPDATES";
         if (w < ui.textW(F_BOLD, 16, label, 1) + 8) return false;
         return button((l + r - w) / 2, 491, w, 36, label);
     }
@@ -638,12 +724,13 @@ public final class Launcher {
         String[][] keys = platform.controls();
         float w = Math.min(900, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
         panel(x, y, w, 396);
-        float rowH = Math.min(46, 320f / Math.max(1, keys.length));
+        // rows 46 apart; a longer list (the PC's) gets closer rows so it fits the panel
+        float rowH = keys.length * 46 <= 330 ? 46 : 330f / keys.length;
         for (int i = 0; i < keys.length; i++) {
-            float ry = y + 46 + i * rowH;
+            float ry = y + 46 + i * rowH, ty = ry + (rowH - 46) / 2 + 4;
             ui.rect(x + 30, ry - 6, w - 60, rowH - 8, rgb(i % 2 == 0 ? 0xC8F4FF : K_PALE));
-            ui.text(F_BOLD, 16, x + 44, ry + (rowH - 46) / 2 + 4, rgb(K_INK), keys[i][0], 1);
-            ui.outlined(F_BOLD, 16, x + w * 0.38f, ry + (rowH - 46) / 2 + 4, rgb(K_TEXT_Y), keys[i][1], 1, 2, 0x000000);
+            ui.text(F_BOLD, 16, x + 44, ty, rgb(K_INK), keys[i][0], 1);
+            ui.outlined(F_BOLD, 16, x + w * 0.44f, ty, rgb(K_TEXT_Y), keys[i][1], 1, 2, 0x000000);
         }
         if (softKeys(null, "BACK") == 2) screen = S_HOME;
     }
@@ -653,7 +740,8 @@ public final class Launcher {
         header("ABOUT");
         float w = Math.min(1040, ui.vw - 60), x = (ui.vw - w) / 2, y = 78;
         panel(x, y, w, 402);
-        String[][] rows = Texts.credits(platform.device());
+        // heading on the left, text on the right; the text gets smaller if it would not fit above the version line
+        String[][] rows = Texts.credits(platform.device(), Texts.spritePackLoaded);
         float hx = x + 30, tx = x + 216, tw = w - 216 - 30;
         float top = y + 46, room = y + 402 - 44 - 22 - top;
         float size = 16, lineH = 20, gap = 7;
@@ -670,7 +758,7 @@ public final class Launcher {
             heading(hx, ry, r[0]);
             ry += ui.textWrap(F_REG, size, tx, ry, tw, lineH, rgb(K_INK), r[1], 0) + gap;
         }
-        String line = Texts.versionLine("Sonic Unleashed", platform.version(), platform.name(), platform.commit());
+        String line = Texts.versionLine(platform.appName(), platform.version(), platform.versionKind(), platform.commit());
         ui.text(F_BOLD, 16, hx, y + 402 - 44, rgb(K_NAVY), line, 0.5f);
         int sk = softKeys("AI INFO", "BACK");
         if (sk == 1) {
@@ -701,7 +789,7 @@ public final class Launcher {
     }
 
     private boolean volume(float x, float y, float w, String label, String key, int def) {
-        int value = PrefKeys.clampPercent(prefs.getInt(PrefKeys.EXTRAS, key, def));
+        int value = prefs.getInt(PrefKeys.EXTRAS, key, def);
         if (choice(x, y, w, label, value + "%")) {
             prefs.putInt(PrefKeys.EXTRAS, key, PrefKeys.nextVolume(value));
             return true;
@@ -772,32 +860,6 @@ public final class Launcher {
         int sk = softKeys("STOP", "BACK");
         if (sk == 1) platform.playTrack(TRACK_SILENCE);
         if (sk == 2) extrasBack();
-    }
-
-    // ---------------- not yet on this platform ----------------
-
-    private void later(String what, int from) {
-        laterWhat = what;
-        laterFrom = from;
-        screen = S_LATER;
-        ui.focus = 0;
-    }
-
-    private void screenLater() {
-        background();
-        header(laterWhat);
-        float w = Math.min(760, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
-        panel(x, y, w, 390);
-        headingC(ui.vw / 2, y + 44, "COMING IN A LATER VERSION");
-        String text = "REPORT BUG".equals(laterWhat)
-                ? "The " + platform.name() + " version will get the same REPORT BUG screen as the Android app: it shows "
-                        + "you the report first, and nothing is sent unless you choose to. Until then, please report "
-                        + "bugs on the project's GitHub page (Issues). Never attach game files."
-                : "The " + platform.name() + " version will check this project's GitHub Releases for a newer "
-                        + "version when you ask it to, like the Android app. Until then, see the Releases page.";
-        body(x + 40, y + 80, w - 80, text);
-        if (button(ui.vw / 2 - 100, y + 390 - 90, 200, 48, "BACK")) screen = laterFrom;
-        if (softKeys(null, "BACK") == 2) screen = laterFrom;
     }
 
     // ---------------- dialogs ----------------

@@ -11,14 +11,15 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import unleashed.android.BuildConfig;
-import unleashed.android.LastCrash;
+import unleashed.launcher.BugReport;
+import unleashed.launcher.LastCrash;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class BugReportTest {
     @Test public void defaultsAndExplicitTypedAllowlist() {
         Context c = RuntimeEnvironment.getApplication();
-        String defaults = BugReport.settings(c);
+        String defaults = AndroidBugReport.settings(c);
         assertTrue(defaults.contains("Width: 176"));
         assertTrue(defaults.contains("Frame rate: 60"));
         assertTrue(defaults.contains("Gameplay: " + (BuildConfig.DEFAULT_ADVANCE ? "advance" : "classic")));
@@ -32,7 +33,7 @@ public class BugReportTest {
                 .putBoolean("aura", true).putInt("launcher_track", 10000).commit();
         c.getSharedPreferences("editor", 0).edit().putString("last", "private-stage").commit();
 
-        String report = BugReport.settings(c);
+        String report = AndroidBugReport.settings(c);
         assertTrue(report.contains("Width: 528"));
         assertTrue(report.contains("Frame rate: 120"));
         assertTrue(report.contains("Scaling: sharp"));
@@ -47,12 +48,12 @@ public class BugReportTest {
 
     @Test public void artAndHudAreReportedWithoutTheJarsPath() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
-        assertTrue(BugReport.settings(c).contains("Art: classic (240x320 file: no)\nHUD: classic"));
+        assertTrue(AndroidBugReport.settings(c).contains("Art: classic (240x320 file: no)\nHUD: classic"));
         File jar = unleashed.android.ArtSettings.jar(c);
         jar.getParentFile().mkdirs();
         new java.io.FileOutputStream(jar).close();
         c.getSharedPreferences("art", 0).edit().putString("art", "mobile").commit();
-        String report = BugReport.settings(c);
+        String report = AndroidBugReport.settings(c);
         assertTrue(report, report.contains("Art: mobile (240x320 file: yes)\nHUD: mobile"));
         assertFalse(report.contains(jar.getParent()));
         jar.delete();
@@ -65,7 +66,7 @@ public class BugReportTest {
                 new StackTraceElement("unleashed.android.GameActivity", "startGame", "/secret/path", 133)});
         LastCrash.record(c.getNoBackupFilesDir(), t);
         try {
-            BugReport r = BugReport.collect(c);
+            BugReport r = AndroidBugReport.collect(c);
             assertTrue(r.body.contains("Version: " + BuildConfig.VERSION_NAME));
             assertTrue(r.body.contains("Commit: " + BuildConfig.GIT_COMMIT));
             assertTrue(r.body.contains("Device model: "));

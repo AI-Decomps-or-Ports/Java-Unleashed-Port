@@ -1,52 +1,58 @@
-package unleashed.android.launcher;
+package unleashed.launcher;
 
-import static unleashed.android.launcher.Ui.*;
+import static unleashed.launcher.Ui.*;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Controller-friendly update screen, using the launcher's existing palette and widgets. */
-final class LauncherUpdates {
-    static final String AUTO_KEY = "automatic_update_checks";
-    enum State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, VERIFYING, INSTALLER }
+/**
+ * Controller-friendly UPDATES screen (docs/UPDATES.md), using the launcher's palette and widgets. The
+ * platform does the work ({@link Platform#checkForUpdates} ...) and reports through {@link #set}. Where
+ * the platform installs in the app (Android) an available update can be downloaded and installed; on
+ * the PC the screen shows the new version and opens its release page.
+ */
+public final class LauncherUpdates {
+    public static final String AUTO_KEY = "automatic_update_checks";
+    public enum State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, VERIFYING, INSTALLER }
 
-    private final LauncherView view;
-    State state = State.IDLE;
-    ReleaseUpdate.Release release;
-    String status = "Check for the latest public release.";
-    int progress;
+    private final Launcher view;
+    public State state = State.IDLE;
+    public ReleaseUpdate.Release release;
+    public String status = "Check for the latest public release.";
+    public int progress;
     private int returnScreen;
     private int page;
     private ReleaseUpdate.Release laidOutRelease;
     private float laidOutWidth;
     private List<String> lines = new ArrayList<>();
 
-    LauncherUpdates(LauncherView view) {
+    LauncherUpdates(Launcher view) {
         this.view = view;
     }
 
-    boolean automatic() { return view.launcher.getBoolean(AUTO_KEY, true); }
+    /** AUTO CHECK AT START (on by default). */
+    public boolean automatic() { return view.prefs.getBoolean(PrefKeys.LAUNCHER, AUTO_KEY, true); }
 
     void open() {
         returnScreen = view.screen;
-        view.screen = LauncherView.S_UPDATES;
+        view.screen = Launcher.S_UPDATES;
         view.ui.focus = -1;
     }
 
     void back() {
         if (state == State.CHECKING || state == State.DOWNLOADING || state == State.READY || state == State.VERIFYING) {
-            view.actions.cancelUpdate();
+            view.platform.cancelUpdate();
         }
         view.screen = returnScreen;
         view.ui.focus = -1;
     }
 
-    void set(State newState, ReleaseUpdate.Release selected, String message) {
+    /** The platform reports a new state (UI thread). */
+    public void set(State newState, ReleaseUpdate.Release selected, String message) {
         state = newState;
         status = message;
         if (release != selected) page = 0;
         release = selected;
         if (newState != State.DOWNLOADING) progress = 0;
-        view.invalidate();
     }
 
     /** Wrap even long unspaced words; no HTML/Markdown parsing or clickable remote content. */
@@ -98,13 +104,13 @@ final class LauncherUpdates {
 
         if (view.choice(rx, 114, rw, "AUTO CHECK AT START", automatic() ? "ON" : "OFF")) {
             boolean enabled = !automatic();
-            view.launcher.edit().putBoolean(AUTO_KEY, enabled).apply();
-            view.actions.automaticUpdatesChanged(enabled);
+            view.prefs.putBoolean(PrefKeys.LAUNCHER, AUTO_KEY, enabled);
+            view.platform.automaticUpdatesChanged(enabled);
         }
 
         boolean canCheck = state == State.IDLE || state == State.AVAILABLE || state == State.CHECKING;
         if (view.button(rx, 164, rw, 42, state == State.CHECKING ? "CHECKING..." : "CHECK FOR UPDATES",
-                canCheck, false)) view.actions.checkForUpdates();
+                canCheck, false)) view.platform.checkForUpdates();
         float top = 220;
         if (release != null && (state == State.AVAILABLE || state == State.READY)) {
             // Remote tag cannot create a widget or action; clip only its display.
@@ -126,11 +132,17 @@ final class LauncherUpdates {
                 ui.text(F_REG, 16, ui.vw / 2 - ui.textW(F_REG, 16, count, 0) / 2, 378, rgb(K_INK), count, 0);
                 if (view.button(rx + rw - 100, 371, 100, 34, "NEXT >", page + 1 < pages, false)) page++;
             }
-            if (state == State.AVAILABLE) {
+            if (state == State.AVAILABLE && !view.platform.updatesInstallInApp()) {
+                // the PC: the player downloads the new version from its release page
+                if (view.button(rx, 414, rw, 42, "OPEN THE RELEASE PAGE")
+                        && !view.platform.openUrl(ReleaseUpdate.releasePage(release))) {
+                    view.toast("NO BROWSER: SEE THE RELEASES PAGE");
+                }
+            } else if (state == State.AVAILABLE) {
                 String size = String.format(java.util.Locale.ROOT, "DOWNLOAD UPDATE (%.1f MB)", release.size / 1048576.0);
-                if (view.button(rx, 414, rw, 42, size)) view.actions.downloadUpdate();
+                if (view.button(rx, 414, rw, 42, size)) view.platform.downloadUpdate();
             } else {
-                if (view.button(rx, 414, rw, 42, "INSTALL VERIFIED UPDATE")) view.actions.installUpdate();
+                if (view.button(rx, 414, rw, 42, "INSTALL VERIFIED UPDATE")) view.platform.installUpdate();
             }
         } else {
             float statusHeight = view.body(rx, top, rw, status);

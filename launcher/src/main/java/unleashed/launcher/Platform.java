@@ -64,4 +64,38 @@ public interface Platform {
 
     /** The keys and buttons for the CONTROLS screen: {what, keys}. */
     String[][] controls();
+
+    /** The app's name ("Sonic Unleashed") and the build kind for the credits' version line (null: none). */
+    String appName();
+
+    String versionKind();
+
+    /** Android: opens the touch controls' layout editor. */
+    default void editTouchLayout() {}
+
+    // ---- REPORT BUG (nothing is sent unless the player chooses to) ----
+
+    /** A freshly collected report: the platform's fixed diagnostics and the last crash. */
+    BugReport bugReport();
+
+    /** Copies text to the clipboard; false if that isn't possible. */
+    boolean copyText(String text);
+
+    /** Opens an https address in the browser; false if there is none. */
+    boolean openUrl(String url);
+
+    // ---- UPDATES (docs/UPDATES.md); the platform reports back through Launcher.updates.set ----
+
+    default void checkForUpdates() {}
+
+    default void downloadUpdate() {}
+
+    default void installUpdate() {}
+
+    default void cancelUpdate() {}
+
+    default void automaticUpdatesChanged(boolean enabled) {}
+
+    /** True if an update is downloaded and installed in the app (Android); false: its release page is opened (PC). */
+    boolean updatesInstallInApp();
 }

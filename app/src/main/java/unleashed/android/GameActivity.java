@@ -147,7 +147,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
             }
         } catch (Throwable t) {
             try {
-                LastCrash.record(getNoBackupFilesDir(), t);
+                unleashed.launcher.LastCrash.record(getNoBackupFilesDir(), t);
             } catch (Throwable ignored) {
                 // A failure to collect diagnostics must not replace the existing startup error.
             }

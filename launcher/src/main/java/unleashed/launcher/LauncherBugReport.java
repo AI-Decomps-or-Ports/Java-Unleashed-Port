@@ -1,31 +1,32 @@
-package unleashed.android.launcher;
+package unleashed.launcher;
 
-import static unleashed.android.launcher.Ui.*;
+import static unleashed.launcher.Ui.*;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Local preview of the exact body copied or placed in the GitHub issue URL. */
-final class LauncherBugReport {
+/** REPORT BUG: a local preview of the exact body copied or placed in the GitHub issue URL. */
+public final class LauncherBugReport {
     private static final float FONT_SIZE = 16, LINE_HEIGHT = 20;
     private int linesPerPage = 9;
-    private final LauncherView view;
+    private final Launcher view;
     private BugReport report;
     private int from, page;
     private float wrapWidth;
     private List<String> lines;
 
-    LauncherBugReport(LauncherView view) {
+    LauncherBugReport(Launcher view) {
         this.view = view;
     }
 
-    void enter(int from) {
+    /** Opens the screen (from screen {@code from}, where BACK returns) with a freshly collected report. */
+    public void enter(int from) {
         this.from = from;
-        report = BugReport.collect(view.getContext());
+        report = view.platform.bugReport();
         page = 0;
         lines = null;
         view.ui.focus = 0;
-        view.screen = LauncherView.S_BUG_REPORT;
+        view.screen = Launcher.S_BUG_REPORT;
     }
 
     void back() {
@@ -66,8 +67,8 @@ final class LauncherBugReport {
     void draw() {
         // A View recreated while this screen was selected gets a fresh report, not a blank screen.
         if (report == null) {
-            report = BugReport.collect(view.getContext());
-            from = LauncherView.S_HOME;
+            report = view.platform.bugReport();
+            from = Launcher.S_HOME;
         }
         Ui ui = view.ui;
         view.background();
@@ -96,10 +97,10 @@ final class LauncherBugReport {
 
         float actionW = Math.min(240, (w - 90) / 2);
         if (view.button(ui.vw / 2 - actionW - 12, 426, actionW, 40, "COPY")) {
-            view.toast(view.actions.copyBugReport(report.body) ? "REPORT COPIED" : "COPY FAILED");
+            view.toast(view.platform.copyText(report.body) ? "REPORT COPIED" : "COPY FAILED");
         }
         if (view.button(ui.vw / 2 + 12, 426, actionW, 40, "OPEN GITHUB", report.url != null, false)) {
-            if (!view.actions.openBugReport(report.url)) view.toast("NO BROWSER: COPY THE REPORT INSTEAD");
+            if (!view.platform.openUrl(report.url)) view.toast("NO BROWSER: COPY THE REPORT INSTEAD");
         }
         if (view.softKeys(null, "BACK") == 2) back();
     }

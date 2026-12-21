@@ -19,7 +19,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import static unleashed.android.launcher.LauncherUpdates.State.*;
+import static unleashed.launcher.LauncherUpdates.State.*;
+
+import unleashed.launcher.Launcher;
+import unleashed.launcher.LauncherUpdates;
+import unleashed.launcher.ReleaseUpdate;
 
 /** All UI state mutations happen on the activity thread; all network, digest and APK parsing off it. */
 final class UpdateController {
@@ -39,7 +43,7 @@ final class UpdateController {
     UpdateController(Activity activity, LauncherView view) {
         this.activity = activity;
         this.view = view;
-        this.ui = view.updates;
+        this.ui = view.launcher.updates;
         worker.execute(this::removeStale);
     }
 
@@ -79,7 +83,7 @@ final class UpdateController {
                     if (ReleaseUpdate.newer(installed, release)) {
                         offered = release;
                         ui.set(AVAILABLE, release, "Update available.");
-                        if (quiet && resumed && view.screen != LauncherView.S_UPDATES) view.toast("UPDATE AVAILABLE");
+                        if (quiet && resumed && view.launcher.screen() != Launcher.S_UPDATES) view.toast("UPDATE AVAILABLE");
                     } else {
                         ui.set(IDLE, null, quiet ? "Check for the latest public release." : "You already have the latest version.");
                     }
@@ -92,7 +96,7 @@ final class UpdateController {
 
     void download() {
         if (destroyed || task != null || offered == null || ui.state != AVAILABLE || !resumed
-                || view.screen != LauncherView.S_UPDATES) return;
+                || view.launcher.screen() != Launcher.S_UPDATES) return;
         ReleaseUpdate.Release release = offered;
         automaticRequest = false;
         ReleaseUpdate.Task job = begin(DOWNLOADING, release, "Downloading and checking the update...");
@@ -131,7 +135,7 @@ final class UpdateController {
     }
 
     void install() {
-        if (destroyed || !resumed || view.screen != LauncherView.S_UPDATES || task != null
+        if (destroyed || !resumed || view.launcher.screen() != Launcher.S_UPDATES || task != null
                 || verified == null || offered == null || ui.state != READY) return;
         if (!allowedToInstall()) {
             requestInstallPermission();
@@ -150,7 +154,7 @@ final class UpdateController {
                 activity.runOnUiThread(() -> {
                     if (!accept(job)) return;
                     finishJob();
-                    if (!resumed || view.screen != LauncherView.S_UPDATES || !allowedToInstall()) {
+                    if (!resumed || view.launcher.screen() != Launcher.S_UPDATES || !allowedToInstall()) {
                         ui.set(READY, release, "Verified. Choose INSTALL to continue.");
                         return;
                     }

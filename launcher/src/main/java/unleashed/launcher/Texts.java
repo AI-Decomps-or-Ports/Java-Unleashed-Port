@@ -26,8 +26,20 @@ public final class Texts {
     public static final String AI_CREDITS_NOTE = "AI-assisted decompilation and port: Claude (Anthropic) wrote most "
             + "of the code; ChatGPT (OpenAI) helped with tools, reviews and docs. See AI INFO.";
 
+    /**
+     * Whether an optional sprite pack is loaded (docs/ADVANCE.md, "Optional sprite pack"). There is no
+     * pack loader yet, so this stays false; the loader will set it, and the credits then name the
+     * pack's authors.
+     */
+    public static volatile boolean spritePackLoaded = false;
+
     /** The credits rows, {heading, text}. {@code device}: "phone", "computer". */
     public static String[][] credits(String device) {
+        return credits(device, spritePackLoaded);
+    }
+
+    /** The credits rows; the sprite pack's row only when one is loaded. */
+    public static String[][] credits(String device, boolean spritePack) {
         List<String[]> r = new ArrayList<String[]>();
         r.add(new String[] {"ORIGINAL GAME",
                 "Sonic Unleashed (Java, 2009) by Gameloft. Sonic the Hedgehog and Sonic Unleashed (c) SEGA."});
@@ -37,16 +49,25 @@ public final class Texts {
         r.add(new String[] {"REFERENCES",
                 "Advance engine behaviour: the Sonic Advance 2 decompilation team (SAT-R/sa2) and the Sonic "
                         + "Physics Guide (Sonic Retro). No code copied."});
+        if (spritePack) {
+            r.add(new String[] {"SPRITE PACK",
+                    "Java Unleashed Sonic in S3A.I.R. by MC SONIC; sprites by Ichika Modding, extra sprites by "
+                            + "SuperPuckMan64. Your own copy, not part of this app."});
+        }
         r.add(new String[] {"FONT", "Silkscreen by Jason Kottke, SIL Open Font License 1.1."});
         r.add(new String[] {"YOUR DATA",
                 "The game's graphics, music and levels stay on this " + device + ". Not affiliated with Gameloft or SEGA."});
         return r.toArray(new String[0][]);
     }
 
-    /** "SONIC UNLEASHED 0.1 - COMMIT 1EDA588"; a missing commit shows as UNKNOWN. */
+    /**
+     * The version line: app name, version, an optional build kind and the git commit it was built from,
+     * e.g. "SONIC UNLEASHED 0.1 - COMMIT 1EDA588" or "SONIC UNLEASHED 0.3 - PC BUILD - COMMIT 1EDA588".
+     * A missing commit (built without git) shows as "UNKNOWN".
+     */
     public static String versionLine(String appName, String version, String kind, String commit) {
         String c = commit == null || commit.trim().isEmpty() ? "unknown" : commit.trim();
-        String f = kind == null || kind.isEmpty() ? "" : " - " + kind;
+        String f = kind == null || kind.isEmpty() ? "" : " - " + kind + " build";
         return (appName + " " + (version == null ? "?" : version) + f + " - commit " + c).toUpperCase(Locale.ROOT);
     }
 }

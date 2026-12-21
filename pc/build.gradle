@@ -4,6 +4,9 @@
 plugins { id 'application' }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 version = '0.3.0-pc.1'
+// The release order of PC builds (a positive integer, larger for every release): UPDATES compares it with the
+// number in the release's zip name, SonicUnleashed-PC-Windows-x64-<versionCode>.zip (docs/UPDATES.md).
+ext.pcVersionCode = 1
 
 repositories { mavenCentral() }
 dependencies {
@@ -43,14 +46,16 @@ try {
 def buildInfo = tasks.register('buildInfo') {
     def outDir = layout.buildDirectory.dir('generated/buildinfo')
     def v = project.version.toString()
+    def code = project.ext.pcVersionCode
     def c = gitCommit
     inputs.property('version', v)
+    inputs.property('versionCode', code)
     inputs.property('commit', c)
     outputs.dir(outDir)
     doLast {
         def f = outDir.get().file('unleashed/pc/build.properties').asFile
         f.parentFile.mkdirs()
-        f.text = "version=${v}\ncommit=${c}\n"
+        f.text = "version=${v}\nversionCode=${code}\ncommit=${c}\n"
     }
 }
 sourceSets.main.resources.srcDir(buildInfo)

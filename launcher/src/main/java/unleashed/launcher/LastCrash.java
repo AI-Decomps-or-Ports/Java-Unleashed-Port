@@ -1,4 +1,4 @@
-package unleashed.android;
+package unleashed.launcher;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -12,7 +12,7 @@ public final class LastCrash {
     private LastCrash() {}
 
     private static final String FILE_NAME = "last-crash.txt";
-    static final int MAX_BYTES = 1800;
+    public static final int MAX_BYTES = 1800;
     private static final int MAX_FRAMES = 12;
     private static final Pattern CLASS = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$.]{0,159}");
     private static final Pattern METHOD = Pattern.compile("(?:[A-Za-z_$][A-Za-z0-9_$]{0,95}|<init>|<clinit>)");
@@ -24,6 +24,7 @@ public final class LastCrash {
     private static boolean appClass(String name) {
         if (!CLASS.matcher(name).matches()) return false;
         if (name.startsWith("unleashed.android.") || name.startsWith("unleashed.port.")
+                || name.startsWith("unleashed.launcher.") || name.startsWith("unleashed.pc.")
                 || name.startsWith("unleashed.advance.") || name.startsWith("unleashed.editor.")
                 || name.startsWith("javax.microedition.")) return true;
         for (String base : GAME_CLASSES)
