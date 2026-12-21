@@ -3811,4 +3811,9 @@ final class Player extends Actor {
          }
       }
    }
+
+   /** PORT (stages125): the speed above which the player is "fast" for the 240x320 enemies (that build's e.i(): its top boost speed). */
+   static int stages125FastSpeed() {
+      return MAX_SPEED_BOOST;
+   }
 }

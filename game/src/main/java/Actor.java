@@ -1133,6 +1133,10 @@ public class Actor extends Entity {
          this.params[17] = levelParams[8];
          this.params[18] = levelParams[9];
          this.params[21] = 0;
+         // PORT (stages125): the 240x320 build's robot variants get their animations (none otherwise)
+         if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
+            stages125EnemyAnims(this.params, levelParams[1]);
+         }
          switch (levelParams[1]) {
             case 0:
                this.params[8] = 0;
@@ -5969,6 +5973,11 @@ public class Actor extends Entity {
     * remaining hits.
     */
    private void updatePatrollingEnemy() {
+      // PORT (stages125, docs/STAGES125.md): a 240x320 stage's robots and birds run port code made after that build's
+      if (unleashed.stages125.Stages125.playing(Game.levelIndex) && this.params[8] != 0) {
+         this.stages125UpdateEnemy();
+         return;
+      }
       boolean facingRight = (super.drawFlags & DRAW_FLIP_X) == 0;
       int startX = this.xFixed;
       this.tryPlayerSpinAttack();
@@ -7965,4 +7974,188 @@ public class Actor extends Entity {
           }
    }
 
+
+   // ---------------------------------------------------------------------------------------
+   // PORT (stages125, docs/STAGES125.md): the 240x320 build's patrolling robots and bird (record kind 4,
+   // runtime type 65542, variants 13 blue robot, 19 bird, 119 shielded robot) on a 240x320 stage. Port
+   // code: made after that build's behaviour (read in its classes and in the owner's UA2 port of it,
+   // docs/OBJECTS-V125.md there), in game units (its pixels x 4/5), on this game's actor framework
+   // (animations from the 240x320 sprite 7/4, the game's own hit reaction onActorInteraction). Only runs
+   // while such a stage is played; the 176x220 code is untouched otherwise.
+
+   /** The variants' animations in the 240x320 enemy sheet: walk, turn, wind-up, attack, defeated by a ball, exploding, defeated fast. */
+   private static int[] stages125VariantAnims(int variant) {
+      switch (variant) {
+         case 5: return new int[] {5, 6, 7, 8, 9, 10, 27};
+         case 13: return new int[] {13, 14, 15, 16, 17, 18, 28};
+         case 19: return new int[] {19, 20, 21, 22, 23, 24, 25};
+         case 105: return new int[] {105, 106, 107, 108, 109, 110, 111};
+         case 119: return new int[] {119, 120, 123, 124, 140, 141, 142};
+         default: return null;
+      }
+   }
+
+   /** initTypeParams (TYPE_ENEMY): params[8..15], [22..24] for a 240x320 variant. */
+   private static void stages125EnemyAnims(int[] params, int variant) {
+      int[] a = stages125VariantAnims(variant);
+      if (a == null) {
+         return;
+      }
+      for (int i = 0; i < 7; i++) {
+         params[8 + i] = a[i];
+      }
+      params[15] = a[4];
+      params[22] = params[23] = params[24] = a[4];
+   }
+
+   /** Walk 2 px a tick, charge 10 (the shielded robot 5), detection 100 px: the 240x320 build's pixels, in game pixels (x 4/5). */
+   private static final int S125_WALK = 410, S125_CHARGE = 2048, S125_CHARGE_SHIELD = 1024, S125_DETECT = 20480, S125_THROWN_UP = 1024;
+
+   private void stages125UpdateEnemy() {
+      int variant = this.params[8];
+      boolean right = (super.drawFlags & DRAW_FLIP_X) == 0;
+      this.tryPlayerSpinAttack();
+
+      // contact (the 240x320 rules): a ball or a fast player defeats it, any other touch hurts; the shielded
+      // robot: a ball defeats it, a fast player too unless it is charging
+      if (!this.isSpecialAttackOrEnemyComboHit() && movingActorsOverlap(this, player) && this.state != ENEMY_STATE_KNOCKED_OUT
+            && this.state != ENEMY_STATE_DYING && this.state != ENEMY_STATE_HIT) {
+         boolean ball = player.getAnim() == 6;
+         int fastSpeed = Player.stages125FastSpeed();
+         boolean fast = player.isFollowingPath() ? player.pathSpeedFixed >= fastSpeed : Math.abs(player.velX) > fastSpeed;
+         boolean defeats = variant == 119 ? ball || fast && this.state != ENEMY_STATE_CHARGE : ball || fast || isPlayerSpecialContactAnimation();
+         if (defeats) {
+            int playerVelY = player.velY;
+            this.onActorInteraction(player, HIT_CONTACT);
+            if (this.state == ENEMY_STATE_KNOCKED_OUT) {
+               if (!ball) {
+                  this.velY = S125_THROWN_UP; // thrown 5 of its pixels a tick up
+               } else if (variant == 19 && playerVelY < 0) {
+                  this.velY = S125_THROWN_UP; // the bird hit from below goes up
+               }
+            }
+         } else if (player.getAnim() != 180) {
+            player.onActorInteraction(this, HIT_CONTACT);
+         }
+      }
+
+      int[] box = this.params; // the patrol / detection rectangle (params[0..3], fixed)
+      switch (this.state) {
+         case ENEMY_STATE_INIT:
+            this.state = ENEMY_STATE_PATROL;
+            break;
+         case ENEMY_STATE_PATROL: {
+            this.setAnim(this.params[8], ANIM_KEEP_VEL_X | ANIM_KEEP_VEL_Y);
+            this.flags |= FLAG_ATTACK_TARGET;
+            this.velX = right ? S125_WALK : -S125_WALK;
+            int nx = this.xFixed + this.velX;
+            if (nx > this.params[5] && right || nx < this.params[4] && !right) {
+               this.setAnim(this.params[9], 0);
+               this.state = ENEMY_STATE_TURN;
+               break;
+            }
+            this.xFixed += this.velX;
+            // the attack: the player in the rectangle, the robot on screen, facing the player, the player within 100 px,
+            // not just hurt, the robot inside the rectangle
+            if (actorOverlapsRect(player, box) && this.xFixed > Game.updateRect[0] + 60 && this.xFixed < Game.updateRect[2] - 60
+                  && (player.xFixed - nx < 0 && !right || player.xFixed - nx > 0 && right) && Math.abs(player.xFixed - nx) <= S125_DETECT
+                  && player.params[17] <= 0 && this.xFixed < box[2] && this.xFixed > box[0]) {
+               this.setAnim(this.params[10], 0);
+               this.state = ENEMY_STATE_WINDUP;
+            }
+            break;
+         }
+         case ENEMY_STATE_TURN:
+            if (this.getClampedAFrame() < this.getAFrameCount() - 1) {
+               break;
+            }
+            this.velX = right ? -S125_WALK : S125_WALK;
+            this.setFacingFlipped(right);
+            if (variant == 19 && this.yFixed != this.params[7]) {
+               this.velX = this.params[6] - this.xFixed >> 4;
+               this.velY = this.params[7] - this.yFixed >> 4;
+               this.setAnim(this.params[8], ANIM_KEEP_VEL_X | ANIM_KEEP_VEL_Y);
+               this.state = ENEMY_STATE_RETURN_HOME;
+               break;
+            }
+            this.state = ENEMY_STATE_PATROL;
+            break;
+         case ENEMY_STATE_WINDUP:
+            if (this.getClampedAFrame() < this.getAFrameCount() - 1) {
+               break;
+            }
+            this.setAnim(this.params[11], ANIM_KEEP_VEL_X | ANIM_KEEP_VEL_Y);
+            this.state = ENEMY_STATE_CHARGE;
+            this.params[6] = this.xFixed;
+            if (variant == 19) {
+               // the swoop: to where the player is, an eighth of the way a tick
+               this.params[7] = this.yFixed;
+               this.params[19] = player.xFixed;
+               this.params[20] = player.yFixed;
+               this.velX = player.xFixed - this.xFixed >> 3;
+               this.velY = player.yFixed - this.yFixed >> 3;
+            }
+            break;
+         case ENEMY_STATE_CHARGE:
+            if (variant == 19) {
+               if (Math.abs(this.yFixed - this.params[20]) <= Math.abs(this.velY) || this.velX == 0 && this.velY == 0) {
+                  this.xFixed = this.params[19];
+                  this.yFixed = this.params[20];
+                  this.setAnim(this.params[10], 0);
+                  this.state = 128;
+                  break;
+               }
+               this.xFixed += this.velX;
+               this.yFixed += this.velY;
+               break;
+            }
+            // the charge, to the rectangle's edge; past the view's edge it gives up
+            if (this.xFixed < Game.updateRect[0] + 60 && !right || this.xFixed > Game.updateRect[2] - 60 && right) {
+               this.state = ENEMY_STATE_PATROL;
+               break;
+            }
+            int speed = variant == 119 ? S125_CHARGE_SHIELD : S125_CHARGE;
+            this.velX = right ? speed : -speed;
+            this.updateBoundingBox();
+            if (this.xFixed + this.bbox[2] >= box[2] && right || this.xFixed + this.bbox[0] <= box[0] && !right) {
+               this.velX = 0;
+               this.state = ENEMY_STATE_TURN;
+               break;
+            }
+            this.xFixed += this.velX;
+            break;
+         case ENEMY_STATE_KNOCKED_OUT:
+            this.xFixed += this.velX;
+            this.yFixed -= this.velY;
+            if (this.getClampedAFrame() == this.getAFrameCount() - 1) {
+               Game.scoredEnemyDefeatCount++;
+               this.setAnim(this.params[13], 0);
+               this.state = ENEMY_STATE_DYING;
+            }
+            break;
+         case ENEMY_STATE_DYING:
+            if (this.getClampedAFrame() == this.getAFrameCount() - 1) {
+               Game.removeActorPermanently(this);
+            }
+            break;
+         case ENEMY_STATE_RETURN_HOME:
+            if (Math.abs(this.yFixed - this.params[7]) <= Math.abs(this.velY)) {
+               this.xFixed = this.params[6];
+               this.yFixed = this.params[7];
+               this.state = ENEMY_STATE_PATROL;
+               break;
+            }
+            this.xFixed += this.velX;
+            this.yFixed += this.velY;
+            break;
+         case 128: // the bird at the swoop's end: once its animation has played, it turns
+            if (this.animationCompleted) {
+               this.setAnim(this.params[9], 0);
+               this.state = ENEMY_STATE_TURN;
+            }
+            break;
+         default:
+            break;
+      }
+   }
 }

@@ -66,8 +66,8 @@ public class LevelConvertTest {
     public void recordsConvertPerKind() {
         // launcher: position and launch speed
         assertArrayEquals(rec(1, 5, 800, 400, 1, 0, 19, -18, -27, 10, 10, 0), conv(1, 5, 1000, 500, 1, 0, 19, -20, -30, 10, 10, 0));
-        // robot (variant 13) -> the 176x220 patrolling enemy's variant 0; its box scaled
-        assertArrayEquals(rec(4, 7, 1600, 800, 1, 1, 0, -80, -32, 160, 32, 10, -1, 1, 1),
+        // robot (variant 13): kept; its box scaled
+        assertArrayEquals(rec(4, 7, 1600, 800, 1, 1, 13, -80, -32, 160, 32, 10, -1, 1, 1),
                 conv(4, 7, 2000, 1000, 1, 1, 13, -100, -40, 200, 40, 10, -1, 1, 1));
         // kind 4 variant 0 is the leaping enemy: 176x220 kind 38
         assertEquals(38, conv(4, 1, 100, 100, 1, 0, 0, -20, -20, 40, 40, 10, -1, 1, 1)[0]);

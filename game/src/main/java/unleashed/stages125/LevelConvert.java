@@ -235,11 +235,7 @@ public final class LevelConvert {
                 if (v == 0) {
                     r[0] = 38; // the 240x320 build's kind 4 variant 0 is the leaping enemy (176x220 kind 38)
                 } else if (isRobotVariant(v)) {
-                    // the 176x220 patrolling enemy only sets its animations for variant 0 (Egg Fighter)
-                    set(r, 1, 0);
-                    if (v != 13 && report != null) {
-                        report.change(src, "robot variant " + v + " played and drawn as the Egg Fighter (variant 13's look)");
-                    }
+                    // kept: the variant's animations and behaviour (Actor.stages125UpdateEnemy, port code)
                 } else {
                     if (report != null) {
                         report.skip(src, "enemy variant the 176x220 code has no animations for");

@@ -224,10 +224,10 @@ public final class Stages125 {
      * Sprite slots (pack "/7" entries) for which the game uses the 240x320 sprite itself while a 240x320
      * stage is played: the 176x220 sprite lacks what the stage needs (empty slots 18 and 23: scenery;
      * 7/1 anim 54: the jet pillar launcher; 7/12 anims 15-17, 26: the spiked-ball chain bridge; 7/28: the
-     * flame jets' timing and boxes). The game's actor code for these kinds is the same in both builds;
+     * flame jets' timing and boxes; 7/4: the 240x320 enemy sheet, every robot and the bird). The game's actor code for these kinds is the same in both builds;
      * the sprite is scaled to game pixels and drawn at its own pixels (Sprite.hdUseAsGameSprite).
      */
-    static final int[] OWN_SPRITES = {1, 12, 18, 23, 28};
+    static final int[] OWN_SPRITES = {1, 4, 12, 18, 23, 28};
     /** The 240x320 payloads handed out for OWN_SPRITES while the stage is played -> their slot. */
     private static final Map<byte[], Integer> served = new java.util.IdentityHashMap<byte[], Integer>();
     private static final Map<Integer, unleashed.hdart.Binding> ownBindings = new HashMap<Integer, unleashed.hdart.Binding>();

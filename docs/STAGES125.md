@@ -91,7 +91,7 @@ Every record kind in the stage, against the 176x220 code (`Game.instantiateLevel
 | 6 | 318 | rings (301), item boxes | position; the copy fields the 176x220 loader reads without a length check are added as 0 |
 | 1 | 59 | springs, boost rings, dash panels, a jet pillar (54) | position, launch speed; variant 74 left out (below) |
 | 12 | 123 | platforms | 110 chain-bridge pieces (anim 15, below); 13 others (anims 3 and 6, three of them moving), speed and travel x 4/5 |
-| 4 | 22 | robots, variants 13 (9), 19 (11), 119 (2) | all **played and drawn as the Egg Fighter** (variant 0): the 176x220 patrolling enemy sets its animations only for variant 0; box x 4/5 |
+| 4 | 22 | robots, variants 13 (9), 19 (11), 119 (2) | position, box x 4/5; port code (below) |
 | 28 | 18 | flame jets (touch hazards) | position |
 | 26 | 11 | checkpoints | position |
 | 10 | 8 | flower swings | position |
@@ -133,8 +133,28 @@ touch hazard), so the 176x220 code runs them with the 240x320 sprite.
 | 108 | 5 | (1397,1400) (7776,600) (8340,1300) (10160,1401) (10460,1140) | the toppling column (3D model rome.m3g + rome.png): no 176x220 code (step 5) | m3g model |
 | 1 p1 74 | 1 | (1956,1151) | inert and undrawn in the 240x320 build | 7/1 anim 74 |
 
+**Enemies (kind 4: robots 13, bird 19, shielded robot 119) — PORT CODE.** The 240x320 enemy sheet (7/4)
+is the game's own sprite (above), each variant gets its animations (walk, turn, wind-up, attack, defeated by
+a ball, exploding, defeated fast: 13 -> 13-18, 28; 19 -> 19-25; 119 -> 119, 120, 123, 124, 140-142), and
+their update is **new port-made code** (`Actor.stages125UpdateEnemy`, not the 176x220 game's), made after
+the 240x320 build's behaviour (read in its classes and in the owner's UA2 port of it, docs/OBJECTS-V125.md
+there), in game pixels (its pixels x 4/5):
+- walk 2 of its px a tick (410 in 8.8 game units), turn at the patrol range (the rectangle p2-p5, 60 of its
+  px in from each side), attack when the player is in the rectangle, in front, within 100 of its px, not
+  just hurt and the enemy on screen;
+- robots charge 10 of its px a tick (the shielded one 5) to the rectangle's edge, giving up at the view's
+  edge; the bird swoops to where the player was (an eighth of the way a tick), plays its wind-up there,
+  turns and flies home (a sixteenth of the way a tick);
+- contact: a ball (the player's spin) or a fast player (above that build's top boost speed) defeats it, any
+  other touch hurts; the shielded robot: a ball defeats it, a fast player too unless it is charging;
+- defeat (the game's own hit reaction): by a ball it stays (the bird hit from below goes up 5 of its px a
+  tick), the player bounces; fast: thrown with 6/5 of the player's speed and 5 of its px a tick up; the
+  explosion; at the defeat animation's end the enemy count (trick bonus) goes up and it explodes, then it
+  is removed. Hits to destroy: 1 (the records' p9).
+Checked against the walkthrough stills (bird among the urns, shielded robot): the same look and moves.
+Not checked: exact timings of the swoop against the video frame by frame.
+
 **Changed (work still needed):**
-- Robots: variant 19 is a flying bird in 240x320 and variant 119 a shielded robot; both walk as Egg Fighters.
 - The level tasks' dialog lines use the 176x220 text pack: Chip's opening line happens to be the same, the
   others may show other texts.
 
