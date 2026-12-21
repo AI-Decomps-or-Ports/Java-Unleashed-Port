@@ -27,7 +27,7 @@ test runner in this repository is a developer tool, not that release.
 | ✅ | Automated tests | Unit and launcher screenshot tests on every push; frame-hash regression runs (need your game file) locally |
 | ✅ | Real devices | Played on a Samsung phone and the Retroid Pocket Duo (see [Verified and works](#verified-and-works)) |
 | 🧪 | Advance gameplay | Experimental, off by default (see [Options](#options)) |
-| ⏳ | Releases | Android: coming soon on the [Releases page](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases) |
+| ✅ | Releases | Android: [0.2.4](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
 | 📋 | PC release | Planned: Windows, macOS, Linux |
 
 What's next: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -101,8 +101,8 @@ We can't tell you where to get the game and won't link to downloads. Please use 
 ## Install
 
 1. Download the APK from the
-   [Releases page](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases)
-   (**coming soon**: there is no release yet).
+   [latest release](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest)
+   (version 0.2.4).
 2. Open it on your device. Android may ask you to allow installing apps from your browser or file
    manager.
 3. Start **Sonic Unleashed**. The launcher asks for your game file: tap **CHOOSE FILE** and pick
