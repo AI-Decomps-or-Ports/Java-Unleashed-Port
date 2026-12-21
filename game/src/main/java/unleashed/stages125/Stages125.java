@@ -12,18 +12,20 @@ import unleashed.hdart.SpriteView;
 
 /**
  * PORT (stages125, docs/STAGES125.md): the 240x320 build's stages that the 176x220 game doesn't
- * have, played from the player's own 240x320 jar. First stage: Mazuri act 1 as level 8.
+ * have, played from the player's own 240x320 jar: Mazuri act 1 as level 8, Chun-Nan act 3 as level 9.
  *
- * <p>Off unless {@code unleashed.port.Extras.stages125} is on AND MOBILE JAVA art is on with the
- * player's 240x320 jar installed ({@link #available}); then, and only while such a stage is played
- * ({@link #current}), the game's hooks change anything. With it off every hook returns the game's
- * own value, so the game is the original.
+ * <p>Each is off unless its own option is on ({@code unleashed.port.Extras.stages125} for Mazuri,
+ * {@code unleashed.port.Extras.chunnan3} for Chun-Nan act 3) AND MOBILE JAVA art is on with the
+ * player's 240x320 jar installed ({@link #available(int)}); then, and only while such a stage is
+ * played ({@link #current}), the game's hooks change anything. With them off every hook returns the
+ * game's own value, so the game is the original.
  *
- * <p>How: level 8 has no pack in the 176x220 jar. While it is played, the game's pack reader
- * (GameLib.openPack / readPackEntry) gets "virtual" packs from here: the level pack "/20" converted
- * from the 240x320 jar's pack 20 ({@link LevelConvert}), and the tileset pack "/10" as the 240x320
- * Mazuri tileset (pack 10 of that jar). Its music is the 240x320 build's Mazuri day theme (sound
- * pack 3 entry 7, in place of the slot the stage's tileset value 2 selects). The ground is drawn
+ * <p>How: levels 8 and 9 have no pack in the 176x220 jar. While one is played, the game's pack reader
+ * (GameLib.openPack / readPackEntry) gets "virtual" packs from here: the level pack ("/20" for level 8,
+ * "/21" for level 9) converted from the 240x320 jar's level pack ({@link LevelConvert}), and the
+ * tileset pack its tileset value selects ("/10", "/8") as that 240x320 tileset. Mazuri's music is the
+ * 240x320 build's Mazuri day theme (sound pack 3 entry 7, in place of the slot its tileset value 2
+ * selects); Chun-Nan act 3 plays the game's own Chun-Nan day music (tileset 0's). The ground is drawn
  * from the 240x320 tileset at its own pixels ({@link #drawGround}); the painted background by
  * MapObjects as for the other stages. The game's save keeps the real level ({@link #savedLevel}); the
  * extra levels' best ranks have their own record store ({@link #saveRank}).
@@ -33,26 +35,33 @@ public final class Stages125 {
 
     /** Mazuri act 1: the game's level index while it is played. */
     public static final int MAZURI_1 = 8;
-    /** The 240x320 level pack of each extra level (index = level - 8). */
-    private static final int[] HD_LEVEL_PACK = {20};
-    /** The 240x320 tileset pack of each extra level: Mazuri (8 + 2). */
-    private static final int[] HD_TILESET_PACK = {10};
-    /** The 240x320 sound pack entry of each extra level's music: the Mazuri day theme (its build's music selection: tileset 2 -> 7). */
-    private static final int[] HD_MUSIC = {7};
+    /** Chun-Nan act 3: the game's level index while it is played. */
+    public static final int CHUNNAN_3 = 9;
+    /** The 240x320 level pack of each extra level (index = level - 8): Mazuri act 1, Chun-Nan act 3. */
+    private static final int[] HD_LEVEL_PACK = {20, 14};
+    /** The 240x320 tileset pack of each extra level: Mazuri (8 + 2), Chun-Nan (8 + 0). */
+    private static final int[] HD_TILESET_PACK = {10, 8};
+    /**
+     * The 240x320 sound pack entry of each extra level's music: the Mazuri day theme (its build's music
+     * selection: tileset 2 -> 7); -1: the game's own music for the tileset (Chun-Nan day, tileset 0).
+     */
+    private static final int[] HD_MUSIC = {7, -1};
     /**
      * The game's stageTypeFlags value of each extra level: tileset 2 (pack "/10", which is served
-     * from the 240x320 jar while the level is played; the music slot it selects too), day, no boss.
+     * from the 240x320 jar while the level is played; the music slot it selects too), day, no boss;
+     * tileset 0 (pack "/8", likewise), day, no boss.
      */
-    private static final int[] STAGE_FLAGS = {2};
+    private static final int[] STAGE_FLAGS = {2, 0};
     /** The game's sound slot the level's music is loaded into (Game.MUSIC_TILESET2: tileset value 2). */
     private static final int MUSIC_SLOT = 5;
 
     /** Desktop testing: print the player each update of a 240x320 stage (-Dunleashed.stages125.trace). */
     public static final boolean TRACE = Boolean.getBoolean("unleashed.stages125.trace");
 
-    /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim). */
-    public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim) {
-        System.out.println("s125trace t=" + levelMs + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim);
+    /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim, path, segment, path speed). */
+    public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim, int path, int segment, int pathSpeed) {
+        System.out.println("s125trace t=" + levelMs + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
+                + " path=" + path + "/" + segment + " ps=" + pathSpeed);
     }
 
     private static volatile int startRequest = -1;
@@ -63,9 +72,19 @@ public final class Stages125 {
 
     // ---------------------------------------------------------------- availability and entry
 
-    /** True when the 240x320 stages can be played: the option on, MOBILE JAVA art on and the 240x320 jar installed. */
+    /** True when a 240x320 stage can be played: Mazuri's option on, MOBILE JAVA art on and the 240x320 jar installed. */
     public static boolean available() {
-        return unleashed.port.Extras.stages125 && HdArt.active();
+        return available(MAZURI_1);
+    }
+
+    /** True when extra level {@code level} can be played: its own option on, MOBILE JAVA art on and the 240x320 jar installed. */
+    public static boolean available(int level) {
+        return isExtraLevel(level) && enabled(level) && HdArt.active();
+    }
+
+    /** The option of extra level {@code level}: Mazuri act 1 {@code Extras.stages125}, Chun-Nan act 3 {@code Extras.chunnan3}. */
+    private static boolean enabled(int level) {
+        return level == CHUNNAN_3 ? unleashed.port.Extras.chunnan3 : unleashed.port.Extras.stages125;
     }
 
     /** True for a level index that is one of these stages. */
@@ -86,6 +105,28 @@ public final class Stages125 {
     /** True while a 240x320 stage is played: the player's movement is scaled to game pixels (Actor.moveWithCollisionChecks). */
     public static boolean scalesPlayer() {
         return current >= 0;
+    }
+
+    /**
+     * Actor.moveWithCollisionChecks: a path latched during the scaled move gets its speed back in the
+     * 240x320 build's units (the latch computes it from the velocity, which is scaled during the move).
+     * Measured against the 240x320 jar on Chun-Nan act 3 (the jar keeps 6592 where the port had 5273);
+     * only there for now: Mazuri act 1 keeps the behaviour its tests and walkthrough timings were made
+     * with until it is checked against the jar the same way (docs/STAGES125.md).
+     */
+    public static boolean scalesPathLatch() {
+        return jarVerified();
+    }
+
+    /**
+     * True while a stage is played whose objects were checked against the 240x320 jar run headless
+     * with the same inputs (docs/STAGES125.md, "Checked against the jar"): Chun-Nan act 3. Its
+     * launchers use the 240x320 build's contact (Actor.stages125UpdateLauncher) and a latched path keeps
+     * the build's speed. Mazuri act 1 keeps the behaviour its tests and walkthrough timings were made
+     * with until it is checked the same way (then it belongs here too).
+     */
+    public static boolean jarVerified() {
+        return current == CHUNNAN_3;
     }
 
     /** A distance in the 240x320 build's pixels (8.8) in game pixels: x 4/5. */
@@ -113,8 +154,9 @@ public final class Stages125 {
             return -1;
         }
         startRequest = -1;
-        if (!isExtraLevel(level) || !available()) {
-            System.out.println("stages125: level " + level + " not available (needs the stages125 extra, MOBILE JAVA art and the 240x320 jar)");
+        if (!isExtraLevel(level) || !available(level)) {
+            System.out.println("stages125: level " + level + " not available (needs " + (level == CHUNNAN_3 ? "the chunnan3" : "the stages125")
+                    + " extra, MOBILE JAVA art and the 240x320 jar)");
             return -1;
         }
         return level;
@@ -126,7 +168,7 @@ public final class Stages125 {
      * save and to go back to.
      */
     public static boolean begin(int level, int levelIndex) {
-        if (!isExtraLevel(level) || !available()) {
+        if (!isExtraLevel(level) || !available(level)) {
             return false;
         }
         try {
@@ -179,16 +221,50 @@ public final class Stages125 {
     // ---------------------------------------------------------------- menus, story and records
 
     /**
-     * Each extra level's title, a text of the 176x220 jar's own text pack: 149 "LV 9 - Mazuri" (the
-     * 176x220 jar still has the 240x320 build's titles 149 and 150, unused by its code).
+     * Each extra level's title, a text of the 176x220 jar's own text pack: 149 "LV 9 - Mazuri", 143
+     * "LV 3 - Chun-Nan" (the 176x220 jar still has the 240x320 build's titles, unused by its code).
      */
-    private static final int[] TITLE_TEXT = {149};
-    /** Each extra level's story, a text of the 240x320 jar's text pack "EN" (181: Mazuri act 1's story). */
-    private static final int[] STORY_TEXT = {181};
-    /** Where the stage comes in story mode: after this level's results (Spagonia act 2)... */
+    private static final int[] TITLE_TEXT = {149, 143};
+    /** Each extra level's story, a text of the 240x320 jar's text pack "EN" (181: Mazuri act 1's, 175: Chun-Nan act 3's). */
+    private static final int[] STORY_TEXT = {181, 175};
+    /** Where Mazuri comes in story mode: after this level's results (Spagonia act 2)... */
     public static final int STORY_AFTER = 6;
     /** ...and before this one (the final boss), which is also the level the save keeps meanwhile. */
     public static final int STORY_BEFORE = 7;
+    /**
+     * Each extra level's place in the story, as the 240x320 build orders its stages: after this level's
+     * results (Mazuri: Spagonia act 2; Chun-Nan act 3: Chun-Nan act 2)...
+     */
+    private static final int[] AFTER = {STORY_AFTER, 1};
+    /** ...and before this one (the final boss; Apotos act 1), which is also the level the save keeps meanwhile. */
+    private static final int[] BEFORE = {STORY_BEFORE, 2};
+    /** Each extra level's zone (stage selection tab): Mazuri the added fourth (ZONE4), Chun-Nan act 3 Chun-Nan's (ZONE1). */
+    private static final int[] ZONE = {3, 0};
+
+    /** The level after whose results extra level {@code level} comes in story mode. */
+    public static int storyAfter(int level) {
+        return AFTER[level - MAZURI_1];
+    }
+
+    /** The level that comes after extra level {@code level} in story mode (and that the save keeps while it is played). */
+    public static int storyBefore(int level) {
+        return BEFORE[level - MAZURI_1];
+    }
+
+    /** The zone (stage selection tab) of extra level {@code level}. */
+    public static int zone(int level) {
+        return ZONE[level - MAZURI_1];
+    }
+
+    /** The extra level whose story place is after level {@code level}'s results, if it is available; else -1. */
+    public static int extraLevelAfter(int level) {
+        for (int i = 0; i < AFTER.length; i++) {
+            if (AFTER[i] == level && available(MAZURI_1 + i)) {
+                return MAZURI_1 + i;
+            }
+        }
+        return -1;
+    }
 
     /** Game.runStageIntroPhase: the extra level's title text id. */
     public static int titleTextId(int level) {
@@ -231,7 +307,9 @@ public final class Stages125 {
     /**
      * The extra levels' best ranks live in their own record store, never in the game's "sn" record
      * (its 203 bytes and its 8 ranks stay as they are), so a save made with the option on is the
-     * same save with it off. Record 1: a version byte (1), then each extra level's rank (one byte).
+     * same save with it off. Record 1: a version byte (1), then each extra level's rank (one byte, level
+     * 8 first); the record is only as long as the last rank written needs (a save with Mazuri's rank
+     * only keeps its 2 bytes), and a shorter record reads as no rank for the levels it doesn't reach.
      */
     static final String RECORDS = "x125";
 
@@ -255,13 +333,15 @@ public final class Stages125 {
                 javax.microedition.rms.RecordStore.deleteRecordStore(RECORDS);
                 return;
             }
-            byte[] r = new byte[1 + HD_LEVEL_PACK.length];
             byte[] old = readRecords();
-            if (old != null && old.length == r.length && old[0] == 1) {
-                System.arraycopy(old, 0, r, 0, r.length);
+            int at = 1 + level - MAZURI_1;
+            boolean keep = old != null && old.length > 1 && old[0] == 1;
+            byte[] r = new byte[Math.max(at + 1, keep ? old.length : 0)];
+            if (keep) {
+                System.arraycopy(old, 0, r, 0, old.length);
             }
             r[0] = 1;
-            r[1 + level - MAZURI_1] = (byte) rank;
+            r[at] = (byte) rank;
             javax.microedition.rms.RecordStore store = javax.microedition.rms.RecordStore.openRecordStore(RECORDS, true);
             try {
                 if (store.getNumRecords() > 0) {
@@ -295,9 +375,12 @@ public final class Stages125 {
         return playing(levelIndex) ? realLevel : levelIndex;
     }
 
-    /** The game's stageTypeFlags with the extra levels' entries added (a copy), or {@code flags} itself when it has them. */
+    /**
+     * The game's stageTypeFlags with the extra levels' entries added (a copy), or {@code flags} itself
+     * when it has them: Mazuri's always, Chun-Nan act 3's when it is available.
+     */
     public static int[] stageTypeFlags(int[] flags) {
-        int need = MAZURI_1 + STAGE_FLAGS.length;
+        int need = MAZURI_1 + (available(CHUNNAN_3) || current == CHUNNAN_3 ? 2 : 1);
         if (flags.length >= need) {
             return flags;
         }
@@ -351,18 +434,27 @@ public final class Stages125 {
 
     /**
      * Sprite slots (pack "/7" entries) for which the game uses the 240x320 sprite itself while a 240x320
-     * stage is played: the 176x220 sprite lacks what the stage needs (empty slots 18 and 23: scenery;
-     * 7/1 anim 54: the jet pillar launcher; 7/12 anims 15-17, 26: the spiked-ball chain bridge; 7/28: the
-     * flame jets' timing and boxes; 7/4: the 240x320 enemy sheet, every robot and the bird). The game's actor code for these kinds is the same in both builds;
-     * the sprite is scaled to game pixels and drawn at its own pixels (Sprite.hdUseAsGameSprite).
+     * stage is played, per extra level. Mazuri: the 176x220 sprite lacks what the stage needs (empty
+     * slots 18 and 23: scenery; 7/1 anim 54: the jet pillar launcher; 7/12 anims 15-17, 26: the
+     * spiked-ball chain bridge; 7/28: the flame jets' timing and boxes; 7/4: the 240x320 enemy sheet,
+     * every robot and the bird). Chun-Nan act 3: 7/1 (its launchers, as Mazuri's), 7/4 (the enemy
+     * sheet: the caterpillar robot and the leaping fish), 7/5 (scenery: 3 animations in the 176x220
+     * jar, 151 in the 240x320 one), 7/8 (the water's surface, splashes and weeds), 7/9 (pagoda
+     * lanterns, banners: empty in the 176x220 jar), 7/37 (the red drum launchers: no picture in the
+     * 176x220 sprite for anims 1 and 3). The game's actor code for these kinds is the same in both
+     * builds; the sprite is scaled to game pixels and drawn at its own pixels (Sprite.hdUseAsGameSprite).
      */
     static final int[] OWN_SPRITES = {1, 4, 12, 18, 23, 28};
+    private static final int[][] OWN_SPRITES_OF = {OWN_SPRITES, {1, 4, 5, 8, 9, 37}};
     /** The 240x320 payloads handed out for OWN_SPRITES while the stage is played -> their slot. */
     private static final Map<byte[], Integer> served = new java.util.IdentityHashMap<byte[], Integer>();
     private static final Map<Integer, unleashed.hdart.Binding> ownBindings = new HashMap<Integer, unleashed.hdart.Binding>();
 
     static boolean ownSprite(int slot) {
-        for (int s : OWN_SPRITES) {
+        if (current < 0) {
+            return false;
+        }
+        for (int s : OWN_SPRITES_OF[current - MAZURI_1]) {
             if (s == slot) {
                 return true;
             }
@@ -400,7 +492,7 @@ public final class Stages125 {
                 return data;
             }
         }
-        if (current < 0 || entry != MUSIC_SLOT || !"/3".equals(pack)) {
+        if (current < 0 || entry != MUSIC_SLOT || !"/3".equals(pack) || HD_MUSIC[current - MAZURI_1] < 0) {
             return data;
         }
         try {

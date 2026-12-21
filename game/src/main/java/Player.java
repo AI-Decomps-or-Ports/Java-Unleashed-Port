@@ -366,7 +366,7 @@ final class Player extends Actor {
    /** Ground deceleration while braking with ABILITY_BOOST. */
    private static int BRAKE_DECEL_BOOST = 588; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration above MAX_SPEED_BOOST. */
-   private static final int OVERSPEED_DECEL = 112;
+   private static int OVERSPEED_DECEL = 112; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration while walking or running with no key pressed. */
    private static int RUN_FRICTION = 294; // PORT (stages125): not final, see stages125Physics
    /** Path acceleration while pressing toward the facing direction. */
@@ -1174,7 +1174,9 @@ final class Player extends Actor {
                   }
                }
             } else if (this.velX > MAX_SPEED_BOOST) {
-               this.adjustFacingRelativeVelocityX(OVERSPEED_DECEL, false, true, this.maxMoveSpeedFixed);
+               if (stages125SpinDashGrace <= 0) { // PORT (stages125): 0 outside a stage checked against the 240x320 jar
+                  this.adjustFacingRelativeVelocityX(OVERSPEED_DECEL, false, true, this.maxMoveSpeedFixed);
+               }
             } else if (this.getAnim() != ANIM_SPIN && (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_RUN)) {
                this.adjustFacingRelativeVelocityX(RUN_FRICTION, false, true, this.maxMoveSpeedFixed);
             } else {
@@ -1292,7 +1294,9 @@ final class Player extends Actor {
                         }
                      }
                   } else if (this.pathSpeedFixed > MAX_SPEED_BOOST) {
-                     this.pathSpeedFixed -= OVERSPEED_DECEL;
+                     if (stages125SpinDashGrace <= 0) { // PORT (stages125): 0 outside a stage checked against the 240x320 jar
+                        this.pathSpeedFixed -= OVERSPEED_DECEL;
+                     }
                   } else if (this.stateArg == PATH_SLIDING_BACK) {
                      if (!this.requiresSlopeMotion()) {
                         this.pathSpeedFixed -= 224;
@@ -1459,6 +1463,9 @@ final class Player extends Actor {
     * sequence, the current state's controls, the top speed and the state's movement rules.
     */
    final void updateActor() {
+      if (stages125SpinDashGrace > 0) {
+         stages125SpinDashGrace--; // PORT (stages125): only ever set on a stage checked against the 240x320 jar
+      }
       this.handleActorCollisions();
       // Count down the hurt, timed-protection and forced-input timers, and remember this frame's motion
       if (super.params[P_HURT_COOLDOWN] > 0) {
@@ -2412,6 +2419,9 @@ final class Player extends Actor {
                      // PORT (enhancements): SPIN_DASH_SPEED unless the faster spin dash is on.
                      this.applyMeteredSpeedBoost(Enhancements.spinDashSpeed(SPIN_DASH_SPEED));
                      super.params[P_SPIN_DASH_PENDING] = 0;
+                     if (unleashed.stages125.Stages125.jarVerified()) {
+                        stages125SpinDashGrace = 22; // PORT (stages125): the 240x320 build's grace after a spin dash
+                     }
                   }
 
                   this.setAnim(ANIM_SPIN, ANIM_KEEP_MOTION);
@@ -3827,7 +3837,17 @@ final class Player extends Actor {
     * in game pixels. Gravity (512, 1024), air acceleration and drag and the slope gravities are the same
     * in both builds.
     */
+   /**
+    * PORT (stages125): the 240x320 build's spin dash grace (updates after a charged spin dash is let go,
+    * 22): meanwhile its path keeps its speed at vertices. Counted only on a stage checked against the jar.
+    */
+   static int stages125SpinDashGrace;
+
    static void stages125Physics(boolean on) {
+      // the 240x320 build slows an overspeed by 25 a tick, not 112 (measured against its jar on Chun-Nan
+      // act 3; Mazuri keeps 112 until it is checked the same way: Stages125.jarVerified)
+      OVERSPEED_DECEL = on && unleashed.stages125.Stages125.jarVerified() ? 25 : 112;
+      stages125SpinDashGrace = 0;
       JUMP_SPEED = (on ? 6400 : 5152);
       JUMP_SPEED_ALT_STAGE = (on ? 6400 : 5600);
       HANG_JUMP_SPEED = (on ? 7680 : 6720);

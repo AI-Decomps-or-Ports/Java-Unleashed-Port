@@ -166,10 +166,11 @@ public final class MapObjects implements AreaMap {
      * (p12), Chun-Nan night (p13), Apotos 1, 2 and boss (p15, p16, p17), Spagonia day (p18),
      * Spagonia night (p19), Spagonia boss (p18: v1.2.5's last boss stage p22 is drawn with the
      * Mazuri tileset, a desert town, so it isn't Spagonia's city). Level 8 (only with the stages125
-     * extra): Mazuri act 1, p20.
+     * extra): Mazuri act 1, p20; level 9 (only with the chunnan3 extra): Chun-Nan act 3, p14.
      */
     private static final int[] BG_LEVEL = {12, 13, 15, 16, 17, 18, 19, 18,
         20, // PORT (stages125): level 8 is Mazuri act 1 (only while it is played, docs/STAGES125.md)
+        14, // PORT (stages125): level 9 is Chun-Nan act 3 (only while it is played)
     };
 
     private static final Object LOCK = new Object();

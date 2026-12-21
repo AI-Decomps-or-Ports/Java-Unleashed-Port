@@ -293,6 +293,25 @@ public final class LevelConvert {
                 // scenery {orientation, anim, layer}: the generic sprite actor, as in the 240x320 build; the
                 // sprite (empty in 176x220) is the 240x320 one (Stages125.OWN_SPRITES)
                 return r;
+            case 5: // Chun-Nan scenery {orientation, anim, layer}: the generic sprite actor in both builds
+                if (p(r, 1) >= 140 && p(r, 1) <= 150) {
+                    // the 240x320 loader creates nothing for kind 5 anims 140-150 (read in its level loader)
+                    if (report != null) {
+                        report.skip(src, "makes nothing in the 240x320 build (scenery anims 140-150)");
+                    }
+                    return null;
+                }
+                return r;
+            case 8: // water surface, splashes, weeds {orientation, anim, layer}: the generic sprite actor in both builds
+            case 9: // lanterns, banners {orientation, anim, layer}: the proximity-animated actor (type 41) in both builds
+            case 11: // breakable {orientation, anim}: type 65538 in both builds
+                return r;
+            case 107:
+                // the 3D dragon pillar {w, h, -, mirror, layer}: a box the player runs through while the model
+                // turns; no 176x220 code: port code (Actor.stages125UpdatePillar, docs/STAGES125.md)
+                scale(r, 0, LENGTH);
+                scale(r, 1, LENGTH);
+                return r;
             case 108:
                 if (report != null) {
                     report.skip(src, "toppling 3D column (rome.m3g): no 176x220 code");
