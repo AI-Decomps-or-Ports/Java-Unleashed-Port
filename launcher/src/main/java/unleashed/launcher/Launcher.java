@@ -21,12 +21,17 @@ public final class Launcher {
     public static final int S_SETUP = 0, S_WORK = 1, S_HOME = 2, S_OPTIONS = 3, S_CONTROLS = 4, S_CREDITS = 5,
             S_EXTRAS = 6, S_SOUND_TEST = 7, S_DISCLOSURE = 8, S_UPDATES = 9, S_BUG_REPORT = 10;
     public static final int M_NONE = 0, M_FORGET = 1, M_ERROR = 2, M_FORGET_ART = 3;
+    /** Desktop: "quit?" before leaving; a question with two answers ({@link #confirm}). */
+    public static final int M_QUIT = 4, M_CONFIRM = 5;
+    private String confirmYes = "YES", confirmNo = "NO";
+    private Runnable confirmAction;
     /** Sound test: stop the test track and play nothing / back to the launcher's own music. */
     public static final int TRACK_SILENCE = -2, TRACK_LAUNCHER = -1;
 
     public final Ui ui = new Ui();
     final Platform platform;
-    final Prefs prefs;
+    /** The settings (for a platform's own screens). */
+    public final Prefs prefs;
 
     public int screen;
     private boolean disclosureFromCredits;
@@ -73,6 +78,20 @@ public final class Launcher {
         toastUntil = platform.uptimeMillis() + 2600;
     }
 
+    /**
+     * Asks a question with two answers ({@code yes} runs {@code action}, {@code no} closes); BACK closes.
+     * Used by the desktop's own screens.
+     */
+    public void confirm(String title, String text, String yes, String no, Runnable action) {
+        modal = M_CONFIRM;
+        modalTitle = title;
+        modalText = text;
+        confirmYes = yes;
+        confirmNo = no;
+        confirmAction = action;
+        ui.focus = 0;
+    }
+
     /** Shows a dialog with an OK button. */
     public void error(String title, String text) {
         modal = M_ERROR;
@@ -106,29 +125,48 @@ public final class Launcher {
     public void frame(Gfx g, float virtualWidth, float pointerScale) {
         ui.begin(g, virtualWidth, pointerScale);
         boolean back = ui.back;
+        footerRight = ui.vw - 24;
         if (modal != M_NONE) {
             ui.inert = true; // the screen behind a dialog doesn't take input
-            drawScreen();
+            drawAny();
             ui.inert = false;
             drawModal();
         } else {
-            drawScreen();
+            drawAny();
         }
         drawToast();
         ui.end();
         if (back) handleBack();
     }
 
+    /** The platform's own screen, or the shared one. */
+    private void drawAny() {
+        Screens own = platform.screens();
+        if (own == null || !own.draw(screen)) drawScreen();
+    }
+
+    /** Leaves: at once on a phone; a desktop asks first. */
+    public void requestQuit() {
+        if (platform.desktop()) {
+            modal = M_QUIT;
+            ui.focus = 0;
+        } else {
+            platform.quit();
+        }
+    }
+
     /** Back: closes a dialog, goes back a screen, or (on the first screen) leaves. */
     private void handleBack() {
+        Screens own = platform.screens();
         if (modal != M_NONE) modal = M_NONE;
+        else if (own != null && own.back(screen)) return;
         else if (screen == S_DISCLOSURE) leaveDisclosure();
         else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
         else if (screen == S_EXTRAS || screen == S_SOUND_TEST) extrasBack();
         else if (screen == S_BUG_REPORT) bugReport.back();
         else if (screen == S_UPDATES) updates.back();
         else if (screen == S_WORK) jobCancel = true;
-        else platform.quit();
+        else requestQuit();
     }
 
     private void drawScreen() {
@@ -151,7 +189,7 @@ public final class Launcher {
     // ---------------- the game's menu pieces ----------------
 
     /** Night sky: deep indigo to violet, a flickering bolt of light in the middle, drifting sparks. */
-    void background() {
+    public void background() {
         float W = ui.vw;
         long now = platform.uptimeMillis();
         int[] sky = {K_NIGHT, 0x0A0C5A, 0x1A1080, K_VIOLET, 0x3A1CA0, K_VIOLET2, 0x3A1CA0, K_VIOLET, 0x1A1080};
@@ -187,7 +225,7 @@ public final class Launcher {
     }
 
     /** An azure bar like the game's: navy outline, light top edge, darker lower band; ends cut at 45 degrees. */
-    void bar(float x, float y, float w, float h, float cutL, float cutR) {
+    public void bar(float x, float y, float w, float h, float cutL, float cutR) {
         ui.quad(x + cutL - 2, y - 2, x + w + 2, y - 2, x + w - cutR + 2, y + h + 2, x - 2, y + h + 2, rgb(K_NAVY));
         ui.quad(x + cutL, y, x + w, y, x + w - cutR, y + h, x, y + h, rgb(K_AZURE));
         float k = h * 0.62f; // lower band
@@ -196,7 +234,7 @@ public final class Launcher {
     }
 
     /** The header across the top: the game's name on the left, the screen's name on the right. */
-    void header(String name) {
+    public void header(String name) {
         float W = ui.vw;
         bar(-10, 10, W * 0.62f, 52, 0, 40);
         bar(W * 0.62f - 26, 10, W * 0.38f + 40, 34, 0, 0);
@@ -208,7 +246,8 @@ public final class Launcher {
     }
 
     /** The bottom bar with the phone's two soft keys; returns 1 if the left one was pressed, 2 the right. */
-    int softKeys(String left, String right) {
+    public int softKeys(String left, String right) {
+        if (platform.desktop()) return hints(left, right);
         float W = ui.vw;
         bar(-10, 494, W + 20, 36, 0, 0);
         int r = 0;
@@ -230,8 +269,70 @@ public final class Launcher {
         return r;
     }
 
+    // ---------------- the desktop's hint bar ----------------
+
+    /** Where the next {@link #footerButton} ends (from the right of the hint bar). */
+    private float footerRight;
+
+    /**
+     * The desktop's bottom bar instead of the soft keys: key hints on the left ([Enter] SELECT,
+     * [Esc] the right soft key's action, [Tab] the left one's; a controller's buttons when one is in
+     * use), FULLSCREEN on the right. Every hint can be clicked. Returns 1 for the left action
+     * (Tab, Y or a click), 2 for the right one (a click; Esc arrives as BACK).
+     */
+    public int hints(String left, String right) {
+        float W = ui.vw;
+        bar(-10, 500, W + 20, 34, 0, 0);
+        boolean pad = platform.padInUse();
+        int r = 0;
+        float x = 22;
+        keyHint(x, pad ? "A" : "ENTER", "SELECT", false);
+        x += hintWidth(pad ? "A" : "ENTER", "SELECT") + 26;
+        if (right != null) {
+            if (keyHint(x, pad ? "B" : "ESC", right, true)) r = 2;
+            x += hintWidth(pad ? "B" : "ESC", right) + 26;
+        }
+        if (left != null) {
+            if (keyHint(x, pad ? "Y" : "TAB", left, true) || ui.alt) {
+                ui.alt = false;
+                r = 1;
+            }
+        }
+        if (!pad) {
+            float w = hintWidth("F11", "FULLSCREEN");
+            if (keyHint(footerRight - w, "F11", "FULLSCREEN", true)) platform.toggleFullscreen();
+            footerRight -= w + 26;
+        }
+        return r;
+    }
+
+    private float hintWidth(String key, String label) {
+        return ui.textW(F_BOLD, 16, key, 1) + 16 + 10 + ui.textW(F_BOLD, 16, label, 1);
+    }
+
+    /** A key cap ([ESC]) and its action; true if clicked (when {@code clickable}). */
+    private boolean keyHint(float x, String key, String label, boolean clickable) {
+        float kw = ui.textW(F_BOLD, 16, key, 1) + 16, w = hintWidth(key, label);
+        int s = clickable ? ui.widget(x - 4, 502, w + 8, 30) : 0;
+        ui.rect(x - 2, 505, kw + 4, 24, rgb(K_NAVY));
+        ui.rect(x, 507, kw, 20, rgb(K_PALE));
+        ui.rect(x, 523, kw, 4, rgb(0x8FC8E8));
+        ui.text(F_BOLD, 16, x + 8, 509, rgb(K_INK), key, 1);
+        ui.outlined(F_BOLD, 16, x + kw + 10, 509, rgb((s & 1) != 0 ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+        return (s & 2) != 0;
+    }
+
+    /** A small button at the right end of the desktop's hint bar (right to left). */
+    public boolean footerButton(String label) {
+        float w = ui.textW(F_BOLD, 16, label, 1) + 32;
+        footerRight -= w;
+        boolean r = button(footerRight, 503, w, 28, label);
+        footerRight -= 16;
+        return r;
+    }
+
     /** A pale cyan panel between two azure strips, like the game's "DO YOU WANT SOUND?" box. */
-    void panel(float x, float y, float w, float h) {
+    public void panel(float x, float y, float w, float h) {
         ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
         ui.rect(x, y, w, h, rgb(K_PALE));
         bar(x, y, w, 18, 0, 0);
@@ -242,20 +343,20 @@ public final class Launcher {
         ui.rect(x + w * 0.82f + 12, y + h - 32, w * 0.18f - 12, 2, rgb(K_NAVY));
     }
 
-    void heading(float x, float y, String s) {
+    public void heading(float x, float y, String s) {
         ui.outlined(F_BOLD, 16, x, y, rgb(K_TEXT_Y), s, 0.5f, 2, 0x000000);
     }
 
-    void headingC(float cx, float y, String s) {
+    public void headingC(float cx, float y, String s) {
         heading(cx - ui.textW(F_BOLD, 16, s, 0.5f) / 2, y, s);
     }
 
-    boolean button(float x, float y, float w, float h, String label) {
+    public boolean button(float x, float y, float w, float h, String label) {
         return button(x, y, w, h, label, true, false);
     }
 
     /** A menu button like the game's; the selected one gets the game's thick navy-and-yellow frame. */
-    boolean button(float x, float y, float w, float h, String label, boolean enabled, boolean big) {
+    public boolean button(float x, float y, float w, float h, String label, boolean enabled, boolean big) {
         int s = enabled ? ui.widget(x, y, w, h) : 0;
         boolean sel = (s & 1) != 0;
         if (sel) {
@@ -274,13 +375,13 @@ public final class Launcher {
         return (s & 2) != 0;
     }
 
-    void menuArrows(float cx, float top, float bottom) {
+    public void menuArrows(float cx, float top, float bottom) {
         ui.quad(cx, top - 18, cx + 16, top - 2, cx + 16, top - 2, cx - 16, top - 2, rgb(K_AZURE));
         ui.quad(cx - 16, bottom + 2, cx + 16, bottom + 2, cx, bottom + 18, cx, bottom + 18, rgb(K_AZURE));
     }
 
     /** A settings row: an azure bar with the setting's name and its value; pressing changes it. */
-    boolean choice(float x, float y, float w, String label, String value) {
+    public boolean choice(float x, float y, float w, String label, String value) {
         int s = ui.widget(x, y, w, 40);
         boolean sel = (s & 1) != 0;
         if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));
@@ -295,7 +396,7 @@ public final class Launcher {
     }
 
     /** The ART and HUD rows: greyed out (value "NO JAR") without the 240x320 jar; pressing one then opens the picker. */
-    boolean artChoice(float x, float y, float w, String label, boolean enabled, boolean mobile) {
+    public boolean artChoice(float x, float y, float w, String label, boolean enabled, boolean mobile) {
         if (enabled) return choice(x, y, w, label, mobile ? "MOBILE" : "CLASSIC");
         int s = ui.widget(x, y, w, 40);
         boolean sel = (s & 1) != 0;
@@ -309,7 +410,7 @@ public final class Launcher {
         return (s & 2) != 0;
     }
 
-    float body(float x, float y, float w, String s) {
+    public float body(float x, float y, float w, String s) {
         return ui.textWrap(F_REG, 16, x, y, w, 22, rgb(K_INK), s, 0);
     }
 
@@ -370,7 +471,7 @@ public final class Launcher {
             disclosureFromCredits = false;
             screen = S_CREDITS;
         } else {
-            platform.quit();
+            requestQuit();
         }
     }
 
@@ -400,7 +501,13 @@ public final class Launcher {
         int sk = softKeys(can ? "INSTALL" : null, "EXIT");
         float iy = Math.min(cy + 80, y + 390 - 30 - 60);
         if (can && button(ui.vw / 2 - 130, iy, 260, 52, "INSTALL", true, true) || sk == 1) startInstall();
-        if (sk == 2) platform.quit();
+        if (sk == 2) requestQuit();
+        if (platform.desktop()) {
+            // the desktop's hint bar: the two shortcuts at its right end
+            if (footerButton("UPDATES")) updates.open();
+            if (footerButton("REPORT BUG")) bugReport.enter(S_SETUP);
+            return;
+        }
         if (button(ui.vw / 2 - 100, 486, 200, 40, "REPORT BUG")) bugReport.enter(S_SETUP);
         // Leave the center available for the independent REPORT BUG shortcut.
         if (updateShortcut(can ? "INSTALL" : null, "EXIT", ui.vw / 2 + 110)) updates.open();
@@ -534,7 +641,7 @@ public final class Launcher {
         }
         int sk = softKeys("SELECT", "EXIT");
         if (sk == 1) platform.play();
-        if (sk == 2) platform.quit();
+        if (sk == 2) requestQuit();
         if (pw > 300) {
             if ((link(60, linkY + 32, "FORGET MY GAME DATA") & 2) != 0) modal = M_FORGET;
             boolean hasHd = platform.hasHdJar();
@@ -545,58 +652,9 @@ public final class Launcher {
         }
     }
 
+    /** OPTIONS (the PC draws its own settings screen through {@link Platform#screens}). */
     void screenOptions() {
-        if (platform.touchScreen()) {
-            screenOptionsTouch();
-            return;
-        }
-        background();
-        header("OPTIONS");
-        // (rows 44 apart, sections 46, headings 26; one row less than Android's, which has two of touch controls)
-        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 88;
-        panel(x, y, w, 364);
-        float rx = x + 30, rw = w - 60, ry = y + 36;
-        String D = PrefKeys.DISPLAY;
-        heading(rx, ry, "DISPLAY");
-        ry += 26;
-        float dh = (rw - 20) / 2;
-        // the PC: always sharp pixels (no blur); WHOLE PIXELS (even, may leave borders) or FILL (nearest)
-        boolean full = prefs.getBoolean(D, PrefKeys.FULLSCREEN, false);
-        if (choice(rx, ry, dh, "SCREEN", full ? "FULLSCREEN" : "WINDOW")) {
-            prefs.putBoolean(D, PrefKeys.FULLSCREEN, !full);
-            platform.displayChanged();
-        }
-        boolean whole = prefs.getBoolean(D, PrefKeys.INTEGER_SCALE, true);
-        if (choice(rx + dh + 20, ry, dh, "PIXELS", whole ? "WHOLE" : "FILL")) {
-            prefs.putBoolean(D, PrefKeys.INTEGER_SCALE, !whole);
-        }
-        ry += 44;
-        boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
-        if (choice(rx, ry, dh, "WIDESCREEN", wide ? "ON" : "OFF")) {
-            prefs.putInt(D, PrefKeys.WIDTH, wide ? PrefKeys.DEFAULT_WIDTH : platform.widescreenWidth());
-        }
-        int fps = prefs.getInt(D, PrefKeys.FPS, 60);
-        if (choice(rx + dh + 20, ry, dh, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
-            prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
-        }
-        ry += 46;
-        heading(rx, ry, "CONTROLS");
-        ry += 26;
-        boolean pad = prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true);
-        if (choice(rx, ry, dh, "CONTROLLER", pad ? "ON" : "OFF")) prefs.putBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, !pad);
-        if (choice(rx + dh + 20, ry, dh, "KEYS", "SHOW")) screen = S_CONTROLS;
-        ry += 46;
-        float col = (rw - 40) / 3;
-        heading(rx, ry, "ENHANCEMENTS");
-        heading(rx + col + 20, ry, "ART");
-        heading(rx + 2 * (col + 20), ry, "LAUNCHER");
-        ry += 26;
-        enhancementArtMusic(rx, ry, col);
-        String gameplayLabel = gameplaySoftKey();
-        int sk = softKeys(gameplayLabel, "BACK");
-        if (sk == 1) toggleGameplay();
-        if (sk == 2) screen = S_HOME;
-        if (updateShortcut(gameplayLabel, "BACK", 0)) updates.open();
+        screenOptionsTouch();
     }
 
     /** OPTIONS' last row: FAST DASH, ART and HUD, launcher MUSIC (the same on every platform). */
@@ -891,6 +949,25 @@ public final class Launcher {
                 prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, PrefKeys.CLASSIC);
                 prefs.remove(PrefKeys.ART, PrefKeys.KEY_HUD);
                 toast("ART: JAVA CLASSIC");
+            }
+        } else if (modal == M_CONFIRM) {
+            headingC(ui.vw / 2, y + 44, modalTitle);
+            body(x + 40, y + 78, w - 80, modalText);
+            float bw = Math.max(150, Math.max(ui.textW(F_BOLD, 16, confirmNo, 1), ui.textW(F_BOLD, 16, confirmYes, 1)) + 40);
+            if (button(ui.vw / 2 - bw - 20, y + h - 92, bw, 48, confirmNo)) modal = M_NONE;
+            if (button(ui.vw / 2 + 20, y + h - 92, bw, 48, confirmYes)) {
+                modal = M_NONE;
+                Runnable a = confirmAction;
+                confirmAction = null;
+                if (a != null) a.run();
+            }
+        } else if (modal == M_QUIT) {
+            headingC(ui.vw / 2, y + 44, "QUIT SONIC UNLEASHED?");
+            body(x + 40, y + 78, w - 80, "Your saves and settings are kept.");
+            if (button(ui.vw / 2 - 170, y + h - 92, 150, 48, "NO")) modal = M_NONE;
+            if (button(ui.vw / 2 + 20, y + h - 92, 150, 48, "QUIT")) {
+                modal = M_NONE;
+                platform.quit();
             }
         } else {
             headingC(ui.vw / 2, y + 44, modalTitle);

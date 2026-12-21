@@ -26,6 +26,8 @@ public final class Ui {
 
     /** Navigation keys (the platform turns its keys and buttons into these). */
     public static final int NAV_UP = 0, NAV_DOWN = 1, NAV_LEFT = 2, NAV_RIGHT = 3, NAV_OK = 4, NAV_BACK = 5;
+    /** The screen's second action (a phone's left soft key): Tab or a controller's Y on the PC. */
+    public static final int NAV_ALT = 6;
     /** Pointer actions. */
     public static final int P_DOWN = 0, P_UP = 1, P_MOVE = 2, P_CANCEL = 3;
 
@@ -48,6 +50,7 @@ public final class Ui {
     public int focus = -1;   // index into this frame's list
     boolean activate;        // OK pressed: press the focused widget
     public boolean back;     // BACK pressed this frame
+    public boolean alt;      // the second action (NAV_ALT) pressed this frame
     boolean usingPad;        // last input came from keys (show the focus ring)
     boolean inert;           // widgets are drawn but don't react (the screen behind a dialog)
     private int pendingMove = -1;
@@ -77,6 +80,7 @@ public final class Ui {
         tapPending = false;
         activate = false;
         back = false;
+        alt = false;
     }
 
     // ---- input from the platform ----
@@ -143,6 +147,9 @@ public final class Ui {
                 return true;
             case NAV_BACK:
                 back = true;
+                return true;
+            case NAV_ALT:
+                alt = true;
                 return true;
             default:
                 return false;

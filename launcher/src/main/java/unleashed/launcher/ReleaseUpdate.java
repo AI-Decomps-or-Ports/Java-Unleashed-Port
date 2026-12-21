@@ -69,15 +69,42 @@ public final class ReleaseUpdate {
 
     /** The latest release's asset of the given kind. */
     public static Release latest(Task task, Asset kind) throws IOException {
+        return parse(latestJson(task), kind);
+    }
+
+    /** The latest release's metadata, as text (bounded, strict UTF-8). Parse it with {@link #parse} or {@link #news}. */
+    public static String latestJson(Task task) throws IOException {
         HttpsURLConnection c = connect(new URL(API), false, task);
         try (InputStream in = c.getInputStream()) {
             byte[] bytes = readBounded(in, MAX_JSON, task);
-            String json = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+            return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
-            return parse(json, kind);
         } finally {
             c.disconnect();
         }
+    }
+
+    /** A release's tag and changelog, for a news panel (plain text, cleaned like the update notes). */
+    public static final class News {
+        public final String tag, notes;
+
+        News(String tag, String notes) {
+            this.tag = tag;
+            this.notes = notes;
+        }
+    }
+
+    /** The news of a stable public release (any assets); fails like {@link #parse} on anything malformed. */
+    public static News news(String json) throws IOException {
+        if (json.length() > MAX_JSON) throw new Problem("The release information is too large.");
+        Map<?, ?> root = object(new Json(json).read());
+        if (!Boolean.FALSE.equals(root.get("draft")) || !Boolean.FALSE.equals(root.get("prerelease")))
+            throw new Problem("No stable public release is available.");
+        String tag = string(root.get("tag_name"));
+        if (!TAG.matcher(tag).matches()) throw new Problem("The release version tag is unsupported.");
+        String notes = cleanNotes(string(root.get("body")));
+        if (notes.trim().isEmpty()) throw new Problem("The release has no changelog.");
+        return new News(tag, notes);
     }
 
     /**
@@ -119,7 +146,7 @@ public final class ReleaseUpdate {
     }
 
     /** Select the platform's one asset unambiguously; its filename carries the real version code. */
-    static Release parse(String json, Asset kind) throws IOException {
+    public static Release parse(String json, Asset kind) throws IOException {
         if (json.length() > MAX_JSON) throw new Problem("The release information is too large.");
         Map<?, ?> root = object(new Json(json).read());
         if (!Boolean.FALSE.equals(root.get("draft")) || !Boolean.FALSE.equals(root.get("prerelease")))

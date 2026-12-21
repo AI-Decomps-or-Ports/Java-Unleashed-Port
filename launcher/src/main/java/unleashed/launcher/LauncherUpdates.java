@@ -32,7 +32,7 @@ public final class LauncherUpdates {
     /** AUTO CHECK AT START (on by default). */
     public boolean automatic() { return view.prefs.getBoolean(PrefKeys.LAUNCHER, AUTO_KEY, true); }
 
-    void open() {
+    public void open() {
         returnScreen = view.screen;
         view.screen = Launcher.S_UPDATES;
         view.ui.focus = -1;

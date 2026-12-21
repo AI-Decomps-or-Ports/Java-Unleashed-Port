@@ -98,4 +98,27 @@ public interface Platform {
 
     /** True if an update is downloaded and installed in the app (Android); false: its release page is opened (PC). */
     boolean updatesInstallInApp();
+
+    // ---- the desktop style (the PC); a phone never takes these paths ----
+
+    /**
+     * True for a desktop computer: a hint bar with keys ([Esc] BACK, [Tab] ...) instead of the phone's
+     * soft-key bar, and leaving asks first.
+     */
+    default boolean desktop() {
+        return false;
+    }
+
+    /** Desktop: the last input came from a controller (hints show its buttons). */
+    default boolean padInUse() {
+        return false;
+    }
+
+    /** Desktop: the hint bar's FULLSCREEN was chosen. */
+    default void toggleFullscreen() {}
+
+    /** Screens the platform draws itself (or draws its own way), or null. */
+    default Screens screens() {
+        return null;
+    }
 }

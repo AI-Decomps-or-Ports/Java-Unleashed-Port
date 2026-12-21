@@ -40,6 +40,8 @@ public class LauncherTest {
         @Override public boolean openUrl(String url) { calls.add("open " + url); return true; }
         @Override public void checkForUpdates() { calls.add("check"); }
         @Override public boolean updatesInstallInApp() { return false; }
+        boolean desktop;
+        @Override public boolean desktop() { return desktop; }
     }
 
     private static void frames(Launcher l, int n) {
@@ -137,6 +139,44 @@ public class LauncherTest {
         assertTrue("on by default, as on Android", l.updates.automatic());
         nav(l, Ui.NAV_BACK);
         assertEquals(Launcher.S_SETUP, l.screen());
+    }
+
+    @Test
+    public void onADesktopLeavingAsksFirstAndTabIsTheSecondAction() {
+        FakePlatform p = new FakePlatform();
+        p.desktop = true;
+        MemPrefs prefs = new MemPrefs();
+        prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, true);
+        Launcher l = new Launcher(p, prefs);
+        frames(l, 1);
+        nav(l, Ui.NAV_BACK); // Esc on the first screen
+        assertFalse(p.calls.contains("quit"));
+        assertEquals(Launcher.M_QUIT, l.modal);
+        nav(l, Ui.NAV_BACK); // Esc again closes the question
+        assertEquals(Launcher.M_NONE, l.modal);
+        l.screen = Launcher.S_CREDITS;
+        frames(l, 1);
+        nav(l, Ui.NAV_ALT); // [Tab] AI INFO
+        assertEquals(Launcher.S_DISCLOSURE, l.screen());
+        final boolean[] ran = {false};
+        l.confirm("SURE?", "Text", "YES", "NO", () -> ran[0] = true);
+        frames(l, 1);
+        nav(l, Ui.NAV_DOWN);
+        nav(l, Ui.NAV_RIGHT); // from NO to YES
+        nav(l, Ui.NAV_OK);
+        assertTrue(ran[0]);
+    }
+
+    @Test
+    public void aPhoneNeverTakesTheDesktopPath() {
+        FakePlatform p = new FakePlatform(); // desktop() false
+        MemPrefs prefs = new MemPrefs();
+        prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, true);
+        Launcher l = new Launcher(p, prefs);
+        frames(l, 1);
+        nav(l, Ui.NAV_BACK);
+        assertTrue(p.calls.contains("quit"));
+        assertEquals(Launcher.M_NONE, l.modal);
     }
 
     @Test

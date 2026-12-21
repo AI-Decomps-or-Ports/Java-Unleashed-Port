@@ -54,6 +54,12 @@ final class ReleaseUpdateChecks {
             fail(() -> ReleaseUpdate.parse(release(pcAsset(bad)), ReleaseUpdate.PC_WINDOWS));
         }
         fail(() -> ReleaseUpdate.parse(release(pcAsset(zip)).replace(SHA, "sha256:bad"), ReleaseUpdate.PC_WINDOWS));
+        // the news panel reads the notes of any stable release, with or without a Windows zip
+        ReleaseUpdate.News n = ReleaseUpdate.news(release(asset()));
+        require(n.tag.equals("v0.42") && n.notes.equals("Fixed a test case.\nSecond entry."));
+        fail(() -> ReleaseUpdate.news(release("").replace("\"draft\":false", "\"draft\":true")));
+        fail(() -> ReleaseUpdate.news(release("").replace("Fixed a test case.\\nSecond entry.", " ")));
+        require(ReleaseUpdate.news(release("").replace("Fixed a test case.", "a\\u0007b")).notes.startsWith("ab"));
     }
 
     interface Action { void run() throws Exception; }
