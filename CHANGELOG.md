@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5
+
+- **Widescreen boss fights:** the arena's edges now show as walls. Before, the wider picture showed
+  open ground past them (in the Apotos boss up to the lion pillar, in the final boss along the road),
+  but Sonic stopped at an invisible wall there. The walls are built from the level's own tiles (its
+  ground, with the lion pillar or the tower on it); only widescreen draws them, and the fights
+  themselves are unchanged.
+
 ## 0.2.4
 
 - **REPORT BUG** (main menu and setup screen): shows a report of the app version, device and

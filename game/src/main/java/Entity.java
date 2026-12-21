@@ -945,6 +945,33 @@ class Entity implements Runnable {
    }
 
    /**
+    * PORT (widescreen, Game.drawArenaWalls): draws tile ({@code col}, {@code row}) of {@code layer}
+    * at screen position ({@code x}, {@code y}), straight to {@code g} (the layer buffer is
+    * untouched).
+    */
+   static boolean hasTile(int layer, int col, int row) {
+      int cols = layerInfo[layer][LAYER_COLS];
+      if (!tilemapReady || col < 0 || row < 0 || col >= cols || row >= layerInfo[layer][LAYER_ROWS]) {
+         return false;
+      }
+      return (layerData[layer][0][col + row * cols] & 0xFF) != 255;
+   }
+
+   /** PORT (widescreen, Game.drawArenaWalls): see drawTileAt. */
+   static void drawTileAt(Graphics g, int layer, int col, int row, int x, int y) {
+      if (!tilemapReady) {
+         return;
+      }
+      boolean buffered = hasLayerFlag(layer, LAYER_BUFFERED);
+      setLayerFlag(layer, LAYER_BUFFERED, false);
+      try {
+         drawLayerTiles(g, layer, col, row, 0, 0, x, y);
+      } finally {
+         setLayerFlag(layer, LAYER_BUFFERED, buffered);
+      }
+   }
+
+   /**
     * PORT (art): MOBILE JAVA. Layers 0 and 1 share one opaque buffer, so layer 1's tiles can't be
     * put over a picture that scrolls at its own speed through it. Layer 0: draws v1.2.5's painted
     * background (unleashed.hdart.MapObjects.drawBackground). Layer 1 after it: draws its tiles

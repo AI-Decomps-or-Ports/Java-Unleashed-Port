@@ -49,7 +49,7 @@ test runner in this repository is a developer tool, not that release.
 | ✅ | Game code | The decomp's verified code, changed only where a port must (every change listed in [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md)) |
 | ✅ | Desktop test runner | Runs the game with no phone, headless and with scripted keys, so its frames can be compared with the original's in the FreeJ2ME emulator |
 | ✅ | Automated tests | Unit and launcher screenshot tests on every push; frame-hash regression runs (need your game file) locally |
-| ✅ | Real devices | Played on a Samsung phone and the Retroid Pocket Duo (see [Verified and works](#verified-and-works)) |
+| ✅ | Real devices | Played on a Samsung phone, the Retroid Pocket Duo and a vivo V25 (see [Verified and works](#verified-and-works)) |
 | 🧪 | Advance gameplay | Experimental, off by default (see [Options](#options)) |
 | ✅ | Releases | Android: [0.2.4](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
 | 📋 | PC release | Planned: Windows, macOS, Linux |
@@ -58,14 +58,15 @@ What's next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Verified and works
 
-Played by the project owner on real hardware, version 0.2.3:
+Played on real hardware:
 
-| Device | Result |
-| --- | --- |
-| Samsung Android phone | Works |
-| Retroid Pocket Duo | Works |
+| Device | Played by | Version | Result |
+| --- | --- | --- | --- |
+| Samsung Android phone | the project owner | 0.2.3 | Works |
+| Retroid Pocket Duo | the project owner | 0.2.3 | Works |
+| vivo V25 | a player | 0.2.4 | Works, widescreen; reported the boss arenas' invisible walls in widescreen, fixed in 0.2.5 |
 
-Checked in those runs: the game starts from your own game file and plays; the touch controls
+Checked in the owner's runs: the game starts from your own game file and plays; the touch controls
 (numbered buttons, the Werehog's 1 and 3, OK by the thumb); MOBILE JAVA art; the MOBILE HUD in
 Advance gameplay. Other phones, Android versions and settings have not been
 checked one by one yet; if something doesn't work on yours, please report it.
