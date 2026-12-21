@@ -259,6 +259,91 @@ script holds right and takes a lower route to the tower before the fourth loop (
 walkthrough's item monitor, bubble shield, corkscrews and toppling columns are on its upper route); from
 the fourth loop to the goal both take about 20 s. The script collects far fewer rings (24 against 124).
 
+## Checked against the 240x320 jar
+
+Besides the walkthrough, the stage is now compared with the 240x320 game itself: the player's own jar, run
+headless on this port's shim with the same fixed clock (62 ms updates) and fed the same keys, update by
+update. The harness (time from the shim's clock, the jar's own classes read by reflection for positions,
+speeds and states, small stand-ins for the jar's 3D and softkey classes) is private and loads the jar at run
+time; nothing of the jar or the harness is in the repository. Scale used throughout: the 240x320 world is
+this game's x 5/4 (20 px tiles against 16), so a 240x320 position or distance is this game's x 4/5, and the
+player's speeds stay in 240x320 units (its movement is scaled by 4/5, "Pace" above). Numbers below are in
+240x320 pixels and its 8.8 speed units, per update.
+
+| Measured (same keys, from standing at the start) | 240x320 jar | Port | |
+| --- | --- | --- | --- |
+| Standing jump (2 held), peak | 91 px, 17 updates | 91 px, 17 updates | same |
+| Running jump | the same arc to the pixel | same | same |
+| Acceleration on the ground | +384 a update from 1216 | +384, but the 2nd update +139 | open (5 px behind after it) |
+| Top running speed | 6656 | 6656 | same |
+| Boost | 7680, held 30 updates after the boost | was 6656 at once; now 7680 and 30 updates | fixed |
+| Fall speed | no cap | was capped at 4608 | fixed |
+| Landing after a running jump | lands 1 update earlier than the port did | | fixed with the cap |
+| Roll on flat ground, slowing | about 307 a update | 448 a update | open |
+| First loop (with boost) | | its points rounded to whole pixels: up to 12 px off at the top | improved (exact 4/5 points and lengths, slope part of the leftover scaled); still up to 12 px off at the top: open |
+| Spring (launch, gravity) | -6400, then +512 a update | same | same |
+| Spring under a rail | catches the rail while still rising | lands on it on the way down | open |
+| Chain bridge piece | crumbles 10 updates after landing, stays empty until off screen | same 10; came back at once | fixed |
+| Jet slab | stays 20 updates, then drops (15 frames) | same | same |
+| Flower swing | angle step 1661, 17 frames, a swing of 32 updates | step 2275, 12 frames: 24 updates | fixed |
+| Robot (13) | walk 2 px, wind-up 6 updates, charge 10 px a update, stop at its range's end, turn | same (wind-up was 10 updates) | fixed (frame times) |
+| Shielded robot (119) | the same with a 5 px charge | same | fixed (frame times) |
+| Bird (19) | patrol 2 px, wind-up, swoop to the player's place (an 1/8 of the way a update), hover, back | same, path identical to the pixel | fixed (frame times) |
+| Death to respawn | 15 updates | 11 updates | open |
+| Camera while boosting | Sonic left of centre | Sonic further right | open |
+| Standing height | y 1020 | y 1018.8 (a game pixel higher) | open |
+
+Not compared yet: an enemy hit by Sonic (bounce, defeat, explosion, score), the moving slabs, the dash
+panels, rails and the jet pillar, rings collected on a route, and the route between the third and fourth
+loops (its upper path). The full-route replay with the same keys parts ways in the first loop (12 px is
+enough to meet the next objects differently), so route landmarks are still timed against the walkthrough.
+Enemy and gadget timings were taken with Sonic dropped next to them (the two builds set him down a few
+updates apart, so their clocks differ by 2 updates; their own moves are the same).
+
+### Enemies and gadgets: what the jar does (plain-language notes)
+
+These notes are what the port's code follows. They come from watching the 240x320 jar run, update by update,
+and from reading the parts of its classes that decide each case; written in our own words, no code copied.
+
+- **Robot (kind 4, variant 13).** Patrols its range (the record's rectangle) at 2 px a update and turns at
+  the ends (turn animation). When Sonic is in the rectangle, in front of it, within 100 px and not just hurt,
+  it winds up (animation 15: 6 frames of one update) and then charges at 10 px a update to the range's end,
+  stops (its charge pose stays to the animation's end), turns and patrols again. Touching it hurts Sonic
+  (with no rings he dies). A rolling Sonic (or one faster than the top boost speed) destroys it.
+- **Shielded robot (variant 119).** The same, with a wind-up of animation 123 (6 frames) and a 5 px charge;
+  while charging a fast Sonic does not get through its shield; a rolling one does.
+- **Bird (variant 19).** Flies its range at 2 px a update. When Sonic is below and ahead it stops (animation
+  21, about 8 updates), then swoops towards where Sonic was, covering an eighth of the remaining way each
+  update (animation 22), hangs there (animation 21) and flies back the same way at a sixteenth.
+- **Chain bridge pieces (kind 12, animations 15 and 21).** Stood on: 10 updates of crumbling (animations 16,
+  17), then the piece lets go, shows its empty animation 26 and stays empty until it is out of the area
+  around the view; then it is back.
+- **Jet slabs (kind 12, animation 3).** Stood on: animation 4, which stays still for 20 updates and then
+  drops away in 15 frames (its collision box goes with the 8th); the slab does not come back while near.
+- **Moving slabs (kind 12, animation 6).** Asleep until Sonic enters their trigger region (kind 102); then
+  they wait 16 updates, move their travel at their speed, wait 16, and come back.
+- **Flower swings (kind 10).** Swing all the time, an angle step of 1661 a update between -13288 and +13288
+  (8 of Sonic's 17 swing frames each side): 32 updates a swing. Sonic grabs the chain when he touches it;
+  letting go near the ends throws him off.
+- **Springs (kind 1).** Launch at their speed (-6400 for the usual red ones), then normal gravity.
+
+## Speed effect (after-images)
+
+The 240x320 build trails Sonic with after-images while he is fast (found in its player drawing; Mazuri only,
+like everything here):
+- **When**: for 30 updates after each update with the boost on (and after a homing attack starts); the count
+  goes down once an update (not on the hurt blink's odd updates). While it runs the top speed also stays the
+  boost's (7680).
+- **What**: Sonic's own sprite, in the animation and frame he had, at his positions of the two previous
+  updates and half-way between each and the next: four copies, the oldest faintest. Each copy's pixels get
+  one alpha (the build sets its palette's alpha): 51, 81, 112 and 142 out of 255 from the oldest (51 + k x
+  153 / 5). No blur, no smoothing; whole pixels.
+- **Order**: the after-images, then Sonic, then the boost aura over him at alpha 179 (the port drew the aura
+  behind him; on Mazuri it is now drawn as the build does).
+- **Where in the port**: `Player.stages125EndOfUpdate` (the count and the history), `stages125DrawAfterImages`;
+  `Graphics.setPortAlpha` (shim) draws an image with that one alpha. It could be offered on the other stages
+  as an option easily (the code does not depend on the stage); not done.
+
 ## Not done
 
 - Time Attack (no emerald, no time records for it), the toppling columns (step 5).

@@ -213,7 +213,7 @@ class Entity implements Runnable {
    /** Returns how long the current animation frame lasts, in milliseconds (0 with no animation). */
    final int getAFrameDurationMs() {
       if (this.anim >= 0) {
-          return this.sprite.getAFrameTime(this.anim, this.aframe) * frameTimeUnitMs;
+          return this.sprite.getAFrameDurationMs(this.anim, this.aframe, frameTimeUnitMs); // PORT (stages125): 240x320 sprites in 62 ms units
       } else {
           return 0;
       }

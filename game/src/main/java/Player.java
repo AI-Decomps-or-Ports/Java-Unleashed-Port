@@ -933,6 +933,10 @@ final class Player extends Actor {
          this.params[P_JUMP_KEYS] = jumpUp ? KEYS_UP : (jumpLeft ? KEY_NUM1 : KEY_NUM3);
          int swingFrameCount = Actor.player.sprite.getAFrameCount(ANIM_SWING);
          int swingFrame = this.attachedActor.params[6] / 2275;
+         if (stages125On) { // PORT (stages125): the 240x320 build's swing (see Actor.updateSwingingActor)
+            swingFrameCount = unleashed.stages125.Stages125.SWING_FRAMES;
+            swingFrame = this.attachedActor.params[6] / unleashed.stages125.Stages125.SWING_STEP;
+         }
          int lastSwingFrame = swingFrameCount / 2 - 1;
          if (Math.abs(swingFrame) >= lastSwingFrame) {
             this.drawFlags &= ~DRAW_FLIP_X;

@@ -690,6 +690,18 @@ public final class Sprite {
       return this.aframeTime[this.animFirstAFrame[anim] + aframe] & 0xFF;
    }
 
+   /**
+    * PORT (stages125): a frame's duration in ms: its time x {@code unitMs}; for a 240x320 sprite used as the
+    * game's own, its 240x320 time x 62 ms (so a frame lasts exactly as many updates as in that build; the
+    * converted time in 40 ms units, rounded, can't say 1.55).
+    */
+   final int getAFrameDurationMs(int anim, int aframe, int unitMs) {
+      if (this.hdGameScale && this.hdAFrameTime125 != null) {
+         return (this.hdAFrameTime125[this.animFirstAFrame[anim] + aframe] & 0xFF) * 62;
+      }
+      return this.getAFrameTime(anim, aframe) * unitMs;
+   }
+
    /** Returns the number of frames in animation {@code anim}. */
    final int getAFrameCount(int anim) {
       return this.animFrameCount[anim] & 0xFF;
@@ -1993,12 +2005,15 @@ public final class Sprite {
     */
    boolean hdGameScale;
    private byte[] hdAFrameX125, hdAFrameY125;
+   /** The 240x320 frame times (its units: one per 62 ms update), for {@link #getAFrameDurationMs}. */
+   private byte[] hdAFrameTime125;
 
    /** Makes this (240x320) sprite the game's own: see {@link #hdGameScale}. */
    void hdUseAsGameSprite(unleashed.hdart.Binding binding) {
       if (this.aframeX != null) {
          this.hdAFrameX125 = this.aframeX.clone();
          this.hdAFrameY125 = this.aframeY.clone();
+         this.hdAFrameTime125 = this.aframeTime.clone();
          for (int i = 0; i < this.aframeX.length; i++) {
             this.aframeX[i] = (byte) unleashed.stages125.LevelConvert.pos(this.aframeX[i]);
             this.aframeY[i] = (byte) unleashed.stages125.LevelConvert.pos(this.aframeY[i]);

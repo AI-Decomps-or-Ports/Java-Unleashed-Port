@@ -6775,19 +6775,25 @@ public class Actor extends Entity {
     */
    private void updateSwingingActor() {
       int swingFrameCount = player.sprite.getAFrameCount(81);
+      // PORT (stages125): the 240x320 build's angle step and its Sonic's swing frames (17)
+      int step = 2275;
+      if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
+         step = unleashed.stages125.Stages125.SWING_STEP;
+         swingFrameCount = unleashed.stages125.Stages125.SWING_FRAMES;
+      }
       if (this.params[9] == 0) {
-         this.params[8] = 2275;
+         this.params[8] = step;
       } else {
-         this.params[8] = -2275;
+         this.params[8] = -step;
       }
 
       this.params[6] += this.params[8];
-      if (this.params[6] < -2275 * (swingFrameCount / 2)) {
+      if (this.params[6] < -step * (swingFrameCount / 2)) {
          this.params[9] = 0;
-         this.params[6] = -2275 * (swingFrameCount / 2);
-      } else if (this.params[6] > 2275 * (swingFrameCount / 2)) {
+         this.params[6] = -step * (swingFrameCount / 2);
+      } else if (this.params[6] > step * (swingFrameCount / 2)) {
          this.params[9] = 1;
-         this.params[6] = 2275 * (swingFrameCount / 2);
+         this.params[6] = step * (swingFrameCount / 2);
       }
 
       grab: {
@@ -6835,6 +6841,11 @@ public class Actor extends Entity {
    final void updateAttachedPlayerFrame() {
       int frameCount = player.sprite.getAFrameCount(81);
       int frame = this.params[6] / 2275 + frameCount / 2;
+      if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
+         // PORT (stages125): the 240x320 build's frame (of 17), shown as the matching one of this Sonic's
+         int n = unleashed.stages125.Stages125.SWING_FRAMES;
+         frame = ((this.params[6] / unleashed.stages125.Stages125.SWING_STEP + n / 2) * frameCount + n / 2) / n;
+      }
       if (this.params[9] == 0) {
          player.setFacingFlipped(false);
       } else {
@@ -6895,7 +6906,8 @@ public class Actor extends Entity {
    }
 
    private void updateMovingPlatform() {
-      if ((this).animationCompleted) {
+      // PORT (stages125): a crumbled piece keeps its empty animation until it comes back (240x320 build)
+      if ((this).animationCompleted && !(this.state == 4 && unleashed.stages125.Stages125.playing(Game.levelIndex))) {
          switch (this.getAnim() % 3) {
             case 0:
             case 2:

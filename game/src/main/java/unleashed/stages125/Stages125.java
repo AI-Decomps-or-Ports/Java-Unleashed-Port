@@ -31,6 +31,9 @@ import unleashed.hdart.SpriteView;
 public final class Stages125 {
     private Stages125() {}
 
+    /** The flower swings' angle step and the swing animation's frame count in the 240x320 build (its Sonic's anim 81). */
+    public static final int SWING_STEP = 1661, SWING_FRAMES = 17;
+
     /** Mazuri act 1: the game's level index while it is played. */
     public static final int MAZURI_1 = 8;
     /** The 240x320 level pack of each extra level (index = level - 8). */
@@ -54,6 +57,43 @@ public final class Stages125 {
     public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim) {
         System.out.println("s125trace t=" + levelMs + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
                 + " c=" + unleashed.port.Clock.millis() + " xf=" + xFixed + " yf=" + yFixed);
+    }
+
+    /** Desktop testing: also print these actor types near the player (-Dunleashed.stages125.traceTypes=65542,44). */
+    public static final int[] TRACE_TYPES = parseTypes(System.getProperty("unleashed.stages125.traceTypes"));
+
+    private static int[] parseTypes(String s) {
+        if (s == null || s.trim().isEmpty()) {
+            return null;
+        }
+        String[] p = s.split(",");
+        int[] t = new int[p.length];
+        for (int i = 0; i < p.length; i++) {
+            t[i] = Integer.parseInt(p[i].trim());
+        }
+        return t;
+    }
+
+    public static boolean tracesType(int type) {
+        for (int t : TRACE_TYPES) {
+            if (t == type) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Game.onFrame, only with TRACE_TYPES: one line per traced actor (identity, type, 8.8 position, state, anim, frame, flags, params). */
+    public static void traceActor(int id, int type, int x, int y, int state, int anim, int frame, int flags, int[] params) {
+        StringBuilder b = new StringBuilder("s125actor c=").append(unleashed.port.Clock.millis()).append(" id=").append(id).append(" type=").append(type)
+                .append(" xf=").append(x).append(" yf=").append(y).append(" st=").append(state).append(" anim=").append(anim).append(" fr=").append(frame)
+                .append(" fl=").append(flags).append(" p=");
+        if (params != null) {
+            for (int i = 0; i < Math.min(16, params.length); i++) {
+                b.append(i == 0 ? "" : ",").append(params[i]);
+            }
+        }
+        System.out.println(b);
     }
 
     private static volatile int startRequest = -1;
