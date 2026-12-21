@@ -231,14 +231,33 @@ Not checked: exact timings of the swoop against the video frame by frame.
 
 ## Compared with the walkthrough (owner's 240x320 video)
 
-Same route and layout: opening ledge with Chip ("WHA-WHOA. THIS PLACE IS CRAZY!"), first loop, rainbow
-ring, grind rail, the red diagonal spring at the quarter-pipe (up-left onto the slope above), flame jets,
-the rail up to the first checkpoint, loops, tube, rails with dash panels, rainbow rings, flower swings, the
-spiked floors, the last climb. Different: no scenery of kind 23 (urns, columns, rail posts, the spike-ball
-chains of the chain bridges), stone slabs instead of chain bridges, Egg Fighters instead of birds and the
-shielded robot, no toppling columns, and the 176x220 physics in a 4/5 world (Sonic is relatively faster,
-jumps relatively higher): the scripted run reaches the final climb at about 1:14 of the game timer, where
-the walkthrough reaches the jet platforms at about 1:35.
+Same stage, objects and look: Chip's opening line, loops, rainbow rings, grind rails, the red diagonal
+spring, flame jets, robots, the bird among the urns, the shielded robot, chain bridges with spiked balls,
+flower swings, scenery, the jet slabs (they drop about 1.2 s after being stood on, as that build's do:
+the sprite's own animation), the moving slabs started by their trigger regions, the last swings, the END
+ring on the last tower. A scripted run (desktop runner, fixed clock, Classic gameplay) plays it from the
+start to the goal without teleports. Its timer against the walkthrough's at landmarks:
+
+| Landmark | Walkthrough | Port |
+| --- | --- | --- |
+| first loop | 0:01.7 | 0:01.7 |
+| grind rail | 0:05.8 | 0:05.2 |
+| diagonal spring | 0:07.8 | 0:08.1 |
+| tower spring (robot) | 0:12.9 | 0:12.8 |
+| second loop | 0:15.7 | 0:17.5 |
+| first chain bridge | 0:17.8 | 0:19.4 |
+| first flower swing | 0:22.3 | 0:24.9 |
+| third loop | 0:31.3 | 0:32.5 |
+| fourth loop | 1:30 | 1:17.0 |
+| jet slabs (first landing) | 1:35 | 1:19.9 |
+| last flower swings | 1:47 | 1:32.1 |
+| goal (END) | 1:53.5 | 1:37.4 |
+
+Up to the third loop the run follows the walkthrough's route within a second or two (the script is hurt
+by a robot once there; the rest of the gap is not explained yet). After the third loop the
+script holds right and takes a lower route to the tower before the fourth loop (about 13 s shorter; the
+walkthrough's item monitor, bubble shield, corkscrews and toppling columns are on its upper route); from
+the fourth loop to the goal both take about 20 s. The script collects far fewer rings (24 against 124).
 
 ## Not done
 
