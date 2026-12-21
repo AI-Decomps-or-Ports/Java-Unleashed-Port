@@ -157,6 +157,16 @@ On the launcher's **OPTIONS** screen:
 The **EXTRAS** screen holds the optional additions listed under [Features](#features).
 The **CONTROLS** screen shows the buttons.
 
+## FAQ
+
+**Where's Mazuri?** It isn't in the version of the game this port runs. The 176x220 build
+(v1.2.9) has 8 stages: Chun-Nan 1 and 2 (night), Apotos 1 and 2, the Apotos boss, Spagonia 1
+and 2 (night), and the final boss. Mazuri 1 and 2 (night), and a third Chun-Nan act, are only in
+the 240x320 build (v1.2.5). The 176x220 game still lists "LV 9 - Mazuri" in its text, a leftover
+from the bigger build, but has no Mazuri stage data. The **MOBILE JAVA** option borrows that
+build's art, not its stages; playing its stages would need a decompilation of that version,
+listed on the [roadmap](docs/ROADMAP.md) as a maybe for later.
+
 ## Building from source
 
 You need:
