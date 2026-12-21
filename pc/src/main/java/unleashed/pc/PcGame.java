@@ -52,6 +52,7 @@ final class PcGame {
         Extras.bestTimeBanner = prefs.getBoolean(X, PrefKeys.BEST_TIME, false);
         Extras.ghostRun = prefs.getBoolean(X, PrefKeys.GHOST, false);
         Extras.musicVolume = PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME));
+        PcAudio.useOutput(prefs.getString(PrefKeys.LAUNCHER, PcLauncher.OUTPUT, ""));
         PcSfx.startIfWanted(Extras.soundEffects,
                 PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME)));
         Gameplay.advance = PrefKeys.advance(prefs); // Classic (the original) unless Advance was chosen
@@ -59,7 +60,7 @@ final class PcGame {
         PcHost host = new PcHost(paths.game, paths.saves, width, () -> Extras.musicVolume);
         HeldKeys held = new HeldKeys(Port::keyPressed, Port::keyReleased);
         boolean hires = unleashed.hdart.HdArt.hiresScreen();
-        GameWindow window = GameWindow.open(prefs, held, hires ? width * 5 / 4 : width, hires ? 275 : PrefKeys.HEIGHT);
+        GameWindow window = GameWindow.open(prefs, paths, held, hires ? width * 5 / 4 : width, hires ? 275 : PrefKeys.HEIGHT);
         host.setScreen(window);
         if (prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)) {
             Gamepads.start(new Gamepads.Sink() {
@@ -71,7 +72,7 @@ final class PcGame {
                 @Override
                 public void nav(int navKey) {
                 }
-            });
+            }, PadMap.parse(prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null)));
         }
         Port.start(host);
     }

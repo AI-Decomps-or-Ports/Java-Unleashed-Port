@@ -7,11 +7,11 @@ import unleashed.launcher.Ui;
 /**
  * Game controllers through Jamepad (SDL2's GameController database: Xbox, PlayStation, Switch Pro and
  * many others, on Windows, macOS and Linux; natives bundled in its jar). Polled 120 times a second on
- * its own thread. In the game the buttons become the game's keys, the same as the Android app's
- * defaults (unleashed.android.input.KeyMap): D-pad / left stick 2 8 4 6, A 5 (boost, confirm), B 2
- * (jump), X / Y 1 / 3 (diagonal jumps), LB / RB 7 / 9, LT 8, RT 5, Start the left soft key, Back /
- * Select the right soft key (pause). In the launcher they move the selection (A / Start OK, B / Back
- * back). If the library can't load on this computer, controllers are simply not read.
+ * its own thread. In the game the buttons become the game's keys through the player's {@link PadMap}
+ * (the Android defaults unless changed on KEYS & BUTTONS); the left stick follows the D-pad's
+ * bindings. In the launcher they move the selection (A / Start choose, B / Back go back, Y is the
+ * screen's second action) and report raw presses (for binding a button). If the library can't load on
+ * this computer, controllers are simply not read.
  */
 final class Gamepads implements Runnable {
     interface Sink {
@@ -20,28 +20,34 @@ final class Gamepads implements Runnable {
 
         /** In the launcher: a navigation key (Ui.NAV_*) was pressed. Called on the polling thread. */
         void nav(int navKey);
+
+        /** A button (PadMap.BUTTONS name) went down. Called on the polling thread. */
+        default void button(String name) {}
     }
 
     static final int MAX = 4;
     private static final float STICK = 0.5f;
-    private static final int K1 = 49, K2 = 50, K3 = 51, K4 = 52, K5 = 53, K6 = 54, K7 = 55, K8 = 56, K9 = 57;
+    private static final int[] NAV = {Ui.NAV_UP, Ui.NAV_DOWN, Ui.NAV_LEFT, Ui.NAV_RIGHT, Ui.NAV_OK, Ui.NAV_BACK, Ui.NAV_ALT};
 
     private final ControllerManager manager;
     private final Sink sink;
-    private final boolean[][] lastNav = new boolean[MAX][6];
+    private volatile PadMap map;
+    private final boolean[][] lastNav = new boolean[MAX][NAV.length];
+    private final boolean[][] lastButton = new boolean[MAX][PadMap.BUTTONS.length];
     private volatile boolean running = true;
 
-    private Gamepads(ControllerManager m, Sink sink) {
+    private Gamepads(ControllerManager m, Sink sink, PadMap map) {
         this.manager = m;
         this.sink = sink;
+        this.map = map;
     }
 
     /** Starts reading controllers; null if that isn't possible here (the reason is logged). */
-    static Gamepads start(Sink sink) {
+    static Gamepads start(Sink sink, PadMap map) {
         try {
             ControllerManager m = new ControllerManager();
             m.initSDLGamepad();
-            Gamepads g = new Gamepads(m, sink);
+            Gamepads g = new Gamepads(m, sink, map);
             Thread t = new Thread(g, "gamepads");
             t.setDaemon(true);
             t.start();
@@ -50,6 +56,11 @@ final class Gamepads implements Runnable {
             System.err.println("controllers: not available (" + e + ")");
             return null;
         }
+    }
+
+    /** The bindings changed (KEYS & BUTTONS). */
+    void setMap(PadMap m) {
+        map = m;
     }
 
     void stop() {
@@ -76,32 +87,33 @@ final class Gamepads implements Runnable {
         }
     }
 
-    private void poll(int i, ControllerState s) {
+    /** Which of PadMap.BUTTONS are down (the stick counts as the D-pad). */
+    static boolean[] pressed(ControllerState s) {
         boolean on = s != null && s.isConnected;
+        boolean[] p = new boolean[PadMap.BUTTONS.length];
+        if (!on) return p;
         // Jamepad reports the sticks' Y with up positive
-        boolean up = on && (s.dpadUp || s.leftStickY > STICK);
-        boolean down = on && (s.dpadDown || s.leftStickY < -STICK);
-        boolean left = on && (s.dpadLeft || s.leftStickX < -STICK);
-        boolean right = on && (s.dpadRight || s.leftStickX > STICK);
-        String p = "pad" + i + ":";
-        sink.game(p + "up", up ? K2 : 0);
-        sink.game(p + "down", down ? K8 : 0);
-        sink.game(p + "left", left ? K4 : 0);
-        sink.game(p + "right", right ? K6 : 0);
-        sink.game(p + "a", on && s.a ? K5 : 0);
-        sink.game(p + "b", on && s.b ? K2 : 0);
-        sink.game(p + "x", on && s.x ? K1 : 0);
-        sink.game(p + "y", on && s.y ? K3 : 0);
-        sink.game(p + "lb", on && s.lb ? K7 : 0);
-        sink.game(p + "rb", on && s.rb ? K9 : 0);
-        sink.game(p + "lt", on && s.leftTrigger > STICK ? K8 : 0);
-        sink.game(p + "rt", on && s.rightTrigger > STICK ? K5 : 0);
-        sink.game(p + "start", on && s.start ? PcKeyMap.SOFT_LEFT : 0);
-        sink.game(p + "back", on && s.back ? PcKeyMap.SOFT_RIGHT : 0);
-        boolean[] nav = {up, down, left, right, on && (s.a || s.start), on && (s.b || s.back)};
-        int[] keys = {Ui.NAV_UP, Ui.NAV_DOWN, Ui.NAV_LEFT, Ui.NAV_RIGHT, Ui.NAV_OK, Ui.NAV_BACK};
+        boolean[] v = {s.a, s.b, s.x, s.y, s.lb, s.rb, s.leftTrigger > STICK, s.rightTrigger > STICK, s.start, s.back,
+            s.dpadUp || s.leftStickY > STICK, s.dpadDown || s.leftStickY < -STICK,
+            s.dpadLeft || s.leftStickX < -STICK, s.dpadRight || s.leftStickX > STICK};
+        System.arraycopy(v, 0, p, 0, p.length);
+        return p;
+    }
+
+    private void poll(int i, ControllerState s) {
+        boolean[] p = pressed(s);
+        PadMap m = map;
+        String prefix = "pad" + i + ":";
+        for (int b = 0; b < p.length; b++) {
+            String name = PadMap.BUTTONS[b];
+            sink.game(prefix + name, p[b] ? m.get(name) : 0);
+            if (p[b] && !lastButton[i][b]) sink.button(name);
+            lastButton[i][b] = p[b];
+        }
+        // launcher navigation: D-pad / stick, A or Start, B or Back, Y
+        boolean[] nav = {p[10], p[11], p[12], p[13], p[0] || p[8], p[1] || p[9], p[3]};
         for (int k = 0; k < nav.length; k++) {
-            if (nav[k] && !lastNav[i][k]) sink.nav(keys[k]);
+            if (nav[k] && !lastNav[i][k]) sink.nav(NAV[k]);
             lastNav[i][k] = nav[k];
         }
     }

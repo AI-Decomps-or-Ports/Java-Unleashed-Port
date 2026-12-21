@@ -24,6 +24,7 @@ import unleashed.launcher.ReleaseUpdate;
  */
 final class PcUpdates {
     private final Launcher launcher;
+    private final PcLauncher pc;
     private final LauncherUpdates ui;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "updates");
@@ -33,8 +34,9 @@ final class PcUpdates {
     private ReleaseUpdate.Task task;
     private boolean automaticRequest;
 
-    PcUpdates(Launcher launcher) {
+    PcUpdates(Launcher launcher, PcLauncher pc) {
         this.launcher = launcher;
+        this.pc = pc;
         this.ui = launcher.updates;
     }
 
@@ -52,10 +54,20 @@ final class PcUpdates {
         final ReleaseUpdate.Task job = new ReleaseUpdate.Task();
         task = job;
         ui.set(CHECKING, null, "Checking the latest public release...");
+        pc.checkingNews(true);
         final long installed = PcMain.versionCode();
         worker.execute(() -> {
             try {
-                ReleaseUpdate.Release release = ReleaseUpdate.latest(job, ReleaseUpdate.PC_WINDOWS);
+                String json = ReleaseUpdate.latestJson(job);
+                job.check();
+                // the main menu's news: the release's notes, whether or not it has a Windows download
+                try {
+                    ReleaseUpdate.News news = ReleaseUpdate.news(json);
+                    SwingUtilities.invokeLater(() -> pc.newsFetched(news));
+                } catch (Exception ignored) {
+                    // no news: the panel keeps what it had
+                }
+                ReleaseUpdate.Release release = ReleaseUpdate.parse(json, ReleaseUpdate.PC_WINDOWS);
                 job.check();
                 SwingUtilities.invokeLater(() -> {
                     if (task != job || job.cancelled()) return;
@@ -88,6 +100,7 @@ final class PcUpdates {
             task = null;
         }
         automaticRequest = false;
+        pc.checkingNews(false);
         if (ui.state == CHECKING) ui.set(IDLE, null, "Update cancelled.");
     }
 
@@ -98,5 +111,6 @@ final class PcUpdates {
     private void finish() {
         task = null;
         automaticRequest = false;
+        pc.checkingNews(false);
     }
 }

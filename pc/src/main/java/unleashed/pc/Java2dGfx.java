@@ -74,6 +74,13 @@ final class Java2dGfx implements Gfx {
         g.setColor(new Color(argb, true));
     }
 
+    /** An image (the title picture) at x, y in virtual units, scaled with nearest neighbour only. */
+    void drawImage(java.awt.image.BufferedImage img, float x, float y, float w, float h) {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        java.awt.geom.AffineTransform t = new java.awt.geom.AffineTransform(w / img.getWidth(), 0, 0, h / img.getHeight(), x, y);
+        g.drawImage(img, t, null);
+    }
+
     @Override
     public void fillRect(float x, float y, float w, float h, int argb) {
         color(argb);

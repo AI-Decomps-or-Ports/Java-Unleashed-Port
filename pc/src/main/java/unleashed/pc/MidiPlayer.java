@@ -21,6 +21,9 @@ import unleashed.port.SoundPlayer;
  * <p>Without a sound device it plays silently but reports "playing" for as long as the sound lasts.
  */
 final class MidiPlayer implements SoundPlayer {
+    /** The players that are playing (for a mute or volume change). */
+    private static final java.util.Set<MidiPlayer> LIVE = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
     private final byte[] data;
     private final IntSupplier extraVolume;
     private Sequence sequence;
@@ -102,11 +105,13 @@ final class MidiPlayer implements SoundPlayer {
             q.start();
         }
         playing = true;
+        LIVE.add(this);
     }
 
     @Override
     public synchronized void stop() {
         playing = false;
+        LIVE.remove(this);
         if (sequencer != null) {
             if (sequencer.isRunning()) sequencer.stop();
             notesOff();
@@ -156,9 +161,19 @@ final class MidiPlayer implements SoundPlayer {
         return played < lengthUs() * Math.max(1, loops);
     }
 
-    /** 0..1: the game's volume times the music volume extra. */
+    /** 0..1: the game's volume times the music volume setting; 0 while muted. */
     private float gain() {
+        if (PcAudio.muted()) return 0;
         return volume / 100f * Math.max(0, Math.min(100, extraVolume.getAsInt())) / 100f;
+    }
+
+    /** Mute or the music volume changed: the playing sounds take the new volume. */
+    static void volumeChanged() {
+        for (MidiPlayer p : LIVE) {
+            synchronized (p) {
+                if (p.sequencer != null && p.playing) p.sendVolume();
+            }
+        }
     }
 
     private void sendVolume() {

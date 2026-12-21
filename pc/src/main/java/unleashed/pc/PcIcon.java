@@ -57,6 +57,33 @@ final class PcIcon {
         return img;
     }
 
+    /**
+     * Writes the icon as a Windows .ico (PNG images at 16, 32, 48 and 256 pixels), for the packaged
+     * program's own icon: {@code java -cp ... unleashed.pc.PcIcon out.ico} (the packaging workflow).
+     */
+    public static void main(String[] args) throws Exception {
+        int[] sizes = {16, 32, 48, 256};
+        byte[][] pngs = new byte[sizes.length][];
+        for (int i = 0; i < sizes.length; i++) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(image(sizes[i]), "png", b);
+            pngs[i] = b.toByteArray();
+        }
+        java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(6 + 16 * sizes.length).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        h.putShort((short) 0).putShort((short) 1).putShort((short) sizes.length);
+        int offset = 6 + 16 * sizes.length;
+        for (int i = 0; i < sizes.length; i++) {
+            h.put((byte) (sizes[i] >= 256 ? 0 : sizes[i])).put((byte) (sizes[i] >= 256 ? 0 : sizes[i]));
+            h.put((byte) 0).put((byte) 0).putShort((short) 1).putShort((short) 32);
+            h.putInt(pngs[i].length).putInt(offset);
+            offset += pngs[i].length;
+        }
+        try (java.io.OutputStream o = new java.io.FileOutputStream(args[0])) {
+            o.write(h.array());
+            for (byte[] p : pngs) o.write(p);
+        }
+    }
+
     static void apply(Window w) {
         List<Image> icons = new ArrayList<>();
         for (int s : new int[] {16, 32, 48, 64, 128, 256}) icons.add(image(s));

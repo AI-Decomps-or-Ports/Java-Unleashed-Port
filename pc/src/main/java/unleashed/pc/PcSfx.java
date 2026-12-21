@@ -76,7 +76,7 @@ final class PcSfx implements Extras.Sounds, Runnable {
                 }
             }
             for (int i = 0; i < CHUNK; i++) {
-                int x = Math.max(-32768, Math.min(32767, Math.round(mix[i] * volume)));
+                int x = PcAudio.muted() ? 0 : Math.max(-32768, Math.min(32767, Math.round(mix[i] * volume)));
                 out[2 * i] = (byte) x;
                 out[2 * i + 1] = (byte) (x >> 8);
             }
