@@ -680,7 +680,8 @@ public final class Game extends GameLib implements Constants {
    private static int unlockedRewardBits;
    private static boolean progressRecordFlagByte0;
    private static boolean progressRecordFlagByte1;
-   private static int[] bestLevelRanks = new int[8];
+   // PORT (stages125): one more entry, Mazuri's (level 8), kept in its own record store; "sn" still holds 8
+   private static int[] bestLevelRanks = new int[9];
    private static int[] bestLevelTimesMs = new int[40];
    private int unusedStartupValue = 0;
    private static int levelDrawWarmupCounter = 0;
@@ -1770,6 +1771,7 @@ public final class Game extends GameLib implements Constants {
          selectedStageGroup = getStageGroupForLevel(levelIndex);
          savedMenuSelectionIndices[MENU_SLOT_STAGE_SELECT] = getLevelRowInSelectedGroup(levelIndex);
          maxSelectableStageGroup = getStageGroupForLevel(extrasHighestUnlockedLevel()); // PORT (extras)
+         stages125StageSelect(); // PORT (stages125): the MAZURI zone; does nothing otherwise
          initializeStageSelectionMenu();
          screenDirty = true;
       }
@@ -2359,8 +2361,13 @@ public final class Game extends GameLib implements Constants {
     */
    private void runStageIntroPhase(int phase) {
       if (phase == PHASE_ENTER) {
+         int introLevel = levelIndex; // PORT (stages125)
          extrasSkipNightStages(); // PORT (extras): does nothing unless the option is on
+         stages125IntroEnter(introLevel); // PORT (stages125): Mazuri's turn in the story; does nothing otherwise
          currentWrappedText = getUpperCaseText(TEXT_FIRST_STAGE_STORY + levelIndex);
+         if (unleashed.stages125.Stages125.playing(levelIndex)) { // PORT (stages125): its story, from the 240x320 jar
+            currentWrappedText = unleashed.stages125.Stages125.storyText(levelIndex, currentWrappedText).toUpperCase();
+         }
          currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 10);
          fontSprites[0].measureText(currentWrappedText);
          currentTextHeight = Sprite.getTextHeight();
@@ -2406,7 +2413,7 @@ public final class Game extends GameLib implements Constants {
          paintMenuBar(GameLib.graphics, 0, 0);
          int titleTextId;
          fontSprites[0]
-            .drawString(GameLib.graphics, GameLib.getText(titleTextId = levelTitleTextIds[levelIndex]).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+            .drawString(GameLib.graphics, GameLib.getText(titleTextId = stages125TitleTextId(levelIndex)).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3); // PORT (stages125)
          GameLib.setClip(0, 28, GameLib.getScreenWidth(), GameLib.getScreenHeight() - 56);
          fontSprites[0].setPalette(4);
          // The original computes currentTextHeight and this value and pops both with one pop2
@@ -2819,7 +2826,7 @@ public final class Game extends GameLib implements Constants {
       }
 
       for (int row = 0; row < stageGroupTextIds[selectedStageGroup].length; row++) {
-         if (getLevelIndexForGroupRow(row) > highestLevel) {
+         if (getLevelIndexForGroupRow(row) > stages125HighestLevel(highestLevel, getLevelIndexForGroupRow(row))) { // PORT (stages125)
             removeMenuItem(stageGroupTextIds[selectedStageGroup][row], true);
          }
       }
@@ -2829,7 +2836,8 @@ public final class Game extends GameLib implements Constants {
 
    /** Switches between the zone tabs with left and right, then moves the cursor within the zone. */
    private void updateStageSelectionMenu() {
-      int lastGroup = maxSelectableStageGroup > 2 || maxSelectableStageGroup < 0 ? 2 : maxSelectableStageGroup;
+      // PORT (stages125): the last zone tab is the table's (2 as the original's literal, 3 with MAZURI)
+      int lastGroup = maxSelectableStageGroup > stageGroupTextIds.length - 1 || maxSelectableStageGroup < 0 ? stageGroupTextIds.length - 1 : maxSelectableStageGroup;
       if (isKeyMaskActive(KEYS_LEFT, false)) {
          if (--selectedStageGroup < 0) {
             selectedStageGroup = lastGroup;
@@ -2877,7 +2885,8 @@ public final class Game extends GameLib implements Constants {
 
    /** Draws the stage selection: the zone tabs, the panel, the zone name and the act rows. */
    private static void drawStageSelectionMenu() {
-      int lastGroup = maxSelectableStageGroup > 2 || maxSelectableStageGroup < 0 ? 2 : maxSelectableStageGroup;
+      // PORT (stages125): the last zone tab is the table's (2 as the original's literal, 3 with MAZURI)
+      int lastGroup = maxSelectableStageGroup > stageGroupTextIds.length - 1 || maxSelectableStageGroup < 0 ? stageGroupTextIds.length - 1 : maxSelectableStageGroup;
       setRgbColor(COLOR_PANEL);
       fillClippedRect(0, 58, GameLib.getScreenWidth(), 125);
 
@@ -3005,6 +3014,7 @@ public final class Game extends GameLib implements Constants {
 
          record[pos] = (byte)timeTrialLevelIndex;
          store.setRecord(1, record, 0, 203);
+         unleashed.stages125.Stages125.saveRank(8, bestLevelRanks[8]); // PORT (stages125): Mazuri's rank, own store
       } catch (Exception e) { e.printStackTrace(); } // one line: see the note above saveProgressRecord
    }
 
@@ -3044,6 +3054,8 @@ public final class Game extends GameLib implements Constants {
          } else {
             store.addRecord(record, 0, 203);
          }
+
+         bestLevelRanks[8] = unleashed.stages125.Stages125.loadRank(8); // PORT (stages125): Mazuri's rank, own store
 
          store.closeRecordStore();
       } catch (Exception e) {
@@ -3731,6 +3743,9 @@ public final class Game extends GameLib implements Constants {
     * stage.
     */
    private void advanceStageRoute() {
+      if (stages125RouteFromExtraStage()) { // PORT (stages125): after Mazuri, the final boss; does nothing otherwise
+         return;
+      }
       if (nextStageRoute != ROUTE_EMERALD_REWARD
          && levelRewardAnimationIds[levelIndex][0] > 0
          && (unlockedRewardBits >> (levelRewardAnimationIds[levelIndex][0] - 17 >> 1) & 1) == 0) {
@@ -3742,6 +3757,9 @@ public final class Game extends GameLib implements Constants {
          dispatchStageRoute();
          return;
       } else {
+         if (stages125RouteToExtraStage()) { // PORT (stages125): after Spagonia act 2, Mazuri; does nothing otherwise
+            return;
+         }
          levelIndex++;
          int groupEnd = 0;
 
@@ -4127,7 +4145,7 @@ public final class Game extends GameLib implements Constants {
       unleashed.port.TouchHints.werehogInPlay = gameState == STATE_LEVEL && !AdvanceHooks.active() && Actor.player != null && Player.hasAbilityFlag(4);
       // PORT (status): report the stage to the platform's second screen, if it asked (read only).
       if (unleashed.port.StageStatus.listener != null) {
-         StatusReport.report(gameState, levelIndex, levelIndex >= 0 && levelIndex < levelTitleTextIds.length ? levelTitleTextIds[levelIndex] : -1,
+         StatusReport.report(gameState, levelIndex, levelIndex >= 0 && (levelIndex < levelTitleTextIds.length || unleashed.stages125.Stages125.isExtraLevel(levelIndex)) ? stages125TitleTextId(levelIndex) : -1, // PORT (stages125): Mazuri's title too
             levelElapsedMs, collisionTileData, mapWidthTiles, layerHeightTiles);
       }
    }
@@ -7170,10 +7188,6 @@ public final class Game extends GameLib implements Constants {
     * result.
     */
    static void onLevelCompleted() {
-      if (unleashed.stages125.Stages125.playing(levelIndex)) { // PORT (stages125): no results or records for a 240x320 stage yet
-         advanceQuitToMenu();
-         return;
-      }
       timeTrialFailed = false;
       resultTimeMs = levelElapsedMs;
       if (timeTrialMode) {
@@ -7195,10 +7209,6 @@ public final class Game extends GameLib implements Constants {
     * result.
     */
    static void onLevelFailed() {
-      if (unleashed.stages125.Stages125.playing(levelIndex)) { // PORT (stages125): back to the main menu (no failed screen for it yet)
-         advanceQuitToMenu();
-         return;
-      }
       timeTrialFailed = true;
       resultTimeMs = 0L;
       if (timeTrialMode) {
@@ -7647,17 +7657,130 @@ public final class Game extends GameLib implements Constants {
          return;
       }
       int level = unleashed.stages125.Stages125.takeStartRequest();
-      if (level < 0 || !unleashed.stages125.Stages125.begin(level, levelIndex)) {
+      if (level < 0 || !stages125Enter(level)) {
          return;
+      }
+      timeTrialMode = false;
+      pendingMenuAction = MENU_ACTION_LOAD;
+      deferredGameState = STATE_LEVEL;
+      requestedLoadKind = LOAD_LEVEL;
+   }
+
+   /**
+    * Starts playing extra level {@code level} (its data converted from the 240x320 jar): the stage
+    * table gets its entry, the player the 240x320 build's physics, levelIndex becomes {@code level}.
+    * The save keeps the final boss meanwhile (Stages125.savedLevel). False (nothing changed) if it can't.
+    */
+   private static boolean stages125Enter(int level) {
+      if (!unleashed.stages125.Stages125.begin(level, unleashed.stages125.Stages125.STORY_BEFORE)) {
+         return false;
       }
       stages125SavedFlags = stageTypeFlags;
       stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
       Player.stages125Physics(true);
       levelIndex = level;
-      timeTrialMode = false;
-      pendingMenuAction = MENU_ACTION_LOAD;
-      deferredGameState = STATE_LEVEL;
-      requestedLoadKind = LOAD_LEVEL;
+      return true;
+   }
+
+   /**
+    * Stage intro (enter): the stage selection's MAZURI row, or the story's turn for it, sets levelIndex
+    * to 8; the stage starts here. In story mode with "skip night stages", Spagonia act 2 (a Werehog
+    * stage) is skipped to the final boss before this ({@code introLevel}: the level before that skip):
+    * Mazuri still comes first. If the stage can't start (option off, jar gone), the final boss.
+    */
+   private static void stages125IntroEnter(int introLevel) {
+      if (unleashed.stages125.Stages125.current() >= 0 || timeTrialMode) {
+         return;
+      }
+      if (introLevel <= unleashed.stages125.Stages125.STORY_AFTER && levelIndex == unleashed.stages125.Stages125.STORY_BEFORE
+         && introLevel != levelIndex && unleashed.stages125.Stages125.available()) {
+         System.out.println("stages125: story: level " + introLevel + " skipped, next: level " + unleashed.stages125.Stages125.MAZURI_1);
+         levelIndex = unleashed.stages125.Stages125.MAZURI_1;
+         stages125StoryProgress();
+      }
+      if (unleashed.stages125.Stages125.isExtraLevel(levelIndex) && !stages125Enter(levelIndex)) {
+         levelIndex = unleashed.stages125.Stages125.STORY_BEFORE;
+      }
+      if (unleashed.stages125.Stages125.isExtraLevel(levelIndex)) {
+         selectedStageGroup = 3;
+      }
+   }
+
+   /**
+    * Story mode reaches Mazuri: the final boss is unlocked, as it would be now without the stage (the
+    * game raises highestUnlockedLevel when it loads the next stage: loadLevelStep, same conditions), so
+    * the save is the same with the option off and Mazuri's row opens in the stage selection.
+    */
+   private static void stages125StoryProgress() {
+      if (!timeTrialMode && !unleashed.port.Extras.unlockAllStages && highestUnlockedLevel < unleashed.stages125.Stages125.STORY_BEFORE) {
+         highestUnlockedLevel = unleashed.stages125.Stages125.STORY_BEFORE;
+      }
+   }
+
+   /** advanceStageRoute (story): after Spagonia act 2 (and its emerald), Mazuri's intro when the stage is available. */
+   private static boolean stages125RouteToExtraStage() {
+      if (timeTrialMode || levelIndex != unleashed.stages125.Stages125.STORY_AFTER || !unleashed.stages125.Stages125.available()) {
+         return false;
+      }
+      stages125StageGroups();
+      stages125StoryProgress();
+      System.out.println("stages125: story: level " + levelIndex + " cleared, next: level " + unleashed.stages125.Stages125.MAZURI_1);
+      levelIndex = unleashed.stages125.Stages125.MAZURI_1;
+      selectedStageGroup = 3;
+      nextStageRoute = ROUTE_NEXT_STAGE;
+      dispatchStageRoute();
+      return true;
+   }
+
+   /** advanceStageRoute: after Mazuri's results, the stage is left and the final boss's intro comes. */
+   private static boolean stages125RouteFromExtraStage() {
+      if (!unleashed.stages125.Stages125.playing(levelIndex)) {
+         return false;
+      }
+      System.out.println("stages125: level " + levelIndex + " cleared, next: level " + unleashed.stages125.Stages125.STORY_BEFORE);
+      stages125Leave();
+      levelIndex = unleashed.stages125.Stages125.STORY_BEFORE;
+      selectedStageGroup = getStageGroupForLevel(levelIndex);
+      nextStageRoute = ROUTE_NEXT_STAGE;
+      dispatchStageRoute();
+      return true;
+   }
+
+   /** A fourth zone, MAZURI (act 1), when the stage is available; the game's three otherwise. */
+   private static final int[] stages125ZoneTextIds = new int[]{162};
+
+   private static void stages125StageGroups() {
+      if (unleashed.stages125.Stages125.available()) {
+         if (stageGroupTextIds.length == 3) {
+            stageGroupTextIds = new int[][]{stageGroup0TextIds, stageGroup1TextIds, stageGroup2TextIds, stages125ZoneTextIds};
+         }
+         // the stage lists ask isWerehogStage of every row (skip night stages)
+         stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
+      } else if (stageGroupTextIds.length != 3) {
+         stageGroupTextIds = new int[][]{stageGroup0TextIds, stageGroup1TextIds, stageGroup2TextIds};
+      }
+   }
+
+   /** Stage selection (enter): the zones; MAZURI's tab once the final boss is unlocked. */
+   private static void stages125StageSelect() {
+      stages125StageGroups();
+      if (stageGroupTextIds.length > 3 && extrasHighestUnlockedLevel() >= unleashed.stages125.Stages125.STORY_BEFORE) {
+         maxSelectableStageGroup = 3;
+      }
+   }
+
+   /** initializeStageSelectionMenu: the highest level a row may show; Mazuri's row opens with the final boss. */
+   private static int stages125HighestLevel(int highestLevel, int level) {
+      if (gameState == STATE_STAGE_SELECT && unleashed.stages125.Stages125.isExtraLevel(level) && stageGroupTextIds.length > 3
+         && highestLevel >= unleashed.stages125.Stages125.STORY_BEFORE) {
+         return level;
+      }
+      return highestLevel;
+   }
+
+   /** Stage intro: the stage's title text (the game's table, or the extra stage's). */
+   private static int stages125TitleTextId(int level) {
+      return unleashed.stages125.Stages125.isExtraLevel(level) ? unleashed.stages125.Stages125.titleTextId(level) : levelTitleTextIds[level];
    }
 
    /** Main menu (enter): a 240x320 stage was left; the real level and stage table come back. */

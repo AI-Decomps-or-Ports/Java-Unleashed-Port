@@ -31,13 +31,13 @@ public class ExtrasSettingsTest {
     @Test
     public void everythingIsOffByDefault() {
         ExtrasSettings s = ExtrasSettings.load(RuntimeEnvironment.getApplication());
-        assertFalse(s.skipNight || s.unlockAll || s.sfx || s.aura || s.quickRestart || s.bestTime || s.ghost);
+        assertFalse(s.skipNight || s.unlockAll || s.sfx || s.aura || s.quickRestart || s.bestTime || s.ghost || s.stages125);
         assertEquals(70, s.sfxVolume);
         assertEquals(100, s.musicVolume);
         assertEquals(0, s.launcherTrack);
         s.apply();
         assertFalse(Extras.skipNightStages || Extras.unlockAllStages || Extras.soundEffects || Extras.boostAura
-                || Extras.quickRestart || Extras.bestTimeBanner || Extras.ghostRun);
+                || Extras.quickRestart || Extras.bestTimeBanner || Extras.ghostRun || Extras.stages125);
         assertEquals(100, Extras.musicVolume);
     }
 
@@ -45,10 +45,10 @@ public class ExtrasSettingsTest {
     public void applyHandsEverySwitchToTheGame() {
         prefs().edit().putBoolean("skip_night", true).putBoolean("unlock_all", true).putBoolean("sfx", true)
                 .putBoolean("aura", true).putBoolean("quick_restart", true).putBoolean("best_time", true)
-                .putBoolean("ghost", true).putInt("music_volume", 40).commit();
+                .putBoolean("ghost", true).putBoolean("stages125", true).putInt("music_volume", 40).commit();
         ExtrasSettings.load(RuntimeEnvironment.getApplication()).apply();
         assertTrue(Extras.skipNightStages && Extras.unlockAllStages && Extras.soundEffects && Extras.boostAura
-                && Extras.quickRestart && Extras.bestTimeBanner && Extras.ghostRun);
+                && Extras.quickRestart && Extras.bestTimeBanner && Extras.ghostRun && Extras.stages125);
         assertEquals(40, Extras.musicVolume);
     }
 

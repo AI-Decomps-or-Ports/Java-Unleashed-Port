@@ -1,5 +1,6 @@
 package unleashed.desktop;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -19,8 +20,10 @@ import org.junit.Test;
 /**
  * The stages125 extra (docs/STAGES125.md) on the desktop runner, fixed clock, Classic gameplay, MOBILE
  * JAVA art: (1) switching it on changes no frame of the Chun-Nan act 1 regression script (nothing changes
- * unless a 240x320 stage is started); (2) Mazuri act 1 starts from the main menu, plays for a while and
- * goes back to the main menu at the goal, without an exception, and the save keeps the real level.
+ * unless a 240x320 stage is started); (2) Mazuri act 1 from the stage selection's fourth zone: played to
+ * the goal, results, its rank in its own record store, then the final boss; the save never holds level 8,
+ * and the same save with the option off opens without it; (3) story mode: after Spagonia act 2's results
+ * and emerald comes Mazuri.
  * Needs both of the player's jars (game-files/ or -Dunleashed.gameJar / -Dunleashed.hdJar); skipped
  * without them. Hashes and logs only: no frame is kept.
  */
@@ -44,11 +47,16 @@ public class Stages125RunTest {
 
     /** Runs {@code script} in a new JVM with MOBILE JAVA art; returns {hashes summary, log, rms dir}. */
     private static Object[] run(String name, String script) throws Exception {
+        return run(name, script, null);
+    }
+
+    /** Same, with the record stores in {@code storage} (a new folder if null). */
+    private static Object[] run(String name, String script, File storage) throws Exception {
         File dir = Files.createTempDirectory("stages125-" + name).toFile();
         File s = new File(dir, "script.txt");
         Files.write(s.toPath(), script.getBytes(StandardCharsets.UTF_8));
         File hashes = new File(dir, "hashes.txt");
-        File rms = new File(dir, "rms");
+        File rms = storage != null ? storage : new File(dir, "rms");
         List<String> cmd = new ArrayList<>(Arrays.asList(
                 new File(System.getProperty("java.home"), "bin/java").getPath(),
                 "-Djava.awt.headless=true",
@@ -85,26 +93,104 @@ public class Stages125RunTest {
         }
     }
 
+    /** Main menu (unlock-all extra), Continue, the fourth zone's act 1, its intro, then play. */
+    private static final String TO_MAZURI = "1 extras stages125,unlockAll\n13 key Down\n14 key q\n18 key Return\n22 key Return\n"
+            + "24 key Right\n25 key Right\n26 key Right\n28 key Return\n32 key Return\n40 key q\n";
+
+    /** Presses q (results: next) and Return (intros) every second from {@code from} to {@code to}. */
+    private static String pressOn(int from, int to) {
+        StringBuilder b = new StringBuilder();
+        for (int t = from; t < to; t += 2) {
+            b.append(t).append(" key q\n").append(t + 1).append(" key Return\n");
+        }
+        return b.toString();
+    }
+
     @Test
-    public void mazuriActOneStartsPlaysAndEndsAtTheMainMenu() throws Exception {
+    public void mazuriFromTheFourthZoneToResultsRankAndTheFinalBoss() throws Exception {
         Assume.assumeTrue("game jars not available", jar.isFile() && hdJar.isFile());
-        String script = "1 extras stages125\n13 key Down\n14 key q\n18 key Return\n22 stage125 8\n32 key q\n"
-                + "33 down Right\n34 down Return\n38 up Return\n"
-                // into the air, then onto the goal (desktop teleport): the stage ends and the main menu opens
-                + "39.9 key Up\n40.05 teleport 9300,100\n48 up Right\n";
+        // into the air, then onto the goal (desktop teleport): results, next: the final boss's intro and stage
+        String script = TO_MAZURI + "42 key Up\n42.15 teleport 9450,230\n" + pressOn(50, 70);
         Object[] r = run("mazuri", script);
         String log = (String) r[1];
         assertTrue(log, log.contains("stages125: level 8 from 240x320 pack 20"));
+        assertTrue(log, log.contains("stages125: level 8 cleared, next: level 7"));
         assertFalse(log, log.contains("Exception"));
         ClassicRegressionTest.Summary s = (ClassicRegressionTest.Summary) r[0];
         assertTrue("frames: " + s.frames, s.frames > 500);
-        // the save holds no level 8: a new profile stays without a saved level (byte 7 of record 1 = -1)
-        File[] stores = ((File) r[2]).listFiles();
+        File rms = (File) r[2];
+        assertNoLevel8(rms);
+        byte[] ranks = record(new File(rms, "rms-x125.rs"));
+        assertTrue("Mazuri's rank is kept", ranks != null && ranks.length == 2 && ranks[0] == 1 && ranks[1] >= 1 && ranks[1] <= 4);
+
+        // the same save with the option off: the game's own menus, no exception, the save as it was
+        String off = "13 key Down\n14 key q\n18 key Return\n22 key Return\n24 key Right\n25 key Right\n26 key Right\n27 key Right\n"
+                + "29 key q\n";
+        File copy = Files.createTempDirectory("stages125-offsave").toFile();
+        for (File f : rms.listFiles()) {
+            Files.copy(f.toPath(), new File(copy, f.getName()).toPath());
+        }
+        Object[] r2 = run("off", off, copy);
+        assertFalse((String) r2[1], ((String) r2[1]).contains("Exception"));
+        assertFalse((String) r2[1], ((String) r2[1]).contains("stages125: level"));
+        assertNoLevel8(copy);
+        assertArrayEquals(ranks, record(new File(copy, "rms-x125.rs")));
+    }
+
+    @Test
+    public void storyModeGoesFromSpagoniaActTwoToMazuri() throws Exception {
+        Assume.assumeTrue("game jars not available", jar.isFile() && hdJar.isFile());
+        // Spagonia act 2 (zone 3, row 2) from the stage selection, its goal, results and emerald, then Mazuri
+        String script = "1 extras stages125,unlockAll\n13 key Down\n14 key q\n18 key Return\n22 key Return\n"
+                + "24 key Right\n25 key Right\n26 key Down\n28 key Return\n32 key Return\n40 key q\n"
+                + "42 key Up\n42.15 teleport 60,640\n";
+        StringBuilder q = new StringBuilder();
+        for (int t = 44; t < 64; t += 2) {
+            q.append(t).append(" key q\n");
+        }
+        Object[] r = run("story", script + q + "65 key Return\n");
+        String log = (String) r[1];
+        assertTrue(log, log.contains("stages125: story: level 6 cleared, next: level 8"));
+        assertTrue(log, log.contains("stages125: level 8 from 240x320 pack 20"));
+        assertFalse(log, log.contains("Exception"));
+        assertNoLevel8((File) r[2]);
+    }
+
+    private static void assertNoLevel8(File rms) throws java.io.IOException {
+        // the save holds no level 8 (byte 7 of record 1 = levelIndex, byte 8 = highest unlocked level)
+        File[] stores = rms.listFiles();
         assertTrue(stores != null && stores.length > 0);
         for (File f : stores) {
             byte[] b = Files.readAllBytes(f.toPath());
             assertFalse("the save mentions level 8", containsLevel8Progress(b));
         }
+        byte[] sn = record(new File(rms, "rms-sn.rs"));
+        assertTrue("the game's record keeps its 203 bytes", sn != null && sn.length == 203);
+    }
+
+    /** Record 1 of a record store file (the shim's format, see containsLevel8Progress), or null. */
+    private static byte[] record(File f) throws java.io.IOException {
+        if (!f.isFile()) {
+            return null;
+        }
+        java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(Files.readAllBytes(f.toPath())));
+        in.readInt();
+        in.readInt();
+        in.readInt();
+        in.readLong();
+        in.readInt();
+        in.readInt();
+        in.readBoolean();
+        int n = in.readInt();
+        for (int i = 0; i < n; i++) {
+            int id = in.readInt();
+            byte[] data = new byte[in.readInt()];
+            in.readFully(data);
+            if (id == 1) {
+                return data;
+            }
+        }
+        return null;
     }
 
     /**

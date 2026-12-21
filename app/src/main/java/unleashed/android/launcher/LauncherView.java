@@ -409,7 +409,12 @@ final class LauncherView extends View {
      * isn't installed; pressing one then opens the picker.
      */
     boolean artChoice(float x, float y, float w, String label, boolean enabled, boolean mobile) {
-        if (enabled) return choice(x, y, w, label, mobile ? "MOBILE" : "CLASSIC");
+        return jarChoice(x, y, w, label, enabled, mobile ? "MOBILE" : "CLASSIC");
+    }
+
+    /** A row that needs the 240x320 jar: a normal row showing {@code value}, or greyed out ("NO JAR") without the jar. */
+    boolean jarChoice(float x, float y, float w, String label, boolean enabled, String value) {
+        if (enabled) return choice(x, y, w, label, value);
         int s = ui.widget(x, y, w, 40);
         boolean sel = (s & 1) != 0;
         if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));

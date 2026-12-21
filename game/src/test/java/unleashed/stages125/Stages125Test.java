@@ -73,6 +73,25 @@ public class Stages125Test {
         assertFalse(Stages125.isExtraLevel(7));
     }
 
+    @Test
+    public void textsAreReadFromATextPack() throws Exception {
+        // invented pack in GameLib.readTextPack's format: count, end offsets, then the bytes
+        byte[] text = "abcde".getBytes("UTF-8");
+        byte[] pack = new byte[4 * 4 + text.length];
+        int[] ints = {3, 1, 3, 5};
+        for (int i = 0; i < ints.length; i++) {
+            pack[4 * i] = (byte) ints[i];
+        }
+        System.arraycopy(text, 0, pack, 16, text.length);
+        assertEquals("a", Stages125.text(pack, 0));
+        assertEquals("bc", Stages125.text(pack, 1));
+        assertEquals("de", Stages125.text(pack, 2));
+        assertEquals(null, Stages125.text(pack, 3));
+        // without a 240x320 jar the story falls back to the game's own text
+        assertEquals("fallback", Stages125.storyText(8, "fallback"));
+        assertEquals(149, Stages125.titleTextId(8));
+    }
+
     private static File hdJar() {
         String path = System.getProperty("unleashed.hdJar");
         return new File(path != null && !path.isEmpty() ? path : "../game-files/game_240x320_v125.jar");

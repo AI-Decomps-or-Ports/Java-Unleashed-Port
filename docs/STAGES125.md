@@ -1,8 +1,9 @@
 # 240x320 STAGES (stages125): Mazuri act 1 from the player's 240x320 jar
 
-**Status: first test (spike).** Mazuri act 1 loads and plays on the desktop runner (Classic gameplay,
-MOBILE JAVA art and HUD); a scripted run gets from the start to the final climb before the goal (about 97%
-of the stage's width). It has no menu entry yet: it is started with a desktop script command.
+**Status: Mazuri act 1, steps 1-4 done.** Mazuri act 1 is the stage selection's fourth zone (MAZURI)
+and comes in story mode between Spagonia act 2 and the final boss, with its intro, results, rank and the
+240x320 build's pace (Classic gameplay, MOBILE JAVA art). Still to do: the toppling columns (step 5),
+Mazuri act 2 (step 6).
 
 The 240x320 build of Sonic Unleashed (v1.2.5, the player's own jar, docs/ART.md) has stages the 176x220
 game doesn't: Chun-Nan act 3, Mazuri act 1 (day) and act 2 (night), a different final boss. This extra
@@ -12,7 +13,9 @@ Nothing from either jar is in the repository, the APK or any test output.
 ## Switch and gating
 
 - `unleashed.port.Extras.stages125` (off by default). Desktop: script line `<t> extras stages125` or
-  `-Dunleashed.extras=stages125`. Android: not on the EXTRAS screen yet.
+  `-Dunleashed.extras=stages125`. Android: EXTRAS, STAGES, MAZURI: OFF / ON (key `stages125`), greyed out
+  ("NO JAR", pressing it opens the jar picker) without the 240x320 jar, like ART; switching it on with ART:
+  JAVA CLASSIC says it needs ART: MOBILE JAVA.
 - The stages exist only when the option is on **and** MOBILE JAVA art is on with the player's 240x320 jar
   installed (`Stages125.available()`: `Extras.stages125 && HdArt.active()`). Decision: the 176x220 jar has
   no Mazuri tileset, so these stages are drawn with the 240x320 art only; without it they aren't offered.
@@ -20,26 +23,45 @@ Nothing from either jar is in the repository, the APK or any test output.
   Classic regression hashes are unchanged, and a Chun-Nan act 1 run with MOBILE JAVA art is frame-identical
   with the option on and off (`Stages125RunTest.theOptionAloneChangesNoFrame`).
 
-## Getting there (spike)
+## Getting there
 
-`<t> stage125 8` in a desktop script: the main menu starts level 8 (Mazuri act 1) as Continue would start a
-level (`Game.stages125StartIfRequested`). The real stage select / story entry (a 4th zone) is not done.
+- **Stage selection** (Continue): a fourth tab, ZONE4, MAZURI (the 176x220 jar's own zone name, text
+  169), one row, ACT 1, with its rank. It opens once the final boss is unlocked (or with ALL STAGES), as the
+  zones' rows do. With the option off (or no jar / ART: JAVA CLASSIC) the game's three zones.
+- **Story**: after Spagonia act 2's results (and its emerald screen) comes Mazuri's intro, then after
+  Mazuri's results the final boss's intro, as the 240x320 build orders its stages (Mazuri before the final
+  boss). With NIGHT STAGES: SKIP, Spagonia act 2 is skipped and Mazuri still comes before the final boss.
+- **Intro**: title "LV 9 - MAZURI" (text 149 of the 176x220 jar: it still has the 240x320 build's titles
+  149 and 150, unused by its code) and the story text from the player's 240x320 jar (its text pack "EN",
+  text 181, read when the intro opens; the 176x220 jar has only placeholders there).
+- **Results, game over**: the game's own screens (results, rank, "Sonic lost! Restart?"); Next goes on to
+  the final boss.
+- Desktop testing: `<t> stage125 8` in a script starts it straight from the main menu
+  (`Game.stages125StartIfRequested`).
 
 ```
 desktop --jar game.jar --hd-jar game_240x320.jar --art mobile --hud mobile --gameplay classic --fixed-clock --script s.txt
-1 extras stages125
+1 extras stages125,unlockAll
 13 key Down
 14 key q
 18 key Return
-22 stage125 8
-32 key q        (skips Chip's opening dialog)
-33 down Right
+22 key Return    (Continue: stage selection)
+24 key Right
+25 key Right
+26 key Right     (ZONE4: MAZURI)
+28 key Return    (ACT 1: intro)
+32 key Return
 ```
 
-While it is played the game's `levelIndex` is 8 and its stage table has a 9th entry; both are put back when
-the main menu opens. The save never sees level 8: `saveProgressRecord` writes the real level, playing it
-doesn't raise the highest unlocked level, and the goal or a game over goes back to the main menu (no results,
-records or emeralds for it yet). Checked: a fresh profile still has no saved level after reaching the goal.
+**Save.** While it is played the game's `levelIndex` is 8 and its stage table has a 9th entry; both are put
+back when it is left (Next after its results, or the main menu). The game's record "sn" never sees level 8:
+it keeps its 203 bytes and its 8 ranks, `saveProgressRecord` writes the final boss (7) as the current level
+meanwhile, and playing Mazuri doesn't raise the highest unlocked level. Story mode reaching Mazuri unlocks
+the final boss, as finishing Spagonia act 2 does without it (same conditions as the game's own raise, so
+not with ALL STAGES). Mazuri's best rank is in its own record store, `x125` (record 1: version 1, then one
+rank byte per extra stage), written only when it changes and deleted by New Game's reset. A save made with
+the option on is a normal save with it off (the `x125` store is just not read for anything shown); turning
+the option on again brings the rank back.
 
 ## How it loads
 
@@ -220,8 +242,7 @@ the walkthrough reaches the jet platforms at about 1:35.
 
 ## Not done
 
-- Menu entry (a 4th zone in the stage select and story), results, records, emerald, Time Attack.
-- Android EXTRAS row (the switch is only on the desktop runner).
+- Time Attack (no emerald, no time records for it), the toppling columns (step 5).
 - Mazuri act 2, Chun-Nan act 3, the other kinds above.
 - Advance gameplay: level 8 always plays Classic (`Gameplay.isDayStage(8)` is false).
 
@@ -232,6 +253,9 @@ the walkthrough reaches the jet platforms at about 1:35.
 - `Stages125Test`: every hook passes through with no stage played; a request without the option or the jar
   is dropped; the stage table copy; converting Mazuri act 1 from the player's jar (skipped without it).
 - `desktop/src/test/.../Stages125RunTest` (both jars, skipped without them): the option alone changes no
-  frame of Chun-Nan act 1; Mazuri act 1 starts, plays, reaches the goal, returns to the main menu with no
-  exception and the save holds no level 8.
+  frame of Chun-Nan act 1; Mazuri act 1 from ZONE4 to its goal, results, rank in `x125`, then the final
+  boss, no exception, "sn" holds no level 8 and keeps 203 bytes, and the same save with the option off
+  opens the game's menus unchanged; story mode goes from Spagonia act 2's results and emerald to Mazuri.
+- `Stages125Test.textsAreReadFromATextPack` (invented data); `app/.../ExtrasSettingsTest` (the key, off by
+  default, handed to the game); `ExtrasShotTest` (the EXTRAS screen with the new row).
 - `ClassicRegressionTest`: unchanged.

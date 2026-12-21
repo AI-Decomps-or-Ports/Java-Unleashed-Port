@@ -60,18 +60,36 @@ final class LauncherExtras {
         Ui ui = v.ui;
         v.background();
         v.header("EXTRAS");
-        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
-        v.panel(x, y, w, 404);
-        float rx = x + 30, rw = w - 60, ry = y + 40, half = (rw - 20) / 2, rx2 = rx + half + 20;
+        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 76;
+        v.panel(x, y, w, 410);
+        // (rows 46 apart, sections 48, headings 26: room for the STAGES section's second row)
+        float rx = x + 30, rw = w - 60, ry = y + 30, half = (rw - 20) / 2, rx2 = rx + half + 20;
 
         v.heading(rx, ry, "STAGES");
-        ry += 28;
+        ry += 26;
         toggle(rx, ry, half, "NIGHT STAGES", KEY_SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
         toggle(rx2, ry, half, "ALL STAGES", KEY_UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
-        ry += 52;
+        ry += 46;
+        // MAZURI: the 240x320 build's Mazuri act 1 (docs/STAGES125.md); greyed out without that jar, like ART
+        boolean hasHd = unleashed.android.ArtSettings.hasJar(v.getContext());
+        boolean mazuri = prefs.getBoolean(KEY_STAGES125, false);
+        if (v.jarChoice(rx, ry, half, "MAZURI", hasHd, mazuri ? "ON" : "OFF")) {
+            if (hasHd) {
+                prefs.edit().putBoolean(KEY_STAGES125, !mazuri).commit();
+                if (!mazuri) {
+                    v.toast(unleashed.android.ArtSettings.load(v.getContext()).mobile
+                            ? "ZONE 4 AND IN THE STORY AFTER SPAGONIA ACT 2"
+                            : "ZONE 4 AFTER SPAGONIA: NEEDS ART: MOBILE JAVA");
+                }
+            } else {
+                v.toast("CHOOSE YOUR 240x320 JAR");
+                v.actions.chooseHdArtJar();
+            }
+        }
+        ry += 48;
 
         v.heading(rx, ry, "SOUND");
-        ry += 28;
+        ry += 26;
         toggle(rx, ry, half, "SOUND EFFECTS", KEY_SFX, "ON", "OFF", "NEW CHIP SOUNDS FOR JUMPS, RINGS AND MORE");
         volume(rx2, ry, half, "EFFECTS VOLUME", KEY_SFX_VOLUME, DEFAULT_SFX_VOLUME);
         ry += 46;
@@ -81,10 +99,10 @@ final class LauncherExtras {
             prefs.edit().putInt(KEY_LAUNCHER_TRACK, nextLauncherTrack(track)).commit();
             v.actions.playTrack(TRACK_LAUNCHER); // the new choice starts now
         }
-        ry += 52;
+        ry += 48;
 
         v.heading(rx, ry, "PLAY");
-        ry += 28;
+        ry += 26;
         toggle(rx, ry, half, "BOOST AURA", KEY_AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
         toggle(rx2, ry, half, "QUICK RESTART", KEY_QUICK_RESTART, "ON", "OFF", "PAUSE, RESTART: NO QUESTION ASKED");
         ry += 46;

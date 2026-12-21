@@ -25,8 +25,8 @@ import unleashed.hdart.SpriteView;
  * Mazuri tileset (pack 10 of that jar). Its music is the 240x320 build's Mazuri day theme (sound
  * pack 3 entry 7, in place of the slot the stage's tileset value 2 selects). The ground is drawn
  * from the 240x320 tileset at its own pixels ({@link #drawGround}); the painted background by
- * MapObjects as for the other stages. Nothing is stored: progress, records and the save keep the
- * real level ({@link #savedLevel}).
+ * MapObjects as for the other stages. The game's save keeps the real level ({@link #savedLevel}); the
+ * extra levels' best ranks have their own record store ({@link #saveRank}).
  */
 public final class Stages125 {
     private Stages125() {}
@@ -174,6 +174,120 @@ public final class Stages125 {
             ownBindings.clear();
         }
         return realLevel;
+    }
+
+    // ---------------------------------------------------------------- menus, story and records
+
+    /**
+     * Each extra level's title, a text of the 176x220 jar's own text pack: 149 "LV 9 - Mazuri" (the
+     * 176x220 jar still has the 240x320 build's titles 149 and 150, unused by its code).
+     */
+    private static final int[] TITLE_TEXT = {149};
+    /** Each extra level's story, a text of the 240x320 jar's text pack "EN" (181: Mazuri act 1's story). */
+    private static final int[] STORY_TEXT = {181};
+    /** Where the stage comes in story mode: after this level's results (Spagonia act 2)... */
+    public static final int STORY_AFTER = 6;
+    /** ...and before this one (the final boss), which is also the level the save keeps meanwhile. */
+    public static final int STORY_BEFORE = 7;
+
+    /** Game.runStageIntroPhase: the extra level's title text id. */
+    public static int titleTextId(int level) {
+        return TITLE_TEXT[level - MAZURI_1];
+    }
+
+    /**
+     * Game.runStageIntroPhase: the extra level's story from the 240x320 jar's text pack, or
+     * {@code fallback} if it can't be read.
+     */
+    public static String storyText(int level, String fallback) {
+        try {
+            byte[] b = HdArt.packs().entry("EN", 0);
+            String s = text(b, STORY_TEXT[level - MAZURI_1]);
+            return s != null && s.length() > 0 ? s : fallback;
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    /** Text {@code id} of a text pack (GameLib.readTextPack's format), or null. */
+    static String text(byte[] b, int id) throws java.io.UnsupportedEncodingException {
+        int n = readInt(b, 0);
+        if (id < 0 || id >= n || 4 * (n + 1) > b.length) {
+            return null;
+        }
+        int start = id == 0 ? 0 : readInt(b, 4 * id);
+        int end = readInt(b, 4 * (id + 1));
+        int base = 4 * (n + 1);
+        if (start < 0 || end < start || base + end > b.length) {
+            return null;
+        }
+        return new String(b, base + start, end - start, "UTF-8");
+    }
+
+    private static int readInt(byte[] b, int p) {
+        return (b[p] & 255) | (b[p + 1] & 255) << 8 | (b[p + 2] & 255) << 16 | (b[p + 3] & 255) << 24;
+    }
+
+    /**
+     * The extra levels' best ranks live in their own record store, never in the game's "sn" record
+     * (its 203 bytes and its 8 ranks stay as they are), so a save made with the option on is the
+     * same save with it off. Record 1: a version byte (1), then each extra level's rank (one byte).
+     */
+    static final String RECORDS = "x125";
+
+    /** Game.loadProgressRecord: the best rank of extra level {@code level} (0: none). */
+    public static int loadRank(int level) {
+        byte[] r = readRecords();
+        int i = 1 + level - MAZURI_1;
+        return r != null && r.length > i && r[0] == 1 ? r[i] & 255 : 0;
+    }
+
+    /**
+     * Game.saveProgressRecord: keeps the best rank of extra level {@code level}. Writes only when it
+     * changed; 0 (a reset) deletes the store, so nothing is created before a rank was won.
+     */
+    public static void saveRank(int level, int rank) {
+        if (loadRank(level) == rank) {
+            return;
+        }
+        try {
+            if (rank == 0) {
+                javax.microedition.rms.RecordStore.deleteRecordStore(RECORDS);
+                return;
+            }
+            byte[] r = new byte[1 + HD_LEVEL_PACK.length];
+            byte[] old = readRecords();
+            if (old != null && old.length == r.length && old[0] == 1) {
+                System.arraycopy(old, 0, r, 0, r.length);
+            }
+            r[0] = 1;
+            r[1 + level - MAZURI_1] = (byte) rank;
+            javax.microedition.rms.RecordStore store = javax.microedition.rms.RecordStore.openRecordStore(RECORDS, true);
+            try {
+                if (store.getNumRecords() > 0) {
+                    store.setRecord(1, r, 0, r.length);
+                } else {
+                    store.addRecord(r, 0, r.length);
+                }
+            } finally {
+                store.closeRecordStore();
+            }
+        } catch (Exception e) {
+            System.out.println("stages125: records: " + e);
+        }
+    }
+
+    private static byte[] readRecords() {
+        try {
+            javax.microedition.rms.RecordStore store = javax.microedition.rms.RecordStore.openRecordStore(RECORDS, false);
+            try {
+                return store.getNumRecords() > 0 ? store.getRecord(1) : null;
+            } finally {
+                store.closeRecordStore();
+            }
+        } catch (Exception e) {
+            return null; // no store yet
+        }
     }
 
     /** The level index the save gets: the real one while an extra level is played. */

@@ -44,7 +44,7 @@ script command `<t> extras <names>`.
 | BEST TIME | `best_time` false | `bestTimeBanner` |
 | GHOST RUN | `ghost` false | `ghostRun` |
 | SOUND TEST (left soft key) | | |
-| 240x320 STAGES (desktop only so far) | | `stages125` |
+| MAZURI: OFF / ON (greyed out without the 240x320 jar) | `stages125` false | `stages125` |
 
 ### Night stages: skip
 
@@ -144,11 +144,12 @@ one entry per update of the stage clock (so a respawn rewinds it), saved when a 
 the stored one (or there is none), and drawn as the same pale silhouette with a dark edge. Unit-tested
 (`AdvanceStageTest.timeAttackGhostIsKeptAndRaced`); not yet seen on a phone.
 
-### 240x320 stages (first test)
+### 240x320 stages (MAZURI)
 
 `stages125`: stages of the player's own 240x320 jar that this game doesn't have, played with this game's
-code (first: Mazuri act 1). Only with MOBILE JAVA art and that jar; no menu entry yet (desktop script
-command `stage125 8`). Details, what is converted and what is still missing: `docs/STAGES125.md`.
+code (first: Mazuri act 1, the stage selection's ZONE4 and in story mode after Spagonia act 2). Only with
+MOBILE JAVA art and that jar: the row is greyed out ("NO JAR") without the jar, like ART, and pressing it
+then opens the jar picker. Details, what is converted and what is still missing: `docs/STAGES125.md`.
 
 ## Tests
 
