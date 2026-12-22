@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Game
+
+- **240x320 stages' background up and down** (Mazuri act 1, Chun-Nan act 3; 60 and 120 fps, PC and phone):
+  in the frames drawn between two updates the background moved with the ground and jumped back on every
+  update, so it followed the camera up and down whenever it moved. Every frame is now placed by that build's
+  own rule; at the original frame rate nothing changes. Like the 240x320 game itself, the background stays
+  put on the screen as Sonic climbs or falls (its picture is only 20 px taller than its screen). See
+  [docs/STAGES125.md](docs/STAGES125.md).
+
 ### Stage editor
 
 - **Sonic whole in the MOBILE style**: switching the style to MOBILE cut off the top of Sonic (and of other

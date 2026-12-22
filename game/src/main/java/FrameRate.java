@@ -309,6 +309,15 @@ public final class FrameRate {
       Entity.restoreLayerScroll(scrollScratch);
    }
 
+   /**
+    * The layer scroll of the update while a frame between two updates is drawn ({@code i}: layer x 2, + 1 for
+    * y; see Entity.saveLayerScroll), else {@code drawn} (the scroll being drawn is the update's own). For
+    * what is placed from a camera of the update's (Entity.stages125BackgroundAt).
+    */
+   static int updateScroll(int i, int drawn) {
+      return scrollSaved ? savedScroll[i] : drawn;
+   }
+
    /** After an in-between frame: puts back everything {@link #beginInBetween} saved. */
    static void endInBetween() {
       if (scrollSaved) {
