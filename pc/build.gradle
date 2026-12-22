@@ -5,7 +5,7 @@ plugins { id 'application' }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 version = '0.3.0-pc.1'
 // The release order of PC builds (a positive integer, larger for every release): UPDATES compares it with the
-// number in the release's zip name, SonicUnleashed-PC-Windows-x64-<versionCode>.zip (docs/UPDATES.md).
+// number in the release's zip name, UnleashedJava-PC-Windows-x64-<versionCode>.zip (docs/UPDATES.md).
 ext.pcVersionCode = 1
 
 repositories { mavenCentral() }

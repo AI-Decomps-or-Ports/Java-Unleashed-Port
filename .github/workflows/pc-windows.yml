@@ -1,7 +1,7 @@
 name: pc-windows
 
 # The PC version for Windows (docs/PC.md): tests, then a portable app image (the program, its jars and a
-# bundled Java runtime made by jpackage), zipped as SonicUnleashed-PC-Windows-x64-<versionCode>.zip with
+# bundled Java runtime made by jpackage), zipped as UnleashedJava-PC-Windows-x64-<versionCode>.zip with
 # README-PC.txt and the licences, kept as an Actions artifact (Actions > this run > Artifacts).
 # Unsigned: Windows SmartScreen asks "More info > Run anyway" (README-PC.txt says so).
 # No game files are involved: the app asks for the player's own game file, like the Android app.
@@ -80,15 +80,15 @@ jobs:
           echo "modules $MODULES"
           mkdir -p out
           # the program's icon: the launcher's original pixel-art icon (unleashed.pc.PcIcon), as .ico
-          java -cp "$LIB/*" unleashed.pc.PcIcon out/SonicUnleashed.ico
-          jpackage --type app-image --name SonicUnleashed --dest out --icon out/SonicUnleashed.ico \
+          java -cp "$LIB/*" unleashed.pc.PcIcon out/UnleashedJava.ico
+          jpackage --type app-image --name UnleashedJava --dest out --icon out/UnleashedJava.ico \
             --input "$LIB" --main-jar "$(cd $LIB && ls pc-*.jar)" --main-class unleashed.pc.PcMain \
             --add-modules "$MODULES" --java-options '-Dsun.java2d.uiScale=1' --java-options '-Dsun.java2d.dpiaware=true' \
             --java-options '--add-exports=java.desktop/sun.java2d.pipe.hw=ALL-UNNAMED' \
             --java-options '--add-exports=java.desktop/com.sun.media.sound=ALL-UNNAMED' \
             --app-version "$APPVER" --vendor "AI-Decomps-or-Ports" \
             --description "Sonic Unleashed (Java Edition) port: needs your own game file"
-          D=out/SonicUnleashed
+          D=out/UnleashedJava
           sed -e "s/@VERSION@/$VERSION/g" -e "s/@VERSIONCODE@/$CODE/g" pc/dist/README-PC.txt > "$D/README-PC.txt"
           cp pc/dist/THIRD-PARTY.txt LICENSE LICENSE-docs "$D/"
           cp app/src/main/assets/licenses/OFL-Silkscreen.txt "$D/"
@@ -102,14 +102,14 @@ jobs:
       - name: Zip
         shell: pwsh
         run: |
-          $name = "SonicUnleashed-PC-Windows-x64-$env:CODE.zip"
-          Compress-Archive -Path out/SonicUnleashed -DestinationPath "out/$name"
+          $name = "UnleashedJava-PC-Windows-x64-$env:CODE.zip"
+          Compress-Archive -Path out/UnleashedJava -DestinationPath "out/$name"
           (Get-FileHash "out/$name" -Algorithm SHA256).Hash.ToLower() + "  $name" | Out-File -Encoding ascii "out/$name.sha256"
           Get-Content "out/$name.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SonicUnleashed-PC-Windows-x64-${{ env.CODE }}
+          name: UnleashedJava-PC-Windows-x64-${{ env.CODE }}
           path: |
             out/*.zip
             out/*.sha256

@@ -159,10 +159,10 @@ saves are kept.
 
 ### PC (Windows)
 
-1. Download `SonicUnleashed-PC-Windows-x64-<number>.zip` from the
+1. Download `UnleashedJava-PC-Windows-x64-<number>.zip` from the
    [latest release](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest)
    and unzip it anywhere.
-2. Run `SonicUnleashed.exe` (Java is included; nothing to install). The download is not
+2. Run `UnleashedJava.exe` (Java is included; nothing to install). The download is not
    code-signed, so Windows SmartScreen may ask the first time: **More info**, then **Run anyway**.
    Each release lists the zip's SHA-256 to compare.
 3. Choose **CHOOSE FILE**, pick your game's `.jar`, then **INSTALL** and **PLAY**.

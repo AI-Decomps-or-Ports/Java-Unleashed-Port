@@ -38,8 +38,8 @@ on the PC, the phone and the Retroid Pocket Duo:
   legend, and the trail on its map; the top tray folds down to its tabs while the panel is up.
 - **Launcher (PC)**: the F11 hint shortens so it never covers the key hints in a narrow window.
 
-- **PC version (Windows):** a portable zip, `SonicUnleashed-PC-Windows-x64-<number>.zip`, with its
-  own Java runtime inside: unzip it anywhere and run `SonicUnleashed.exe` (nothing to install). Like
+- **PC version (Windows):** a portable zip, `UnleashedJava-PC-Windows-x64-<number>.zip`, with its
+  own Java runtime inside: unzip it anywhere and run `UnleashedJava.exe` (nothing to install). Like
   the Android app it needs your own game file. It has the same launcher, in a desktop style (side
   menu, settings in tabs), keyboard and mouse first, controller support, key rebinding, a resizable
   window with windowed, borderless and fullscreen modes, V-Sync, F12 screenshots, and save backups.

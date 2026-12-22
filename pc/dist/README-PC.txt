@@ -19,7 +19,7 @@ your own copy of the 240x320 build (v1.2.5, .jar).
 Starting
 --------
 1. Unzip this folder anywhere you like (for example Documents or the desktop).
-2. Run SonicUnleashed.exe. No Java installation is needed; it is included.
+2. Run UnleashedJava.exe. No Java installation is needed; it is included.
 3. The first time, choose CHOOSE FILE and pick your game's .jar, then INSTALL. Its data is
    unpacked once (about 2 MB). Your .jar is not changed.
 4. PLAY.
@@ -31,7 +31,7 @@ PC" the first time. Choose "More info", then "Run anyway". Only do this with a c
 downloaded from the project's GitHub Releases page:
   https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases
 Each release lists the SHA-256 of this zip; you can compare it (PowerShell:
-Get-FileHash SonicUnleashed-PC-Windows-x64-@VERSIONCODE@.zip).
+Get-FileHash UnleashedJava-PC-Windows-x64-@VERSIONCODE@.zip).
 
 Controls
 --------
@@ -64,7 +64,7 @@ Updating
 --------
 UPDATES in the launcher checks the project's GitHub Releases (AUTO CHECK AT START can be
 turned off there). To update, download the new zip from the release page, unzip it, and
-run the new SonicUnleashed.exe; you can delete the old folder. Your saves and settings are
+run the new UnleashedJava.exe; you can delete the old folder. Your saves and settings are
 kept, because they are in the folders above.
 
 Removing

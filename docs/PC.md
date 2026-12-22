@@ -35,8 +35,8 @@ by hand on GitHub Actions. macOS and Linux are still to come.
 One program, two processes, the same way Android runs the game screen in a process of its own:
 
 ```
-SonicUnleashed(.exe)            the launcher window (shared launcher screens, Java2D)
-  └─ SonicUnleashed --play      the game window (one game per process: the game keeps
+UnleashedJava(.exe)             the launcher window (shared launcher screens, Java2D)
+  └─ UnleashedJava --play       the game window (one game per process: the game keeps
                                 its state in static fields and starts once)
 ```
 
@@ -273,16 +273,16 @@ jlink'd Java runtime holding only the modules the app uses (`jdeps`, plus `jdk.c
 HTTPS update check), and a zip with its SHA-256, kept as an Actions artifact:
 
 ```
-SonicUnleashed-PC-Windows-x64-<versionCode>.zip   (about 30 MB; no game files; unsigned)
+UnleashedJava-PC-Windows-x64-<versionCode>.zip   (about 30 MB; no game files; unsigned)
   SonicUnleashed/
-    SonicUnleashed.exe        the launcher (also starts the game with --play)
+    UnleashedJava.exe        the launcher (also starts the game with --play)
     app/                      the port's jars (+ Jamepad), the font
     runtime/                  the bundled Java runtime (its notices in runtime/legal)
     README-PC.txt             what it is, your own game file, SmartScreen, where saves go, updating, AI note
     THIRD-PARTY.txt, LICENSE, LICENSE-docs, OFL-Silkscreen.txt, LICENSE-Apache-2.0.txt
 ```
 
-Unzip anywhere and run `SonicUnleashed.exe`; no Java to install, no administrator rights. Measured
+Unzip anywhere and run `UnleashedJava.exe`; no Java to install, no administrator rights. Measured
 with the same jpackage command on Linux: 87 MB unpacked, 32 MB zipped; Windows is expected to be
 about the same. The zip is the only Windows download (no installer). `README-PC.txt` comes from
 `pc/dist/` with the version filled in.
@@ -306,8 +306,8 @@ AppImage / Flatpak, after that.
 
 **UPDATES** works as on Android (AUTO CHECK AT START, on by default, and CHECK FOR UPDATES), with
 the same release protocol (`ReleaseUpdate`, docs/UPDATES.md): it reads this repository's latest public
-release and takes its Windows zip, `SonicUnleashed-PC-Windows-x64-<versionCode>.zip`, which must be
-the only asset starting with `SonicUnleashed-PC-Windows-`, have a canonical positive version code
+release and takes its Windows zip, `UnleashedJava-PC-Windows-x64-<versionCode>.zip`, which must be
+the only asset starting with `UnleashedJava-PC-Windows-`, have a canonical positive version code
 and a SHA-256 digest. If its version code is larger than this build's (`pcVersionCode`), the screen
 shows the version and changelog and **OPEN THE RELEASE PAGE** opens it in the browser; the player
 downloads the zip there and unzips it.

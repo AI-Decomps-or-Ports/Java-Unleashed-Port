@@ -14,7 +14,7 @@ import unleashed.launcher.ReleaseUpdate;
 /**
  * UPDATES on the PC (docs/UPDATES.md, "The PC version"): reads this repository's latest public
  * release, the same way the Android app does, and looks for its Windows zip
- * ({@link ReleaseUpdate#PC_WINDOWS}, "SonicUnleashed-PC-Windows-x64-&lt;versionCode&gt;.zip", with a
+ * ({@link ReleaseUpdate#PC_WINDOWS}, "UnleashedJava-PC-Windows-x64-&lt;versionCode&gt;.zip", with a
  * SHA-256 digest). If that build is newer than this one, the screen shows it and its changelog and
  * opens its release page; the player downloads the zip there and unzips it. The program does not
  * replace itself (files of a running program are locked on Windows, and it may sit in a folder only an

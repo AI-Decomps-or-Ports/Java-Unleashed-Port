@@ -447,7 +447,7 @@ final class PcLauncher extends JPanel implements Platform {
             cmd.add(PcMain.class.getName());
         } else {
             // a packaged runtime has no java command: start this program's own executable again
-            cmd.add(ProcessHandle.current().info().command().orElse("SonicUnleashed"));
+            cmd.add(ProcessHandle.current().info().command().orElse("UnleashedJava"));
         }
         return cmd;
     }

@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * A fixed, public-only GitHub release protocol (docs/UPDATES.md). No account, game files, or Android
  * dependency. Each platform looks for its own asset in the same latest release: the Android app for
  * one {@link #APK} ("SonicUnleashed-&lt;versionCode&gt;.apk"), the PC version for one
- * {@link #PC_WINDOWS} zip ("SonicUnleashed-PC-Windows-x64-&lt;versionCode&gt;.zip").
+ * {@link #PC_WINDOWS} zip ("UnleashedJava-PC-Windows-x64-&lt;versionCode&gt;.zip").
  */
 public final class ReleaseUpdate {
     public static final String REPOSITORY = "AI-Decomps-or-Ports/Java-Unleashed-Port";
@@ -129,11 +129,11 @@ public final class ReleaseUpdate {
             "The release contains more than one APK.", n -> n.toLowerCase(Locale.ROOT).endsWith(".apk"),
             Pattern.compile("SonicUnleashed-([1-9][0-9]{0,9})\\.apk"), MAX_APK);
 
-    /** The PC version for Windows: "SonicUnleashed-PC-Windows-x64-<versionCode>.zip" (other assets are ignored). */
+    /** The PC version for Windows: "UnleashedJava-PC-Windows-x64-<versionCode>.zip" (other assets are ignored). */
     public static final Asset PC_WINDOWS = new Asset("Windows download", "The release does not include the Windows download.",
             "The release contains more than one Windows download.",
-            n -> n.toLowerCase(Locale.ROOT).startsWith("sonicunleashed-pc-windows-"),
-            Pattern.compile("SonicUnleashed-PC-Windows-x64-([1-9][0-9]{0,9})\\.zip"), 512L * 1024 * 1024);
+            n -> n.toLowerCase(Locale.ROOT).startsWith("unleashedjava-pc-windows-"),
+            Pattern.compile("UnleashedJava-PC-Windows-x64-([1-9][0-9]{0,9})\\.zip"), 512L * 1024 * 1024);
 
     /** The release's page on GitHub (for platforms that don't install in the app). */
     public static String releasePage(Release r) {

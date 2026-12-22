@@ -133,9 +133,9 @@ For each PC release, in addition to the steps above:
 1. Increment `pcVersionCode` in `pc/build.gradle`, a positive integer strictly greater than every
    earlier PC build's. It is separate from Android's `versionCode`.
 2. Build the zip with the `pc-windows` workflow (started by hand) and attach it unchanged, named
-   `SonicUnleashed-PC-Windows-x64-<pcVersionCode>.zip` (example: `SonicUnleashed-PC-Windows-x64-3.zip`),
+   `UnleashedJava-PC-Windows-x64-<pcVersionCode>.zip` (example: `UnleashedJava-PC-Windows-x64-3.zip`),
    canonical decimal, 1 byte to 512 MiB. It must be the only asset whose name starts with
-   `SonicUnleashed-PC-Windows-`. Later macOS and Linux downloads will get names of their own.
+   `UnleashedJava-PC-Windows-`. Later macOS and Linux downloads will get names of their own.
 3. Confirm that the Releases API shows its `sha256:` digest, as for the APK.
 
 The PC launcher shows a newer release's version and changelog and opens its release page in the
