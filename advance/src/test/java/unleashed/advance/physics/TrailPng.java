@@ -62,7 +62,7 @@ public final class TrailPng {
             int x = (p.x - minX) * s, y = (p.y - minY) * s;
             if (x >= 0 && y >= 0 && x < w * s - 1 && y < h * s - 1) fill(img, x, y, 2, p.color);
         }
-        File f = new File("/tmp/" + name + ".png");
+        File f = new File(System.getProperty("java.io.tmpdir"), name + ".png"); // /tmp on Linux, the temp folder on Windows
         try {
             ImageIO.write(img, "png", f);
         } catch (IOException e) {
