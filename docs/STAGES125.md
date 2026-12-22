@@ -328,6 +328,10 @@ mask from its task code (`Stages125.taskSprites`).
 
 ## Behaviour notes (learnt from the 240x320 jar; port code written from these notes)
 
+- **Paths are followed in that build's own pixels**: the player moves along a copy of the path table in
+  240x320 pixels (`Actor.stages125JarPaths`) and keeps its exact 240x320 position next to the game one;
+  a step along a path is cut in 10 parts above 20 of its pixels (the 176x220 game: 8 above 16).
+  Swings are made at load and swing every update from the start.
 - **Contacts are in that build's own pixels.** It places actors, path vertices and the start where its
   level says (whole 240x320 pixels): the port keeps them at 4/5 exactly (8.8), not rounded to game pixels
   (`Stages125.exactPosition`, `exactPathPoint`), finds where a move crosses a path in 240x320 pixels
@@ -385,17 +389,30 @@ repository); keys are pressed by update count after the first move in both games
 | caterpillar | 1.6 px/update, turn inset 1638, 2-update pause | same |
 | knockback | -3072, -1536 | same |
 | fish leap | 20, 18.4, 16.8 ... 0.8 px per update | same (from the trace) |
-| start to update 185 (same keys) | | within 0.7 px |
-| drum pit (update 1166) to the goal (same keys) | goal at update 1405 | 1405, within 1.2 px |
+| same keys from the stage start (first move 59 updates after the level starts in both) | | exact (0.01 px) to update 251, 1.9 px at 252; the runs part at 253 |
+| spring at update 186 | caught on update 186 | 186, same position |
+| swing grab / release | updates 203 / 233 | 203 / 233, same position |
+| drum pit (update 1166) to the goal (same keys; first round, not re-run) | goal at update 1405 | 1405, within 1.2 px |
 | rings, drum pit to goal | +12 | +12 (with the 24 px pull) |
 
 ## Not matched yet
 
-- **Sub-pixel drift on paths**: the port follows paths in game pixels (slopes and steps from the 4/5
-  geometry), the jar in its own; after a loop the position can be up to 0.7 px off. A contact on a knife's
-  edge then happens one update apart: with the same keys the spring at update 186 catches the port one
-  update early, and the two runs part there (the rest of the run then needs its own keys).
-- **Ring counter**: rings are counted one update before the jar counts them (same total).
+- **Where the same-keys runs part (update 252)**: landing after the swing, the jar stops the player's x
+  speed for one update (a tile sample at the landing corner); the port keeps 1536. From there the
+  caterpillar robot is also out of step: the jar wakes it when it enters its update rectangle around the
+  jar camera (update 200), the port by nearness (update 248), and it hurts Sonic 4 updates later, knocked
+  the other way. Both are the shared 240x320 tile samples, camera, update rectangles and "turn to face the
+  enemy" rules the Mazuri act 1 work adds for every 240x320 stage; they are not repeated here.
+- **Ring counter**: on the same-keys stretch the count changes up to 5 updates apart (same total by
+  update 178): on the first loop the port picks rings 2 to 5 updates late, elsewhere 1 to 2 early. Ring
+  pull and boxes are part of the shared 240x320 rules above.
+- **Sonic down the wall after the dragon loop** (path 20, segments 14 and 15): the 240x320 build draws
+  its anim 41 (the run frames turned 180 degrees), the port its anim 36 (head up). Those segments are 1
+  of its pixels off vertical; at 4/5 they are under 1 px wide, so the port takes them as vertical and
+  skips the mirroring. The shared fix (sloped frames chosen from the 240x320 path table) comes with the
+  Mazuri act 1 work; every other segment of the stage already gives the jar's animation.
+- **Level clock**: the headless jar closes its dialogs at once (no text in the harness), so its clock
+  starts about 1.1 s earlier than the port's after the opening.
 - **Visual**: the walkthrough's speed effect (afterimages; the Mazuri branch adds it), the 240x320
   build's cutscene bars are 35 of its pixels high (the game's 16).
 - Apotos act 1's card after act 3 reads "LV 3 - Chun-Nan": that is the 176x220 game's own title for
