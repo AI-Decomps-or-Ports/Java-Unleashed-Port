@@ -52,7 +52,7 @@ version.
 | ✅ | Game code | The decomp's verified code, changed only where a port must (every change listed in [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md)) |
 | ✅ | Desktop test runner | Runs the game with no phone, headless and with scripted keys, so its frames can be compared with the original's in the FreeJ2ME emulator |
 | ✅ | Automated tests | Unit and launcher screenshot tests on every push; frame-hash regression runs (need your game file) locally |
-| ✅ | Real devices | Played on a Samsung phone, the Retroid Pocket Duo and a vivo V25 (see [Verified and works](#verified-and-works)) |
+| ✅ | Real devices | Played on a Samsung phone, the Retroid Pocket Duo, a vivo V25 and the ROG Xbox Ally X (see [Verified and works](#verified-and-works)) |
 | 🧪 | Advance gameplay | Experimental, off by default (see [Options](#options)) |
 | ✅ | Releases | Android and Windows: [0.3.0](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
 | ✅ | PC version | Windows: `UnleashedJava-PC-Windows-x64-<number>.zip` (from 0.3.0); macOS and Linux still to come (see [docs/PC.md](docs/PC.md)) |
@@ -69,6 +69,7 @@ Played on real hardware:
 | Samsung Android phone | the project owner | 0.2.3 | Works |
 | Retroid Pocket Duo | the project owner | 0.2.3 | Works |
 | vivo V25 | a player | 0.2.4 | Works, widescreen; reported the boss arenas' invisible walls in widescreen, fixed in 0.2.5 |
+| ROG Xbox Ally X (Windows handheld) | the project owner | 0.3.0 (PC) | Works |
 
 Checked in the owner's runs: the game starts from your own game file and plays; the touch controls
 (numbered buttons, the Werehog's 1 and 3, OK by the thumb); MOBILE art; the MOBILE HUD in
