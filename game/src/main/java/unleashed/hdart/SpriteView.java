@@ -30,4 +30,19 @@ public interface SpriteView {
      * new ARGB buffer covering {@code box} (from {@link #frameBounds}).
      */
     int[] renderFrame(int frame, int palette, int dx, int dy, int flipFlags, int[] box);
+
+    /** The number of modules (or nested frames) frame {@code frame} draws one after the other; 0 if unknown. */
+    default int frameModuleCount(int frame) {
+        return 0;
+    }
+
+    /** As {@link #frameBounds}, for the {@code index}th module of frame {@code frame} alone; null if unknown or empty. */
+    default int[] frameModuleBounds(int frame, int index, int dx, int dy, int flipFlags) {
+        return null;
+    }
+
+    /** As {@link #renderFrame}, for the {@code index}th module of frame {@code frame} alone. */
+    default int[] renderFrameModule(int frame, int index, int palette, int dx, int dy, int flipFlags, int[] box) {
+        return null;
+    }
 }

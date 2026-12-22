@@ -338,6 +338,7 @@ air) agree within 2 px except where the table says.
 | The loop's two top pieces (update 117) | meet without a gap | a 1-px gap: the unflipped piece, at 240x320 x 1936, was drawn at 1935 (its game place, the 4/5 truncated, taken back up at 5/4 gives the smallest place with that 4/5, 1/256 short of the whole pixel for one place in five) | fixed: an actor placed at its record keeps that record's 240x320 place as its exact place there (`Actor.s125JarX`), and is drawn from it; the frame is now the jar's pixel for pixel outside the HUD |
 | Camera bounds of a camera region (Chun-Nan act 3's first loop) | its own pixels: left x, right x + width less 240, top y, bottom y + height less 320 | the game bounds (4/5) x 5/4: a pixel off (camera 1 px left and above the build's at the loop, 30 updates) | fixed (`Game.stages125BoundJar`): the replay's camera differs from the jar's on 144 of 1505 updates instead of 216 (left: 1 px, the player's own place 1/256 off, see below) |
 | Background against the ground (layer 0) | | a pixel off the ground and the actors where the game camera x 5/4 is not whole (rounded down; they are drawn from it rounded up) | fixed (`Entity.drawHdLayer`) |
+| Background towards the end of Chun-Nan act 3 | its scroll kept within the layer less its 240 x 320 screen, x as y (it stops) | x went on (the picture wrapped round) | fixed |
 | Idle animation before the first move (35-38.3 s) | its level starts updating 10 updates after its player appears (its loading) | starts at once | harness timing only: with the port's level started on the jar's first update the idle frames are equal (0 mismatches) |
 | Stopped on a near-vertical slope (path speed 0, Left held against the travel) | turns round and stays (no slide back, whatever is pressed); a pull the other way starts at 1024 | turned on the key, then slid back (the 176x220 rule) | fixed (`Player`, label793: the 240x320 rule) |
 | Restart after a death | the restart's actor pass tests against the camera at the restart place: the start region starts its task on the restart's update | one update later (the camera was still at the death place), Sonic ran one boosted update first | fixed (`Game.restartLevelState`, `stages125UpdateRects`) |
@@ -485,10 +486,12 @@ Chun-Nan act 3 in step from the stage start through the goal (update 1405) to th
 each parts: "Checked against the 240x320 jar" (Mazuri) and "Not matched yet" (Chun-Nan act 3).
 
 **Still different, and why**: Mazuri's corkscrews (not compared: not identified among the path records);
-the protection's sparkle overlay
-(the 240x320 build's 7/40, not ported); lost rings taken back 1-3 updates apart on Chun-Nan act 3; the idle
+lost rings taken back 1-3 updates apart on Chun-Nan act 3; the idle
 animation's phase before the first move (the 240x320 build's loading takes 10 more updates: a harness
-timing, equal when aligned); the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once); on Chun-Nan act 3 the
+timing, equal when aligned); the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once); the protection item's
+opening on Chun-Nan act 3 (the jar shows the box's cloud for 10 updates and its icon rises sooner; the
+port shows the icon); the leaping fish's mouth frame at updates 1314-1315; the boost's first burst on
+Mazuri (38.56-38.75 s, drawn further left); on Chun-Nan act 3 the
 camera 1 px off the build's on some updates (144 of 1505), where the player's own 240x320 place is 1/256 off
 it (a path's end taken back from game pixels: updates 65-70; in the air: 188-203).
 Re-checked with still drops after the merge and now the same: the rail dash above a spring, both
@@ -587,9 +590,22 @@ mask from its task code (`Stages125.taskSprites`).
   (no controls, timers or contacts). When the pose has played through (20 updates), he moves with his
   animation again, takes the idle pose and the other actors go on; in the air he then falls as usual. No
   boost aura is drawn over pose 166. (`Player.stages125ProtectionPose`, `Actor.stages125PlayerOnly`.)
-  While the protection lasts Sonic keeps his own colours (palette 0; the 176x220 game switches to palette 1);
-  the 240x320 build draws a sparkle sprite (its 7/40, Sonic's animation numbers) over his after-image history
-  instead: not ported yet (the port shows no sparkles).
+  While the protection lasts Sonic keeps his own colours (palette 0; the 176x220 game switches to palette 1),
+  and the 240x320 build draws its sparkle sprite (its 7/40, one animation per Sonic animation; the jar's
+  sprite at run time): first, behind everything of the player's and whatever the after-boost time, at the
+  after-image history's places and half-way between them (the same copies as the after-images), each in its
+  copy's animation at the frame counter's frame of it (animation 81: the copy's own frame), at alpha 102 + k x
+  153 / (2 x length - 1), k = 0..3 from the oldest; then, over Sonic, at his place in his animation and frame
+  (taken by its place in the sprite's list of frames: past the sparkle animation's 3 frames it is the next
+  animation's), opaque (`Player.stages125DrawSparkleTrail`, `HdArt.sparkle`). Checked frame by frame
+  against the jar on Chun-Nan act 3 (updates 1130-1179 and the drum launch 1310-1344): the sparkles are
+  the jar's pixel for pixel.
+- **Alpha copies, module by module**: with an alpha set the 240x320 build draws a sprite frame's modules one
+  after the other, each blended by itself (where they overlap, they blend over each other); the port drew the
+  frame as one picture, blended once (sparkle centres and after-image streaks fainter). Now each module is
+  drawn by itself whenever an alpha is set (`Binding.drawModulesWithAlpha`): the after-images, the aura and
+  the sparkles are the jar's pixel for pixel (Mazuri's boost from 38.8 s, with the level started on the jar's
+  update).
 - **Lists**: the 240x320 build makes every actor at load; the port's pooled lists are longer on this stage
   (pool 120): with 40 the rainbow rings before the goal were never made.
 

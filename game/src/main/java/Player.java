@@ -3682,6 +3682,9 @@ final class Player extends Actor {
          } else {
             super.sprite.setPalette(0);
          }
+      if (stages125On && hasAbilityFlag(ABILITY_BOOST) && super.params[P_TIMED_PROTECTION_FRAMES] > 0) {
+         this.stages125DrawSparkleTrail(); // PORT (stages125): the 240x320 build's protection sparkles, behind everything
+      }
       if (super.params[P_HURT_COOLDOWN] % 2 == 0) {
             this.stages125DrawAfterImages(); // PORT (stages125): the 240x320 build's after-images; nothing otherwise
             ExtrasHooks.beforePlayerDrawn(this); // PORT (extras): boost aura, Time Attack ghost
@@ -3691,6 +3694,17 @@ final class Player extends Actor {
                   // where drawActor puts Sonic (the level view starts viewOffsetY rows down the screen)
                   (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags & 1);
             super.drawActor();
+            if (stages125On && super.params[P_TIMED_PROTECTION_FRAMES] > 0) {
+               // PORT (stages125): and its sparkles over Sonic, in his animation's own frame, opaque (that build has set
+               // the sparkle palette's alpha back to 255 after the trail, its half-transparent colours included)
+               GameLib.graphics.setPortAlphaOpaque();
+               try {
+                  unleashed.hdart.HdArt.sparkle(GameLib.graphics, this.getAnim(), this.getClampedAFrame(),
+                     (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags);
+               } finally {
+                  GameLib.graphics.setPortAlpha(255);
+               }
+            }
             if (stages125On && hasAbilityFlag(ABILITY_BOOST) && this.stages125BoostTimer > 0 && Game.isKeyMaskActive(KEYS_FIRE, true)
                && this.getAnim() != ANIM_S125_PROTECTION) {
                // PORT (stages125): the 240x320 build draws the aura over Sonic, its colours at alpha 179
@@ -4089,16 +4103,16 @@ final class Player extends Actor {
             this.stages125TrailFading = false;
          }
       }
-      // the history: two updates ago, one update ago, now (position, animation, frame, flip)
+      // the history: two updates ago, one update ago, now (position in its pixels, animation, frame, flip)
       System.arraycopy(this.stages125Trail, 5, this.stages125Trail, 0, 10);
-      this.stages125Trail[10] = super.xFixed;
-      this.stages125Trail[11] = super.yFixed;
+      this.stages125Trail[10] = this.s125JarX();
+      this.stages125Trail[11] = this.s125JarY();
       this.stages125Trail[12] = this.getAnim();
       this.stages125Trail[13] = this.getClampedAFrame();
       this.stages125Trail[14] = super.drawFlags;
    }
 
-   /** PORT (stages125): the after-image history, 3 entries of {x, y, anim, frame, flags}, oldest first. */
+   /** PORT (stages125): the after-image history, 3 entries of {x, y (240x320 pixels, 8.8), anim, frame, flags}, oldest first. */
    private final int[] stages125Trail = new int[15];
    /** PORT (stages125): the after-images' length (3, shorter while fading) and fading flag (240x320 build). */
    private int stages125TrailLength = 3;
@@ -4116,9 +4130,9 @@ final class Player extends Actor {
          return;
       }
       javax.microedition.lcdui.Graphics g = GameLib.graphics;
-      int scrollX = Entity.getScrollX(1), scrollY = Entity.getScrollY(1) - Game.viewOffsetY;
       int len = this.stages125TrailLength;
       int[] t = this.stages125Trail;
+      int oldX = javax.microedition.lcdui.Graphics.nativeShiftX, oldY = javax.microedition.lcdui.Graphics.nativeShiftY;
       try {
          for (int i = 3 - len; i < 2; i++) {
             int e = i * 5, n = (i + 1) * 5;
@@ -4127,12 +4141,63 @@ final class Player extends Actor {
                continue;
             }
             g.setPortAlpha(51 + (i << 1) * 153 / ((len << 1) - 1));
-            super.sprite.paintAFrame(g, anim, frame, (t[e] >> 8) - scrollX, (t[e + 1] >> 8) - scrollY, flags, 0, 0);
+            this.stages125PaintAt(g, -1, anim, frame, t[e], t[e + 1], flags);
             g.setPortAlpha(51 + ((i << 1) + 1) * 153 / ((len << 1) - 1));
-            super.sprite.paintAFrame(g, anim, frame, ((t[e] + t[n]) / 2 >> 8) - scrollX, ((t[e + 1] + t[n + 1]) / 2 >> 8) - scrollY, flags, 0, 0);
+            this.stages125PaintAt(g, -1, anim, frame, (t[e] + t[n]) / 2, (t[e + 1] + t[n + 1]) / 2, flags);
          }
       } finally {
          g.setPortAlpha(255);
+         javax.microedition.lcdui.Graphics.nativeShiftX = oldX;
+         javax.microedition.lcdui.Graphics.nativeShiftY = oldY;
+      }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md "Protection"): while the protection lasts, the 240x320 build draws its
+    * sparkle sprite (its 7/40, one animation per Sonic animation) at the after-image history's places, behind
+    * everything of the player's and whatever the after-boost time: in each copy's animation, at the frame
+    * counter's frame of it (animation 81 at the copy's own frame), each pixel at alpha 102 + k * 153 / (2 *
+    * length - 1), k = 0..3 from the oldest. Whole pixels, nothing smoothed; the 240x320 sprite at run time.
+    */
+   private void stages125DrawSparkleTrail() {
+      javax.microedition.lcdui.Graphics g = GameLib.graphics;
+      int len = this.stages125TrailLength;
+      int[] t = this.stages125Trail;
+      int oldX = javax.microedition.lcdui.Graphics.nativeShiftX, oldY = javax.microedition.lcdui.Graphics.nativeShiftY;
+      try {
+         for (int i = 3 - len; i < 2; i++) {
+            int e = i * 5, n = (i + 1) * 5;
+            int anim = t[e + 2], count = unleashed.hdart.HdArt.sparkleFrames(anim);
+            if (count <= 0) {
+               continue;
+            }
+            int frame = anim == 81 ? t[e + 3] : Game.frameCounter % count;
+            g.setPortAlpha(102 + (i << 1) * 153 / ((len << 1) - 1));
+            this.stages125PaintAt(g, frame, anim, frame, t[e], t[e + 1], t[e + 4]);
+            g.setPortAlpha(102 + ((i << 1) + 1) * 153 / ((len << 1) - 1));
+            this.stages125PaintAt(g, frame, anim, frame, (t[e] + t[n]) / 2, (t[e + 1] + t[n + 1]) / 2, t[e + 4]);
+         }
+      } finally {
+         g.setPortAlpha(255);
+         javax.microedition.lcdui.Graphics.nativeShiftX = oldX;
+         javax.microedition.lcdui.Graphics.nativeShiftY = oldY;
+      }
+   }
+
+   /**
+    * PORT (stages125): draws at 240x320 place (jx, jy) (that build's pixels, 8.8), on its exact pixel from the
+    * ground's origin (as Game.stages125DrawExact places actors): Sonic's frame {@code frame} of {@code anim}, or,
+    * with {@code sparkle} >= 0, that frame of the sparkle sprite's animation {@code anim}.
+    */
+   private void stages125PaintAt(javax.microedition.lcdui.Graphics g, int sparkle, int anim, int frame, int jx, int jy, int flags) {
+      int sx = Entity.getScrollX(1), sy = Entity.getScrollY(1) - Game.viewOffsetY;
+      int gx = (unleashed.stages125.Stages125.toGame(jx) >> 8) - sx, gy = (unleashed.stages125.Stages125.toGame(jy) >> 8) - sy;
+      javax.microedition.lcdui.Graphics.nativeShiftX = Math.floorDiv(-sx * 5, 4) + (jx >> 8) - Math.floorDiv(gx * 5, 4);
+      javax.microedition.lcdui.Graphics.nativeShiftY = Math.floorDiv(-sy * 5, 4) + (jy >> 8) - Math.floorDiv(gy * 5, 4);
+      if (sparkle >= 0) {
+         unleashed.hdart.HdArt.sparkle(g, anim, frame, gx, gy, flags);
+      } else {
+         super.sprite.paintAFrame(g, anim, frame, gx, gy, flags, 0, 0);
       }
    }
 

@@ -990,14 +990,20 @@ class Entity implements Runnable {
     * straight to {@code g}, as the original's unbuffered path does. The buffer is marked out of
     * date, so JAVA CLASSIC redraws it whole when it takes over again. False: draw as the original.
     */
+   /** PORT (stages125): a layer scroll kept as the 240x320 build keeps it: 0 if below, else at most {@code max}. */
+   private static int stages125LayerScroll(int v, int max) {
+      return v < 0 ? 0 : v > max ? max : v;
+   }
+
    private static boolean drawHdLayer(Graphics g, int layer, int scrollX, int scrollY, int offsetY, int viewWidth, int viewHeight) {
       if (layer == 0 && unleashed.stages125.Stages125.current() >= 0) {
          // PORT (stages125, docs/STAGES125.md): that build scrolls its background layer at its size against the
-         // ground's (columns, and rows up to the layer's height less its screen's), from its camera; the
-         // picture shown is the middle of its screen
+         // ground's (columns and rows), from its camera, kept within the layer less its screen (240 x 320) as it
+         // keeps every layer's scroll (towards the end of Chun-Nan act 3 the picture stops); the picture shown
+         // is the middle of its screen
          int cols0 = layerInfo[0][LAYER_COLS], rows0 = layerInfo[0][LAYER_ROWS], cols1 = layerInfo[1][LAYER_COLS], rows1 = layerInfo[1][LAYER_ROWS];
-         int sx = cols1 > 0 ? Game.stages125CameraJX * cols0 / cols1 : 0;
-         int sy = rows1 > 0 ? Math.max(0, Math.min(Game.stages125CameraJY * rows0 / rows1, rows0 * 20 - 320)) : 0;
+         int sx = cols1 > 0 ? stages125LayerScroll(Game.stages125CameraJX * cols0 / cols1, cols0 * 20 - 240) : 0;
+         int sy = rows1 > 0 ? stages125LayerScroll(Game.stages125CameraJY * rows0 / rows1, rows0 * 20 - 320) : 0;
          // against the ground and the actors, which are drawn at their 240x320 pixel less the screen's own (its
          // scroll x 5/4 rounded up: Game.stages125DrawExact); rounded down here it sat a pixel off them
          sx += -Math.floorDiv(-scrollX * 5, 4) - Game.stages125CameraJX;

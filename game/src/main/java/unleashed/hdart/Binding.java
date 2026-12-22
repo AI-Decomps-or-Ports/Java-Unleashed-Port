@@ -409,6 +409,14 @@ public final class Binding {
         if (frame < 0 || frame >= h.frameCount()) {
             return false;
         }
+        int rule0 = alignAnim != null && anim < alignAnim.length && alignAnim[anim] != 0 ? alignAnim[anim] : alignAll;
+        if (rule0 == 0 && (animDx == null || anim >= animDx.length || animDx[anim] == 0 && animDy[anim] == 0)
+                && (bottomStrip == null || anim >= bottomStrip.length || bottomStrip[anim] == null)
+                && drawModulesWithAlpha(g, h, frame, h.aframeX(ha, hf), h.aframeY(ha, hf), h.aframeFlags(ha, hf) & 7, mapPalette(palette),
+                        x + ((flip & 1) != 0 ? -dx : dx), y + ((flip & 2) != 0 ? -dy : dy), flip, 0, 0)) {
+            rememberShift(anim, 0, 0);
+            return true;
+        }
         Unit u = unit(g, frame, h.aframeX(ha, hf), h.aframeY(ha, hf), h.aframeFlags(ha, hf) & 7, mapPalette(palette));
         if (u.image == null) {
             return false; // nothing to draw in v1.2.5: keep the Classic art
@@ -507,6 +515,10 @@ public final class Binding {
         if (frame < 0 || frame >= h.frameCount()) {
             return false;
         }
+        if (drawModulesWithAlpha(g, h, frame, h.aframeX(hdAnim, af), h.aframeY(hdAnim, af), h.aframeFlags(hdAnim, af) & 7, mapPalette(palette),
+                x + ((flip & 1) != 0 ? -dx : dx), y + ((flip & 2) != 0 ? -dy : dy), flip, sx, sy)) {
+            return true;
+        }
         Unit u = unit(g, frame, h.aframeX(hdAnim, af), h.aframeY(hdAnim, af), h.aframeFlags(hdAnim, af) & 7, mapPalette(palette));
         if (u.image == null) {
             return false;
@@ -525,6 +537,67 @@ public final class Binding {
         draw(g, u, x + ((flip & 1) != 0 ? -dx : dx), y + ((flip & 2) != 0 ? -dy : dy), flip);
         return true;
     }
+
+    /**
+     * With an alpha set (Graphics.setPortAlpha below 255, the 240x320 stages' after-images, aura and sparkles):
+     * draws frame {@code frame}'s modules one by one, each blended by itself as the 240x320 build draws them (where
+     * modules overlap they blend over each other; drawn as one picture they were blended once). Returns false, drawing
+     * nothing, without an alpha or for a frame of one module (then the whole picture is the same).
+     */
+    private boolean drawModulesWithAlpha(Graphics g, SpriteView h, int frame, int ax, int ay, int aflags, int pal, int x, int y, int flip, int sx, int sy) {
+        if (g.getPortAlpha() == 255 || h.frameModuleCount(frame) <= 1) {
+            return false;
+        }
+        int count = h.frameModuleCount(frame);
+        for (int i = 0; i < count; i++) {
+            Unit u = moduleUnit(g, frame, i, ax, ay, aflags, pal);
+            if (u.image == null) {
+                continue;
+            }
+            if (sx != 0 || sy != 0) {
+                Unit m = new Unit();
+                m.image = u.image;
+                m.x = u.x + sx;
+                m.y = u.y + sy;
+                m.w = u.w;
+                m.h = u.h;
+                m.hires = u.hires;
+                u = m;
+            }
+            draw(g, u, x, y, flip);
+        }
+        return true;
+    }
+
+    /** As {@link #unit}, for module {@code index} of {@code frame} alone (cached apart). */
+    private synchronized Unit moduleUnit(Graphics g, int frame, int index, int ax, int ay, int aflags, int palette) {
+        int[] eff = HdArt.effectiveScale(g, num, den);
+        String key = frame + "/" + index + "/" + eff[0] + "/" + eff[1] + "/" + eff[2] + "/" + ax + "/" + ay + "/" + aflags + "/" + palette;
+        Unit u = moduleCache.get(key);
+        if (u == null) {
+            u = new Unit();
+            u.hires = eff[2] != 0;
+            SpriteView h = hd();
+            int[] box = h.frameModuleBounds(frame, index, ax, ay, aflags);
+            if (box != null && box[2] > box[0] && box[3] > box[1]) {
+                int[] px = h.renderFrameModule(frame, index, palette, ax, ay, aflags, box);
+                if (px != null) {
+                    Resample.Out o = Resample.scale(px, box[2] - box[0], box[3] - box[1], box[0], box[1], eff[0], eff[1]);
+                    if (o.w > 0 && o.h > 0) {
+                        u.image = Image.createRGBImage(o.argb, o.w, o.h, true);
+                        u.x = o.x;
+                        u.y = o.y;
+                        u.w = o.w;
+                        u.h = o.h;
+                    }
+                }
+            }
+            moduleCache.put(key, u);
+        }
+        return u;
+    }
+
+    private final Map<String, Unit> moduleCache = new java.util.HashMap<String, Unit>();
 
     /** Draws Classic frame {@code frame} at (x, y) with the Mobile Java art, or returns false. */
     public boolean paintFrame(Graphics g, SpriteView classic, int frame, int x, int y, int flip, int palette) {
@@ -698,6 +771,7 @@ public final class Binding {
     /** Drops the scaled images (after the art setting or the jar changes). */
     public synchronized void clear() {
         cache.clear();
+        moduleCache.clear();
         hd = null;
         hdFailed = false;
     }

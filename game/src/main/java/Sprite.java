@@ -1985,6 +1985,40 @@ public final class Sprite {
    }
 
    /** Draws {@code frame} with palette {@code palette} (the classic paintFrame, without the art switch). */
+   /** PORT (stages125): the number of modules (nested frames included) frame {@code frame} draws. */
+   int hdFrameModuleCount(int frame) {
+      return frame >= 0 && frame < this.frameModuleCount.length ? this.frameModuleCount[frame] & 255 : 0;
+   }
+
+   /** PORT (stages125): as hdFrameBounds, for module {@code index} of frame {@code frame} alone. */
+   int[] hdFrameModuleBounds(int frame, int index, int x, int y, int flipFlags) {
+      boundsMinX = Integer.MAX_VALUE;
+      boundsMinY = Integer.MAX_VALUE;
+      boundsMaxX = Integer.MIN_VALUE;
+      boundsMaxY = Integer.MIN_VALUE;
+      boundsMode = BOUNDS_MEASURE;
+      try {
+         this.paintFrameModule(null, frame, index, x, y, flipFlags, 0, 0);
+      } finally {
+         boundsMode = 0;
+      }
+      if (boundsMaxX < boundsMinX) {
+         return null;
+      }
+      return new int[] {boundsMinX, boundsMinY, boundsMaxX, boundsMaxY};
+   }
+
+   /** PORT (stages125): as hdPaintFrame, module {@code index} of frame {@code frame} alone. */
+   void hdPaintFrameModule(Graphics g, int frame, int index, int x, int y, int flipFlags, int palette) {
+      int old = this.currentPalette;
+      this.currentPalette = palette < this.paletteCount ? palette : 0;
+      try {
+         this.paintFrameModule(g, frame, index, x, y, flipFlags, 0, 0);
+      } finally {
+         this.currentPalette = old;
+      }
+   }
+
    void hdPaintFrame(Graphics g, int frame, int x, int y, int flipFlags, int palette) {
       int old = this.currentPalette;
       this.currentPalette = palette < this.paletteCount ? palette : 0;

@@ -118,11 +118,40 @@ public final class HdArtBridge implements HdArt.Factory {
             return out;
         }
 
+        @Override
+        public int frameModuleCount(int frame) {
+            return s.hdFrameModuleCount(frame);
+        }
+
+        @Override
+        public int[] frameModuleBounds(int frame, int index, int dx, int dy, int flipFlags) {
+            return s.hdFrameModuleBounds(frame, index, dx, dy, flipFlags);
+        }
+
+        @Override
+        public synchronized int[] renderFrameModule(int frame, int index, int palette, int dx, int dy, int flipFlags, int[] box) {
+            module = index;
+            try {
+                return renderFrame(frame, palette, dx, dy, flipFlags, box);
+            } finally {
+                module = -1;
+            }
+        }
+
+        /** While {@link #renderFrameModule} runs: the one module of the frame painted. */
+        private int module = -1;
+
         private int[] paint(int frame, int palette, int x, int y, int flipFlags, int w, int h, int bg) {
             Image img = Image.createImage(w, h);
             Graphics g = img.getGraphics();
             g.setColor(bg & 0xFFFFFF);
             g.fillRect(0, 0, w, h);
+            if (module >= 0) {
+                s.hdPaintFrameModule(g, frame, module, x, y, flipFlags, palette);
+                int[] px = new int[w * h];
+                img.getRGB(px, 0, w, 0, 0, w, h);
+                return px;
+            }
             s.hdPaintFrame(g, frame, x, y, flipFlags, palette);
             int[] px = new int[w * h];
             img.getRGB(px, 0, w, 0, 0, w, h);

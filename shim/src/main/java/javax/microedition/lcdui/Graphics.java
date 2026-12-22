@@ -194,6 +194,15 @@ public class Graphics {
         portAlpha = Math.max(0, Math.min(255, alpha));
     }
 
+    /**
+     * PORT (stages125): see {@link #portAlpha}: every image pixel that is not fully transparent is drawn opaque (its
+     * own colour at alpha 255), as the 240x320 build draws a sprite whose palette alpha it has set back to 255.
+     * {@link #setPortAlpha}(255) turns it off.
+     */
+    public void setPortAlphaOpaque() {
+        portAlpha = 256;
+    }
+
     /** PORT (stages125): see {@link #portAlpha}. */
     public int getPortAlpha() {
         return portAlpha;
@@ -1094,7 +1103,9 @@ public class Graphics {
                     int a = s >>> 24;
                     if (pa != 255 && a != 0) {
                         a = pa; // PORT (stages125): see portAlpha
-                        if (a != 0) {
+                        if (a == 256) {
+                            pixels[di + i] = s | 0xFF000000;
+                        } else if (a != 0) {
                             pixels[di + i] = blend(s, pixels[di + i], a);
                         }
                     } else if (a == 0xFF) {
@@ -1173,7 +1184,9 @@ public class Graphics {
                 }
                 int a = s >>> 24;
                 if (pa != 255 && a != 0) {
-                    if (pa != 0) {
+                    if (pa == 256) {
+                        pixels[di + i] = s | 0xFF000000; // PORT (stages125): see setPortAlphaOpaque
+                    } else if (pa != 0) {
                         pixels[di + i] = blend(s, pixels[di + i], pa); // PORT (stages125): see portAlpha
                     }
                 } else if (a == 0xFF) {
