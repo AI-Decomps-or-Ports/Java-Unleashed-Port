@@ -42,6 +42,17 @@ final class EditorUi {
     boolean tapPending;
     float tapX, tapY;
     float downX, downY;
+    /** A finger held still on a widget (the view's long-press timer): the widget under it reports bit 4 once. */
+    boolean holdPending;
+    float holdX, holdY;
+    /**
+     * A widget acted on the hold ({@link #useHold}): the release is no tap. A widget with nothing to do
+     * on a hold leaves it, so a slow tap still taps.
+     */
+    boolean held;
+    private boolean holdOffered;
+    /** The finger that is down moved past a tap's slop. */
+    boolean movedAway;
 
     // controller focus: widgets register their rectangles each frame
     final List<RectF> focusables = new ArrayList<>();
@@ -94,6 +105,7 @@ final class EditorUi {
         tapPending = false;
         activate = false;
         back = false;
+        holdPending = false;
     }
 
     // ---- input from the View ----
@@ -106,10 +118,13 @@ final class EditorUi {
             down = true;
             downX = tx;
             downY = ty;
+            held = movedAway = holdOffered = false;
+        } else if (action == android.view.MotionEvent.ACTION_MOVE) {
+            if (Math.abs(tx - downX) >= 24 || Math.abs(ty - downY) >= 24) movedAway = true;
         } else if (action == android.view.MotionEvent.ACTION_UP) {
             down = false;
-            // a tap is a press and release in about the same place
-            if (Math.abs(tx - downX) < 24 && Math.abs(ty - downY) < 24) {
+            // a tap is a press and release in about the same place (a held press is not)
+            if (!held && Math.abs(tx - downX) < 24 && Math.abs(ty - downY) < 24) {
                 tapPending = true;
                 tapX = tx;
                 tapY = ty;
@@ -117,6 +132,19 @@ final class EditorUi {
         } else if (action == android.view.MotionEvent.ACTION_CANCEL) {
             down = false;
         }
+    }
+
+    /**
+     * The finger has stayed down on the same place for a long press: the widget under it gets a hold
+     * (bit 4 of {@link #widget}) on the next frame. Returns false if the finger is up or moved.
+     */
+    boolean hold() {
+        if (!down || movedAway || holdOffered) return false;
+        holdOffered = true;
+        holdPending = true;
+        holdX = downX;
+        holdY = downY;
+        return true;
     }
 
     /** Returns true if the key was used. */
@@ -180,7 +208,7 @@ final class EditorUi {
 
     // ---- widgets' building blocks ----
 
-    /** Registers a widget for focus; returns its state: bit 1 hovered/pressed or focused, bit 2 clicked. */
+    /** Registers a widget for focus; returns its state: bit 1 hovered/pressed or focused, bit 2 clicked, bit 4 held (a long press). */
     int widget(float x, float y, float w, float h) {
         if (inert) return 0;
         RectF r = new RectF(x, y, x + w, y + h);
@@ -197,6 +225,10 @@ final class EditorUi {
         if (focused && activate) {
             activate = false;
             s |= 2;
+        }
+        if (holdPending && r.contains(holdX, holdY)) {
+            holdPending = false;
+            s |= 4;
         }
         return s;
     }
@@ -321,6 +353,47 @@ final class EditorUi {
             lines++;
         }
         return lines;
+    }
+
+    /**
+     * {@code s} cut to the whole words that fit in {@code maxW} (never a cut letter): "MAZURI ACT 1" may
+     * become "MAZURI ACT" or "MAZURI"; "" if not even the first word fits.
+     */
+    String fitWords(int f, float size, String s, float spacing, float maxW) {
+        if (textW(f, size, s, spacing) <= maxW) return s;
+        String[] words = s.split(" ");
+        String best = "";
+        String t = "";
+        for (String w : words) {
+            if (w.isEmpty()) continue;
+            String next = t.isEmpty() ? w : t + " " + w;
+            if (textW(f, size, next, spacing) > maxW) break;
+            t = next;
+            // never end on a lone joining mark ("CHUN-NAN -")
+            if (!w.equals("-") && !w.equals("*")) best = t;
+        }
+        return best;
+    }
+
+    /**
+     * A small ARGB picture ({@code w} x {@code h}, 0 = clear) drawn as whole squares of {@code k}
+     * virtual units each (k 2 = one bitmap pixel): sharp at any size, never smoothed.
+     */
+    void pixels(int[] px, int w, int h, float x, float y, float k) {
+        paint.setStyle(Paint.Style.FILL);
+        for (int yy = 0; yy < h; yy++) {
+            for (int xx = 0; xx < w; xx++) {
+                int col = px[xx + yy * w];
+                if ((col >>> 24) == 0) continue;
+                paint.setColor(col | 0xFF000000);
+                c.drawRect(x + xx * k, y + yy * k, x + (xx + 1) * k, y + (yy + 1) * k, paint);
+            }
+        }
+    }
+
+    /** The widget that got the hold acted on it: the finger's release is not a tap as well. */
+    void useHold() {
+        held = true;
     }
 
     void clip(float x, float y, float w, float h) {
