@@ -384,9 +384,15 @@ public final class Launcher {
         }
         hintsRight = x - 26;
         if (!pad) {
-            float w = hintWidth("F11", "FULLSCREEN");
-            if (keyHint(footerRight - w, "F11", "FULLSCREEN", true)) platform.toggleFullscreen();
-            footerRight -= w + 26;
+            // a window narrower than 16:9 has less bar: FULLSCREEN, then FULL, then the key alone, so it
+            // never covers the key hints ([Tab] NEXT TAB on the EXTRAS tabs); with no room at all F11 still works
+            for (String label : new String[] {"FULLSCREEN", "FULL", ""}) {
+                float w = hintWidth("F11", label);
+                if (footerRight - w < hintsRight + 16) continue;
+                if (keyHint(footerRight - w, "F11", label, true)) platform.toggleFullscreen();
+                footerRight -= w + 26;
+                break;
+            }
         }
         return r;
     }
@@ -1191,7 +1197,8 @@ public final class Launcher {
             if (desk) openExtrasTab((t + 1) % EXTRAS_TABS.length);
             else platform.playTrack(TRACK_SILENCE);
         }
-        if (desk && t == ET_SOUND_TEST && footerButton("STOP")) platform.playTrack(TRACK_SILENCE);
+        // (a narrow window has no room for STOP beside the key hints: the playing track's own button stops it)
+        if (desk && t == ET_SOUND_TEST && footerFits("STOP") && footerButton("STOP")) platform.playTrack(TRACK_SILENCE);
         if (sk == 2) extrasBack();
     }
 
