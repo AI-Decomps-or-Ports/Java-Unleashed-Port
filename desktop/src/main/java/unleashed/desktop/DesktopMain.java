@@ -281,7 +281,11 @@ public final class DesktopMain {
         }
     }
 
-    /** The "water n" script command: teleports Actor.player to the middle of Game.levelRegionRects[n], 16 px above its bottom. */
+    /**
+     * The "water n" script command: drops Actor.player into Game.levelRegionRects[n] at its middle, 16 px below its
+     * top, airborne and still, so he falls through the water onto the level's own ground (the game's collision
+     * puts him there, as a jump in would), not into a block.
+     */
     private static void waterClassic(String arg) {
         try {
             int n = arg == null || arg.trim().isEmpty() ? 0 : Integer.parseInt(arg.trim());
@@ -291,7 +295,7 @@ public final class DesktopMain {
                 return;
             }
             int[] r = rects[n];
-            double x = (r[0] + r[2]) / 2 / 256.0, y = r[3] / 256.0 - 16;
+            double x = (r[0] + r[2]) / 2 / 256.0, y = r[1] / 256.0 + 16;
             System.out.println("water: region " + n + " " + (r[0] >> 8) + "," + (r[1] >> 8) + " to " + (r[2] >> 8) + "," + (r[3] >> 8)
                     + "; player to " + x + "," + y);
             teleportClassic(x + "," + y);
