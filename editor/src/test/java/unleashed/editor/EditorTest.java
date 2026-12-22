@@ -120,7 +120,9 @@ public class EditorTest {
         for (Palettes.ObjectEntry e : objs) kinds.add(e.template.type());
         for (Kind k : new Kind[] {Kind.PLAYER_START, Kind.RING, Kind.SPRING, Kind.DASH_PANEL, Kind.BOOST_RING, Kind.ITEM_BOX,
                 Kind.ENEMY, Kind.CHECKPOINT, Kind.GOAL, Kind.LAYER_SWITCH, Kind.HAZARD, Kind.PLATFORM, Kind.DECORATION, Kind.OTHER}) {
-            assertTrue("palette has " + k, kinds.contains(k));
+            // the LAYER SWITCH part is the Advance side's (the Java game has no such record): offered only with it
+            if (k == Kind.LAYER_SWITCH) assertEquals("palette has " + k, EditorFeatures.ADVANCE, kinds.contains(k));
+            else assertTrue("palette has " + k, kinds.contains(k));
         }
         int drawn = 0;
         for (Palettes.ObjectEntry e : objs) if (Art.look(e.template) != null) drawn++;

@@ -1851,7 +1851,7 @@ public final class EditorApp {
             }
         }
         try {
-            unleashed.advance.stage.LevelData d = unleashed.editor.DocBuilder.level(editor.doc(), x < 0 ? null : new int[] {x, y});
+            unleashed.advance.stage.LevelData d = unleashed.editor.JavaStages.level(editor.doc(), x < 0 ? null : new int[] {x, y});
             if (editor.doc().name != null) d.name = editor.doc().name;
             File dir = new File(home, "test");
             dir.mkdirs();

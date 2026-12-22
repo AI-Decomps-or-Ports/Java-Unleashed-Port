@@ -431,24 +431,31 @@ public final class Validator {
     }
 
     /**
-     * The Java game's own limits: its record table holds {@link #JAVA_RECORDS} records on the 176x220 levels
-     * (Game.parseLevelActorData; the 240x320 stages get room for theirs), and it has no layer-switch record
-     * (the editor's LAYER SWITCH is left out of the Java stage file).
+     * The Java game's own limits, on the stage as it will be saved: the level-pack checks
+     * (unleashed.stages.pack.Stage.check: sizes, 16-bit values, links to ids no record has, the 176x220
+     * game's tables: {@link #JAVA_RECORDS} records with ring copies, path records, paths, camera and level
+     * regions), and the layer-switch parts the game has no record for (left out of the stage file).
      */
     static void javaLimits(StageDoc doc, Report r) {
-        int records = 0, switches = 0;
-        for (Section s : doc.sections) {
-            records += s.objects.size();
-            for (DocPath p : s.paths) records += 1 + p.xs.length;
-            for (DocObject o : s.objects) if (o.kind == DocObject.SWITCH) switches++;
-        }
-        if (!JavaStages.isMobile(JavaStages.levelOf(doc)) && records > JAVA_RECORDS) {
-            r.issues.add(new Issue(true, String.format(Locale.ROOT, "About %d objects and line points: the game holds %d on a 176x220 level.", records, JAVA_RECORDS), null)
-                    .hint("Remove some objects or rings, or line points (EDIT POINTS)."));
-        }
+        int switches = 0;
+        for (Section s : doc.sections) for (DocObject o : s.objects) if (o.kind == DocObject.SWITCH) switches++;
         if (switches > 0) {
             r.issues.add(new Issue(false, switches + " LAYER SWITCH part(s): the Java game has no such object; they are left out when it plays.", null)
                     .hint("Delete them; loops switch layers by their own lines."));
+        }
+        int level = JavaStages.levelOf(doc);
+        if (level < 0 || r.widthPx > MAX_PX || r.heightPx > MAX_PX) return;
+        try {
+            unleashed.advance.stage.LevelData d = JavaStages.level(doc, null);
+            unleashed.stages.pack.Stage st = unleashed.stages.pack.StageCodec.fromPayloads(unleashed.stages.pack.StageOverride.formatOf(level), LevelEntries.of(d));
+            for (String m : st.check()) {
+                // a table the 176x220 game holds (Game.parseLevelActorData, buildPathSegments) overflows: it can't load
+                boolean error = m.startsWith("error:") || !JavaStages.isMobile(level) && m.contains("the 176x220 game holds");
+                String text = m.replaceFirst("^(error|warning):\\s*", "");
+                r.issues.add(new Issue(error, "In the game: " + text, null).hint(error ? "Change the stage until this goes." : "Check it in test-play."));
+            }
+        } catch (RuntimeException | java.io.IOException e) {
+            r.issues.add(new Issue(true, "The stage can't be made into the game's level: " + e.getMessage(), null));
         }
     }
 

@@ -168,6 +168,7 @@ public class BuildProReviewTest {
         assertEquals(1, Gates.direction(1, 0));
         assertEquals(-1, Gates.direction(0, 1));
         assertEquals(0, Gates.direction(0, 0));
+        Assume.assumeTrue("the LAYER SWITCH part is on the hidden Advance side", EditorFeatures.ADVANCE);
         for (boolean m : builds()) {
             use(m);
             Editor e = flat(m);

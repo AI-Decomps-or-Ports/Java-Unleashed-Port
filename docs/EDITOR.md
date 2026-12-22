@@ -17,6 +17,9 @@ time from your own game file (and your 240x320 jar for its stages). The editor n
 ## Your files
 SAVE writes two files side by side:
 - `name.level`: the stage as the game plays it (the level's entries as a one-file pack, docs/STAGE-FORMAT.md).
+  It holds the whole level, tiles and collision from your own jar included, so it is yours only: keep it
+  on your device and don't share it. The editor has no share feature; one that comes later must export
+  only ids, positions and params (like the `.stage.json`), never the jar's data.
 - `name.stage.json`: the editor's document: the edits on top of the original (sections, painted ground,
   the editor's own fields). It holds only ids, positions and params.
 
@@ -58,8 +61,17 @@ Silkscreen at whole-pixel sizes; nothing is ever smoothed.
 
 ## Checks (Ctrl+K)
 A start and a goal, overlapping sections, parts outside the stage, the walker from the start, spring and
-boost arcs, gaps no jump crosses, and the Java game's own limits: positions in 16 bits (32767 px), the
-176x220 levels' record table (360 records: parts plus line points).
+boost arcs, gaps no jump crosses, and the Java game's own limits on the level as it will be saved
+(`unleashed.stages.pack.Stage.check`): positions in 16 bits (32767 px), links to ids no record has, and
+the 176x220 game's tables (360 records with ring copies, 600 path records, 100 paths, 10 camera and 10
+level regions; over one of them the level can't load, so it is an error).
+
+## Ids
+An original edited in place (one section, as opened) keeps the original's records: their ids and order
+(the level tasks name records by id), every line not changed, only the edits applied; new parts and
+changed lines get ids above the original's. Saved unchanged, a stage is the jar's level byte for byte
+(plus the port's own level fixes). A stage of several sections is built from its description, its
+records renumbered.
 
 ## The Advance side (hidden)
 The editor began for Unleashed Advance 2 too. That side is kept in the code and hidden by one switch,

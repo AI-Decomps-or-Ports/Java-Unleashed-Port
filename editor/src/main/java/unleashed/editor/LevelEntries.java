@@ -32,6 +32,14 @@ public final class LevelEntries {
             e[l * 3] = h;
             e[l * 3 + 1] = d.tiles[l].clone();
             e[l * 3 + 2] = d.tileFlags[l].clone();
+            // flag bytes on empty cells (some originals have them; nothing draws them, and the description
+            // can't hold them): kept from the original where the cell is still empty, so an unchanged stage
+            // saves byte for byte
+            byte[] rt = raw != null && l * 3 + 2 < raw.length ? raw[l * 3 + 1] : null, rf = raw != null && l * 3 + 2 < raw.length ? raw[l * 3 + 2] : null;
+            byte[] t = e[l * 3 + 1], f = e[l * 3 + 2];
+            if (rt != null && rf != null && rt.length == t.length && rf.length == f.length) {
+                for (int i = 0; i < t.length; i++) if ((t[i] & 0xFF) == 255 && (rt[i] & 0xFF) == 255) f[i] = rf[i];
+            }
         }
         int n = d.cols[1] * d.rows[1];
         if (mobile) {
