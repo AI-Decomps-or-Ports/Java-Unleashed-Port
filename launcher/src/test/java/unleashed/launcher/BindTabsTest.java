@@ -224,9 +224,11 @@ public class BindTabsTest {
         assertFalse(l.binds.capturing());
         // a button on the picture, then its action
         controller(l, pad);
-        int y = -1;
-        for (int i = 0; i < BindTabs.SPOTS.length; i++) if (BindTabs.SPOTS[i][0].equals("Y")) y = i;
-        int widget = y - (y > 7 ? 1 : 0); // LS (index 7) has no widget
+        int widget = 0; // the picture's labels in SPOTS' order, the sticks without one
+        for (Object[] spot : BindTabs.SPOTS) {
+            if (spot[0].equals("Y")) break;
+            if (!spot[0].equals("LS") && !spot[0].equals("RS")) widget++;
+        }
         tapWidget(l, widget);
         controller(l, pad);
         assertEquals("Y", l.binds.pickedButton());
@@ -242,6 +244,36 @@ public class BindTabsTest {
         l.binds.startCapture(0, false);
         assertTrue(l.binds.back());
         assertFalse(l.binds.capturing());
+    }
+
+    /** The picture's lines: each ends on its own button and none crosses another. */
+    @Test
+    public void theControllerPicturesLinesDontCross() {
+        for (int i = 0; i < BindTabs.SPOTS.length; i++) {
+            for (int j = 0; j < i; j++) {
+                if (BindTabs.SPOTS[i][1] != BindTabs.SPOTS[j][1]) continue; // the two sides never meet
+                int[][] a = segments(BindTabs.SPOTS[i]), b = segments(BindTabs.SPOTS[j]);
+                for (int[] p : a) for (int[] q : b) {
+                    assertFalse(BindTabs.SPOTS[i][0] + " crosses " + BindTabs.SPOTS[j][0], meet(p, q));
+                }
+            }
+            Object[] s = BindTabs.SPOTS[i];
+            assertTrue(s[0] + " inside the picture", (Integer) s[5] >= 0 && (Integer) s[5] < BindTabs.PIC_W
+                    && (Integer) s[4] < BindTabs.PIC_H);
+        }
+        assertTrue("about 1.7 : 1 with the grips", BindTabs.PIC_W / (float) (BindTabs.PIC_H - 14) < 1.8f);
+    }
+
+    /** A label's line: across from the picture's side to x at its row, then up or down to its end. */
+    private static int[][] segments(Object[] s) {
+        boolean left = (Boolean) s[1];
+        int row = (Integer) s[4], ax = (Integer) s[5], ay = (Integer) s[6];
+        int edge = left ? -10 : BindTabs.PIC_W + 10;
+        return new int[][] {{Math.min(edge, ax), row, Math.max(edge, ax), row}, {ax, Math.min(row, ay), ax, Math.max(row, ay)}};
+    }
+
+    private static boolean meet(int[] p, int[] q) {
+        return p[0] <= q[2] && q[0] <= p[2] && p[1] <= q[3] && q[1] <= p[3];
     }
 
     @Test

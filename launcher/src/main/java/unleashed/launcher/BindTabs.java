@@ -436,6 +436,7 @@ public final class BindTabs {
         ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
         ui.rect(x, y, w, h, rgb(K_AZURE));
         ui.rect(x, y + h - 4, w, 4, rgb(K_AZURE_DK));
+        if (ui.textW(F_BOLD, 16, label, 0) > w - 12) label = "RESET ALL"; // a narrow cell
         float tw = ui.textW(F_BOLD, 16, label, 0);
         ui.outlined(F_BOLD, 16, x + (w - tw) / 2, mid(y, h), rgb(0xFFFFFF), label, 0, 2, K_NAVY);
         return (s & 2) != 0;
@@ -485,44 +486,51 @@ public final class BindTabs {
 
     // ---------------- CONTROLLER ----------------
 
-    /** The controller picture: its size in art pixels. */
-    static final int PIC_W = 140, PIC_H = 71;
+    /** The controller picture: its size in art pixels (about 1.7 : 1 with its grips, the shoulders above). */
+    static final int PIC_W = 150, PIC_H = 102;
     /** List row pitch on CONTROLLER (a button glyph is 22 units high). */
     static final float PAD_ROW = 24;
 
     /**
      * The picture's buttons, in art pixels: name, left column (true) or right, its glyph's centre, its
      * label's centre line, and where the label's line ends (it runs across to x, then up or down to y).
+     * The lines are routed so none crosses another or a button: those that can't reach their button
+     * straight across come from below it.
      */
     static final Object[][] SPOTS = {
-        {"LT", true, 21, 5, 5, 13, 5}, {"LB", true, 21, 16, 14, 13, 14}, {"BACK", true, 55, 30, 23, 55, 25},
-        {"UP", true, 0, 0, 32, 20, 32}, {"LEFT", true, 0, 0, 41, 11, 41}, {"DOWN", true, 0, 0, 50, 20, 50},
-        {"RIGHT", true, 0, 0, 59, 33, 44}, {"LS", true, 50, 51, 68, 50, 56},
-        {"RT", false, 118, 5, 5, 126, 5}, {"RB", false, 118, 16, 14, 126, 14}, {"START", false, 84, 30, 23, 84, 25},
-        {"Y", false, 115, 29, 32, 120, 32}, {"B", false, 126, 40, 41, 131, 41}, {"A", false, 115, 51, 50, 120, 50},
-        {"X", false, 104, 40, 59, 104, 45}, {"RS", false, 89, 51, 68, 89, 56},
+        {"LT", true, 21, 5, 5, 13, 5}, {"LB", true, 21, 16, 16, 13, 16}, {"UP", true, 0, 0, 31, 26, 31},
+        {"LEFT", true, 0, 0, 41, 17, 41}, {"DOWN", true, 0, 0, 51, 26, 51}, {"RIGHT", true, 0, 0, 62, 40, 45},
+        {"LS", true, 52, 58, 74, 52, 64}, {"BACK", true, 60, 30, 86, 66, 36},
+        {"RT", false, 128, 5, 5, 136, 5}, {"RB", false, 128, 16, 16, 136, 16}, {"Y", false, 119, 29, 31, 125, 31},
+        {"B", false, 130, 40, 41, 136, 41}, {"A", false, 119, 51, 51, 125, 51}, {"X", false, 108, 40, 62, 108, 46},
+        {"RS", false, 88, 58, 74, 88, 64}, {"START", false, 87, 30, 86, 76, 36},
     };
     /** The D-pad's centre. */
-    static final int DPAD_X = 24, DPAD_Y = 40;
+    static final int DPAD_X = 31, DPAD_Y = 40;
 
     private static boolean[][] body;
 
-    /** The controller's outline: a rounded body with two grips (an original, generic shape). */
+    private static boolean inRound(int x, int y, int l, int t, int r, int b, int rad) {
+        if (x < l || x > r || y < t || y > b) return false;
+        int cx = x < l + rad ? l + rad : x > r - rad ? r - rad : x;
+        int cy = y < t + rad ? t + rad : y > b - rad ? b - rad : y;
+        return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= rad * rad;
+    }
+
+    /**
+     * The controller's outline, an original generic gamepad: a wide rounded body, a raised shoulder at
+     * each top corner for the bumpers, and two rounded grips hanging down.
+     */
     static synchronized boolean[][] body() {
         if (body == null) {
             boolean[][] m = new boolean[PIC_H][PIC_W];
-            int top = 21, bottom = 59, r = 10;
             for (int y = 0; y < PIC_H; y++) {
                 for (int x = 0; x < PIC_W; x++) {
-                    boolean in = false;
-                    if (y >= top && y < bottom) {
-                        int cx = x < r ? r : x >= PIC_W - r ? PIC_W - 1 - r : x;
-                        int cy = y < top + r ? top + r : y >= bottom - r ? bottom - 1 - r : y;
-                        in = (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
-                    }
-                    for (int gx : new int[] {23, PIC_W - 24}) {
-                        int dx = x - gx, dy = y - 56;
-                        if (dx * dx + dy * dy <= 14 * 14 + 4) in = true;
+                    boolean in = inRound(x, y, 0, 14, PIC_W - 1, 72, 14)
+                            || inRound(x, y, 8, 9, 37, 22, 4) || inRound(x, y, PIC_W - 38, 9, PIC_W - 9, 22, 4);
+                    for (int gx : new int[] {27, PIC_W - 28}) {
+                        float dx = (x - gx) / 26f, dy = (y - 76) / 25.5f;
+                        if (dx * dx + dy * dy <= 1) in = true;
                     }
                     m[y][x] = in;
                 }
@@ -543,7 +551,6 @@ public final class BindTabs {
         PromptSheet sheet = PromptSheet.get();
         float picW = PIC_W * PromptSheet.PX, picH = PIC_H * PromptSheet.PX;
         float px = PromptSheet.snap(x + (w - picW) / 2), py = PromptSheet.snap(y);
-        int rows = (ACTIONS.length + 2) / 2;
         focusedButton = null;
         focusedRow = -1;
         long t = now();
@@ -594,12 +601,17 @@ public final class BindTabs {
             ui.text(F_BOLD, 16, r[0] + 4, mid(r[1], r[3]), rgb(on ? K_TEXT_Y : none ? 0x5070A0 : K_INK), text, 0);
         }
 
-        // the list: actions and their buttons in two columns; RESET TO DEFAULTS in the free cell
-        float ly0 = py + picH + 6, colW = (w - 16) / 2;
+        // the list: actions and their buttons in three or four columns; RESET TO DEFAULTS in the free cell
+        int cols = (w - 48) / 4 >= 170 ? 4 : 3;
+        int rows = (ACTIONS.length + cols) / cols;
+        float ly0 = py + picH + 6, colW = (w - 16 * (cols - 1)) / cols;
         float pitch = Math.min(PAD_ROW, (float) Math.floor((y + h - ly0) / rows / 2) * 2);
-        float nameW = 0;
-        for (String n : MID) nameW = Math.max(nameW, ui.textW(F_REG, 16, n, 0));
-        nameW += 16;
+        float midW = 0, shortW = 0;
+        for (String n : MID) midW = Math.max(midW, ui.textW(F_REG, 16, n, 0));
+        for (String n : SHORT) shortW = Math.max(shortW, ui.textW(F_REG, 16, n, 0));
+        boolean longNames = colW - midW - 24 >= 3 * 26; // room for three buttons after the longer names
+        String[] names = longNames ? MID : SHORT;
+        float nameW = (longNames ? midW : shortW) + 16;
         int sel = -1;
         for (int i = 0; i < ACTIONS.length; i++) {
             int col = i / rows, row = i % rows;
@@ -609,7 +621,7 @@ public final class BindTabs {
             if ((s & 1) != 0) focusedRow = i;
             if ((s & 1) != 0 || waiting) sel = i;
             ui.rect(rx, ry, colW, rh, rgb(row % 2 == 0 ? 0xC8F4FF : 0xDCF8FF));
-            ui.text(F_REG, 16, rx + 8, mid(ry, rh), rgb(K_INK), MID[i], 0);
+            ui.text(F_REG, 16, rx + 8, mid(ry, rh), rgb(K_INK), names[i], 0);
             float gx = rx + nameW, gy = ry + (rh - 22) / 2;
             if (waiting) {
                 ui.outlined(F_BOLD, 16, gx, mid(ry, rh), rgb(K_TEXT_Y), "PRESS A BUTTON...", 0, 2, K_NAVY);
@@ -658,7 +670,7 @@ public final class BindTabs {
         }
         float hy = ly0 + rows * pitch + 2;
         // the help line, or a notice in its place
-        if (y + h - hy >= 16 && !drawNote(x + 4, hy, w - 8, Math.min(22, y + h - hy))) {
+        if (y + h - hy >= 10 && !drawNote(x + 4, hy, w - 8, Math.min(22, y + h - hy))) {
             String help = pickFor != null ? "NOW CHOOSE WHAT " + pickFor + " DOES"
                     : "CHOOSE AN ACTION, THEN PRESS A BUTTON. OR CHOOSE A BUTTON ON THE PICTURE";
             if (ui.textW(F_REG, 16, help, 0) > w) help = "CHOOSE AN ACTION, THEN PRESS A BUTTON";
@@ -733,6 +745,16 @@ public final class BindTabs {
             int cx = dx + ax * 8, cy = dy + ay * 8;
             ui.rect(px + (cx - 2) * P, py + (cy - 2) * P, 5 * P, 5 * P, rgb(on ? K_YELLOW : 0x4A5468));
             ui.rect(px + (cx - 1) * P, py + (cy - 1) * P, 3 * P, 3 * P, rgb(on ? 0xFFF8B0 : 0x5A6478));
+        }
+        // the sticks sit in round wells
+        for (Object[] s : SPOTS) {
+            String name = (String) s[0];
+            if (!name.equals("LS") && !name.equals("RS")) continue;
+            int cx = (Integer) s[2], cy = (Integer) s[3];
+            for (int y = -9; y <= 9; y++) {
+                int half = (int) Math.floor(Math.sqrt(81.5 - y * y));
+                ui.rect(px + (cx - half) * P, py + (cy + y) * P, (2 * half + 1) * P, P, rgb(Math.abs(y) == 9 || half >= 8 && Math.abs(y) >= 4 ? SHADE : 0xC4CDE0));
+            }
         }
         for (Object[] s : SPOTS) {
             String name = (String) s[0];

@@ -65,10 +65,13 @@ PC and Android):
   CANCEL stops, Backspace or CLEAR empties the action). A key already used by another action moves to
   the new one and a notice says from where ("Z MOVED FROM UP / JUMP"); F11, F12, Alt and the Windows key
   stay the program's. Backspace / Delete on a row clears it. **RESET TO DEFAULTS** asks first.
-- **CONTROLLER** (PC: SETTINGS > CONTROLLER; Android: OPTIONS > CONTROLLER): a pixel-art controller (an
-  original, generic outline drawn in code) with the port's button art on it and each button's action
-  written beside it, joined by a line; the left stick says MOVE (it follows the D-pad's bindings).
-  Below, the actions in two columns with their buttons' art. Choose an action, then press a controller
+- **CONTROLLER** (PC: SETTINGS > CONTROLLER; Android: OPTIONS > CONTROLLER): a pixel-art gamepad (an
+  original, generic design drawn in code: a wide body with two grips, bumpers on raised shoulders and
+  the triggers above them, the D-pad on the left, the face buttons in a diamond on the right, the two
+  sticks in wells below, BACK and START in the middle) with the port's button art on it and each
+  button's action written beside it, joined by a line that never crosses another; the left stick says
+  MOVE (it follows the D-pad's bindings). Below, the actions in three or four columns with their
+  buttons' art. Choose an action, then press a controller
   button (**PRESS A BUTTON...**); or choose a button's label on the picture, then the action it should
   do. A button pressed while the page is open lights up on the picture. A button used by another action
   moves, with a notice. RESET TO DEFAULTS asks first (Android: only the controller's buttons).
@@ -99,9 +102,12 @@ for the day one, `touch_layout_werehog` for his). The game switches by itself wh
 (`unleashed.port.TouchHints.werehogInPlay`), and holding PAUSE in the game edits the layout in use. A
 player's layout from before the split becomes the DAY layout and the WEREHOG layout starts from it (the
 same places, his 1 and 3 where they were); after that each changes alone. The preview is a screen of
-this device's shape (on the Retroid Pocket Duo, the top screen, where the game is) with a plain stand-in
-for the game picture and the buttons where that layout keeps them, in the chosen style and opacity; a
-change shows at once. **LAYOUT: EDIT** opens the layout editor for the chosen layout; **LAYOUT: RESET**
+this device's shape (on the Retroid Pocket Duo, the top screen, where the game is), as large as the
+page allows and drawn at the screen's own resolution, with the buttons where that layout keeps them at
+their true size, in the chosen style and opacity; a change shows at once. In the game picture's place
+it shows a still of a stage drawn at runtime from the player's own game files with the stage editor's
+renderer (`unleashed.editor.StageStill`: Chun-Nan act 1 for DAY, Chun-Nan act 2 for WEREHOG; nothing
+of the game is stored or shipped), or plain sky and ground bands without the files. **LAYOUT: EDIT** opens the layout editor for the chosen layout; **LAYOUT: RESET**
 puts it back to its first places (it asks first). CONTROLS keeps rows that open CONTROLLER and TOUCH.
 
 ## Settings tabs: room for more

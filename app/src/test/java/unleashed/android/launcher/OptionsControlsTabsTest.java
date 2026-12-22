@@ -33,7 +33,7 @@ import unleashed.launcher.Ui;
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = 34, qualifiers = "w800dp-h360dp-land")
+@Config(sdk = 34, qualifiers = "w914dp-h411dp-land-420dpi") // a phone's density: touch buttons at their real size
 public class OptionsControlsTabsTest {
     final List<String> calls = new ArrayList<>();
     LauncherView.Actions actions = new LauncherView.Actions() {
@@ -56,6 +56,11 @@ public class OptionsControlsTabsTest {
         in.edit().clear().commit();
         v = new LauncherView(ctx, actions, new File(ctx.getFilesDir(), "game"), "0.1.0");
         v.launcher.screen = Launcher.S_OPTIONS;
+    }
+
+    @org.junit.After
+    public void tearDown() throws Exception {
+        setStillsNow(false);
     }
 
     Bitmap draw(int w, int h) {
@@ -135,8 +140,17 @@ public class OptionsControlsTabsTest {
         assertEquals(KeyMap.defaults().get(KeyEvent.KEYCODE_BUTTON_L1), v.padBinds.get("LB"));
     }
 
+    /** The game files for the preview's stage stills, where this computer has them (never committed). */
+    static void gameFiles() throws Exception {
+        File jar = new File(System.getProperty("unleashed.gameJar", "/home/claude/gamefiles/game.jar"));
+        if (!jar.isFile()) jar = new File("../game-files/game.jar");
+        if (jar.isFile()) unleashed.advance.stage.GameData.installPath(jar);
+    }
+
     @Test
     public void touchShowsThePreviewAndItsButtonsEditAndReset() throws Exception {
+        gameFiles();
+        setStillsNow(true);
         v.launcher.optionsTab = Launcher.OT_TOUCH;
         int w = 2400, h = 1080, n = Launcher.OPTIONS_TABS.length;
         draw(w, h);
@@ -154,6 +168,9 @@ public class OptionsControlsTabsTest {
         shot("bind-tabs-android-touch-day-classic-1920x1080", 1920, 1080);
         shot("bind-tabs-android-touch-day-classic-800x480", 800, 480);
         shot("bind-tabs-android-touch-day-classic-1024x768", 1024, 768);
+        v.launcher.touchWerehog = true;
+        shot("bind-tabs-android-touch-werehog-classic-1920x1080", 1920, 1080);
+        v.launcher.touchWerehog = false;
         draw(w, h);
         tap(n + 1, w, h); // WEREHOG
         assertTrue(v.launcher.touchWerehog);
@@ -172,5 +189,11 @@ public class OptionsControlsTabsTest {
         draw(w, h); // the dialog's buttons
         tap(v.ui.widgetCount() - 1, w, h); // the dialog's RESET
         assertNull(in.getString(TouchLayouts.DAY_KEY, null));
+    }
+
+    static void setStillsNow(boolean on) throws Exception {
+        java.lang.reflect.Field f = unleashed.android.touch.TouchPreview.class.getDeclaredField("drawStillsNow");
+        f.setAccessible(true);
+        f.setBoolean(null, on);
     }
 }

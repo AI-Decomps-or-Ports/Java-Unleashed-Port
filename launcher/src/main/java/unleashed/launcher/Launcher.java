@@ -1086,7 +1086,7 @@ public final class Launcher {
             case OT_SOUND: soundRows(rx, PAGE_TOP, rw, PAGE_ROW); break;
             case OT_CONTROLS: optionsControls(rx, PAGE_TOP, rw); break;
             case OT_CONTROLLER:
-                if (pad != null) binds.controllerPage(x + 20, TAB_PANEL_Y + 34, w - 40, TAB_PANEL_H - 52, pad);
+                if (pad != null) binds.controllerPage(x + 20, TAB_PANEL_Y + 30, w - 40, TAB_PANEL_H - 48, pad);
                 else body(rx, PAGE_TOP, rw, "Controllers aren't read on this " + platform.device() + ".");
                 break;
             case OT_TOUCH: optionsTouch(x + 20, TAB_PANEL_Y + 30, w - 40, TAB_PANEL_H - 48); break;

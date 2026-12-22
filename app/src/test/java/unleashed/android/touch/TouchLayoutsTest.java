@@ -147,6 +147,25 @@ public class TouchLayoutsTest {
         assertEquals(2000 * k, jump(p).cx, 1.5f);
     }
 
+    @Test
+    public void thePreviewShowsAStillOfThePlayersGameBehindTheButtons() throws Exception {
+        java.io.File jar = new java.io.File(System.getProperty("unleashed.gameJar", "/home/claude/gamefiles/game.jar"));
+        if (!jar.isFile()) jar = new java.io.File("../game-files/game.jar");
+        org.junit.Assume.assumeTrue("needs the game files", jar.isFile());
+        unleashed.advance.stage.GameData.installPath(jar);
+        TouchPreview.drawStillsNow = true;
+        try {
+            TouchPreview p = new TouchPreview(activity);
+            Bitmap b = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888);
+            p.draw(new Canvas(b), 0, 0, 800, 400, W, H, false);
+            assertTrue("the day stage's still", p.lastStill);
+            p.draw(new Canvas(b), 0, 0, 800, 400, W, H, true);
+            assertTrue("the Werehog stage's still", p.lastStill);
+        } finally {
+            TouchPreview.drawStillsNow = false;
+        }
+    }
+
     private static TouchLayout.Bounds jump(TouchPreview p) {
         for (TouchLayout.Bounds b : p.lastBounds) if (b.control == TouchControl.JUMP) return b;
         throw new AssertionError("no JUMP");
