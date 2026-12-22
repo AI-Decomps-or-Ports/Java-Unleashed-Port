@@ -20,29 +20,31 @@ What's planned for the port, roughly in order. Nothing here has a date.
 - [x] MENUS: NEW, the port's settings in the game's own OPTIONS and pause menus (optional).
 - [x] The 240x320 build's Mazuri act 1 and Chun-Nan act 3 as optional extras, played from your own
       240x320 file (see [STAGES125.md](STAGES125.md)).
+- [x] The stage editor on phone and PC, opened from the launcher's EDITOR tab: change the day stages
+      or start a new one, save it as your own file and test-play it (see [EDITOR.md](EDITOR.md)).
 
-## Now
-- [ ] Bug fixes from your reports.
+## Now: the next update
+- [ ] Bug fixes and options from your reports, on Android and PC. Being put together and tested.
+
+## Next: mod support
+The next big feature, after the update above. Mods are made and shared by players; the port never
+ships or hosts anyone's.
+- [ ] A MODS screen in the launcher (Android and PC): import a mod, turn mods on and off, set their
+      order, remove them.
+- [ ] Art packs: replacement sprites, tiles, backgrounds and HUD as PNG files (drawn at whole
+      pixels, never blurred); anything a pack doesn't cover keeps the original art.
+- [ ] Music and sound packs: replacement songs and sound effects.
+- [ ] Gameplay tweaks as settings files (speeds, jump height and the like), no code.
+- [ ] Level mods: stages made with the stage editor. A saved stage holds data from your own game
+      file, so a level mod will carry only its changes, never the game's own data.
+- [ ] Script mods in Lua, kept in a sandbox: a script can change the game, but can't reach your
+      files, the network or the rest of your device.
+- [ ] A guide for mod makers, with the size and frame layout of the game's sprites, and an example
+      mod made only of original material.
 
 ## Later: PC release for macOS and Linux
 - [ ] macOS, then Linux, one system at a time, each with its own download. The plan and the order
       of work: [PC.md](PC.md).
-
-## Later: the stage editor
-A stage editor (make and change the day stages, test-play them) is being worked on separately. It
-is **not** in this release. When it is finished, it will be merged back into the port.
-
-## Later: mod support
-Mods that players make and share themselves; the port never ships or hosts any.
-- [ ] Art packs: replacement sprites, tiles, backgrounds and HUD as PNG files (drawn at whole
-      pixels, never blurred); anything a pack doesn't cover keeps the original art.
-- [ ] Music and sound packs: replacement songs and sound effects.
-- [ ] Level mods: stages made with the stage editor (after the editor is merged back).
-- [ ] Gameplay tweaks as settings files (speeds, jump height and the like), no code.
-- [ ] A MODS screen in the launcher (Android and PC): import a mod, turn mods on and off, set their order.
-
-Mods that run their own code are not planned for now (running other people's code on players'
-devices is a security risk, and game updates would break them).
 
 ## Maybe later: more of the 240x320 build
 The 240x320 build (v1.2.5) also has longer versions of the other stages and its own final boss.
