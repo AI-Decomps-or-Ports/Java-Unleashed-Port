@@ -504,6 +504,16 @@ public class RecordStore {
         }
     }
 
+    /** Tests only: back to writing files (drops what was kept in memory). */
+    static void writeFilesAgainForTests() {
+        synchronized (open) {
+            memoryOnly = false;
+            memory.clear();
+            deletedInMemory.clear();
+            open.clear();
+        }
+    }
+
     /** True after {@link #keepChangesInMemory}. */
     public static boolean changesKeptInMemory() {
         return memoryOnly;

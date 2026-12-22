@@ -50,6 +50,7 @@ public final class StageRecord {
             params = Arrays.copyOf(params, i + 1);
         }
         params[i] = value;
+        shortLength = -1;
     }
 
     /** Word count in the file. */

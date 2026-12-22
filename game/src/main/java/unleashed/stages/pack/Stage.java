@@ -24,12 +24,12 @@ import java.util.Set;
  * <li>{@link #tasks}: the level tasks (cutscene scripts, entry 9 / 8)</li>
  * </ul>
  * What is not in the pack (and so not here): the tileset and music (the game's stage table, by
- * level: {@link StageCatalog}), the sprites.
+ * level, Game.stageTypeFlags), the sprites.
  */
 public final class Stage {
     /** Which build's layout and units. */
     public final StageFormat format;
-    /** The game level this stage was read for (StageCatalog numbering), or -1. */
+    /** The game level this stage was read for (StageOverride numbering: 0-7, 8 Mazuri act 1, 9 Chun-Nan act 3), or -1. */
     public int level = -1;
     public TileLayer background;
     public TileLayer ground;

@@ -1,0 +1,13 @@
+# Stage editor test-play (StageOverrideRunTest): boot, sound prompt, title, then the main menu starts
+# the level at once (--test-stage / --start-level); its opening dialog, then a short run right.
+# Times are the desktop runner's (seconds; time 0 is 3.5 s after the start).
+13 key Down
+14 key q
+18 key Return
+28 key Return
+30 key Return
+32 key Return
+34 key Return
+36 down Right
+44 up Right
+45 shot end

@@ -16,11 +16,12 @@ import unleashed.port.Port;
  * DesktopMain --jar game.jar | --data folder
  *             [--script file] [--out folder] [--offset seconds] [--size WxH]
  *             [--frames folder] [--storage folder] [--end seconds] [--window [--scale n]]
- *             [--status] [--fixed-clock] [--hashes file] [--test-stage level file]
+ *             [--status] [--fixed-clock] [--hashes file] [--test-stage level file] [--start-level level]
  * </pre>
  * {@code --test-stage level file} plays game level {@code level} (0-9) from a stage file
  * (unleashed.stages.pack.StageOverride.testPlay, docs/STAGE-FORMAT.md): the main menu starts it at
- * once, and no save is written.
+ * once, and no save is written. {@code --start-level level} only starts the level at once (from the
+ * jar, or from a file set with --test-stage).
  *
  * Script lines (the format of the FreeJ2ME playtest script, play.sh), times in seconds from the
  * script's start:
@@ -135,6 +136,9 @@ public final class DesktopMain {
             String a = args[i];
             switch (a) {
                 case "--jar": jar = args[++i]; break;
+                case "--start-level": // PORT (stage editor): the main menu starts this level (0-9) at once
+                    unleashed.stages.pack.StageOverride.startWhenReady(Integer.parseInt(args[++i]));
+                    break;
                 case "--test-stage": { // PORT (stage editor): <level> <stage file>, docs/STAGE-FORMAT.md
                     int level = Integer.parseInt(args[++i]);
                     unleashed.stages.pack.StageOverride.testPlay(level, unleashed.stages.pack.PackFile.readFile(new File(args[++i])));
@@ -362,7 +366,7 @@ public final class DesktopMain {
         System.err.println(problem);
         System.err.println("usage: DesktopMain --jar game.jar | --data folder [--script file] [--out folder]"
                 + " [--offset s] [--size WxH] [--frames folder] [--storage folder] [--end s] [--window [--scale n]]"
-                + " [--gameplay advance|classic|debug] [--status] [--fixed-clock] [--hashes file]");
+                + " [--gameplay advance|classic|debug] [--status] [--fixed-clock] [--hashes file] [--test-stage level file] [--start-level level]");
         System.exit(2);
     }
 }
