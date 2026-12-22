@@ -50,7 +50,7 @@ jobs:
           ls -la
           for f in *; do
             case "$f" in
-              pc-*.jar|launcher*.jar|game*.jar|shim*.jar|advance*.jar|jamepad-*.jar|gdx-jnigen-loader-*.jar) ;;
+              pc-*.jar|launcher*.jar|game*.jar|shim*.jar|advance*.jar|editor*.jar|jamepad-*.jar|gdx-jnigen-loader-*.jar) ;;
               *) echo "unexpected file in the app: $f"; exit 1 ;;
             esac
           done
