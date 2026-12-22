@@ -7,7 +7,7 @@ import unleashed.advance.stage.LevelData;
 /**
  * The Java port's stages in the editor: which levels can be opened, how the port's level numbers map
  * onto each build's own, and the {@link JavaStageSource} in use (the level-pack reader and writer;
- * until one is installed, {@link PackStageSource}).
+ * until another is installed, {@link JarStageSource}).
  */
 public final class JavaStages {
     private JavaStages() {}
@@ -23,11 +23,11 @@ public final class JavaStages {
 
     /** The source in use. */
     public static synchronized JavaStageSource source() {
-        if (source == null) source = new PackStageSource();
+        if (source == null) source = new JarStageSource(); // the level-pack reader / writer (docs/STAGE-FORMAT.md)
         return source;
     }
 
-    /** Installs the level-pack reader / writer (null: back to the built-in one). */
+    /** Installs a level-pack reader / writer (null: back to {@link JarStageSource}). */
     public static synchronized void install(JavaStageSource s) {
         source = s;
     }

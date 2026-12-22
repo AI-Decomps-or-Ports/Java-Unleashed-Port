@@ -21,21 +21,28 @@ public final class StageCodec {
     private StageCodec() {}
 
     /**
-     * First bytes of the stage file's extra last entry: "USTG", then u8 version (1) and s16 game level
-     * (StageCatalog numbering; -1 unknown). The game never reads past a level pack's own entries.
+     * First bytes of the stage file's extra last entry: "USTG", then u8 version (1), s16 game level
+     * (StageOverride numbering 0-9; -1 unknown), s16 the build's own level number (-1 unknown) and the
+     * stage's name (UTF-8, the rest). The game never reads past a level pack's own entries.
      */
     public static final byte[] META_MAGIC = {'U', 'S', 'T', 'G'};
     static final int META_VERSION = 1;
 
-    /** A player's stage file, read: its build, game level (-1 unknown) and entry payloads. */
+    /** A player's stage file, read: its build, levels (-1 unknown), name (or null) and entry payloads. */
     public static final class StageFile {
         public final StageFormat format;
+        /** The game level (StageOverride numbering 0-9) it is for, or -1. */
         public final int level;
+        /** Its build's own level number (the 240x320 build's 8 for Mazuri act 1, 2 for Chun-Nan act 3), or -1. */
+        public final int buildLevel;
+        public final String name;
         public final byte[][] entries;
 
-        StageFile(StageFormat format, int level, byte[][] entries) {
+        StageFile(StageFormat format, int level, int buildLevel, String name, byte[][] entries) {
             this.format = format;
             this.level = level;
+            this.buildLevel = buildLevel;
+            this.name = name;
             this.entries = entries;
         }
     }
@@ -62,11 +69,18 @@ public final class StageCodec {
     public static StageFile parseStageFile(byte[] file) throws IOException {
         PackFile p = PackFile.parse(file);
         byte[][] e = p.payloads();
-        int level = -1;
+        int level = -1, buildLevel = -1;
+        String name = null;
         if (e.length > 0 && isMeta(e[e.length - 1])) {
             byte[] m = e[e.length - 1];
             if (m.length >= 7) {
                 level = (short) ((m[5] & 0xFF) | (m[6] & 0xFF) << 8);
+            }
+            if (m.length >= 9) {
+                buildLevel = (short) ((m[7] & 0xFF) | (m[8] & 0xFF) << 8);
+            }
+            if (m.length > 9) {
+                name = new String(m, 9, m.length - 9, java.nio.charset.Charset.forName("UTF-8"));
             }
             e = Arrays.copyOf(e, e.length - 1);
         }
@@ -74,7 +88,7 @@ public final class StageCodec {
         if (f == null) {
             throw new IOException("a level pack has 10 (176x220) or 9 (240x320) entries, this one " + e.length);
         }
-        return new StageFile(f, level, e);
+        return new StageFile(f, level, buildLevel, name, e);
     }
 
     static boolean isMeta(byte[] payload) {
@@ -228,11 +242,28 @@ public final class StageCodec {
 
     /** A player's stage file from entry payloads ({@code format}'s count) and the game level (-1: unknown). */
     public static byte[] stageFile(byte[][] payloads, StageFormat format, int level) {
+        return stageFile(payloads, format, level, -1, null);
+    }
+
+    /**
+     * A player's stage file from entry payloads ({@code format}'s count), the game level and the
+     * build's own level number (-1: unknown) and a name (null: none).
+     */
+    public static byte[] stageFile(byte[][] payloads, StageFormat format, int level, int buildLevel, String name) {
         if (payloads.length != format.entryCount) {
             throw new IllegalArgumentException("a " + format.label + " level pack has " + format.entryCount + " entries, not " + payloads.length);
         }
+        byte[] n = name == null ? new byte[0] : name.getBytes(java.nio.charset.Charset.forName("UTF-8"));
+        byte[] meta = new byte[9 + n.length];
+        System.arraycopy(META_MAGIC, 0, meta, 0, 4);
+        meta[4] = META_VERSION;
+        meta[5] = (byte) level;
+        meta[6] = (byte) (level >> 8);
+        meta[7] = (byte) buildLevel;
+        meta[8] = (byte) (buildLevel >> 8);
+        System.arraycopy(n, 0, meta, 9, n.length);
         byte[][] e = Arrays.copyOf(payloads, payloads.length + 1);
-        e[payloads.length] = new byte[] {META_MAGIC[0], META_MAGIC[1], META_MAGIC[2], META_MAGIC[3], META_VERSION, (byte) level, (byte) (level >> 8)};
+        e[payloads.length] = meta;
         return PackFile.of(e, format.defaultEntryFlag).writeOneFile();
     }
 }
