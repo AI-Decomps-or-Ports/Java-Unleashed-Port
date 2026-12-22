@@ -142,6 +142,7 @@ final class EditorCanvas extends JPanel {
 
     EditorCanvas(Editor editor) {
         this.editor = editor;
+        renderer.backdrop = true; // F-ED5: the background once behind the view (drawBackdrop), not in every piece
         setBackground(new Color(0x10, 0x10, 0x18));
         setFocusable(true);
         MouseAdapter m = new MouseAdapter() {
@@ -621,6 +622,67 @@ final class EditorCanvas extends JPanel {
         return img;
     }
 
+    // ------------------------------------------------------------------ the backdrop (F-ED5)
+
+    private unleashed.editor.Backdrop backdrop;
+    private BufferedImage backdropImage;
+    private long backdropKey;
+    private StageDoc backdropDoc;
+
+    /**
+     * The stage's background once behind the whole view, as the game scrolls it (F-ED5: drawn into each
+     * 128 px piece it repeated in slabs): the 176x220 layer repeated 1:1, the 240x320 layer clamped to the
+     * view and never repeated, its edge columns and rows carried on. Nearest only, clipped to the stage.
+     */
+    private void drawBackdrop(Graphics2D g, int sw, int sh) {
+        StageDoc doc = editor.doc();
+        if (!renderer.backdropShown(doc)) return;
+        long key = unleashed.editor.Backdrop.key(doc);
+        if (backdropDoc != doc || key != backdropKey) {
+            backdrop = unleashed.editor.Backdrop.of(doc);
+            backdropImage = null;
+            if (backdrop != null) {
+                backdropImage = new BufferedImage(backdrop.width, backdrop.height, BufferedImage.TYPE_INT_ARGB);
+                backdropImage.setRGB(0, 0, backdrop.width, backdrop.height, backdrop.px, 0, backdrop.width);
+            }
+            backdropKey = key;
+            backdropDoc = doc;
+        }
+        if (backdropImage == null) return;
+        int w = getWidth(), h = getHeight();
+        int l = Math.max(0, toScreenX(0)), t = Math.max(0, toScreenY(0)), r = Math.min(w, toScreenX(sw)), b = Math.min(h, toScreenY(sh));
+        if (l >= r || t >= b) return;
+        java.awt.Shape keep = g.getClip();
+        g.clipRect(l, t, r - l, b - t);
+        int camX = (int) Math.floor(viewX), camY = (int) Math.floor(viewY);
+        int[] at = backdrop.place(camX, camY, (int) Math.round(w / zoom()), (int) Math.round(h / zoom()));
+        int[][] xs = segments(at[0], backdrop.width, backdrop.wrapX, toStageX(l), toStageX(r) + 1);
+        int[][] ys = segments(at[1], backdrop.height, backdrop.wrapY, toStageY(t), toStageY(b) + 1);
+        for (int[] y : ys) {
+            for (int[] x : xs) {
+                g.drawImage(backdropImage, toScreenX(x[0]), toScreenY(y[0]), toScreenX(x[1]), toScreenY(y[1]), x[2], y[2], x[3], y[3], null);
+            }
+        }
+        g.setClip(keep);
+    }
+
+    /**
+     * Pieces of one axis covering stage [from, to): {stage start, stage end, source start, source end}. A
+     * repeated layer: whole copies from {@code at}; else the layer once, its first pixel carried on before
+     * it and its last after it.
+     */
+    private static int[][] segments(int at, int size, boolean wrap, int from, int to) {
+        java.util.List<int[]> out = new java.util.ArrayList<int[]>();
+        if (wrap) {
+            for (int p = at + Math.floorDiv(from - at, size) * size; p < to; p += size) out.add(new int[] {p, p + size, 0, size});
+        } else {
+            if (from < at) out.add(new int[] {from, at, 0, 1});
+            out.add(new int[] {at, at + size, 0, size});
+            if (to > at + size) out.add(new int[] {at + size, to, size - 1, size});
+        }
+        return out.toArray(new int[0][]);
+    }
+
     @Override
     protected void paintComponent(Graphics g0) {
         super.paintComponent(g0);
@@ -638,6 +700,7 @@ final class EditorCanvas extends JPanel {
         int cy0 = (int) Math.floor(viewY / c), cy1 = (int) Math.floor((viewY + h / z) / c);
         int sw = doc.widthTiles() * T(), sh = doc.heightTiles() * T();
         Stage b = showLayers || showBehaviour ? built() : null;
+        drawBackdrop(g, sw, sh);
         Composite plain = g.getComposite(), faint = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.1f, Math.min(1, overlayAlpha)));
         for (int cy = Math.max(0, cy0); cy <= cy1 && cy * c < sh; cy++) {
             for (int cx = Math.max(0, cx0); cx <= cx1 && cx * c < sw; cx++) {
