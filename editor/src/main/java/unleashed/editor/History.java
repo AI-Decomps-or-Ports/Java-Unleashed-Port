@@ -75,6 +75,16 @@ public final class History {
         return undone.isEmpty() ? null : undone.get(undone.size() - 1).label;
     }
 
+    /** The next undo's words as the history list shows them ("PAINT 12 TILES"), or null. */
+    public String undoText() {
+        return done.isEmpty() ? null : describe(done.get(done.size() - 1));
+    }
+
+    /** The next redo's words, or null. */
+    public String redoText() {
+        return undone.isEmpty() ? null : describe(undone.get(undone.size() - 1));
+    }
+
     public boolean undo() {
         if (!canUndo()) return false;
         Step s = done.remove(done.size() - 1);
@@ -99,6 +109,56 @@ public final class History {
 
     public int steps() {
         return done.size();
+    }
+
+    /** Steps that can be redone. */
+    public int redoSteps() {
+        return undone.size();
+    }
+
+    /** True while a step is open (between {@link #begin} and {@link #end}: a brush stroke in progress). */
+    public boolean inStep() {
+        return depth > 0;
+    }
+
+    /**
+     * The steps for the history list, oldest first: the done ones, then the undone ones (the next redo
+     * first). Plain words in capitals ("PAINT 12 TILES", "PLACE SPRING UP"); {@link #current()} marks
+     * where the document is.
+     */
+    public List<String> labels() {
+        List<String> out = new ArrayList<String>();
+        for (Step s : done) out.add(describe(s));
+        for (int i = undone.size() - 1; i >= 0; i--) out.add(describe(undone.get(i)));
+        return out;
+    }
+
+    /** The index in {@link #labels()} of the last done step (-1: before every step). */
+    public int current() {
+        return done.size() - 1;
+    }
+
+    /**
+     * Undoes or redoes until step {@code index} of {@link #labels()} is the last done one (-1: undo
+     * them all). Returns the steps moved: negative for undos, positive for redos, 0 if nothing moved.
+     */
+    public int undoTo(int index) {
+        if (depth != 0) return 0;
+        int target = Math.max(-1, Math.min(index, done.size() + undone.size() - 1));
+        int moved = 0;
+        while (current() > target && undo()) moved--;
+        while (current() < target && redo()) moved++;
+        return moved;
+    }
+
+    /** A step's words: the label, with how many cells it changed for paint, fill and erase. */
+    static String describe(Step s) {
+        String l = s.label == null ? "change" : s.label;
+        int n = s.changes.size();
+        String up = l.toUpperCase(java.util.Locale.ROOT);
+        if (l.equals("paint") || l.equals("fill") || l.equals("erase")) return up + " " + n + (n == 1 ? " TILE" : " TILES");
+        if (l.equals("paint background")) return "PAINT " + n + " BACKGROUND " + (n == 1 ? "TILE" : "TILES");
+        return up;
     }
 
     public void clear() {

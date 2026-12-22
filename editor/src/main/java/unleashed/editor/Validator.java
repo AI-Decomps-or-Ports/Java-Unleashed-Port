@@ -78,6 +78,8 @@ public final class Validator {
     /** What the deep check measured. */
     public static final class Report {
         public final List<Issue> issues = new ArrayList<Issue>();
+        /** Soft advice ({@link Tips}; deep check only): shown under TIPS, never an error, never blocks play. */
+        public final List<Issue> tips = new ArrayList<Issue>();
         public int widthPx, heightPx;
         /** Deep check only; -1 otherwise. */
         public int tiles8 = -1, shapes8 = -1, colours = -1;
@@ -199,6 +201,11 @@ public final class Validator {
         }
         launchers(stage, r);
         gaps(doc, stage, r);
+        try {
+            r.tips.addAll(Tips.of(doc, stage)); // advice only: never an error, never blocks play
+        } catch (RuntimeException e) {
+            // no tips this time
+        }
         Set<Integer> colours = new HashSet<Integer>();
         r.tiles8 = countTiles(stage, doc, colours);
         countBackground(stage, colours);

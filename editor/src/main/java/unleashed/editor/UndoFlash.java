@@ -17,7 +17,7 @@ public final class UndoFlash {
 
     /** The places (stage px {l, t, r, b}) the last undo or redo changed. */
     public final List<int[]> rects = new ArrayList<int[]>();
-    /** The last step's label ("paint", "place SPRING UP"), or null. */
+    /** The last step's words ("PAINT 12 TILES", "PLACE SPRING UP"), or null. */
     public String label;
     /** +1 after a redo, -1 after an undo, 0 when there was nothing to undo or redo. */
     public int direction;
@@ -26,7 +26,7 @@ public final class UndoFlash {
 
     /** Undoes one step and works out what flashes. Returns false if there was nothing to undo. */
     public boolean undo(Editor ed, long nowMs) {
-        String l = ed.history.undoLabel();
+        String l = ed.history.undoText();
         if (!ed.history.canUndo()) {
             nothing(nowMs);
             return false;
@@ -39,7 +39,7 @@ public final class UndoFlash {
 
     /** Redoes one step and works out what flashes. Returns false if there was nothing to redo. */
     public boolean redo(Editor ed, long nowMs) {
-        String l = ed.history.redoLabel();
+        String l = ed.history.redoText();
         if (!ed.history.canRedo()) {
             nothing(nowMs);
             return false;
@@ -50,10 +50,36 @@ public final class UndoFlash {
         return true;
     }
 
+    /** Steps the last change moved: 1 for an undo or redo, more after {@link #jumpTo}. */
+    public int count;
+
+    /**
+     * Goes back (or forward) to step {@code index} of {@link History#labels()} as one flash: TOCK winds
+     * the way it went and the caption says how many steps. Returns false if nothing moved.
+     */
+    public boolean jumpTo(Editor ed, int index, long nowMs) {
+        if (index == ed.history.current() || ed.history.inStep()) {
+            nothing(nowMs);
+            return false;
+        }
+        Snapshot before = new Snapshot(ed.doc());
+        java.util.List<String> labels = ed.history.labels();
+        int moved = ed.history.undoTo(index);
+        if (moved == 0) {
+            nothing(nowMs);
+            return false;
+        }
+        String l = moved < 0 ? labels.get(index + 1) : labels.get(index);
+        done(ed, before, l, moved < 0 ? -1 : 1, nowMs);
+        count = Math.abs(moved);
+        return true;
+    }
+
     private void nothing(long nowMs) {
         rects.clear();
         label = null;
         direction = 0;
+        count = 0;
         at = nowMs;
     }
 
@@ -62,6 +88,7 @@ public final class UndoFlash {
         rects.addAll(before.diff(new Snapshot(ed.doc())));
         label = l;
         direction = dir;
+        count = 1;
         at = nowMs;
         if (ed.selectedObject != null && ed.sectionOf(ed.selectedObject) == null) ed.selectedObject = null;
     }
@@ -81,11 +108,16 @@ public final class UndoFlash {
         return t >= 0 && t < Mascot.SHOW_MS;
     }
 
-    /** The line the mascot shows: "UNDO PAINT  (12 LEFT)", or "NOTHING TO UNDO". */
+    /**
+     * The line the mascot shows: "UNDO PAINT 12 TILES  (12 LEFT)", "UNDO PLACE RING  (LAST ONE)" when no
+     * undo step is left, "UNDO 5 STEPS  (3 LEFT)" after a jump in the history list, or "NOTHING THERE".
+     */
     public String caption(Editor ed) {
         if (direction == 0) return "NOTHING THERE";
-        String what = label == null ? "" : " " + label.toUpperCase(java.util.Locale.ROOT);
-        return (direction < 0 ? "UNDO" : "REDO") + what + "  (" + ed.history.steps() + " LEFT)";
+        String what = count > 1 ? " " + count + " STEPS" : label == null ? "" : " " + label.toUpperCase(java.util.Locale.ROOT);
+        int left = direction < 0 ? ed.history.steps() : ed.history.redoSteps();
+        String tail = left == 0 ? "LAST ONE" : left + " LEFT";
+        return (direction < 0 ? "UNDO" : "REDO") + what + "  (" + tail + ")";
     }
 
     /** The document's cells, objects, lines and sections at one moment (copies, compared by identity). */

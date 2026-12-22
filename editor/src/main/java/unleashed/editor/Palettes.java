@@ -131,6 +131,66 @@ public final class Palettes {
     private static final Map<String, List<TileEntry>> TILES = new LinkedHashMap<String, List<TileEntry>>();
     private static final Map<GameVariant, List<ObjectEntry>> OBJECTS = new java.util.EnumMap<GameVariant, List<ObjectEntry>>(GameVariant.class);
 
+    /** The tile palette's filter chips: what a tile's ground does. */
+    public enum TileGroup {
+        ALL("ALL"),
+        SOLID("SOLID"),
+        SLOPES("SLOPES"),
+        DEADLY("DEADLY"),
+        DECOR("DECOR");
+
+        public final String title;
+
+        TileGroup(String title) {
+            this.title = title;
+        }
+    }
+
+    /** The one-line legend for the tile palette's corner marks. */
+    public static final String LEGEND = "RED: SOLID  CYAN: SHAPED (SLOPE, LINE)  MAGENTA: DEADLY  NONE: NO GROUND";
+
+    /** The corner mark colour (ARGB) of a tile's shape, or 0 for none (no ground). */
+    public static int markColour(int shape) {
+        if (shape == Shapes.EMPTY) return 0;
+        return shape == Shapes.DEADLY ? 0xFFF030F0 : shape == Shapes.SOLID ? 0xFFE03030 : 0xFF30E0FF;
+    }
+
+    /** The group of a tile of tileset {@code tileset} (stage layer; background tiles are DECOR). */
+    public static TileGroup group(int tileset, TileEntry e) {
+        if (e.layer != 1 || e.shape == Shapes.EMPTY) return TileGroup.DECOR;
+        if (e.shape == Shapes.DEADLY) return TileGroup.DEADLY;
+        if (e.shape == Shapes.SOLID || e.shape == Shapes.PLATFORM) return TileGroup.SOLID;
+        if (e.shape == Shapes.TILE) {
+            // the tile's own ground lines: flat ones are floors, the rest slopes and curves
+            int[][] ps = TileShapes.of(GameVariant.current(), tileset).pieces(e.tile, 0);
+            boolean flat = ps.length > 0;
+            for (int[] p : ps) flat &= p[1] == p[3];
+            return flat ? TileGroup.SOLID : TileGroup.SLOPES;
+        }
+        return TileGroup.SLOPES;
+    }
+
+    /** The tiles of a layer in one group (all of them for ALL), in palette order. */
+    public static List<TileEntry> tiles(int tileset, int layer, TileGroup g) {
+        if (g == null || g == TileGroup.ALL) return tiles(tileset, layer);
+        List<TileEntry> out = new ArrayList<TileEntry>();
+        for (TileEntry e : tiles(tileset, layer)) if (group(tileset, e) == g) out.add(e);
+        return out;
+    }
+
+    /** A tile's line for a caption or tooltip: "TILE 42: SLOPE, USED 18 TIMES". */
+    public static String groundLine(int tileset, TileEntry e) {
+        if (e.layer != 1) return "BACKGROUND TILE " + e.tile + (e.uses > 0 ? ", USED " + e.uses + (e.uses == 1 ? " TIME" : " TIMES") : "");
+        String ground;
+        switch (group(tileset, e)) {
+            case SOLID: ground = e.shape == Shapes.TILE ? "FLOOR (ITS OWN LINE)" : "SOLID GROUND"; break;
+            case SLOPES: ground = "SLOPE OR CURVE"; break;
+            case DEADLY: ground = "DEADLY"; break;
+            default: ground = "NO GROUND"; break;
+        }
+        return "TILE " + e.tile + ": " + ground + (e.uses > 0 ? ", USED " + e.uses + (e.uses == 1 ? " TIME" : " TIMES") : ", NOT USED IN THE ORIGINALS");
+    }
+
     /**
      * The tiles of a tileset's layer (1 stage, 0 background): every id the original stages of that
      * tileset use and every frame of the tileset sprite, most used first within the stage layer's

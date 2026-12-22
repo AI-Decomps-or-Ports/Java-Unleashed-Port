@@ -78,11 +78,77 @@ The background is drawn once behind the view as the game scrolls it (`unleashed.
 repeated per piece (F-ED5).
 
 ## Checks (Ctrl+K)
-A start and a goal, overlapping sections, parts outside the stage, the walker from the start, spring and
+Errors and warnings, then the TIPS (below). A start and a goal, overlapping sections, parts outside the stage, the walker from the start, spring and
 boost arcs, gaps no jump crosses, and the Java game's own limits on the level as it will be saved
 (`unleashed.stages.pack.Stage.check`): positions in 16 bits (32767 px), links to ids no record has, and
 the 176x220 game's tables (360 records with ring copies, 600 path records, 100 paths, 10 camera and 10
 level regions; over one of them the level can't load, so it is an error).
+
+## Limits meter
+Small bars for the Java game's tables, live while you edit: PARTS (records, ring copies included) of 360, PATH PTS
+(path records) of 600, PATHS of 100, CAM (camera regions) of 10 and AREAS (level regions) of 10. A bar turns yellow
+at 90% and red past the limit; a 176x220 stage over a limit can't load. The counts come from the level as it will
+be saved, by the same counting as the check (`unleashed.stages.pack.Stage.tableCounts`); the editor counts again
+only after a change, never in the middle of a brush stroke (`unleashed.editor.Budget`). The 240x320 stages
+aren't held to these limits by the level check (their originals have far more parts), so for them the meter
+shows the counts only, with no bars.
+
+## Tips
+Under CHECK's TIPS heading: advice, never an error, and never in the way of PLAY. Each has GO TO and a FIX hint.
+- rings that lead into a pit with nothing to land on
+- springs and boost rings that hand Sonic on to each other 4 or more times (a stretch with nothing to do)
+- a ground spring hanging in the air (touch hazards are left out: the originals hang some on purpose)
+- an enemy inside solid ground
+- 384 px or more with no floor (or only a deadly one)
+- more than two 1-ups
+- a loop with no flat (or downhill) run-up of about 96 px
+
+They reuse the arc prediction (`Trajectory`), the gap checks and the collision of the built stage (`unleashed.editor.Tips`).
+
+## History list
+Every step in plain words ("PAINT 12 TILES", "PLACE SPRING UP"), oldest first, with the current one marked and
+the steps you undid after it. Choosing one goes back (or forward) to it in one go, and TOCK winds the dial that
+many steps ("UNDO 5 STEPS (3 LEFT)"). The last undo reads "(LAST ONE)". `History.labels()`, `current()`,
+`undoTo(n)`; `UndoFlash.jumpTo`.
+
+## Parts: pinned and recent
+Pin a part (right-click on PC, long press on the phone and the Duo panel) and it stays first in the parts tray,
+before the recent ones. At most 12 pins, kept by name in the editor's folder (`pinned-parts.txt`). The phone
+screen and the Duo panel share the file, and each picks up the other's pins as soon as the file changes (`unleashed.editor.Pins`).
+
+## Tiles by what they do
+Chips over the tile palette: ALL, SOLID (solid tiles and flat floor lines), SLOPES (tiles whose own ground line
+slopes or curves), DEADLY, DECOR (no ground). The corner marks have a legend under the palette: red solid, cyan
+a shaped ground (slope, line), magenta deadly, none no ground. A held tile's line names its ground and how often
+the originals use it (`Palettes.TileGroup`, `Palettes.groundLine`).
+
+## Starter stages
+NEW offers, besides an original stage of the game:
+- BLANK RUNWAY: a start, a goal, flat ground and one checkpoint in the zone's tiles.
+- SHORT COURSE: the runway with a slope, a loop and a spring gap (the gap is as wide as the spring's arc clears).
+
+Both are built when you choose them from your own game files: the floor is the original's floor at its start,
+carried along. The slope is a hill or dip cut from the zone's original stages, or, where they have none
+(Apotos), a low bump of the editor's own slope shapes. The loop is cut from the originals like the built-in
+LOOP stamps; one that comes out higher or lower than it goes in moves the floor after it to that height, and
+a zone whose loops are all entered up a wall (Apotos) gets none. Nothing of them is stored in this repository.
+Every table stays well under its limit. Making one takes up to about a second (`unleashed.editor.Starters`).
+
+## First-run tour
+Five cards with TOCK the first time the editor opens: paint ground, place a part, draw a slope or a loop, PLAY,
+SAVE (where your files go, and why a `.level` stays with you). Each card points at its real button. Skip it
+any time; it shows once (`tour-seen.txt` in the editor's folder) and again from HELP (`unleashed.editor.Tour`).
+
+## Flow strip
+A strip under the map, along the stage's width: where Sonic runs fast (light), runs (teal), slows down
+(yellow), stops (red), or never gets (clear). Before a test-play it comes from a run of the physics holding
+right from the start; after one, from the test-play's trail. It helps to mix speed with platforming
+(`unleashed.editor.Flow`).
+
+## Icons
+The tool buttons carry our own 12x12 pixel icons (brush, eraser, bucket, box, part, ring, line, curve, loop,
+points, stamp, play, check, and a few more), drawn in TOCK's colours and scaled by whole pixels only
+(`unleashed.editor.Icons`). They are not taken from any other editor.
 
 ## Ids
 An original edited in place (one section, as opened) keeps the original's records: their ids and order
@@ -101,7 +167,8 @@ FULL BOOST starts). Deferred with it: F-ED1-4, F-ED6, F-ED7 (docs: EDITOR-PICKUP
 
 ## Code
 Module `editor` (pure Java): the document (`StageDoc`, `Section`, `DocObject`, `DocPath`), every edit
-(`Editor`, `History`), palettes, stamps, checks, drawing in pieces (`ChunkRenderer`); `JavaStages` and
+(`Editor`, `History`), palettes, stamps, checks and tips (`Validator`, `Tips`), the limits meter (`Budget`),
+starters (`Starters`), the tour (`Tour`), pins (`Pins`), icons (`Icons`), the flow strip (`Flow`), drawing in pieces (`ChunkRenderer`); `JavaStages` and
 `JavaStageSource` (load an original, save / read your file; `JarStageSource` is the reader / writer),
 `LevelEntries` (a level's entries as the game reads them). The PC window: `pc/unleashed.pc.editor`
 (`EditorApp`, `EditorCanvas`, `EditorPalettes`), started by `unleashed.pc.PcEditor`.

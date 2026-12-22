@@ -106,6 +106,16 @@ public final class Stamps {
         while (b + 2 < n && !flat(p, b + 1)) b++;
         // the loop is points a .. e; a flat lead-in from point a - 1 and lead-out to e + 1 if there are any
         int e = Math.min(b + 1, n - 1);
+        return cut(s, p, a, e, name, 64);
+    }
+
+    /**
+     * Points {@code a} .. {@code e} of a path as a stamp: the tiles around them, the line (with a short
+     * flat lead-in from point a - 1 and lead-out to e + 1 if there are any, the original's segment
+     * flags) and the objects on it; null if the points span less than {@code minHeight} px up and down.
+     */
+    static Stamp cut(Section s, DocPath p, int a, int e, String name, int minHeight) {
+        int n = p.points();
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
         for (int i = a; i <= e; i++) {
             minX = Math.min(minX, p.xs[i]);
@@ -113,7 +123,7 @@ public final class Stamps {
             minY = Math.min(minY, p.ys[i]);
             maxY = Math.max(maxY, p.ys[i]);
         }
-        if (maxY - minY < 64) return null;
+        if (maxY - minY < minHeight) return null;
         boolean lead = a >= 1, tail = e + 1 < n;
         final int T = s.tile;
         int c0 = Math.max(0, Math.floorDiv(minX - (lead ? 48 : 16), T)), c1 = Math.min(s.cols - 1, Math.floorDiv(maxX + (tail ? 48 : 16), T));
@@ -151,6 +161,37 @@ public final class Stamps {
             }
         }
         return new Stamp(name, c, true);
+    }
+
+    /**
+     * The first hill or dip of an original path: sloped segments between two flat ones that go at least
+     * 16 px up or down and come back to within 4 px of where they began, 64 to 480 px wide (the starter
+     * course's slope; not one of the built-in stamps).
+     */
+    static Stamp hill(Section s, DocPath p, String name) {
+        int n = p.points();
+        for (int a = 1; a + 1 < n; a++) {
+            // flat ground, then up (a hill) or down (a dip)
+            if (!level(p, a - 1) || level(p, a) || inverted(p, a)) continue;
+            int far = 0;
+            for (int e = a + 1; e < n && p.xs[e] - p.xs[a] <= 480; e++) {
+                int g = e - 1;
+                if (p.xs[e] <= p.xs[g] || inverted(p, g) || g < p.segFlags.length && (p.segFlags[g] & (TileShapes.SEG_RAIL | TileShapes.SEG_CORKSCREW)) != 0) break;
+                far = Math.max(far, Math.abs(p.ys[e] - p.ys[a]));
+                // back near where it began, with flat ground after it
+                if (Math.abs(p.ys[e] - p.ys[a]) <= 4 && far >= 16 && p.xs[e] - p.xs[a] >= 64 && e + 1 < n && level(p, e)) {
+                    Stamp st = cut(s, p, a, e, name, 16);
+                    if (st != null) return st;
+                    break;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A segment that is level within 2 px and runs left to right. */
+    static boolean level(DocPath p, int seg) {
+        return Math.abs(p.ys[seg] - p.ys[seg + 1]) <= 2 && p.xs[seg + 1] > p.xs[seg];
     }
 
     /** An objects-only stamp of {@code objs} (section px) with a margin. */
