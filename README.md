@@ -1,8 +1,8 @@
 <div align="center">
 
-# Sonic Unleashed (Java Edition) for Android
+# Sonic Unleashed (Java Edition) for Android and PC
 
-### Gameloft's 2009 Java phone game, running from its own code on modern Android.
+### Gameloft's 2009 Java phone game, running from its own code on modern Android and Windows PCs.
 > **AI-assisted development:** this port was made with heavy AI assistance. See [AI disclosure](#ai-disclosure).
 
 <a href="https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest"><img src="https://img.shields.io/github/v/release/AI-Decomps-or-Ports/Java-Unleashed-Port?style=for-the-badge&color=F8EA04&label=version" alt="Latest version"></a>
@@ -32,7 +32,7 @@
 >
 > **No game files are included.** You need your own copy of the original game.
 
-An unofficial Android port, with a desktop test runner, of **Sonic Unleashed for J2ME mobile
+An unofficial Android and Windows PC port, with a desktop test runner, of **Sonic Unleashed for J2ME mobile
 phones** (Gameloft, 2009, version 1.2.9): the 2D version of Sonic Unleashed. It runs the game's
 own code, rebuilt by the public decompilation
 **[Java-Unleashed-Decomp](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp)**, on a
@@ -54,8 +54,9 @@ version.
 | ✅ | Automated tests | Unit and launcher screenshot tests on every push; frame-hash regression runs (need your game file) locally |
 | ✅ | Real devices | Played on a Samsung phone, the Retroid Pocket Duo and a vivo V25 (see [Verified and works](#verified-and-works)) |
 | 🧪 | Advance gameplay | Experimental, off by default (see [Options](#options)) |
-| ✅ | Releases | Android: [0.2.4](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
-| ✅ | PC version | Windows (zip, from 0.3.0); macOS and Linux still to come (see [docs/PC.md](docs/PC.md)) |
+| ✅ | Releases | Android and Windows: [0.3.0](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
+| ✅ | PC version | Windows: `UnleashedJava-PC-Windows-x64-<number>.zip` (from 0.3.0); macOS and Linux still to come (see [docs/PC.md](docs/PC.md)) |
+| ✅ | Stage editor | On phone and PC, from the launcher's ▲ EDITOR tab (see [docs/EDITOR.md](docs/EDITOR.md)) |
 
 What's next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -123,7 +124,7 @@ the bridge to the dragon loop now leads up the ramp instead of into a dead end (
 
 ## Requirements
 
-- An Android phone or handheld running **Android 7.0 (API 24) or newer**.
+- An Android phone or handheld running **Android 7.0 (API 24) or newer** (ARM or x86), or a 64-bit Windows 10 / 11 PC.
 - **Your own legally obtained copy of the game**, this exact file:
 
   | | |
