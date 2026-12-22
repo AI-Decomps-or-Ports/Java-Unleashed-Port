@@ -6,7 +6,9 @@ import java.io.IOException;
  * Reads one of the game's resource packs ("/12", with optional "/12.1", "/12.2" segments), the
  * same layout GameLib.openPack / readPackEntry read: u16 entry count, u16 segment count, u16 first
  * entry per segment, then per segment an s32 offset table (absolute in that file). Each non-empty
- * entry starts with one flag byte, which {@link #entry} drops like readPackEntry does.
+ * entry starts with one flag byte, which {@link #entry} drops like readPackEntry does. The 240x320
+ * build (v1.2.5, {@link GameVariant#MOBILE}) sets bit 0x80 of the flag on entries stored as an LZMA
+ * "alone" stream; those are unpacked here (unleashed.hdart.Lzma), so readers see the same bytes.
  */
 public final class Pack {
     private final byte[][] payloads;
@@ -16,7 +18,12 @@ public final class Pack {
     }
 
     public static Pack open(String name) throws IOException {
-        byte[] base = GameData.read(name);
+        return open(name, null);
+    }
+
+    /** Pack {@code name} of build {@code v}'s files (the installed or the alternate ones), whichever build is selected. */
+    public static Pack open(String name, GameVariant v) throws IOException {
+        byte[] base = v == null ? GameData.read(name) : GameData.read(v, name);
         if (base == null) {
             throw new IOException("missing game file " + name);
         }
@@ -34,7 +41,7 @@ public final class Pack {
                 file = base;
                 tableAt = 4 + 2 * segments;
             } else {
-                file = GameData.read(name + "." + seg);
+                file = v == null ? GameData.read(name + "." + seg) : GameData.read(v, name + "." + seg);
                 if (file == null) {
                     throw new IOException("missing game file " + name + "." + seg);
                 }
@@ -50,11 +57,17 @@ public final class Pack {
                 if (size <= 1) {
                     p = new byte[0];
                 } else {
-                    p = new byte[size - 1];
-                    System.arraycopy(file, from + 1, p, 0, size - 1);
+                    if ((file[from] & 0x80) != 0 && unleashed.hdart.Lzma.looksLikeLzma(file, from + 1)) {
+                        p = unleashed.hdart.Lzma.decode(java.util.Arrays.copyOfRange(file, from + 1, to), 0);
+                    } else {
+                        p = new byte[size - 1];
+                        System.arraycopy(file, from + 1, p, 0, size - 1);
+                    }
                 }
-                // PORT (level fixes): the same additions the Classic game reads (unleashed.levelfix)
-                payloads[first[seg] + k] = unleashed.levelfix.LevelPatches.apply(name, first[seg] + k, p);
+                // PORT (level fixes): the same additions the Classic game reads (unleashed.levelfix), for the
+                // installed 176x220 build's own packs only (never the other build's, whose numbers differ)
+                payloads[first[seg] + k] = v == null && GameVariant.current() == GameVariant.CLASSIC
+                        ? unleashed.levelfix.LevelPatches.apply(name, first[seg] + k, p) : p;
             }
         }
         return new Pack(payloads);

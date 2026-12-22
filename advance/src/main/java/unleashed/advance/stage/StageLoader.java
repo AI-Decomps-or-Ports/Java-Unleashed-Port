@@ -43,8 +43,13 @@ public final class StageLoader {
     /** Min speed on a PATH_NEEDS_SPEED path: Player.MIN_FLAG4096_PATH_SPEED (8.8 fixed px per 62 ms tick). */
     public static final int WATER_RUN_MIN_SPEED_FIXED = 3449;
 
-    /** The day stages (Sonic): level indices 0, 2, 3 and 5. */
+    /** The day stages (Sonic) of the 176x220 build: level indices 0, 2, 3 and 5. */
     public static final int[] DAY_STAGES = {0, 2, 3, 5};
+
+    /** The day stages of the installed build (240x320: 0, 2, 3, 4, 6 and 8). */
+    public static int[] dayStages() {
+        return GameVariant.current().dayStages();
+    }
 
     private StageLoader() {}
 
@@ -77,6 +82,11 @@ public final class StageLoader {
     }
 
     /** A stage from any level data, for example a stage description's (StageDescription.toLevel). */
+    /** The objects actor records become, mapped exactly as for a level (tools: the Redux edit mode's object palette). */
+    public static List<StageObject> mapRecords(List<short[]> records) {
+        return ObjectMapper.mapRecords(records);
+    }
+
     public static Stage load(LevelData d) {
         try {
             return build(d);
@@ -86,7 +96,7 @@ public final class StageLoader {
     }
 
     static LoadedStage build(LevelData d) throws IOException {
-        int w = d.widthTiles() * 16, h = d.heightTiles() * 16;
+        int w = d.widthTiles() * d.tile, h = d.heightTiles() * d.tile;
         PixelCollisionMap map = new PixelCollisionMap(w, h);
         List<StageObject> objects = new ArrayList<StageObject>();
         List<StagePath> scripted = new ArrayList<StagePath>();
@@ -105,12 +115,13 @@ public final class StageLoader {
     // ---------------------------------------------------------------- tiles
 
     private static void addTiles(LevelData d, PixelCollisionMap map, List<StageObject> objects) {
+        final int t = d.tile;
         for (int ty = 0; ty < d.heightTiles(); ty++) {
             int runStart = -1;
             for (int tx = 0; tx <= d.widthTiles(); tx++) {
                 int code = tx < d.widthTiles() ? d.collisionCode(tx, ty) : 0;
                 if (code == 1 || code == 2) {
-                    map.fillRect(tx * 16, ty * 16, 16, 16, 3, CollisionMap.SOLID);
+                    map.fillRect(tx * t, ty * t, t, t, 3, CollisionMap.SOLID);
                 }
                 // Code 3 is never used by the day stages (and the original treats it as nothing solid).
                 if (code == 2 && runStart < 0) {
@@ -118,13 +129,13 @@ public final class StageLoader {
                 } else if (code != 2 && runStart >= 0) {
                     // A run of deadly tiles: one HAZARD on its top surface (unless more code-2 sits above)
                     if (ty == 0 || d.collisionCode(runStart, ty - 1) != 2) {
-                        int x0 = runStart * 16, x1 = tx * 16;
+                        int x0 = runStart * t, x1 = tx * t;
                         int depth = 1;
                         while (ty + depth < d.heightTiles() && d.collisionCode(runStart, ty + depth) == 2) {
                             depth++;
                         }
-                        StageObject o = new StageObject(Kind.HAZARD, (x0 + x1) / 2, ty * 16 + depth * 16, -1,
-                                new int[] {StageObject.HAZARD_DEADLY_FLOOR, x1 - x0, depth * 16});
+                        StageObject o = new StageObject(Kind.HAZARD, (x0 + x1) / 2, ty * t + depth * t, -1,
+                                new int[] {StageObject.HAZARD_DEADLY_FLOOR, x1 - x0, depth * t});
                         objects.add(o);
                     }
                     runStart = -1;

@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A small JSON reader and writer for the stage description format ({@link StageDescription}),
- * so the desktop tools need no library. Objects are
+ * A small JSON reader and writer for the stage description format (docs/STAGE-FORMAT.md in
+ * Unleashed-Advance-2-Redux), so the desktop tools and the editors need no library. Objects are
  * {@code LinkedHashMap<String, Object>}, arrays {@code List<Object>}, numbers {@code Long} (or
  * {@code Double} with a fraction), plus String, Boolean and null.
  */

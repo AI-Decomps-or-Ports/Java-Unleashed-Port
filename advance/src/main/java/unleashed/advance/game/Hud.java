@@ -153,6 +153,7 @@ final class Hud {
 
     /** HUD anim {@code anim} (laid out for 176 x 220, anchor at the centre), spread across a wide screen. */
     private void paint(Graphics g, int anim, int w, int h) {
+        if (hud == null) return; // no HUD sprite (a 240x320 stage without the 176x220 files): the numbers only
         int extra = w - BASE;
         if (extra <= 0) {
             hud.paintAFrame(g, anim, 0, w >> 1, h >> 1, 0);

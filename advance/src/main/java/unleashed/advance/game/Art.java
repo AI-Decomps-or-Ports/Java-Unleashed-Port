@@ -22,10 +22,17 @@ final class Art {
 
     Art() throws IOException {
         objects = Pack.open("/7");
-        hud = OriginalSprite.load(Pack.open("/5").entry(2), 1);
-        Pack fp = Pack.open("/2");
+        // The HUD and its font: the 176x220 game's (the runner's HUD is laid out for its sprite), also on a
+        // 240x320 stage when those files are here too (the editor's test-play); else that build's own font
+        // (two fonts in entries 0 and 1, the charmap in entry 2) and no HUD sprite (Hud draws the numbers only)
+        unleashed.advance.stage.GameVariant classic = unleashed.advance.stage.GameVariant.CLASSIC;
+        boolean own = unleashed.advance.stage.GameVariant.current() == classic;
+        boolean haveClassic = own || unleashed.advance.stage.GameData.available(classic);
+        Pack hp = haveClassic ? Pack.open("/5", own ? null : classic) : null;
+        hud = hp != null ? OriginalSprite.load(hp.entry(2), 1) : null;
+        Pack fp = haveClassic ? Pack.open("/2", own ? null : classic) : Pack.open("/2");
         // the game builds palettes 0, 1 and 2 of the font (mask 7): white, yellow, ...
-        font = OriginalSprite.loadFont(fp.entry(0), fp.entry(1), 7 | 16);
+        font = OriginalSprite.loadFont(fp.entry(0), fp.entry(haveClassic ? 1 : 2), 7 | 16);
     }
 
     /** The sprite of record kind {@code kind} (palette 0), or null if it has none. */

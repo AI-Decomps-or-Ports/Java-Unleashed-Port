@@ -10,8 +10,6 @@ import javax.microedition.lcdui.Image;
 
 /** The Stage StageLoader builds. Tiles are decoded lazily, the first time a layer is drawn. */
 final class LoadedStage implements Stage {
-    /** Game: MUSIC_TILESET0..2 (sound pack "/3" slots) for the day stages of each tileset. */
-    private static final int[] DAY_MUSIC = {7, 6, 5};
     /** Game: TEXT_FIRST_ZONE_NAME and the act names (TEXT_ZONE + 1 ...). */
     private static final int TEXT_FIRST_ZONE_NAME = 166;
     private static final int TEXT_ACT_1 = 162;
@@ -51,12 +49,20 @@ final class LoadedStage implements Stage {
             // Zone (tileset) name and act number as the stage select shows them: "Chun-Nan ACT 1".
             int act = 0;
             for (int l = 0; l < data.levelIndex; l++) {
-                if ((LevelData.STAGE_TYPE_FLAGS[l] & 0xFF) == data.tileset) {
+                if (data.variant.tileset(l) == data.tileset) {
                     act++;
                 }
             }
-            String zone = text(TEXT_FIRST_ZONE_NAME + data.tileset);
-            String actName = text(TEXT_ACT_1 + act);
+            String zone, actName;
+            if (data.variant == GameVariant.MOBILE) {
+                // the 240x320 text pack: 164 ACT 1 .. 166 ACT 3, 168 Chun-Nan, 169 Apotos, 170 Spagonia,
+                // 171 Mazuri (its tilesets: 0 Chun-Nan, 1 Apotos, 2 Mazuri, 3 Spagonia)
+                zone = text(new int[] {168, 169, 171, 170}[data.tileset & 3]);
+                actName = text(164 + act);
+            } else {
+                zone = text(TEXT_FIRST_ZONE_NAME + data.tileset);
+                actName = text(TEXT_ACT_1 + act);
+            }
             name = (zone != null ? zone : "Zone " + (data.tileset + 1)) + " " + (actName != null ? actName : "ACT " + (act + 1));
         }
         return name;
@@ -101,14 +107,14 @@ final class LoadedStage implements Stage {
 
     @Override
     public int musicId() {
-        return DAY_MUSIC[data.tileset];
+        return data.variant.dayMusic[data.tileset];
     }
 
     private synchronized OriginalSprite tileset(int layer) {
         if (tilesets == null) {
             try {
                 Pack p = Pack.open("/" + (LevelData.TILESET_PACK_BASE + data.tileset));
-                int palette = LevelData.isWerehog(data.levelIndex) ? 1 : 0;
+                int palette = data.variant.isWerehog(data.levelIndex) ? 1 : 0;
                 OriginalSprite[] t = new OriginalSprite[2];
                 for (int i = 0; i < 2; i++) {
                     t[i] = OriginalSprite.load(p.entry(i), 1 << palette);
@@ -134,7 +140,7 @@ final class LoadedStage implements Stage {
         }
         // ART: MOBILE JAVA: v1.2.5's painted background in place of layer 0
         if (layer == 0 && unleashed.hdart.MapObjects.drawBackground(g, data.levelIndex, cameraX, cameraY, 0, 0, viewWidth, viewHeight,
-                data.cols[1] * 16, data.rows[1] * 16)) {
+                data.cols[1] * data.tile, data.rows[1] * data.tile)) {
             return;
         }
         if (!chunkCache) {
@@ -143,7 +149,7 @@ final class LoadedStage implements Stage {
         }
         int c0 = Math.floorDiv(cameraX, CHUNK), c1 = Math.floorDiv(cameraX + viewWidth - 1, CHUNK);
         int r0 = Math.floorDiv(cameraY, CHUNK), r1 = Math.floorDiv(cameraY + viewHeight - 1, CHUNK);
-        int w = layer == 1 ? data.cols[1] * 16 : Integer.MAX_VALUE, h = data.rows[layer] * 16;
+        int w = layer == 1 ? data.cols[1] * data.tile : Integer.MAX_VALUE, h = data.rows[layer] * data.tile;
         for (int r = r0; r <= r1; r++) {
             if (layer == 1 && (r < 0 || r * CHUNK >= h)) continue;
             for (int c = c0; c <= c1; c++) {
@@ -219,8 +225,9 @@ final class LoadedStage implements Stage {
         OriginalSprite ts = tileset(layer);
         int cols = data.cols[layer], rows = data.rows[layer];
         boolean wrap = layer == 0;
-        int firstCol = Math.floorDiv(cameraX, 16), lastCol = Math.floorDiv(cameraX + viewWidth - 1, 16);
-        int firstRow = Math.floorDiv(cameraY, 16), lastRow = Math.floorDiv(cameraY + viewHeight - 1, 16);
+        final int t = data.tile;
+        int firstCol = Math.floorDiv(cameraX, t), lastCol = Math.floorDiv(cameraX + viewWidth - 1, t);
+        int firstRow = Math.floorDiv(cameraY, t), lastRow = Math.floorDiv(cameraY + viewHeight - 1, t);
         for (int row = firstRow; row <= lastRow; row++) {
             int r = wrap ? Math.floorMod(row, rows) : row;
             if (r < 0 || r >= rows) {
@@ -233,7 +240,7 @@ final class LoadedStage implements Stage {
                 }
                 int tile = data.tile(layer, c, r);
                 if (tile != 255) {
-                    ts.paintTile(g, tile, col * 16 - cameraX, row * 16 - cameraY, data.tileFlag(layer, c, r));
+                    ts.paintTile(g, tile, col * t - cameraX, row * t - cameraY, data.tileFlag(layer, c, r));
                 }
             }
         }

@@ -916,6 +916,16 @@ public final class Sprite {
       this.paintFrameAt(g, frame, x - offsetX, y - offsetY, flipFlags ^ this.aframeFlags[index] & FLIP_BITS, offsetX, offsetY);
    }
 
+   /**
+    * PORT (stage editor): the offset (x, y) of frame {@code aframe} of animation {@code anim} (the original's Actor adds it to a
+    * collision rect, Actor.updateBoundingBox; paintAFrame draws the frame moved by it). Read only.
+    */
+   final void getAFrameOffset(int anim, int aframe, int[] out2) {
+      int index = this.animFirstAFrame[anim] + aframe;
+      out2[0] = this.getAFrameX(index);
+      out2[1] = this.getAFrameY(index);
+   }
+
    /** X offset of animation frame {@code index}. Inlined by the original's optimizer. */
    private int getAFrameX(int index) {
       return this.aframeX[index];

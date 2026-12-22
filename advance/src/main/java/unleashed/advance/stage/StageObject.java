@@ -123,6 +123,27 @@ public final class StageObject {
      */
     public int boxX, boxY, boxW, boxH;
 
+    /**
+     * params[1] of a {@link Kind#DECORATION} that the 240x320 build animates or hides (contact-animated kind 9,
+     * breaking windows kind 31 and the panes they hide): drawn by the game, so never baked into the stage art.
+     */
+    public static final int DECORATION_LIVE = 1;
+
+    /**
+     * params[1] of a {@link Kind#DECORATION} that the 240x320 build makes solid on top and both sides and that hurts
+     * the player on contact (flags FLAG_HURTS_ON_CONTACT | solid: the spike strips, kind 36 and kind 5 p1 69); still
+     * baked into the stage art (it does not animate).
+     */
+    public static final int DECORATION_HURTS = 2;
+
+    /** params[1] of a hurting decoration that the game draws (its animation loops and its box follows it: kind 36). */
+    public static final int DECORATION_HURTS_LIVE = 3;
+
+    /** A decoration the game draws itself (params[1] = {@link #DECORATION_LIVE} or {@link #DECORATION_HURTS_LIVE}) rather than one baked in. */
+    public boolean isLiveDecoration() {
+        return kind == Kind.DECORATION && (param(1, 0) == DECORATION_LIVE || param(1, 0) == DECORATION_HURTS_LIVE);
+    }
+
     public StageObject(Kind kind, int x, int y, int originalType, int[] params) {
         this.kind = kind; this.x = x; this.y = y; this.originalType = originalType;
         this.params = params == null ? new int[0] : params;
