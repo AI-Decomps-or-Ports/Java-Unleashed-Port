@@ -947,13 +947,22 @@ class Entity implements Runnable {
       return row >= Math.min(a, b) / tileHeight && row <= (Math.max(a, b) + viewHeight - 1) / tileHeight;
    }
 
-   /** PORT (HUD = MOBILE): draws the reachable rows {@code firstRow}..{@code firstRow + rowCount} of {@code layer} straight to {@code g}. */
+   /**
+    * PORT (HUD = MOBILE): draws the reachable rows {@code firstRow}..{@code firstRow + rowCount} of {@code layer} straight to {@code g}.
+    * Below the ground layer's last row (the camera at the stage's bottom: the original's bottom HUD bar covered
+    * what is past the map), that row carries on down into the bottom band, so the floor reaches the screen's edge.
+    */
    private static void drawReachableRows(Graphics g, int layer, int firstCol, int firstRow, int colCount, int rowCount, int scrollX, int scrollY, int offsetY, int viewHeight) {
       int tileWidth = tilemapParams[TILEMAP_TILE_WIDTH];
       int tileHeight = tilemapParams[TILEMAP_TILE_HEIGHT];
+      int rows = layerInfo[layer][LAYER_ROWS];
+      boolean carryOn = layer == MAP_LAYER_MAIN && bandBottom > 0 && rows > 0 && !hasLayerFlag(layer, LAYER_WRAP_Y)
+         && rowReachable(layer, rows - 1, viewHeight);
       for (int r = firstRow; r <= firstRow + rowCount; r++) {
-         if (r >= 0 && r < layerInfo[layer][LAYER_ROWS] && rowReachable(layer, r, viewHeight)) {
+         if (r >= 0 && r < rows && rowReachable(layer, r, viewHeight)) {
             drawLayerTiles(g, layer, firstCol, r, colCount, 0, firstCol * tileWidth - scrollX, r * tileHeight - scrollY + offsetY);
+         } else if (carryOn && r >= rows) {
+            drawLayerTiles(g, layer, firstCol, rows - 1, colCount, 0, firstCol * tileWidth - scrollX, r * tileHeight - scrollY + offsetY);
          }
       }
    }

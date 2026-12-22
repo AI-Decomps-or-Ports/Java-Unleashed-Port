@@ -20,6 +20,10 @@ final class PcHost implements Host {
     interface Screen {
         void present(int[] argb, int w, int h);
 
+        /** PORT (HUD layer): the MOBILE HUD over the next frame, or null (Host.presentHud). */
+        default void presentHud(int[] argb, int w, int h) {
+        }
+
         void gameExited();
     }
 
@@ -55,6 +59,12 @@ final class PcHost implements Host {
     public void present(int[] argb, int w, int h) {
         Screen s = screen;
         if (s != null) s.present(argb, w, h);
+    }
+
+    @Override
+    public void presentHud(int[] argb, int w, int h) {
+        Screen s = screen;
+        if (s != null) s.presentHud(argb, w, h);
     }
 
     @Override

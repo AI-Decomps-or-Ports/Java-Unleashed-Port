@@ -129,8 +129,9 @@ the buffer is marked out of date for CLASSIC), `LoadedStage.drawLayer` (Advance)
   The jar is checked (Sonic Unleashed, not 1.2.9, its sprite packs unpack and decode) and kept unchanged in
   the app's private files (`files/hdart/game_240x320.jar`); prefs file `art`, key `art`. The game screen
   applies it before drawing (`ArtSettings.apply`). The check also wants the 240x320 build
-  (Sonic with 170+ animations, a 240 px wide title, level packs up to 22). In MOBILE the game screen
-  is always scaled sharp (nearest), whatever DISPLAY > SCALING says (no blur).
+  (Sonic with 170+ animations, a 240 px wide title, level packs up to 22). In MOBILE (VERSION or HUD) the
+  game screen is always scaled sharp (nearest), whatever DISPLAY > SCALING says (no blur), so DISPLAY >
+  PIXELS (FILL / WHOLE) applies then too. The PC's game window does the same (`PrefKeys.pictureScaling`).
 - Desktop: `--hd-jar FILE [--art mobile|classic]` on every command (or `UNLEASHED_HD_JAR`).
 
 ## UI area (MapUi: packs 5 and 2, trick buttons 7/22)
@@ -202,14 +203,50 @@ follow the version; FORGET MY 240x320 JAR clears it). Desktop: `--hud mobile|cla
   picture as on 240x320. Drawing only: the camera, the view and what the game updates stay the
   original's (Entity.bandTop / bandBottom; layers 0 and 1 are drawn straight to the screen over the view
   and the bands, actors as usual with the clip widened). Tile rows the original camera can never show
-  stay undrawn; a Classic background layer that ends inside a band carries on with the first / last
+  stay undrawn. Where the ground's map ends inside the bottom band (the camera at the stage's bottom: the
+  original's bottom bar hid what is past the map, e.g. Spagonia act 1's start), its last row carries on
+  down to the screen's edge, so the floor isn't cut off (`MobileHudFloorRunTest`); a Classic background layer that ends inside a band carries on with the first / last
   whole row the view shows; the painted MOBILE background keeps its place and its top / bottom colour
   fills past its edges. Objects the game hasn't brought in yet appear as they reach the bands.
 - **Advance gameplay** (day stages on the Advance engine) draws the MOBILE HUD too, from the Advance
   stage's own values (lives, timer, rings, speed = (speed % of boost speed)² / 10000, boost energy, air),
   and fills the bands the same way (`AdvanceStage.draw`: layers 0 and 1 drawn over the whole screen;
   camera and view unchanged). HUD = CLASSIC keeps the Advance stage's Classic-style HUD.
-- **No blur.** With the MOBILE HUD (or MOBILE) the screen is drawn at 5/4 (`HdArt.hiresScreen`), so
-  the HUD is at its own pixels; CLASSIC art with the MOBILE HUD then has its Classic art
-  nearest-neighbour x1.25, as with MOBILE. CLASSIC with HUD = CLASSIC keeps the 1/1 screen and
-  is frame-identical to the game without a jar.
+- **No blur.** With VERSION MOBILE the screen is drawn at 5/4 (`HdArt.hiresScreen`), so the 240x320
+  art and the HUD are at their own pixels and the Classic art that stays (font, ground) is
+  nearest-neighbour x1.25. CLASSIC with HUD = CLASSIC keeps the 1/1 screen and is frame-identical
+  to the game without a jar. CLASSIC with HUD = MOBILE: the HUD layer, below (in 0.3.0 it used the
+  5/4 screen too, so all the Classic art, the menus' text included, came out x1.25: some pixel columns
+  and rows doubled, "smeared").
+
+### HUD layer (VERSION CLASSIC, HUD MOBILE)
+
+The game screen stays the plain 176x220 (or widescreen) one, so every Classic pixel stays whole, and
+the MOBILE HUD is drawn on a layer of its own, 5/4 the screen (220x275; 489x275 at 391 wide), at the
+240x320 build's own pixels. The platform draws the frame as before and the layer over it at a whole
+scale of its own, the nearest to the frame's (`unleashed.port.HudLayerFit`: 1920x1080 FILL, the frame
+4.9x, the HUD 4x), from the frame's left edge, its top half from the frame's top and its bottom half up
+from its bottom, nearest neighbour only. So the two can't drift apart by more than the rounding (a few
+screen pixels at the HUD's far edge).
+
+- **Where.** `MobileHud.paint` asks `DisplayAccess.beginHudLayer(g)`: on a 1/1 screen of a platform
+  that takes the layer (`DisplayAccess.setHudLayerSupported`, set by Android's GameActivity, the PC's
+  `HdJar.apply` and the desktop runner) it draws there; anywhere else on `g` as before (a platform
+  without the layer keeps the 5/4 screen: `HdArt.hiresScreen`). Classic and Advance gameplay alike.
+- **Order** (shim `HudLayer`). What the game draws on the screen after the HUD covers it, as when the
+  HUD was on the screen: while a HUD is on the layer, the screen's Graphics marks every pixel it writes
+  on a row the HUD reaches (solid fills, lines, text and opaque images by their rectangle, images with
+  transparency by their drawn pixels), and the platform gets the layer less the HUD pixels whose screen
+  pixel was drawn over (`Host.presentHud`, right before `present`). So soft keys, dialog boxes, fades,
+  the pause and result panels and the next frame's stage cover it; drawing the HUD again clears the
+  marks; when nothing of it shows (a menu, a loading screen) the layer is off until the next HUD.
+- **Pause menu (MENUS: NEW).** The kept stage picture keeps its HUD: the layer as it showed is copied
+  and dimmed with it (`DisplayAccess.copyHudLayer`, `InGameMenus.dimLayerPixels`) and put back over the
+  picture each time it is drawn (`restoreHudLayer`).
+- **Bands.** The stage is still drawn in the bands above and below the view (as above), under the HUD.
+- **In the game's OPTIONS (MENUS: NEW)** HUD MOBILE with VERSION CLASSIC applies at once.
+- **Screenshots.** The PC's F12 and the desktop runner's shots and frame dumps of a frame with the layer
+  are the frame 5x with the HUD 4x over it (every pixel whole; 880x1100 at 176x220).
+- Tests: shim `HudLayerTest` (the layer's size and order), desktop `HudLayerRunTest` (main menu and a
+  stage with CLASSIC + HUD MOBILE: the plain screen, every Classic pixel 5x5 in the shot), pc
+  `PcScalingTest` (the window draws the layer at whole pixels).

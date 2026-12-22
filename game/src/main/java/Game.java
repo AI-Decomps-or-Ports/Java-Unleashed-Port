@@ -2031,6 +2031,7 @@ public final class Game extends GameLib implements Constants {
             hasAutoPaused = false;
             showMenuScrollArrows = false;
             menusStageBehind = null; // PORT (settings in game): the stage picture is from this pause only
+            menusHudBehind = null;
          }
 
          savedMenuSelectionIndices[MENU_SLOT_PAUSE] = menuSelectionIndex;
@@ -8487,6 +8488,8 @@ public final class Game extends GameLib implements Constants {
    private static boolean menusQuickOpen;
    /** Pause menu: the stage as it was when the game paused, dimmed (screen pixels), or null. */
    private static int[] menusStageBehind;
+   /** PORT (HUD layer, docs/ART.md): the MOBILE HUD over menusStageBehind, dimmed the same (null: none or on the screen). */
+   private static int[] menusHudBehind;
    /** A short notice (a change that applies at the next start) and how long it still shows (ms). */
    private static String menusNotice;
    private static int menusNoticeMs;
@@ -8504,10 +8507,14 @@ public final class Game extends GameLib implements Constants {
       menusRefreshEnabled();
    }
 
-   /** Greys what can't be changed now: HUD and ART without the 240x320 jar, RESET GAME with nothing saved. */
+   /**
+    * Greys what can't be changed now: HUD and ART without the 240x320 jar, PIXELS with a blurred picture
+    * (SCALING SMOOTH or SOFT and the CLASSIC art and HUD), RESET GAME with nothing saved.
+    */
    private static void menusRefreshEnabled() {
       menusPage.setEnabled(unleashed.menus.OptionsPage.HUD, menusSettings.available(unleashed.menus.OptionsPage.HUD));
       menusPage.setEnabled(unleashed.menus.OptionsPage.ART, menusSettings.available(unleashed.menus.OptionsPage.ART));
+      menusPage.setEnabled(unleashed.menus.OptionsPage.PIXELS, menusSettings.available(unleashed.menus.OptionsPage.PIXELS));
       menusPage.setEnabled(unleashed.menus.OptionsPage.RESET, hasSavedLevel());
    }
 
@@ -8566,6 +8573,9 @@ public final class Game extends GameLib implements Constants {
          }
       } else if (menusChangeRow(id) != unleashed.menus.PortSettings.NOTHING) {
          screenDirty = true;
+         if (id == unleashed.menus.OptionsPage.HUD || id == unleashed.menus.OptionsPage.ART) {
+            menusRefreshEnabled(); // the MOBILE art and HUD are never blurred: PIXELS may apply now
+         }
       }
       if (menusTickNotice()) {
          screenDirty = true;
@@ -8648,13 +8658,19 @@ public final class Game extends GameLib implements Constants {
             // pause ends (HELP and the questions draw over the screen)
             menusStageBehind = javax.microedition.lcdui.DisplayAccess.copyScreen(null);
             InGameMenus.dimPixels(menusStageBehind);
+            menusHudBehind = javax.microedition.lcdui.DisplayAccess.copyHudLayer(); // the HUD on its own layer, if it is
+            InGameMenus.dimLayerPixels(menusHudBehind);
          }
       }
    }
 
    /** Pause menu draw: the dimmed stage picture in place of drawing the stage again. False when off. */
    private static boolean menusDrawStageBehind() {
-      return menusOn() && javax.microedition.lcdui.DisplayAccess.restoreScreen(menusStageBehind);
+      if (!menusOn() || !javax.microedition.lcdui.DisplayAccess.restoreScreen(menusStageBehind)) {
+         return false;
+      }
+      javax.microedition.lcdui.DisplayAccess.restoreHudLayer(menusHudBehind); // PORT (HUD layer): the dimmed HUD over it
+      return true;
    }
 
    /**

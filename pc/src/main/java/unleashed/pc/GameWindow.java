@@ -28,15 +28,18 @@ import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import unleashed.launcher.PixelScaler;
 import unleashed.launcher.PrefKeys;
 import unleashed.launcher.Prefs;
 import unleashed.port.Port;
 
 /**
- * The game's window: the game's frames scaled up with sharp pixels (nearest neighbour, never
+ * The game's window: the game's frames scaled up, black around them, drawn by a render thread on a
+ * {@link BufferStrategy}. SCALING as Android's: SHARP PIXELS (the default: nearest neighbour, never
  * smoothed; by default as big as fits, so fullscreen fills the screen's height, and with WIDESCREEN
- * on its width too; PIXELS: WHOLE keeps a whole-number scale), black around them, drawn by a render
- * thread on a {@link BufferStrategy}.
+ * on its width too; PIXELS: WHOLE keeps a whole-number scale), SMOOTH (the pixel-art upscaler
+ * {@link PixelScaler} 2x or 3x, then bilinear) or SOFT (bilinear); the MOBILE art and HUD are always
+ * sharp ({@link PrefKeys#pictureScaling}).
  * <ul>
  *   <li>Screen: a resizable window (its size, place and monitor remembered), borderless fullscreen, or
  *       exclusive fullscreen; F11 or Alt+Enter switches between the window and fullscreen.</li>
@@ -58,11 +61,23 @@ final class GameWindow implements PcHost.Screen {
     private final PcPaths paths;
     private final PcKeyMap keys;
     private final HeldKeys held;
-    private final boolean whole;
+    /** PIXELS: WHOLE; the game's OPTIONS page can change it while the game runs. */
+    private volatile boolean whole;
+    /** SCALING as drawn: PrefKeys.SCALING_SHARP, SCALING_UPSCALE (SMOOTH) or SCALING_SOFT. */
+    private final String scaling;
+    /** SMOOTH: the newest frame upscaled (render thread, under frameLock). */
+    private final Upscaler upscaler = new Upscaler();
+    private long frameSerial;
     private final boolean vsync;
     private final Object frameLock = new Object();
     private final Object renderLock = new Object();
     private BufferedImage front, back;
+    /**
+     * PORT (HUD layer, docs/ART.md): the MOBILE HUD over the front frame (null: none), drawn at its own
+     * whole pixels (unleashed.port.HudLayerFit); hudBack takes the next one.
+     */
+    private BufferedImage hudFront, hudBack;
+    private boolean hudNext;
     private boolean newFrame;
     private JFrame frame;
     private Canvas canvas;
@@ -83,6 +98,7 @@ final class GameWindow implements PcHost.Screen {
         this.held = held;
         this.keys = PcKeyMap.parse(prefs.getString(PrefKeys.INPUT, PrefKeys.KEYMAP, null));
         this.whole = wholePixels(prefs);
+        this.scaling = PrefKeys.pictureScaling(prefs, paths.hdJar.isFile());
         this.vsync = prefs.getBoolean(PrefKeys.DISPLAY, PcWindows.VSYNC, true);
     }
 
@@ -91,7 +107,12 @@ final class GameWindow implements PcHost.Screen {
      * big as the screen; one who chose (either) keeps it.
      */
     static boolean wholePixels(Prefs prefs) {
-        return prefs.getBoolean(PrefKeys.DISPLAY, PrefKeys.INTEGER_SCALE, false);
+        return PrefKeys.wholePixels(prefs);
+    }
+
+    /** PIXELS as stored now (the game's OPTIONS page changed it): the next frame is drawn that way. */
+    void pixelsChanged() {
+        whole = wholePixels(prefs);
     }
 
     /** The screen the game window opens on: its remembered place's, else the launcher's, else the main one. */
@@ -294,6 +315,18 @@ final class GameWindow implements PcHost.Screen {
     // ---- frames ----
 
     @Override
+    public void presentHud(int[] argb, int w, int h) {
+        if (argb == null) {
+            hudNext = false;
+            return;
+        }
+        BufferedImage b = hudBack;
+        if (b == null || b.getWidth() != w || b.getHeight() != h) b = hudBack = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        System.arraycopy(argb, 0, ((DataBufferInt) b.getRaster().getDataBuffer()).getData(), 0, w * h);
+        hudNext = true;
+    }
+
+    @Override
     public void present(int[] argb, int w, int h) {
         BufferedImage b = back;
         if (b == null || b.getWidth() != w || b.getHeight() != h) b = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
@@ -302,6 +335,15 @@ final class GameWindow implements PcHost.Screen {
         synchronized (frameLock) {
             back = front;
             front = b;
+            if (hudNext) {
+                BufferedImage t = hudFront;
+                hudFront = hudBack;
+                hudBack = t;
+            } else if (hudFront != null) {
+                if (hudBack == null) hudBack = hudFront; // keep the image for the next HUD
+                hudFront = null;
+            }
+            frameSerial++;
             newFrame = true;
             frameLock.notifyAll();
         }
@@ -401,12 +443,7 @@ final class GameWindow implements PcHost.Screen {
                     g.fillRect(0, 0, cw, ch);
                     synchronized (frameLock) {
                         BufferedImage img = front;
-                        if (img != null) {
-                            int[] r = PixelFit.fit(cw, ch, img.getWidth(), img.getHeight(), whole);
-                            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
-                            g.drawImage(img, r[0], r[1], r[2], r[3], null);
-                        }
+                        if (img != null) drawFrame(g, img, hudFront, frameSerial, cw, ch, scaling, whole, upscaler);
                     }
                     drawNotice(g, ch);
                 } finally {
@@ -416,6 +453,73 @@ final class GameWindow implements PcHost.Screen {
             bs.show();
         } while (bs.contentsLost());
         Toolkit.getDefaultToolkit().sync();
+    }
+
+    /**
+     * Draws {@code frame} centred in a {@code cw} x {@code ch} picture as SCALING says: SHARP PIXELS
+     * nearest neighbour (PIXELS: {@code whole} or FILL); SOFT bilinear, as big as fits; SMOOTH the
+     * frame upscaled 2x or 3x ({@link PixelScaler#factorFor}, as Android) and then bilinear.
+     * {@code serial} names the frame, so SMOOTH upscales each frame once however often it is drawn.
+     */
+    static void drawFrame(Graphics2D g, BufferedImage frame, BufferedImage hud, long serial, int cw, int ch, String scaling,
+            boolean whole, Upscaler upscaler) {
+        boolean sharp = !PrefKeys.SCALING_UPSCALE.equals(scaling) && !PrefKeys.SCALING_SOFT.equals(scaling);
+        int[] r = PixelFit.fit(cw, ch, frame.getWidth(), frame.getHeight(), sharp && whole);
+        BufferedImage img = frame;
+        if (sharp) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
+        } else {
+            if (PrefKeys.SCALING_UPSCALE.equals(scaling)) {
+                img = upscaler.of(frame, serial, PixelScaler.factorFor(r[3] / (float) frame.getHeight()));
+            }
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        }
+        g.drawImage(img, r[0], r[1], r[2], r[3], null);
+        if (hud != null) drawHud(g, hud, r);
+    }
+
+    /**
+     * PORT (HUD layer, docs/ART.md): the MOBILE HUD over the frame drawn at {@code r}: at a whole scale,
+     * nearest neighbour, its top half from the frame's top and its bottom half up from its bottom
+     * (unleashed.port.HudLayerFit), clipped to the frame.
+     */
+    static void drawHud(Graphics2D g, BufferedImage hud, int[] r) {
+        java.awt.Shape clip = g.getClip();
+        g.clipRect(r[0], r[1], r[2], r[3]);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
+        int[] p = unleashed.port.HudLayerFit.parts(r[0], r[1], r[2], r[3], hud.getWidth(), hud.getHeight());
+        for (int i = 0; i < 12; i += 6) {
+            int sy0 = p[i], sy1 = p[i + 1], dx = p[i + 2], dy = p[i + 3], dw = p[i + 4], dh = p[i + 5];
+            if (sy1 > sy0) g.drawImage(hud, dx, dy, dx + dw, dy + dh, 0, sy0, hud.getWidth(), sy1, null);
+        }
+        g.setClip(clip);
+    }
+
+    /** SMOOTH's first step, as Android's GameView: the frame through {@link PixelScaler}, kept per frame. */
+    static final class Upscaler {
+        private int[] in;
+        private BufferedImage out;
+        private long serial = Long.MIN_VALUE;
+        private int factor;
+
+        /** {@code frame} upscaled {@code f} times (2 or 3); the same picture again for the same serial and factor. */
+        BufferedImage of(BufferedImage frame, long serial, int f) {
+            int w = frame.getWidth(), h = frame.getHeight();
+            if (out != null && serial == this.serial && f == factor && out.getWidth() == w * f && out.getHeight() == h * f) return out;
+            if (in == null || in.length != w * h) in = new int[w * h];
+            int[] px = ((DataBufferInt) frame.getRaster().getDataBuffer()).getData();
+            for (int i = 0; i < in.length; i++) in[i] = px[i] | 0xFF000000; // the shim may leave alpha 0: equal colours compare equal
+            if (out == null || out.getWidth() != w * f || out.getHeight() != h * f) {
+                out = new BufferedImage(w * f, h * f, BufferedImage.TYPE_INT_RGB);
+            }
+            PixelScaler.scale(in, w, h, ((DataBufferInt) out.getRaster().getDataBuffer()).getData(), f);
+            this.serial = serial;
+            factor = f;
+            return out;
+        }
     }
 
     /** A short notice (screenshot saved) in the corner, in the launcher's pixel font, whole pixels. */
@@ -447,18 +551,29 @@ final class GameWindow implements PcHost.Screen {
     /** Saves the game picture as a PNG (scaled by a whole number, nearest neighbour) in the Pictures folder. */
     void screenshot() {
         BufferedImage src;
+        BufferedImage withHud = null;
         synchronized (frameLock) {
             if (front == null) return;
+            if (hudFront != null) {
+                // the MOBILE HUD layer: the frame 5x with the HUD 4x over it, every pixel whole
+                int fw = front.getWidth(), fh = front.getHeight();
+                int[] base = ((DataBufferInt) front.getRaster().getDataBuffer()).getData();
+                int[] hud = ((DataBufferInt) hudFront.getRaster().getDataBuffer()).getData();
+                int[] c = unleashed.port.HudLayerFit.compose(base, fw, fh, hud, hudFront.getWidth(), hudFront.getHeight(), 5);
+                withHud = new BufferedImage(fw * 5, fh * 5, BufferedImage.TYPE_INT_RGB);
+                withHud.setRGB(0, 0, fw * 5, fh * 5, c, 0, fw * 5);
+            }
             src = new BufferedImage(front.getWidth(), front.getHeight(), BufferedImage.TYPE_INT_RGB);
             src.getGraphics().drawImage(front, 0, 0, null);
         }
         int scale = Math.max(1, Math.min(8, prefs.getInt(PrefKeys.LAUNCHER, PcLauncher.SCREENSHOT_SCALE, 2)));
         File dir = paths.pictures;
         String name = "SonicUnleashed-" + new SimpleDateFormat("yyyyMMdd-HHmmss-SSS").format(new Date()) + ".png";
+        final BufferedImage layered = withHud;
         Thread t = new Thread(() -> {
             try {
                 dir.mkdirs();
-                ImageIO.write(scaleUp(src, scale), "png", new File(dir, name));
+                ImageIO.write(layered != null ? layered : scaleUp(src, scale), "png", new File(dir, name));
                 notice("SCREENSHOT SAVED: " + name.toUpperCase(java.util.Locale.ROOT));
             } catch (Exception e) {
                 notice("COULDN'T SAVE THE SCREENSHOT");

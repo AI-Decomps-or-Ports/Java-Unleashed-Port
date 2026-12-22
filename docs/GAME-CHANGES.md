@@ -364,7 +364,7 @@ stay v1.2.9's (the Classic sprite is still loaded and used for all of them).
 | `Game.java` | `runLevelPhase` (enter) | `HdArt.enterLevel`: starts MOBILE's animation clock for the level. It only feeds that clock (own-clock animations run on level time, so they stop when the level does); nothing changes in CLASSIC. |
 | `Game.java` | `runLevelPhase` (update) | `HdArt.levelUpdate`: moves that clock on by the time since the last level update. Only feeds MOBILE's animation clock; nothing changes in CLASSIC. |
 | `Game.java` | `drawLevelAndHud` (HUD step), new `paintMobileHud` | HUD = MOBILE (docs/ART.md): `paintMobileHud` replaces the Classic HUD step. It advances the level clock (and its 9:59 cap) and caps the rings at 999 exactly as that step does, skips both during a cutscene dialog as that step does, and hands the values the Classic HUD would show to `unleashed.hdart.MobileHud`, which draws the 240x320 HUD. With HUD = CLASSIC (default without the jar) the Classic step runs unchanged. |
-| `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
+| `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Where the ground's map ends inside the bottom band, `drawReachableRows` carries its last row on down to the screen's edge (the original's bottom bar covered the rows past the map). Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
 | `Sprite.java` | `hdCharFrame`, `hdCharAdvance`, `hdSpaceWidth` (new, at the end) | Read-only font accessors for `HdArtBridge.loadFont` (the 240x320 fonts for the MOBILE HUD). |
 | `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE's animation clock; nothing changes in CLASSIC. |
 | `Player.java` | `scatterRingsOrUseProtection`, `stages125ScatterRings` | **Rings lost** (the one change to play, not drawing): with MOBILE a hit loses the rings as the 240x320 build does, every ring on its own, each worth one back (`stages125ScatterRings`: rings of up to 18, 20 degrees apart, at most three; its speeds x 4/5 in this game's pixels). The 176x220 build throws one ring that gives all of them back, which players of the 240x320 art took for a bug (it is not: see "Ring loss and drown warning"). CLASSIC keeps that single ring unless RING LOSS: SCATTER is chosen, which uses the same 240x320 pattern; ring rewards (`rewardRings` > 0) are unchanged in all cases. Test: `RingLossRunTest` (desktop). |
@@ -433,7 +433,9 @@ NEW (on):
   title art showed through the value) and the 176x220 one a 1-px see-through column there; the selected row shows
   `<value>`, Left and Right change it, SELECT flips an on/off row). SOUND: SOUND (the game's own sound
   choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), VERSION (CLASSIC /
-  MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE). PLAY: STYLE (CLASSIC /
+  MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE),
+  PIXELS (FILL / WHOLE, the launcher's DISPLAY > PIXELS; greyed when SCALING is SMOOTH or SOFT and
+  the art and HUD are CLASSIC, as the launcher's row). PLAY: STYLE (CLASSIC /
   ADVANCE), RINGS (ONE / SCATTER) and DROWN (OFF / WARN), the GAME tab's RING LOSS and DROWN WARNING, TOUCH
   (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset
   and its question; greyed when nothing is saved). The list scrolls with the game's arrows (hudSprites).
@@ -447,7 +449,8 @@ NEW (on):
   change in one shows in the other. MUSIC and EFFECTS change the volume at once (music that is playing too;
   EFFECTS plays a ring as a sample when the port's sound effects are on). STYLE applies from the next stage.
   HUD and VERSION are drawn the new way at once, unless the 240x320 art would need the 5/4 screen (HIRES) and
-  the game was started without it; SCREEN always needs the width chosen at start. Those are saved and a
+  the game was started without it; SCREEN always needs the width chosen at start. PIXELS redraws the picture
+  at once (Android's game view, the PC's game window; `InGameSettings.Platform.pixelsChanged`). Those are saved and a
   short notice says "APPLIES ON NEXT START".
 
 The look (positions, colours, palettes, words) is in one class, `unleashed.menus.MenuStyle`.
@@ -461,8 +464,9 @@ The look (positions, colours, palettes, words) is in one class, `unleashed.menus
 | `Game.java` | `runPauseMenuPhase` (exit to the level or loading) | Forgets that picture (`menusStageBehind = null`). |
 | `Game.java` | `runPauseMenuPhase` (update, no dialog) | `else if (!menusPauseUpdate())` before the original's: SELECT on OPTIONS opens QUICK OPTIONS, which then takes the keys. |
 | `Game.java` | `runPauseMenuPhase` (draw) | `if (screenDirty && !menusDrawStageBehind()) drawLevelAndHud();`: the kept picture in place of the stage drawn again (the original's redraw has no actors or HUD, hidden by its big panel). When only the menu changed (`pauseMenuDirty`), the kept picture is put back too, so the QUICK OPTIONS selection frame, which reaches past the panel, leaves nothing behind when it moves. `if (menusDrawPause()) {} else if (!dialogVisible) {...}`: the dark panel. With a question open the original drawing runs. |
-| `Game.java` | new `menus...` methods and fields at the end | The new pages' flow (they need Game's private state). |
+| `Game.java` | new `menus...` methods and fields at the end | The new pages' flow (they need Game's private state). `menusRefreshEnabled` greys PIXELS for a blurred picture and runs again after a HUD or VERSION change. |
 | `InGameMenus.java` (new) | whole class | Drawing with the game's sprites and plain shapes. |
+| `Game.java` | `menusPauseEnter`, `menusDrawStageBehind`, new `menusHudBehind` | With the MOBILE HUD on its own layer (docs/ART.md "HUD layer"), the kept stage picture keeps the HUD: the layer is copied and dimmed with it and put back over it when it is drawn. |
 | `unleashed/menus/OptionsPage.java` (new) | whole class | The entries, selection (skips headers and greyed rows, wraps) and scrolling. |
 | `unleashed/menus/PortSettings.java` (new) | whole class | Reading, changing and applying the settings. |
 | `unleashed/menus/MenuStyle.java` (new) | whole class | The look. |

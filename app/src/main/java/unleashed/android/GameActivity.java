@@ -65,11 +65,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         gameView = new GameView(this);
-        // ART: MOBILE JAVA and the MOBILE HUD are never blurred: sharp nearest scaling whatever SCALING says
-        ArtSettings art = ArtSettings.load(this);
-        boolean mobileArt = art.mobile || art.mobileHud;
-        gameView.setScaling(settings.smooth && !mobileArt, settings.integerScale);
-        gameView.setUpscale(settings.upscale && !mobileArt);
+        applyScaling(settings);
         root.addView(gameView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         touchOverlay = new FrameLayout(this);
@@ -148,6 +144,8 @@ public final class GameActivity extends Activity implements InputManager.InputDe
                 host = new AndroidHost(this, gameView, settings.width);
                 applyFrameRate(settings.fps);
                 applyEnhancements();
+                // the game view draws the MOBILE HUD as its own layer (HUD layer, docs/ART.md): the CLASSIC art keeps the plain screen
+                javax.microedition.lcdui.DisplayAccess.setHudLayerSupported(true);
                 ArtSettings.load(this).apply(this); // ART: JAVA CLASSIC / MOBILE JAVA
                 InGameSettingsStore.apply(this, host); // SETTINGS IN GAME (off: the game's menus are the original's)
                 if (test) {
@@ -224,6 +222,26 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         runOnUiThread(() -> {
             if (touch != null) {
                 touch.openEditor();
+            }
+        });
+    }
+
+    /**
+     * SCALING and PIXELS as {@code s} says. The MOBILE art and HUD are never blurred: sharp nearest
+     * scaling whatever SCALING says (and then PIXELS applies too).
+     */
+    private void applyScaling(Settings s) {
+        ArtSettings art = ArtSettings.load(this);
+        boolean mobileArt = art.mobile || art.mobileHud;
+        gameView.setScaling(s.smooth && !mobileArt, s.integerScale);
+        gameView.setUpscale(s.upscale && !mobileArt);
+    }
+
+    /** SETTINGS IN GAME: PIXELS changed (from the game's thread): the picture takes it at once. */
+    void pixelsChanged() {
+        runOnUiThread(() -> {
+            if (gameView != null) {
+                applyScaling(Settings.load(this));
             }
         });
     }

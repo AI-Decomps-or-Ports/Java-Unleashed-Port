@@ -166,6 +166,98 @@ public class LauncherTest {
         assertFalse(PrefKeys.pcMusicSound(prefs));
     }
 
+    /** A Gfx that keeps the text drawn (8 units a letter, as FakeGfx). */
+    static final class TextGfx implements Gfx {
+        final List<String> drawn = new ArrayList<String>();
+        @Override public void fillRect(float x, float y, float w, float h, int argb) {}
+        @Override public void fillPolygon(float[] xy, int argb) {}
+        @Override public float textWidth(int font, float size, String s, float spacing) { return s.length() * (size / 2 + spacing); }
+        @Override public void text(int font, float size, float x, float baseline, int argb, String s, float spacing) {
+            if (drawn.isEmpty() || !drawn.get(drawn.size() - 1).equals(s)) drawn.add(s); // an outline draws it more than once
+        }
+        @Override public void pushClip(float x, float y, float w, float h) {}
+        @Override public void popClip() {}
+        @Override public void strokePolyline(float[] xy, boolean closed, float width, int argb) {}
+        @Override public void strokeCircle(float cx, float cy, float r, float width, int argb) {}
+        @Override public void fillCircle(float cx, float cy, float r, int argb) {}
+        @Override public void strokeArc(float l, float t, float r, float b, float s, float w, float width, int argb) {}
+        @Override public void strokeRoundRect(float l, float t, float r, float b, float radius, float width, int argb) {}
+        @Override public void strokeRect(float l, float t, float r, float b, float width, int argb) {}
+    }
+
+    private static List<String> texts(Launcher l, float vw) {
+        TextGfx t = new TextGfx();
+        l.frame(t, vw, 1);
+        return t.drawn;
+    }
+
+    @Test
+    public void displayHasPixelsRightAfterScalingFillByDefault() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+        assertEquals(Launcher.OT_DISPLAY, l.optionsTab);
+        List<String> shown = texts(l, 960);
+        int scaling = shown.indexOf("SCALING"), pixels = shown.indexOf("PIXELS"), wide = shown.indexOf("WIDESCREEN");
+        assertTrue(shown.toString(), scaling >= 0 && scaling < pixels && pixels < wide);
+        assertEquals("FILL by default (the picture fills the screen)", "FILL", shown.get(pixels + 1));
+        assertFalse(PrefKeys.wholePixels(prefs));
+        int first = Launcher.OPTIONS_TABS.length;
+        tap(l, first + 1);
+        assertEquals("true", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.INTEGER_SCALE));
+        assertEquals("WHOLE (SHARPEST)", texts(l, 960).get(pixels + 1));
+        // with a controller: down from the tab to SCALING, down to PIXELS, A flips it back
+        nav(l, Ui.NAV_NEXT_TAB);
+        nav(l, Ui.NAV_PREV_TAB);
+        assertEquals(Launcher.OT_DISPLAY, l.ui.focus);
+        nav(l, Ui.NAV_DOWN);
+        assertEquals(first, l.ui.focus);
+        nav(l, Ui.NAV_DOWN);
+        assertEquals(first + 1, l.ui.focus);
+        nav(l, Ui.NAV_OK);
+        assertEquals("false", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.INTEGER_SCALE));
+        assertEquals("SCALING is unchanged", null, prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.SCALING));
+    }
+
+    @Test
+    public void pixelsIsGreyedOutWhenThePictureIsSmoothOrSoft() {
+        FakePlatform p = new FakePlatform();
+        for (String filtered : new String[] {PrefKeys.SCALING_UPSCALE, PrefKeys.SCALING_SOFT}) {
+            MemPrefs prefs = new MemPrefs();
+            prefs.putString(PrefKeys.DISPLAY, PrefKeys.SCALING, filtered);
+            Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+            List<String> shown = texts(l, 960);
+            assertEquals(filtered, "SHARP ONLY", shown.get(shown.indexOf("PIXELS") + 1));
+            tap(l, Launcher.OPTIONS_TABS.length + 1);
+            assertEquals("pressing it changes nothing", null, prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.INTEGER_SCALE));
+            assertEquals("and says what it needs", Launcher.PIXELS_SHARP_ONLY_TOAST, l.toast);
+        }
+        // the MOBILE art is never blurred, whatever SCALING says: PIXELS applies
+        MemPrefs prefs = new MemPrefs();
+        prefs.putString(PrefKeys.DISPLAY, PrefKeys.SCALING, PrefKeys.SCALING_SOFT);
+        prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, PrefKeys.MOBILE);
+        p.hdJar = true;
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+        tap(l, Launcher.OPTIONS_TABS.length + 1);
+        assertTrue(PrefKeys.wholePixels(prefs));
+    }
+
+    @Test
+    public void displayRowsFitThePanelOnEveryScreenShape() {
+        // 20:9 phone (2400x1080), 16:9 (the Retroid Pocket Duo's 1920x1080), 800x480, 4:3
+        for (float vw : new float[] {1200, 960, 900, 720}) {
+            FakePlatform p = new FakePlatform();
+            Launcher l = phoneOn(Launcher.S_OPTIONS, p, new MemPrefs());
+            l.frame(new FakeGfx(), vw, 1);
+            int first = Launcher.OPTIONS_TABS.length;
+            float[] last = l.ui.widgetRect(first + 3); // FRAME RATE, the fourth row
+            float[] pixels = l.ui.widgetRect(first + 1);
+            assertTrue("inside the panel at " + vw, last[3] <= Launcher.TAB_PANEL_Y + Launcher.TAB_PANEL_H);
+            float panelW = Math.min(820, vw - 80);
+            assertTrue("PIXELS is a full-width row at " + vw, pixels[0] >= (vw - panelW) / 2 && pixels[2] <= (vw + panelW) / 2);
+        }
+    }
+
     @Test
     public void gameplayIsARowOfGame() {
         FakePlatform p = new FakePlatform();

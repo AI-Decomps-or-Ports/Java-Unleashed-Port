@@ -443,7 +443,34 @@ public class Graphics {
     private void plot(long x, long y, int c) {
         if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) {
             pixels[(int) y * width + (int) x] = c;
+            if (HudLayer.active) {
+                overHud(x, y, x + 1, y + 1);
+            }
         }
+    }
+
+    // ---- PORT (HUD layer, javax.microedition.lcdui.HudLayer): what the screen draws over the HUD ----
+
+    /** PORT (HUD layer): true if this Graphics draws on the screen (the display's framebuffer). */
+    public boolean isScreen() {
+        return onScreen();
+    }
+
+    /** True if this Graphics draws on the screen itself (not an image, not the HUD layer). */
+    private boolean onScreen() {
+        return target == null && pixels == Display.framebuffer;
+    }
+
+    /** Destination rectangle [x0, x1) x [y0, y1) (clipped) was drawn: it covers the HUD layer there. */
+    private void overHud(long x0, long y0, long x1, long y1) {
+        if (HudLayer.active && onScreen()) {
+            HudLayer.cover(x0, y0, x1, y1);
+        }
+    }
+
+    /** The HUD layer's marks for destination row {@code y} when this draws on the screen over the HUD there, else null. */
+    private byte[] hudMarks(int y) {
+        return HudLayer.active && onScreen() && HudLayer.marks(y) ? HudLayer.covered : null;
     }
 
     /** Horizontal run x0..x1 inclusive at y (destination coordinates). */
@@ -457,6 +484,9 @@ public class Graphics {
             return;
         }
         int row = (int) y * width;
+        if (HudLayer.active) {
+            overHud(a, y, b + 1, y + 1);
+        }
         if (strokeStyle == DOTTED) {
             for (int x = a; x <= b; x++) {
                 if (((x - x0) & 1) == 0) {
@@ -475,6 +505,9 @@ public class Graphics {
         }
         int a = (int) Math.max(y0, cy0);
         int b = (int) Math.min(y1, cy1 - 1);
+        if (HudLayer.active) {
+            overHud(x, a, x + 1, b + 1);
+        }
         for (int y = a; y <= b; y++) {
             if (strokeStyle == DOTTED && ((y - y0) & 1) != 0) {
                 continue;
@@ -501,6 +534,9 @@ public class Graphics {
             return;
         }
         int c = solid();
+        if (HudLayer.active) {
+            overHud(x0, y0, x1, y1);
+        }
         // the first row filled, the others copied from it (System.arraycopy is native even where
         // the VM interprets Arrays.fill: much faster on slow phones; the same pixels)
         int first = (int) y0 * width + (int) x0, n = (int) (x1 - x0);
@@ -824,6 +860,9 @@ public class Graphics {
         int y1 = (int) Math.min(oy + h, cy1);
         int x0 = (int) Math.max(ox, cx0);
         int x1 = (int) Math.min(ox + w, cx1);
+        if (HudLayer.active) {
+            overHud(x0, y0, x1, y1);
+        }
         for (int py = y0; py < y1; py++) {
             double ny = (py + 0.5 - oy - ry) / ry; // -1..1, down is positive
             int row = py * width;
@@ -1077,17 +1116,25 @@ public class Graphics {
                 int rx0 = xs + u0, rx1 = rx0 + cols;
                 for (int y = (int) ay0, sy = ys + v0; y < ay1; y++, sy++) {
                     int rowD = y * width + (int) ax0 - rx0, rowS = sy * sw;
+                    byte[] marks = HudLayer.active ? hudMarks(y) : null;
                     for (int k = rs[sy], e = rs[sy + 1]; k < e; k += 2) {
                         int a = Math.max(runs[k], rx0), b = Math.min(runs[k] + runs[k + 1], rx1);
-                        if (a < b) System.arraycopy(sp, rowS + a, pixels, rowD + a, b - a);
+                        if (a < b) {
+                            System.arraycopy(sp, rowS + a, pixels, rowD + a, b - a);
+                            if (marks != null) java.util.Arrays.fill(marks, rowD + a, rowD + b, (byte) 1);
+                        }
                     }
                 }
                 return;
             }
         }
+        if (opaque && HudLayer.active) {
+            overHud(ax0, ay0, ax1, ay1);
+        }
         for (int y = (int) ay0; y < ay1; y++) {
             int di = y * width + (int) ax0;
             int si = base;
+            byte[] marks = !opaque && HudLayer.active ? hudMarks(y) : null;
             if (opaque) {
                 if (stepU == 1) {
                     System.arraycopy(sp, si, pixels, di, cols);
@@ -1112,6 +1159,9 @@ public class Graphics {
                         pixels[di + i] = s;
                     } else if (a != 0) {
                         pixels[di + i] = blend(s, pixels[di + i], a);
+                    }
+                    if (marks != null && a != 0) {
+                        marks[di + i] = 1;
                     }
                     si += stepU;
                 }
@@ -1172,6 +1222,9 @@ public class Graphics {
         }
         final int pa = portAlpha;
         boolean opaque = !src.alpha && pa == 255;
+        if (HudLayer.active) {
+            overHud(ax0, ay0, ax1, ay1);
+        }
         for (long y = ay0; y < ay1; y++) {
             int v = (int) Math.min(dh - 1, Math.max(0, logical(y) - ly0));
             int base = (ys + sy0) * sw + (xs + sx0) + sxv * v + syv * v * sw;
@@ -1229,6 +1282,9 @@ public class Graphics {
         long ay0 = Math.max(dy0, cy0);
         long ax1 = Math.min(dx0 + w, cx1);
         long ay1 = Math.min(dy0 + h, cy1);
+        if (HudLayer.active && ax0 < ax1) {
+            overHud(ax0, ay0, ax1, ay1);
+        }
         for (long yy = ay0; yy < ay1; yy++) {
             int si = (int) (offset + (yy - dy0) * scanlength + (ax0 - dx0));
             int di = (int) yy * width + (int) ax0;

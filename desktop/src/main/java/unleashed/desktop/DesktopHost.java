@@ -33,6 +33,9 @@ final class DesktopHost implements Host {
     private int[] latest;
     private int latestWidth;
     private int latestHeight;
+    /** PORT (HUD layer): the MOBILE HUD over the latest frame, or null; and the one for the next frame. */
+    private int[] latestHud, nextHud;
+    private int hudWidth, hudHeight;
     private long frames;
     private volatile Runnable frameListener;
 
@@ -80,10 +83,39 @@ final class DesktopHost implements Host {
         return height;
     }
 
+    /**
+     * PORT (HUD layer, docs/ART.md): the runner draws the MOBILE HUD as its own layer; shots and frame
+     * dumps of a frame with it are the frame 5x with the HUD over it (HudLayerFit: 4x), every pixel whole.
+     */
+    @Override
+    public void presentHud(int[] argb, int w, int h) {
+        synchronized (frameLock) {
+            if (argb == null) {
+                nextHud = null;
+                return;
+            }
+            if (nextHud == null || nextHud.length != w * h) {
+                nextHud = new int[w * h];
+            }
+            System.arraycopy(argb, 0, nextHud, 0, w * h);
+            hudWidth = w;
+            hudHeight = h;
+        }
+    }
+
+    /** Scale of shots and dumps with the HUD layer: the frame 5x, the HUD 4x. */
+    static final int LAYER_SHOT_SCALE = 5;
+
     @Override
     public void present(int[] argb, int w, int h) {
         long n;
+        final int[] hud;
+        final int hw, hh;
         synchronized (frameLock) {
+            latestHud = nextHud == null ? null : nextHud.clone();
+            hud = latestHud;
+            hw = hudWidth;
+            hh = hudHeight;
             if (latest == null || latest.length != w * h) {
                 latest = new int[w * h];
             }
@@ -101,7 +133,13 @@ final class DesktopHost implements Host {
             final long index = n;
             frameWriter.submit(() -> {
                 try {
-                    write(copy, w, h, new File(framesDir, String.format(Locale.ROOT, "f%06d_%08.3f.png", index, t)));
+                    File f = new File(framesDir, String.format(Locale.ROOT, "f%06d_%08.3f.png", index, t));
+                    if (hud != null) {
+                        int k = LAYER_SHOT_SCALE;
+                        write(unleashed.port.HudLayerFit.compose(copy, w, h, hud, hw, hh, k), w * k, h * k, f);
+                    } else {
+                        write(copy, w, h, f);
+                    }
                 } catch (IOException e) {
                     e.printStackTrace();
                 }
@@ -123,6 +161,13 @@ final class DesktopHost implements Host {
             if (latest == null) {
                 return null;
             }
+            if (latestHud != null) {
+                int k = LAYER_SHOT_SCALE;
+                int[] c = unleashed.port.HudLayerFit.compose(latest, latestWidth, latestHeight, latestHud, hudWidth, hudHeight, k);
+                BufferedImage img = new BufferedImage(latestWidth * k, latestHeight * k, BufferedImage.TYPE_INT_RGB);
+                img.setRGB(0, 0, latestWidth * k, latestHeight * k, c, 0, latestWidth * k);
+                return img;
+            }
             BufferedImage img = new BufferedImage(latestWidth, latestHeight, BufferedImage.TYPE_INT_RGB);
             img.setRGB(0, 0, latestWidth, latestHeight, latest, 0, latestWidth);
             return img;
@@ -136,6 +181,18 @@ final class DesktopHost implements Host {
             return;
         }
         ImageIO.write(img, "png", file);
+        if (Boolean.getBoolean("unleashed.shotLayers")) {
+            // -Dunleashed.shotLayers=true: also the frame and the HUD layer apart (NAME-frame.png, NAME-hud.png)
+            String base = file.getPath().replaceAll("\\.png$", "");
+            synchronized (frameLock) {
+                write(latest, latestWidth, latestHeight, new File(base + "-frame.png"));
+                if (latestHud != null) {
+                    BufferedImage h = new BufferedImage(hudWidth, hudHeight, BufferedImage.TYPE_INT_ARGB);
+                    h.setRGB(0, 0, hudWidth, hudHeight, latestHud, 0, hudWidth);
+                    ImageIO.write(h, "png", new File(base + "-hud.png"));
+                }
+            }
+        }
     }
 
     private static void write(int[] argb, int w, int h, File file) throws IOException {

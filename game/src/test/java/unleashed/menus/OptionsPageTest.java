@@ -14,7 +14,7 @@ public class OptionsPageTest {
         for (int i = 0; i < p.count(); i++) {
             sb.append(p.kind(i) == OptionsPage.HEADER ? "[" + p.label(i) + "]" : p.label(i)).append(' ');
         }
-        assertEquals("[SOUND] SOUND MUSIC EFFECTS [DISPLAY] HUD VERSION SCREEN [PLAY] STYLE RINGS DROWN TOUCH [SAVE] RESET GAME ",
+        assertEquals("[SOUND] SOUND MUSIC EFFECTS [DISPLAY] HUD VERSION SCREEN PIXELS [PLAY] STYLE RINGS DROWN TOUCH [SAVE] RESET GAME ",
                 sb.toString());
         assertEquals(OptionsPage.SOUND, p.selectedId());
         assertEquals(0, p.top());
@@ -25,7 +25,7 @@ public class OptionsPageTest {
     @Test
     public void quickOptionsHasOnlyWhatIsSafeMidStage() {
         OptionsPage q = OptionsPage.quick("TOUCH");
-        for (int id : new int[] {OptionsPage.ART, OptionsPage.SCREEN, OptionsPage.STYLE, OptionsPage.RESET}) {
+        for (int id : new int[] {OptionsPage.ART, OptionsPage.SCREEN, OptionsPage.PIXELS, OptionsPage.STYLE, OptionsPage.RESET}) {
             assertFalse(q.has(id));
         }
         for (int id : new int[] {OptionsPage.SOUND, OptionsPage.MUSIC, OptionsPage.EFFECTS, OptionsPage.HUD, OptionsPage.TOUCH}) {
@@ -40,6 +40,7 @@ public class OptionsPageTest {
         p.setEnabled(OptionsPage.HUD, false);
         p.setEnabled(OptionsPage.ART, false);
         p.setEnabled(OptionsPage.RESET, false);
+        p.setEnabled(OptionsPage.PIXELS, false);
         int[] down = {OptionsPage.MUSIC, OptionsPage.EFFECTS, OptionsPage.SCREEN, OptionsPage.STYLE, OptionsPage.RINGS,
             OptionsPage.DROWN, OptionsPage.TOUCH, OptionsPage.SOUND};
         for (int id : down) {
@@ -64,7 +65,7 @@ public class OptionsPageTest {
         OptionsPage p = OptionsPage.main("TOUCH");
         assertTrue(p.moreBelow());
         assertFalse(p.moreAbove());
-        // SOUND, MUSIC, EFFECTS, DISPLAY, HUD, VERSION, SCREEN fit at the top
+        // SOUND, MUSIC, EFFECTS, DISPLAY, HUD, VERSION, SCREEN fit at the top (PIXELS is just below)
         assertEquals(8, p.end());
         p.select(OptionsPage.RESET);
         assertTrue(p.moreAbove());

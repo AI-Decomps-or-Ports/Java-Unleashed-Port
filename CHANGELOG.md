@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Options
+
+- **PIXELS on Android**: OPTIONS > DISPLAY has the PC's PIXELS row, right under SCALING: FILL (the
+  default, unchanged: the picture fills the screen, so some pixel rows can be one screen pixel bigger)
+  or WHOLE (SHARPEST): the largest whole-number scale that fits, every pixel the same size, centred on
+  black. It is for sharp pixels: with SCALING SMOOTH or SOFT it is greyed out (SHARP ONLY). With MENUS:
+  NEW, the game's own OPTIONS page has PIXELS too (DISPLAY, on Android and PC), and a change there shows
+  at once. The README explains FILL and WHOLE and has an FAQ entry on uneven pixels.
+
+- **SCALING on PC**: SETTINGS > DISPLAY has Android's SCALING row, right above PIXELS, with the same
+  choices: SHARP PIXELS (the default, unchanged), SMOOTH (the pixel-art upscaler, then smoothed to the
+  window) and SOFT (smoothed). The settings files are shared with Android's names, so nothing changes for
+  anyone who doesn't pick it. With SMOOTH or SOFT, PIXELS is greyed out (SHARP ONLY), as on Android, and
+  the MOBILE art and HUD always stay sharp. The bug report lists the scaling.
+
+### Fixes
+
+- **HUD MOBILE: the floor reached the bottom edge short**: at the bottom of a stage (Spagonia act 1's
+  start, for one) the ground stopped about 16 game rows above the screen's bottom edge and the background
+  showed under it, with VERSION CLASSIC or MOBILE, on PC and Android. The original game's map ends there,
+  hidden by its bottom HUD bar; the MOBILE HUD shows that strip, so the ground's last row now carries on
+  down to the edge. HUD CLASSIC is unchanged.
+
+- **VERSION CLASSIC + HUD MOBILE: no more uneven ("smeared") pixels**: the menus' text, the title and
+  the stages had some pixel columns and rows doubled, because the whole game was drawn 1.25 times bigger
+  so the 240x320 HUD could keep its own pixels. Now the game keeps its own size, so every pixel is the
+  same size again, and the 240x320 HUD is drawn over it as its own layer at whole pixels (PC and
+  Android). What is drawn over the HUD (dialog boxes, soft keys, fades, the pause and result panels)
+  still covers it; the pause menu's dimmed picture keeps the HUD. VERSION MOBILE is unchanged.
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

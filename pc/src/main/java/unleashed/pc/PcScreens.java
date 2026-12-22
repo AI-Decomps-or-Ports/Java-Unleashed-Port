@@ -292,8 +292,9 @@ final class PcScreens implements Screens {
         boolean vsync = prefs.getBoolean(D, PcWindows.VSYNC, true);
         if (l.choice(x, y, w, "V-SYNC (GAME)", vsync ? "ON" : "OFF")) prefs.putBoolean(D, PcWindows.VSYNC, !vsync);
         y += ROW;
-        boolean whole = GameWindow.wholePixels(prefs); // FILL unless WHOLE was chosen
-        if (l.choice(x, y, w, "PIXELS", whole ? "WHOLE (SHARPEST)" : "FILL")) prefs.putBoolean(D, PrefKeys.INTEGER_SCALE, !whole);
+        l.scalingChoice(x, y, w); // SHARP PIXELS (default) / SMOOTH / SOFT, as Android's
+        y += ROW;
+        l.pixelsChoice(x, y, w); // FILL (default) / WHOLE; greyed "SHARP ONLY" with SMOOTH or SOFT
         y += ROW;
         boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
         if (l.choice(x, y, w, "WIDESCREEN", wide ? "ON" : "OFF")) {

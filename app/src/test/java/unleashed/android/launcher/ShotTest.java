@@ -66,6 +66,16 @@ public class ShotTest {
             shot(v, n + "-16x9", 1920, 1080);
             shot(v, n + "-800x480", 800, 480);
         }
+        // DISPLAY: PIXELS: WHOLE (SHARPEST), and greyed out (SHARP ONLY) with SCALING: SOFT
+        v.launcher.optionsTab = Launcher.OT_DISPLAY;
+        android.content.SharedPreferences display = ctx.getSharedPreferences("display", android.content.Context.MODE_PRIVATE);
+        display.edit().putBoolean("integer_scale", true).commit();
+        shot(v, "6b-options-display-pixels-whole", w, h);
+        shot(v, "6b-options-display-pixels-whole-16x9", 1920, 1080);
+        display.edit().putString("scaling", "smooth").commit();
+        shot(v, "6b-options-display-pixels-soft-greyed", w, h);
+        shot(v, "6b-options-display-pixels-soft-greyed-800x480", 800, 480);
+        display.edit().clear().commit();
         // MENUS: NEW (settings in game) and GAMEPLAY: ADVANCE on GAME
         v.launcher.optionsTab = Launcher.OT_GAME;
         ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().putBoolean("settings_in_game", true).commit();

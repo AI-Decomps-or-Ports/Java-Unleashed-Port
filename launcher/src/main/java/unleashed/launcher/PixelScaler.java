@@ -1,12 +1,13 @@
-package unleashed.android;
+package unleashed.launcher;
 
 /**
  * The "Smooth" scaling's first step: a pixel-art upscaler, Scale2x / Scale3x (Andrea Mazzoleni's
  * AdvMAME2x / 3x, the EPX rules), written for this port from the published rules. It enlarges each
  * pixel to 2x2 or 3x3 and rounds off staircase edges by copying a neighbour's colour into a corner
  * where two neighbours of the same colour meet; flat areas and straight edges stay exactly as they
- * are, and no new colours are made. GameView then scales the result to the screen with bilinear
- * filtering, so diagonals and curves come out smooth and soft instead of blocky.
+ * are, and no new colours are made. The game screen (Android's GameView, the PC's GameWindow) then
+ * scales the result to the screen with bilinear filtering, so diagonals and curves come out smooth
+ * and soft instead of blocky. Shared by both platforms (it was Android's own before the PC got SCALING).
  *
  * <p>Plain Java on {@code int[]} pixels (any format: only equality is compared), no allocation per
  * frame: the caller owns the output array ({@code w * f * h * f}).

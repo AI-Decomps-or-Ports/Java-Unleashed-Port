@@ -23,6 +23,9 @@ import unleashed.port.InGameSettings;
  *       saved and applies when the game starts again, as the launcher applies it).</li>
  *   <li>SCREEN: the width is fixed when the game starts: {@link #NEXT_START} (unless it goes back to
  *       the width the game runs at).</li>
+ *   <li>PIXELS: FILL or WHOLE, at once where the platform can redraw the picture so
+ *       ({@link InGameSettings.Platform#pixelsChanged}), else {@link #NEXT_START}. Only for a sharp
+ *       picture (greyed out with SCALING SMOOTH or SOFT and the 176x220 art).</li>
  *   <li>STYLE: Classic or Advance from the next stage on.</li>
  *   <li>RINGS (RING LOSS), DROWN (DROWN WARNING): at once (unleashed.port.GameOptions).</li>
  * </ul>
@@ -89,6 +92,22 @@ public final class PortSettings {
         return store.getInt(InGameSettings.FILE_DISPLAY, InGameSettings.KEY_WIDTH, InGameSettings.ORIGINAL_WIDTH) > InGameSettings.ORIGINAL_WIDTH;
     }
 
+    /** PIXELS: WHOLE (else FILL, the default). */
+    public boolean wholePixels() {
+        return store.getBoolean(InGameSettings.FILE_DISPLAY, InGameSettings.KEY_INTEGER_SCALE, false);
+    }
+
+    /**
+     * True if the picture is drawn sharp, so PIXELS applies: SCALING (Android and PC) not SMOOTH or
+     * SOFT, or the MOBILE art or HUD, which are never blurred (as the launcher's
+     * unleashed.launcher.PrefKeys.sharpPicture).
+     */
+    public boolean sharpPicture() {
+        String scaling = store.getString(InGameSettings.FILE_DISPLAY, InGameSettings.KEY_SCALING, "sharp");
+        boolean filtered = InGameSettings.SCALING_UPSCALE.equals(scaling) || InGameSettings.SCALING_SOFT.equals(scaling);
+        return !filtered || mobileArt() || mobileHud();
+    }
+
     /** STYLE: ADVANCE (else CLASSIC, the original). */
     public boolean advance() {
         return InGameSettings.ADVANCE.equals(store.getString(InGameSettings.FILE_GAMEPLAY, InGameSettings.KEY_MODE, InGameSettings.CLASSIC));
@@ -104,12 +123,17 @@ public final class PortSettings {
         return store.getInt(InGameSettings.FILE_ENHANCE, InGameSettings.KEY_DROWN_WARNING, 0) != 0;
     }
 
-    /** True if row {@code id} can be changed here (HUD and ART need the 240x320 jar, TOUCH the platform). */
+    /**
+     * True if row {@code id} can be changed here (HUD and ART need the 240x320 jar, TOUCH the platform,
+     * PIXELS a sharp picture).
+     */
     public boolean available(int id) {
         switch (id) {
             case OptionsPage.HUD:
             case OptionsPage.ART:
                 return hasJar;
+            case OptionsPage.PIXELS:
+                return sharpPicture();
             case OptionsPage.TOUCH:
                 return canEditTouch;
             default:
@@ -137,6 +161,8 @@ public final class PortSettings {
                 return mobileArt() ? "MOBILE" : "CLASSIC";
             case OptionsPage.SCREEN:
                 return wide() ? "WIDE" : "ORIGINAL";
+            case OptionsPage.PIXELS:
+                return wholePixels() ? "WHOLE" : "FILL";
             case OptionsPage.STYLE:
                 return advance() ? "ADVANCE" : "CLASSIC";
             case OptionsPage.RINGS:
@@ -160,8 +186,8 @@ public final class PortSettings {
     /**
      * Changes row {@code id} one step ({@code dir} -1 Left, +1 Right; on/off rows flip either way),
      * saves it in the launcher's settings and applies it as far as it can now: {@link #LIVE},
-     * {@link #NEXT_START} or {@link #NOTHING} (an unknown row, a volume already at its end, or a
-     * setting that needs the 240x320 jar).
+     * {@link #NEXT_START} or {@link #NOTHING} (an unknown row, a volume already at its end, a
+     * setting that needs the 240x320 jar, or PIXELS with a blurred picture).
      */
     public int change(int id, int dir) {
         switch (id) {
@@ -202,6 +228,13 @@ public final class PortSettings {
                 store.putInt(InGameSettings.FILE_DISPLAY, InGameSettings.KEY_WIDTH, width);
                 return width == runningWidth || wide == runningWidth > InGameSettings.ORIGINAL_WIDTH ? LIVE : NEXT_START;
             }
+            case OptionsPage.PIXELS: {
+                if (!sharpPicture()) {
+                    return NOTHING;
+                }
+                store.putBoolean(InGameSettings.FILE_DISPLAY, InGameSettings.KEY_INTEGER_SCALE, !wholePixels());
+                return store.pixelsChanged() ? LIVE : NEXT_START;
+            }
             case OptionsPage.STYLE: {
                 boolean advance = !advance();
                 store.putString(InGameSettings.FILE_GAMEPLAY, InGameSettings.KEY_MODE, advance ? InGameSettings.ADVANCE : InGameSettings.CLASSIC);
@@ -231,7 +264,9 @@ public final class PortSettings {
      */
     private int applyArt() {
         boolean art = mobileArt(), hud = mobileHud();
-        boolean needsHires = (art || hud) && HdArt.drawMode() == HdArt.HIRES;
+        // the MOBILE HUD alone needs the 5/4 screen only where the platform can't draw it as its own layer
+        boolean hudNeedsHires = hud && !javax.microedition.lcdui.DisplayAccess.hudLayerSupported();
+        boolean needsHires = (art || hudNeedsHires) && HdArt.drawMode() == HdArt.HIRES;
         boolean screenHires = javax.microedition.lcdui.DisplayAccess.renderScaleNum() != javax.microedition.lcdui.DisplayAccess.renderScaleDen();
         if (needsHires && !screenHires) {
             return NEXT_START;
@@ -282,6 +317,17 @@ public final class PortSettings {
 
             @Override
             public void putInt(String file, String key, int value) {
+                values.put(file + "/" + key, value);
+            }
+
+            @Override
+            public boolean getBoolean(String file, String key, boolean def) {
+                Object v = values.get(file + "/" + key);
+                return v instanceof Boolean ? (Boolean) v : def;
+            }
+
+            @Override
+            public void putBoolean(String file, String key, boolean value) {
                 values.put(file + "/" + key, value);
             }
 

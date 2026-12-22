@@ -87,8 +87,9 @@ checked one by one yet; if something doesn't work on yours, please report it.
   to 528 wide), with the HUD and menus placed for it. Off by default (the original 176 wide).
 - **60 fps** (or 120 fps), with smooth in-between frames. The original frame rate is still an
   option.
-- **Sharp pixels.** Whole-pixel scaling with no blur by default; smooth and soft scaling are
-  options.
+- **Sharp pixels.** No blur by default. PIXELS: FILL (the default: fills the screen, so pixel
+  sizes can vary slightly) or WHOLE (every pixel the same size, black borders), on Android and PC.
+  Smooth and soft scaling are options too (the MOBILE art always stays sharp).
 - **A launcher styled after the game's own menus**, which plays the game's title music (from your
   game file) and works with touch or a controller.
 - **PC version (Windows).** The same launcher in a desktop style, keyboard and mouse first, with
@@ -178,7 +179,8 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 
 | Option | Choices |
 | --- | --- |
-| Scaling | Sharp pixels (default), Smooth, Soft |
+| Scaling | Sharp pixels (default), Smooth, Soft (the MOBILE art and HUD always stay sharp) |
+| Pixels | Fill (default: fills the screen), Whole (sharpest: every pixel the same size, black borders; with sharp pixels) |
 | Widescreen | Off (default, the original 176 wide), On |
 | Frame rate | 60 fps (default), 120 fps, Original |
 | Version | CLASSIC (default, the 176x220 v1.2.9 look), MOBILE (the 240x320 v1.2.5 look; needs your 240x320 file) |
@@ -201,6 +203,11 @@ STAGES, PLAY and SOUND TEST.
 The **CONTROLS** screen shows the buttons.
 
 ## FAQ
+
+**Why do some pixels look uneven?** By default the picture fills the screen, which is rarely a
+whole number of times the game's size, so some pixel rows come out one screen pixel bigger than
+others. Set PIXELS to WHOLE (OPTIONS > DISPLAY on Android, SETTINGS > DISPLAY on PC) for perfectly
+even pixels, with black borders around the picture.
 
 **Where's Mazuri?** It isn't in the version of the game this port runs. The 176x220 build
 (v1.2.9) has 8 stages: Chun-Nan 1 and 2 (night), Apotos 1 and 2, the Apotos boss, Spagonia 1

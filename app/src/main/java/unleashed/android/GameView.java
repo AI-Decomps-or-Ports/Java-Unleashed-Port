@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.view.Choreographer;
 import android.view.View;
+import unleashed.launcher.PixelScaler;
 
 /**
  * Shows the game's frames. The game thread hands each finished frame to {@link #present}, which
@@ -42,6 +43,19 @@ public final class GameView extends View implements Choreographer.FrameCallback 
     private int[] scaled;
     private Viewport viewport = new Viewport(0, 0, 0, 0);
 
+    /**
+     * PORT (HUD layer, docs/ART.md): the MOBILE HUD over the frame. The game thread fills {@code hudNext}
+     * (presentHud) and present takes it with the frame into {@code hudPending}; the UI thread draws it
+     * from {@code hudBitmap} at whole pixels (unleashed.port.HudLayerFit), never filtered.
+     */
+    private int[] hudNext, hudPending;
+    private boolean hudNextOn, hudPendingOn, hudShown;
+    private int hudW, hudH, hudPendingW, hudPendingH;
+    private Bitmap hudBitmap;
+    private final Paint hudPaint = new Paint();
+    private final Rect hudSrc = new Rect();
+    private final Rect hudDst = new Rect();
+
     private boolean running;
 
     public GameView(Context context) {
@@ -51,6 +65,9 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         setFocusableInTouchMode(true);
         setKeepScreenOn(true);
         setScaling(false, false);
+        hudPaint.setFilterBitmap(false); // the HUD layer: never blurred
+        hudPaint.setAntiAlias(false);
+        hudPaint.setDither(false);
     }
 
     /** Smooth = bilinear; otherwise nearest neighbour, optionally at a whole-number scale. */
@@ -77,6 +94,22 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         return viewport;
     }
 
+    /** PORT (HUD layer): the MOBILE HUD for the next frame, or null. Called on the game thread before present. */
+    public void presentHud(int[] argb, int width, int height) {
+        if (argb == null) {
+            hudNextOn = false;
+            return;
+        }
+        int n = width * height;
+        if (hudNext == null || hudNext.length != n) {
+            hudNext = new int[n];
+        }
+        System.arraycopy(argb, 0, hudNext, 0, n);
+        hudW = width;
+        hudH = height;
+        hudNextOn = true;
+    }
+
     /** A frame is finished: copies it. Called on the game thread. */
     public void present(int[] argb, int width, int height) {
         int n = width * height;
@@ -94,6 +127,14 @@ public final class GameView extends View implements Choreographer.FrameCallback 
             pendingWidth = width;
             pendingHeight = height;
             pendingFresh = true;
+            hudPendingOn = hudNextOn;
+            if (hudNextOn) {
+                int[] t = hudPending;
+                hudPending = hudNext;
+                hudNext = t;
+                hudPendingW = hudW;
+                hudPendingH = hudH;
+            }
         }
     }
 
@@ -141,6 +182,13 @@ public final class GameView extends View implements Choreographer.FrameCallback 
             if (pixels != null) {
                 Bitmap b = bitmap(next, w, h);
                 b.setPixels(pixels, 0, w, 0, 0, w, h);
+            }
+            hudShown = hudPendingOn;
+            if (hudPendingOn) {
+                if (hudBitmap == null || hudBitmap.getWidth() != hudPendingW || hudBitmap.getHeight() != hudPendingH) {
+                    hudBitmap = Bitmap.createBitmap(hudPendingW, hudPendingH, Bitmap.Config.ARGB_8888);
+                }
+                hudBitmap.setPixels(hudPending, 0, hudPendingW, 0, 0, hudPendingW, hudPendingH);
             }
         }
         if (upscale) {
@@ -195,6 +243,19 @@ public final class GameView extends View implements Choreographer.FrameCallback 
         Bitmap b = bitmaps[shown];
         if (b != null && !b.isRecycled()) {
             canvas.drawBitmap(b, src, dst, paint);
+        }
+        Bitmap hud = hudBitmap;
+        if (hudShown && hud != null) {
+            // PORT (HUD layer): at whole pixels, nearest, its halves from the frame's top and bottom
+            int[] p = unleashed.port.HudLayerFit.parts(dst.left, dst.top, dst.width(), dst.height(), hud.getWidth(), hud.getHeight());
+            canvas.save();
+            canvas.clipRect(dst);
+            for (int i = 0; i < 12; i += 6) {
+                hudSrc.set(0, p[i], hud.getWidth(), p[i + 1]);
+                hudDst.set(p[i + 2], p[i + 3], p[i + 2] + p[i + 4], p[i + 3] + p[i + 5]);
+                canvas.drawBitmap(hud, hudSrc, hudDst, hudPaint);
+            }
+            canvas.restore();
         }
     }
 

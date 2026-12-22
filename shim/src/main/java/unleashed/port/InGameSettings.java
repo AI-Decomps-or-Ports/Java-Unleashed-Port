@@ -34,6 +34,12 @@ public final class InGameSettings {
     public static final int DEFAULT_MUSIC_VOLUME = 100, DEFAULT_SFX_VOLUME = 70;
     public static final String FILE_ART = "art", KEY_ART = "art", KEY_HUD = "hud", CLASSIC = "classic", MOBILE = "mobile";
     public static final String FILE_DISPLAY = "display", KEY_WIDTH = "width";
+    /**
+     * PIXELS (a boolean in {@link #FILE_DISPLAY}: true WHOLE, false FILL, the default) and SCALING
+     * (Android and PC: "sharp", the default, "upscale" or "smooth"; PIXELS is for a sharp picture only).
+     */
+    public static final String KEY_INTEGER_SCALE = "integer_scale", KEY_SCALING = "scaling",
+            SCALING_UPSCALE = "upscale", SCALING_SOFT = "smooth";
     public static final int ORIGINAL_WIDTH = 176;
     public static final String FILE_GAMEPLAY = "gameplay", KEY_MODE = "mode", ADVANCE = "advance";
 
@@ -50,6 +56,11 @@ public final class InGameSettings {
 
         void putInt(String file, String key, int value);
 
+        /** A boolean setting (PIXELS). */
+        boolean getBoolean(String file, String key, boolean def);
+
+        void putBoolean(String file, String key, boolean value);
+
         /** True if the player's 240x320 jar is installed (ART and HUD can be MOBILE). */
         boolean hasHdJar();
 
@@ -63,6 +74,14 @@ public final class InGameSettings {
 
         /** Opens the touch controls' layout editor (the game pauses while it is open). */
         default void editTouch() {
+        }
+
+        /**
+         * PIXELS changed: true if the picture takes it at once; false if it applies when the game
+         * starts again.
+         */
+        default boolean pixelsChanged() {
+            return false;
         }
 
         /** {@link Extras#musicVolume} changed: playing music takes the new volume. */

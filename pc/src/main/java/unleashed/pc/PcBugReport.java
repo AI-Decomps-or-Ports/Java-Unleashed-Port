@@ -37,6 +37,7 @@ final class PcBugReport {
                 + "\nFrame rate: " + (fps <= 0 ? "original" : fps >= 100 ? "120" : "60")
                 + "\nScreen: " + PcWindows.mode(p)
                 + "\nV-Sync: " + p.getBoolean(D, PcWindows.VSYNC, true)
+                + "\nScaling: " + PrefKeys.pictureScaling(p, hasJar)
                 + "\nPixels: " + (GameWindow.wholePixels(p) ? "whole" : "fill")
                 + "\nController: " + p.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)
                 + "\nKeys: " + (keymap == null || keymap.trim().isEmpty() ? "default" : "changed")

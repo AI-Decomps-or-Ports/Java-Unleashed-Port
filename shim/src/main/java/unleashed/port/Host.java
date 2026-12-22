@@ -23,6 +23,16 @@ public interface Host {
      */
     void present(int[] argb, int width, int height);
 
+    /**
+     * PORT (HUD = MOBILE with the CLASSIC art, docs/ART.md "HUD layer"): only for a platform that called
+     * {@code DisplayAccess.setHudLayerSupported(true)}. Called right before each {@link #present}: the
+     * MOBILE HUD to draw over that frame, {@code width x height} ARGB (5/4 the frame, alpha 0 =
+     * see-through, the array reused), or null for none. The platform scales it at its own pixels and
+     * places it on the frame as {@link HudLayerFit} says; never blurred.
+     */
+    default void presentHud(int[] argb, int width, int height) {
+    }
+
     /** Opens one of the game's data files by its path in the jar ("/0", "/EN", ...), or null. */
     InputStream openResource(String path);
 

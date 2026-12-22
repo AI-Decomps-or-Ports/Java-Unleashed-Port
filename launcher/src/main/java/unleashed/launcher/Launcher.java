@@ -647,6 +647,14 @@ public final class Launcher {
     /** A row that needs the 240x320 jar: a normal row showing {@code value}, or greyed out ("NO JAR") without the jar. */
     public boolean jarChoice(float x, float y, float w, String label, boolean enabled, String value) {
         if (enabled) return choice(x, y, w, label, value);
+        return greyedChoice(x, y, w, label, "NO JAR");
+    }
+
+    /**
+     * A row that can't be changed now: greyed out, showing {@code shown} (why) in place of its value.
+     * It can still be selected and pressed (the caller then says what it needs).
+     */
+    private boolean greyedChoice(float x, float y, float w, String label, String shown) {
         int s = ui.widget(x, y, w, 40);
         boolean sel = (s & 1) != 0;
         if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));
@@ -654,9 +662,8 @@ public final class Launcher {
         ui.rect(x, y, w, 40, rgb(0x8FA6C4));
         ui.rect(x, y + 28, w, 12, rgb(0x5C7FA8));
         ui.outlined(F_BOLD, 16, x + 16, y + 10, rgb(0xC8D4E4), label, 1, 2, K_NAVY);
-        // as in choice(): in a narrow column the value moves into the arrow's room; where even "NO JAR"
-        // would touch the label (CHUN-NAN 3 in OPTIONS' third column) the greyed row just says OFF
-        String shown = "NO JAR";
+        // as in choice(): in a narrow column the value moves into the arrow's room; where even the
+        // reason would touch the label (CHUN-NAN 3's "NO JAR" in OPTIONS' third column) it just says OFF
         float lw = ui.textW(F_BOLD, 16, label, 1), vw = ui.textW(F_BOLD, 16, shown, 1);
         if (16 + lw + 12 + vw + 16 > w) {
             shown = "OFF";
@@ -1025,12 +1032,9 @@ public final class Launcher {
 
     private void optionsDisplay(float x, float y, float w) {
         String D = PrefKeys.DISPLAY;
-        // Sharp (nearest) -> Smooth (pixel-art upscaler) -> Soft (bilinear) -> Sharp.
-        String scaling = prefs.getString(D, PrefKeys.SCALING, "sharp");
-        boolean up = "upscale".equals(scaling), soft = "smooth".equals(scaling);
-        if (choice(x, y, w, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
-            prefs.putString(D, PrefKeys.SCALING, up ? "smooth" : soft ? "sharp" : "upscale");
-        }
+        scalingChoice(x, y, w);
+        y += PAGE_ROW;
+        pixelsChoice(x, y, w);
         y += PAGE_ROW;
         boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
         if (choice(x, y, w, "WIDESCREEN", wide ? "ON" : "OFF")) {
@@ -1042,6 +1046,40 @@ public final class Launcher {
             prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
         }
     }
+
+    /**
+     * SCALING (Android's OPTIONS > DISPLAY and the PC's SETTINGS > DISPLAY): SHARP PIXELS (nearest
+     * neighbour, the default) -> SMOOTH (the pixel-art upscaler, then bilinear) -> SOFT (bilinear) ->
+     * SHARP PIXELS. The MOBILE art and HUD stay sharp whatever it says.
+     */
+    public void scalingChoice(float x, float y, float w) {
+        String scaling = prefs.getString(PrefKeys.DISPLAY, PrefKeys.SCALING, PrefKeys.SCALING_SHARP);
+        boolean up = PrefKeys.SCALING_UPSCALE.equals(scaling), soft = PrefKeys.SCALING_SOFT.equals(scaling);
+        if (choice(x, y, w, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
+            prefs.putString(PrefKeys.DISPLAY, PrefKeys.SCALING,
+                    up ? PrefKeys.SCALING_SOFT : soft ? PrefKeys.SCALING_SHARP : PrefKeys.SCALING_UPSCALE);
+        }
+    }
+
+    /**
+     * PIXELS (Android's OPTIONS > DISPLAY and the PC's SETTINGS > DISPLAY): FILL (the default: the picture as tall as the screen) or WHOLE
+     * (SHARPEST): the largest whole-number scale that fits, so every game pixel is the same size, with
+     * black around it. Only for a sharp picture: with SCALING SMOOTH or SOFT (and the 176x220 art) it is
+     * greyed out ("SHARP ONLY") and pressing it says so.
+     */
+    public void pixelsChoice(float x, float y, float w) {
+        boolean whole = PrefKeys.wholePixels(prefs);
+        if (PrefKeys.sharpPicture(prefs, platform.hasHdJar())) {
+            if (choice(x, y, w, "PIXELS", whole ? "WHOLE (SHARPEST)" : "FILL")) {
+                prefs.putBoolean(PrefKeys.DISPLAY, PrefKeys.INTEGER_SCALE, !whole);
+            }
+        } else if (greyedChoice(x, y, w, "PIXELS", "SHARP ONLY")) {
+            toast(PIXELS_SHARP_ONLY_TOAST);
+        }
+    }
+
+    /** What a press on the greyed PIXELS row says. */
+    static final String PIXELS_SHARP_ONLY_TOAST = "PIXELS: SET SCALING TO SHARP PIXELS FIRST";
 
     /**
      * The sound settings, one row each, {@code pitch} apart (Android: OPTIONS > SOUND; the PC's SETTINGS

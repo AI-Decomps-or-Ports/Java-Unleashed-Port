@@ -14,8 +14,10 @@ by hand on GitHub Actions. macOS and Linux are still to come.
 - No game files anywhere: not in git, not in builds or CI artifacts (no jar contents, graphics,
   sounds, extracted data, screenshots or clips). The app asks for the player's copy, checks it
   (SHA-1, as on Android) and unpacks its data into the per-user data folder.
-- No blur, ever: the game and the launcher are scaled with nearest neighbour only. There is no
-  smooth or soft scaling option on PC. The launcher's pixel font is made for a picture 270 pixels
+- No blur unless the player asks for it: the launcher is scaled with nearest neighbour only, and so
+  is the game by default (SCALING: SHARP PIXELS). SMOOTH and SOFT (SETTINGS > DISPLAY > SCALING, as
+  on Android) are the player's choice, off by default, and never apply to the MOBILE art or HUD
+  (always sharp). The launcher's pixel font is made for a picture 270 pixels
   high, scaled by the largest whole number that fits the window's height; a window between two sizes
   (a maximized window 1009 high: 3x is 810) gets more launcher rows instead of bars: the sky fills
   the whole window, the header sits at its top edge and the bottom bar at its bottom edge, and the
@@ -147,15 +149,28 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
   a short notice shows in the corner of the window (not in the picture).
 - **Title and icon**: the windows are titled "Sonic Unleashed (Java Edition)"; the icon is the
   launcher's original pixel-art icon, and the workflow turns it into the program's `.ico`.
-- **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. SETTINGS > PIXELS:
+- **SCALING** (SETTINGS > DISPLAY, the same shared row, values and order as Android's OPTIONS >
+  DISPLAY; stored as `display` / `scaling`): SHARP PIXELS (`sharp`, the default: nearest neighbour,
+  below), SMOOTH (`upscale`: each frame through the shared pixel-art upscaler `PixelScaler`, Scale2x,
+  or Scale3x when the picture is shown 4x or more, then bilinear to the window, as Android's GameView)
+  or SOFT (`smooth`: bilinear only). SMOOTH and SOFT fill the window (as big as fits, centred on
+  black); PIXELS is greyed out ("SHARP ONLY") with them. With VERSION or HUD MOBILE the picture is
+  always sharp, whatever SCALING says (`PrefKeys.pictureScaling`; the MOBILE art is never blurred).
+  F12 screenshots are always the game's own pixels at a whole-number scale. The bug report's
+  settings say `Scaling: sharp|upscale|smooth` (as drawn).
+- **HUD MOBILE with VERSION CLASSIC**: the game frame stays 176x220 (or widescreen) and the 240x320 HUD
+  comes as its own layer, drawn over the frame at a whole scale of its own (1920x1080: the frame 4.9x, the
+  HUD 4x), nearest neighbour (`GameWindow.drawHud`, `unleashed.port.HudLayerFit`; docs/ART.md "HUD layer").
+  F12 then saves the frame 5x with the HUD 4x over it.
+- **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. SETTINGS > DISPLAY > PIXELS
+  (also on the game's own OPTIONS page with MENUS: NEW, where a change shows at once):
   FILL (the default; the first 0.3.0 test zip had WHOLE: the largest size that fits, still nearest neighbour, so a few pixel
   rows are one screen pixel bigger; fullscreen fills the screen's height, and with WIDESCREEN its
   width too) or WHOLE (the largest whole-number scale, every pixel the same size, may leave black
   borders: at 1920x1080 4x is 880 lines). A player who chose WHOLE before keeps it; one who never
   chose gets FILL. When the picture is at most 1 % (a game pixel or two) narrower or shorter than
   the screen, because the widescreen width is a whole, even number of game pixels, FILL covers that
-  side too (`PixelFit`): 1920x1080 at 390x220 is 1920x1080, not 1915 with two thin bars. There is no
-  filtered mode. High-DPI screens: the program runs with `sun.java2d.uiScale=1` and
+  side too (`PixelFit`): 1920x1080 at 390x220 is 1920x1080, not 1915 with two thin bars. High-DPI screens: the program runs with `sun.java2d.uiScale=1` and
   `sun.java2d.dpiaware=true` (also in the launcher's manifest, as for `java.exe`), so it draws at the
   screen's own pixels: Windows' 125 % / 150 % display scaling neither resizes the picture by a
   fraction nor stretches (blurs) the window.

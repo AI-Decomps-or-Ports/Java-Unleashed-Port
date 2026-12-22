@@ -9,7 +9,7 @@ import unleashed.port.InGameSettings;
 /**
  * SETTINGS IN GAME on a PC (game process): the game's OPTIONS page and QUICK OPTIONS read and write
  * the launcher's settings files ({@link PcPrefs}); the launcher reads them again when the game ends.
- * Music and effects volumes change at once. There is no TOUCH row, and the launcher's KEYS &amp;
+ * Music and effects volumes and PIXELS change at once. There is no TOUCH row, and the launcher's KEYS &amp;
  * BUTTONS screen can't be opened from the game (it is the launcher's, in the other process), so
  * the game's pages have no KEYS row.
  */
@@ -51,6 +51,25 @@ final class PcInGameSettings implements InGameSettings.Platform {
     @Override
     public void putInt(String file, String key, int value) {
         prefs.putInt(file, key, value);
+    }
+
+    @Override
+    public boolean getBoolean(String file, String key, boolean def) {
+        return prefs.getBoolean(file, key, def);
+    }
+
+    @Override
+    public void putBoolean(String file, String key, boolean value) {
+        prefs.putBoolean(file, key, value);
+    }
+
+    /** PIXELS: the game window draws the next frame that way. */
+    @Override
+    public boolean pixelsChanged() {
+        GameWindow w = window;
+        if (w == null) return false;
+        w.pixelsChanged();
+        return true;
     }
 
     @Override
