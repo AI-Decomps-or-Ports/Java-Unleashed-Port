@@ -12,6 +12,7 @@ import android.view.View;
 import java.io.File;
 import unleashed.android.ArtSettings;
 import unleashed.android.BuildConfig;
+import unleashed.launcher.BindTabs;
 import unleashed.launcher.BugReport;
 import unleashed.launcher.GameFile;
 import unleashed.launcher.Launcher;
@@ -74,6 +75,8 @@ final class LauncherView extends View implements Platform {
     /** Its input and widgets (the activity sets {@code ui.back}). */
     final Ui ui;
     private final AndroidGfx gfx;
+    /** OPTIONS > CONTROLLER's buttons. */
+    final AndroidPadBinds padBinds;
 
     // the half-resolution picture everything is drawn into, then scaled up with sharp pixels
     private Bitmap frame;
@@ -87,6 +90,7 @@ final class LauncherView extends View implements Platform {
         this.version = version;
         gfx = new AndroidGfx(ctx.getAssets());
         prefs = new SharedPrefs(ctx);
+        padBinds = new AndroidPadBinds(ctx);
         launcher = new Launcher(this, prefs);
         ui = launcher.ui;
         setFocusable(true);
@@ -165,12 +169,42 @@ final class LauncherView extends View implements Platform {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (launcher.binds.capturingButton()) {
+            // OPTIONS > CONTROLLER waits for a button: Back (or Esc) cancels, a controller button is bound
+            if (event.getRepeatCount() == 0) {
+                String b = AndroidPadBinds.button(keyCode);
+                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) launcher.binds.cancel();
+                else if (b != null) launcher.binds.buttonPressed(padBinds, b);
+            }
+            invalidate();
+            return true;
+        }
+        String pad = AndroidPadBinds.button(keyCode);
+        if (pad != null && event.getRepeatCount() == 0 && launcher.screen() == Launcher.S_OPTIONS
+                && launcher.optionsTab == Launcher.OT_CONTROLLER) {
+            launcher.binds.buttonPressed(padBinds, pad); // lights the button up on the picture
+        }
         int nav = navKey(keyCode);
         if (nav >= 0 && ui.nav(nav)) {
             invalidate();
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    /** Analog triggers while OPTIONS > CONTROLLER waits for a button: they bind LT / RT. */
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent e) {
+        if (launcher.binds.capturingButton() && e.getAction() == MotionEvent.ACTION_MOVE) {
+            float l = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+            float r = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+            if (l >= 0.5f || r >= 0.5f) {
+                launcher.binds.buttonPressed(padBinds, l >= r ? "LT" : "RT");
+                invalidate();
+                return true;
+            }
+        }
+        return super.onGenericMotionEvent(e);
     }
 
     // ---------------- frame ----------------
@@ -216,6 +250,8 @@ final class LauncherView extends View implements Platform {
     @Override public boolean musicSounds() { return true; }
     @Override public void displayChanged() {}
     @Override public void editTouchLayout() { actions.editTouchLayout(); }
+    @Override public BindTabs.PadBinds padBinds() { return padBinds; }
+
     /** The stage editor (the main menu's EDITOR drawer): it needs the game file installed. */
     @Override public boolean hasEditor() { return unleashed.launcher.GameFile.installed(gameDir); }
     @Override public void openEditor() { actions.openEditor(); }
