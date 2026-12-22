@@ -147,7 +147,8 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
   a short notice shows in the corner of the window (not in the picture).
 - **Title and icon**: the windows are titled "Sonic Unleashed (Java Edition)"; the icon is the
   launcher's original pixel-art icon, and the workflow turns it into the program's `.ico`.
-- **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. SETTINGS > PIXELS:
+- **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. SETTINGS > DISPLAY > PIXELS
+  (also on the game's own OPTIONS page with MENUS: NEW, where a change shows at once):
   FILL (the default; the first 0.3.0 test zip had WHOLE: the largest size that fits, still nearest neighbour, so a few pixel
   rows are one screen pixel bigger; fullscreen fills the screen's height, and with WIDESCREEN its
   width too) or WHOLE (the largest whole-number scale, every pixel the same size, may leave black

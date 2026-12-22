@@ -10,7 +10,7 @@ import unleashed.port.InGameSettings;
  * SETTINGS IN GAME on Android (game screen's process): the game's OPTIONS page and QUICK OPTIONS
  * read and write the launcher's SharedPreferences files (with commit(), as the launcher does); the
  * launcher reads them again when it comes back (LauncherView.reloadGameSettings). Music and effects
- * volumes change at once; TOUCH opens the touch controls' layout editor (when they are on).
+ * volumes and PIXELS change at once; TOUCH opens the touch controls' layout editor (when they are on).
  */
 final class InGameSettingsStore implements InGameSettings.Platform {
     private final Context app;
@@ -55,6 +55,16 @@ final class InGameSettingsStore implements InGameSettings.Platform {
     }
 
     @Override
+    public boolean getBoolean(String file, String key, boolean def) {
+        return p(file).getBoolean(key, def);
+    }
+
+    @Override
+    public void putBoolean(String file, String key, boolean value) {
+        p(file).edit().putBoolean(key, value).commit();
+    }
+
+    @Override
     public boolean hasHdJar() {
         return hasJar;
     }
@@ -83,6 +93,17 @@ final class InGameSettingsStore implements InGameSettings.Platform {
         if (a instanceof GameActivity) {
             ((GameActivity) a).editTouchLayout();
         }
+    }
+
+    /** PIXELS: the game view takes it at once. */
+    @Override
+    public boolean pixelsChanged() {
+        Activity a = host.activity();
+        if (a instanceof GameActivity) {
+            ((GameActivity) a).pixelsChanged();
+            return true;
+        }
+        return false;
     }
 
     @Override

@@ -130,7 +130,8 @@ the buffer is marked out of date for CLASSIC), `LoadedStage.drawLayer` (Advance)
   the app's private files (`files/hdart/game_240x320.jar`); prefs file `art`, key `art`. The game screen
   applies it before drawing (`ArtSettings.apply`). The check also wants the 240x320 build
   (Sonic with 170+ animations, a 240 px wide title, level packs up to 22). In MOBILE the game screen
-  is always scaled sharp (nearest), whatever DISPLAY > SCALING says (no blur).
+  is always scaled sharp (nearest), whatever DISPLAY > SCALING says (no blur), so DISPLAY > PIXELS
+  (FILL / WHOLE) applies then too.
 - Desktop: `--hd-jar FILE [--art mobile|classic]` on every command (or `UNLEASHED_HD_JAR`).
 
 ## UI area (MapUi: packs 5 and 2, trick buttons 7/22)

@@ -30,6 +30,10 @@ public class InGameSettingsSharedTest {
         assertEquals(PrefKeys.MOBILE, InGameSettings.MOBILE);
         assertEquals(PrefKeys.DISPLAY, InGameSettings.FILE_DISPLAY);
         assertEquals(PrefKeys.WIDTH, InGameSettings.KEY_WIDTH);
+        assertEquals(PrefKeys.INTEGER_SCALE, InGameSettings.KEY_INTEGER_SCALE);
+        assertEquals(PrefKeys.SCALING, InGameSettings.KEY_SCALING);
+        assertEquals(PrefKeys.SCALING_UPSCALE, InGameSettings.SCALING_UPSCALE);
+        assertEquals(PrefKeys.SCALING_SOFT, InGameSettings.SCALING_SOFT);
         assertEquals(PrefKeys.DEFAULT_WIDTH, InGameSettings.ORIGINAL_WIDTH);
         assertEquals(PrefKeys.GAMEPLAY, InGameSettings.FILE_GAMEPLAY);
         assertEquals(PrefKeys.MODE, InGameSettings.KEY_MODE);
@@ -55,11 +59,14 @@ public class InGameSettingsSharedTest {
             PortSettings s = PortSettings.load(InGameSettings.platform, 176);
             assertEquals("5", s.value(OptionsPage.MUSIC, true));
             assertEquals("ADVANCE", s.value(OptionsPage.STYLE, true));
+            assertEquals("FILL by default", "FILL", s.value(OptionsPage.PIXELS, true));
+            assertTrue("the PC's picture is always sharp", s.available(OptionsPage.PIXELS));
             s.change(OptionsPage.MUSIC, 1);
             s.change(OptionsPage.STYLE, 1);
             s.change(OptionsPage.SCREEN, 1);
             s.change(OptionsPage.RINGS, 1);
             s.change(OptionsPage.DROWN, 1);
+            assertEquals("no game window here: the next start", PortSettings.NEXT_START, s.change(OptionsPage.PIXELS, 1));
 
             launcher.reload(); // what the launcher does when the game ends
             assertEquals(60, launcher.getInt(PrefKeys.EXTRAS, PrefKeys.MUSIC_VOLUME, -1));
@@ -67,6 +74,7 @@ public class InGameSettingsSharedTest {
             assertTrue(launcher.getInt(PrefKeys.DISPLAY, PrefKeys.WIDTH, 0) > PrefKeys.DEFAULT_WIDTH);
             assertTrue(PrefKeys.ringScatter(launcher));
             assertTrue(PrefKeys.drownWarning(launcher));
+            assertTrue("PIXELS: WHOLE, as SETTINGS > DISPLAY shows it", GameWindow.wholePixels(launcher));
         } finally {
             InGameSettings.enabled = false;
             InGameSettings.platform = null;

@@ -58,7 +58,8 @@ final class GameWindow implements PcHost.Screen {
     private final PcPaths paths;
     private final PcKeyMap keys;
     private final HeldKeys held;
-    private final boolean whole;
+    /** PIXELS: WHOLE; the game's OPTIONS page can change it while the game runs. */
+    private volatile boolean whole;
     private final boolean vsync;
     private final Object frameLock = new Object();
     private final Object renderLock = new Object();
@@ -91,7 +92,12 @@ final class GameWindow implements PcHost.Screen {
      * big as the screen; one who chose (either) keeps it.
      */
     static boolean wholePixels(Prefs prefs) {
-        return prefs.getBoolean(PrefKeys.DISPLAY, PrefKeys.INTEGER_SCALE, false);
+        return PrefKeys.wholePixels(prefs);
+    }
+
+    /** PIXELS as stored now (the game's OPTIONS page changed it): the next frame is drawn that way. */
+    void pixelsChanged() {
+        whole = wholePixels(prefs);
     }
 
     /** The screen the game window opens on: its remembered place's, else the launcher's, else the main one. */

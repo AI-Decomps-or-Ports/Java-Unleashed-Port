@@ -8504,10 +8504,14 @@ public final class Game extends GameLib implements Constants {
       menusRefreshEnabled();
    }
 
-   /** Greys what can't be changed now: HUD and ART without the 240x320 jar, RESET GAME with nothing saved. */
+   /**
+    * Greys what can't be changed now: HUD and ART without the 240x320 jar, PIXELS with a blurred picture
+    * (SCALING SMOOTH or SOFT and the CLASSIC art and HUD), RESET GAME with nothing saved.
+    */
    private static void menusRefreshEnabled() {
       menusPage.setEnabled(unleashed.menus.OptionsPage.HUD, menusSettings.available(unleashed.menus.OptionsPage.HUD));
       menusPage.setEnabled(unleashed.menus.OptionsPage.ART, menusSettings.available(unleashed.menus.OptionsPage.ART));
+      menusPage.setEnabled(unleashed.menus.OptionsPage.PIXELS, menusSettings.available(unleashed.menus.OptionsPage.PIXELS));
       menusPage.setEnabled(unleashed.menus.OptionsPage.RESET, hasSavedLevel());
    }
 
@@ -8566,6 +8570,9 @@ public final class Game extends GameLib implements Constants {
          }
       } else if (menusChangeRow(id) != unleashed.menus.PortSettings.NOTHING) {
          screenDirty = true;
+         if (id == unleashed.menus.OptionsPage.HUD || id == unleashed.menus.OptionsPage.ART) {
+            menusRefreshEnabled(); // the MOBILE art and HUD are never blurred: PIXELS may apply now
+         }
       }
       if (menusTickNotice()) {
          screenDirty = true;

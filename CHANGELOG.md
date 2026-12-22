@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Options
+
+- **PIXELS on Android**: OPTIONS > DISPLAY has the PC's PIXELS row, right under SCALING: FILL (the
+  default, unchanged: the picture fills the screen, so some pixel rows can be one screen pixel bigger)
+  or WHOLE (SHARPEST): the largest whole-number scale that fits, every pixel the same size, centred on
+  black. It is for sharp pixels: with SCALING SMOOTH or SOFT it is greyed out (SHARP ONLY). With MENUS:
+  NEW, the game's own OPTIONS page has PIXELS too (DISPLAY, on Android and PC), and a change there shows
+  at once. The README explains FILL and WHOLE and has an FAQ entry on uneven pixels.
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

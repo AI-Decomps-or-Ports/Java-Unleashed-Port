@@ -16,8 +16,14 @@ public final class PrefKeys {
     public static final String FPS = "fps";
     /** Android: "sharp" | "upscale" | "smooth". The PC is always sharp (no blur). */
     public static final String SCALING = "scaling";
-    /** boolean: whole-number scale. PC default true (sharp whole pixels), Android default false. */
+    /**
+     * boolean [false]: PIXELS: WHOLE (true: the largest whole-number scale that fits, black around it)
+     * or FILL (the picture as big as the screen). FILL by default on both platforms. Android: only for
+     * a sharp picture ({@link #sharpPicture}).
+     */
     public static final String INTEGER_SCALE = "integer_scale";
+    /** The {@link #SCALING} values: nearest neighbour (the default), the pixel-art upscaler, bilinear. */
+    public static final String SCALING_SHARP = "sharp", SCALING_UPSCALE = "upscale", SCALING_SOFT = "smooth";
     /** PC: boolean [false]: borderless fullscreen (else a window). */
     public static final String FULLSCREEN = "fullscreen";
     public static final int DEFAULT_WIDTH = 176, MIN_WIDTH = 176, MAX_WIDTH = 528, HEIGHT = 220;
@@ -177,6 +183,22 @@ public final class PrefKeys {
         if (!hasJar) return false;
         String hud = p.getString(ART, KEY_HUD, null);
         return hud == null ? mobileArt(p, true) : MOBILE.equals(hud);
+    }
+
+    /** PIXELS: WHOLE (else FILL, the default). */
+    public static boolean wholePixels(Prefs p) {
+        return p.getBoolean(DISPLAY, INTEGER_SCALE, false);
+    }
+
+    /**
+     * True if the game's picture is drawn sharp (nearest neighbour), so PIXELS applies: SCALING: SHARP
+     * PIXELS, or the MOBILE art or HUD, which are never blurred whatever SCALING says (Android's
+     * GameActivity). The PC stores no SCALING: always sharp.
+     */
+    public static boolean sharpPicture(Prefs p, boolean hasJar) {
+        String scaling = p.getString(DISPLAY, SCALING, SCALING_SHARP);
+        boolean filtered = SCALING_UPSCALE.equals(scaling) || SCALING_SOFT.equals(scaling);
+        return !filtered || mobileArt(p, hasJar) || mobileHud(p, hasJar);
     }
 
     /** MUSIC SOUND: PC (else PHONE, the default). */

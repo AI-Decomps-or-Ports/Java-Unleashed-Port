@@ -29,6 +29,8 @@ final class DesktopInGameSettings implements InGameSettings.Platform {
     @Override public int getInt(String file, String key, int def) { return store.getInt(file, key, def); }
     @Override public void putString(String file, String key, String value) { store.putString(file, key, value); }
     @Override public void putInt(String file, String key, int value) { store.putInt(file, key, value); }
+    @Override public boolean getBoolean(String file, String key, boolean def) { return store.getBoolean(file, key, def); }
+    @Override public void putBoolean(String file, String key, boolean value) { store.putBoolean(file, key, value); }
     @Override public boolean hasHdJar() { return store.hasHdJar(); }
     @Override public int wideWidth() { return store.wideWidth(); }
     @Override public boolean canEditTouch() { return touch; }

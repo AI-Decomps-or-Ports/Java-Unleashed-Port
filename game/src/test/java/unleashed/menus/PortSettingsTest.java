@@ -27,6 +27,11 @@ public class PortSettingsTest {
         @Override public int getInt(String f, String k, int d) { Object o = v.get(f + "/" + k); return o == null ? d : (Integer) o; }
         @Override public void putString(String f, String k, String value) { v.put(f + "/" + k, value); }
         @Override public void putInt(String f, String k, int value) { v.put(f + "/" + k, value); }
+        @Override public boolean getBoolean(String f, String k, boolean d) { Object o = v.get(f + "/" + k); return o == null ? d : (Boolean) o; }
+        @Override public void putBoolean(String f, String k, boolean value) { v.put(f + "/" + k, value); }
+        boolean pixelsLive;
+        int pixelsChanges;
+        @Override public boolean pixelsChanged() { pixelsChanges++; return pixelsLive; }
         @Override public boolean hasHdJar() { return jar; }
         @Override public int wideWidth() { return wide; }
         @Override public void musicVolumeChanged() { musicChanges++; }
@@ -63,6 +68,8 @@ public class PortSettingsTest {
         assertEquals("CLASSIC", s.value(OptionsPage.HUD, true));
         assertEquals("CLASSIC", s.value(OptionsPage.ART, true));
         assertEquals("ORIGINAL", s.value(OptionsPage.SCREEN, true));
+        assertEquals("FILL", s.value(OptionsPage.PIXELS, true));
+        assertTrue("sharp pixels by default: PIXELS applies", s.available(OptionsPage.PIXELS));
         assertEquals("CLASSIC", s.value(OptionsPage.STYLE, true));
         assertEquals("ONE", s.value(OptionsPage.RINGS, true));
         assertEquals("OFF", s.value(OptionsPage.DROWN, true));
@@ -71,6 +78,35 @@ public class PortSettingsTest {
         assertFalse(s.available(OptionsPage.HUD));
         assertFalse(s.available(OptionsPage.ART));
         assertFalse(s.available(OptionsPage.TOUCH));
+    }
+
+    @Test
+    public void pixelsFlipsTheLaunchersWholeNumberScale() {
+        PortSettings s = PortSettings.load(store, 176);
+        store.pixelsLive = true;
+        assertEquals(PortSettings.LIVE, s.change(OptionsPage.PIXELS, 1));
+        assertEquals(Boolean.TRUE, store.v.get("display/integer_scale"));
+        assertEquals("WHOLE", s.value(OptionsPage.PIXELS, true));
+        assertEquals(1, store.pixelsChanges);
+        store.pixelsLive = false; // a platform that can't redraw it now
+        assertEquals(PortSettings.NEXT_START, s.change(OptionsPage.PIXELS, -1));
+        assertEquals(Boolean.FALSE, store.v.get("display/integer_scale"));
+        assertEquals("FILL", s.value(OptionsPage.PIXELS, true));
+    }
+
+    @Test
+    public void pixelsIsGreyedOutForABlurredPicture() {
+        for (String filtered : new String[] {"smooth", "upscale"}) {
+            store.v.put("display/scaling", filtered);
+            PortSettings s = PortSettings.load(store, 176);
+            assertFalse(filtered, s.available(OptionsPage.PIXELS));
+            assertEquals(PortSettings.NOTHING, s.change(OptionsPage.PIXELS, 1));
+            assertEquals(null, store.v.get("display/integer_scale"));
+        }
+        // the MOBILE art and HUD are never blurred, whatever SCALING says
+        store.jar = true;
+        store.v.put("art/hud", "mobile");
+        assertTrue(PortSettings.load(store, 176).available(OptionsPage.PIXELS));
     }
 
     @Test

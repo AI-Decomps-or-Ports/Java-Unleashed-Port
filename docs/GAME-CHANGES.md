@@ -433,7 +433,9 @@ NEW (on):
   title art showed through the value) and the 176x220 one a 1-px see-through column there; the selected row shows
   `<value>`, Left and Right change it, SELECT flips an on/off row). SOUND: SOUND (the game's own sound
   choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), VERSION (CLASSIC /
-  MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE). PLAY: STYLE (CLASSIC /
+  MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE),
+  PIXELS (FILL / WHOLE, the launcher's DISPLAY > PIXELS; greyed on Android when SCALING is SMOOTH or SOFT and
+  the art and HUD are CLASSIC, as the launcher's row). PLAY: STYLE (CLASSIC /
   ADVANCE), RINGS (ONE / SCATTER) and DROWN (OFF / WARN), the GAME tab's RING LOSS and DROWN WARNING, TOUCH
   (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset
   and its question; greyed when nothing is saved). The list scrolls with the game's arrows (hudSprites).
@@ -447,7 +449,8 @@ NEW (on):
   change in one shows in the other. MUSIC and EFFECTS change the volume at once (music that is playing too;
   EFFECTS plays a ring as a sample when the port's sound effects are on). STYLE applies from the next stage.
   HUD and VERSION are drawn the new way at once, unless the 240x320 art would need the 5/4 screen (HIRES) and
-  the game was started without it; SCREEN always needs the width chosen at start. Those are saved and a
+  the game was started without it; SCREEN always needs the width chosen at start. PIXELS redraws the picture
+  at once (Android's game view, the PC's game window; `InGameSettings.Platform.pixelsChanged`). Those are saved and a
   short notice says "APPLIES ON NEXT START".
 
 The look (positions, colours, palettes, words) is in one class, `unleashed.menus.MenuStyle`.
@@ -461,7 +464,7 @@ The look (positions, colours, palettes, words) is in one class, `unleashed.menus
 | `Game.java` | `runPauseMenuPhase` (exit to the level or loading) | Forgets that picture (`menusStageBehind = null`). |
 | `Game.java` | `runPauseMenuPhase` (update, no dialog) | `else if (!menusPauseUpdate())` before the original's: SELECT on OPTIONS opens QUICK OPTIONS, which then takes the keys. |
 | `Game.java` | `runPauseMenuPhase` (draw) | `if (screenDirty && !menusDrawStageBehind()) drawLevelAndHud();`: the kept picture in place of the stage drawn again (the original's redraw has no actors or HUD, hidden by its big panel). When only the menu changed (`pauseMenuDirty`), the kept picture is put back too, so the QUICK OPTIONS selection frame, which reaches past the panel, leaves nothing behind when it moves. `if (menusDrawPause()) {} else if (!dialogVisible) {...}`: the dark panel. With a question open the original drawing runs. |
-| `Game.java` | new `menus...` methods and fields at the end | The new pages' flow (they need Game's private state). |
+| `Game.java` | new `menus...` methods and fields at the end | The new pages' flow (they need Game's private state). `menusRefreshEnabled` greys PIXELS for a blurred picture and runs again after a HUD or VERSION change. |
 | `InGameMenus.java` (new) | whole class | Drawing with the game's sprites and plain shapes. |
 | `unleashed/menus/OptionsPage.java` (new) | whole class | The entries, selection (skips headers and greyed rows, wraps) and scrolling. |
 | `unleashed/menus/PortSettings.java` (new) | whole class | Reading, changing and applying the settings. |
