@@ -650,6 +650,9 @@ public class Actor extends Entity {
     * speeds are that build's (moveWithCollisionChecks moves 4/5 of them), so tests that add a speed to a
     * position take 4/5 of the player's; every other actor (and the player elsewhere) as it is.
     */
+   /** PORT (stages125): how far apart (8.8) two edges may be here and still meet as on the 240x320 build. */
+   private static final int S125_TOUCH = 8;
+
    static int moveX(Actor a) {
       return a.type == TYPE_PLAYER && !stages125ScaledMove && unleashed.stages125.Stages125.scalesPlayer() ? unleashed.stages125.Stages125.toGame(a.velX) : a.velX;
    }
@@ -667,18 +670,23 @@ public class Actor extends Entity {
       int bExtendRight = 0;
       int bExtendUp = 0;
       int bExtendDown = 0;
-      // PORT (stages125, docs/STAGES125.md): the 240x320 build tests the boxes where they are, without the speeds
+      // PORT (stages125, docs/STAGES125.md): the 240x320 build tests the boxes where they are, without the speeds;
+      // edges that meet there (touching counts) may be a few 1/256 apart here (4/5 of its 8.8 values, rounded)
       boolean still = unleashed.stages125.Stages125.scalesPlayer();
       int aVelX = still ? 0 : a.velX, aVelY = still ? 0 : a.velY, bVelX = still ? 0 : b.velX, bVelY = still ? 0 : b.velY;
-      if (aVelX >= 0) {
+      if (still) {
+         aExtendLeft = aExtendUp = -S125_TOUCH;
+         aExtendRight = aExtendDown = S125_TOUCH;
+      }
+      if (aVelX > 0) {
          aExtendRight = aVelX;
-      } else {
+      } else if (aVelX < 0) {
          aExtendLeft = aVelX;
       }
 
-      if (aVelY >= 0) {
+      if (aVelY > 0) {
          aExtendDown = aVelY;
-      } else {
+      } else if (aVelY < 0) {
          aExtendUp = aVelY;
       }
 
@@ -717,8 +725,9 @@ public class Actor extends Entity {
 
    /** Returns true if actor's position (origin) lies inside container's world bounding box. */
    private static boolean actorOriginInside(Actor actor, Actor container) {
+      int t = unleashed.stages125.Stages125.scalesPlayer() ? S125_TOUCH : 0; // PORT (stages125): see movingActorsOverlap
       return pointInRect(
-         actor.xFixed, actor.yFixed, container.xFixed + container.bbox[0], container.yFixed + container.bbox[1], container.xFixed + container.bbox[2], container.yFixed + container.bbox[3]
+         actor.xFixed, actor.yFixed, container.xFixed + container.bbox[0] - t, container.yFixed + container.bbox[1] - t, container.xFixed + container.bbox[2] + t, container.yFixed + container.bbox[3] + t
       );
    }
 

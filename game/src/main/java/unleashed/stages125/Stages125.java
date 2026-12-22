@@ -394,7 +394,9 @@ public final class Stages125 {
      * Sprite slots (pack "/7" entries) for which the game uses the 240x320 sprite itself while a 240x320
      * stage is played: the 176x220 sprite lacks what the stage needs (empty slots 18 and 23: scenery;
      * 7/1 anim 54: the jet pillar launcher; 7/12 anims 15-17, 26: the spiked-ball chain bridge; 7/28: the
-     * flame jets' timing and boxes; 7/4: the 240x320 enemy sheet, every robot and the bird). The game's actor code for these kinds is the same in both builds;
+     * flame jets' timing and boxes; 7/4: the 240x320 enemy sheet, every robot and the bird; 7/0 Sonic and
+     * 7/6 the rings and items: their boxes and frame times, docs/STAGES125.md "Checked against the 240x320
+     * jar"). The game's actor code for these kinds is the same in both builds;
      * the sprite is scaled to game pixels and drawn at its own pixels (Sprite.hdUseAsGameSprite).
      */
     static final int[] OWN_SPRITES = {0, 1, 4, 6, 12, 18, 23, 28};
@@ -475,13 +477,31 @@ public final class Stages125 {
         byte[] records = hd.entry(p, 7);
         out[8] = LevelConvert.convertRecords(records, report);
         pathPoints.clear();
+        actorPoints.clear();
         for (short[] r : LevelConvert.parseRecords(records)) {
             if (r.length > 3 && (r[0] == 100 || r[0] == 101)) {
                 pathPoints.put(Integer.valueOf(r[1]), new int[] {r[2], r[3]});
+            } else if (r.length > 3) {
+                actorPoints.put(Integer.valueOf(r[1]), new int[] {r[2], r[3]});
             }
         }
         out[9] = LevelConvert.convertTasks(hd.entry(p, 8));
         return out;
+    }
+
+    /** The 240x320 position of every other record (record id -> {x, y}) of the stage being played. */
+    private static final Map<Integer, int[]> actorPoints = new HashMap<Integer, int[]>();
+
+    /**
+     * Game.instantiateLevelActor: the exact 4/5 (8.8) of the 240x320 position of record {@code id} whose
+     * game position (whole pixels, rounded) is {@code px}; {@code px << 8} when there is none.
+     */
+    public static int actorPointFixed(int id, int px, boolean y) {
+        int[] v = current >= 0 ? actorPoints.get(Integer.valueOf(id)) : null;
+        if (v == null || LevelConvert.pos(v[y ? 1 : 0]) != px) {
+            return px << 8;
+        }
+        return Math.round(v[y ? 1 : 0] * 1024f / 5f);
     }
 
     /** The 240x320 position of each path point (record id -> {x, y}) of the stage being played. */

@@ -222,8 +222,9 @@ public final class DesktopMain {
             pf.setAccessible(true);
             Object pl = pf.get(null);
             // the player lands there in the air, still (state 16 airborne, off any path), like a drop
-            for (String[] fv : new String[][] {{"xFixed", String.valueOf(Integer.parseInt(xy[0].trim()) << 8)},
-                    {"yFixed", String.valueOf(Integer.parseInt(xy[1].trim()) << 8)}, {"velX", "0"}, {"velY", "0"},
+            // x,y in game pixels; fractions allowed (8.8, e.g. 393.6 for a 240x320 position x 4/5)
+            for (String[] fv : new String[][] {{"xFixed", String.valueOf(Math.round(Double.parseDouble(xy[0].trim()) * 256))},
+                    {"yFixed", String.valueOf(Math.round(Double.parseDouble(xy[1].trim()) * 256))}, {"velX", "0"}, {"velY", "0"},
                     {"pathIndex", "-1"}, {"pathSpeedFixed", "0"}, {"state", "16"}, {"stateArg", "0"}}) {
                 java.lang.reflect.Field f = null;
                 for (Class<?> c = pl.getClass(); c != null && f == null; c = c.getSuperclass()) {

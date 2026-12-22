@@ -5413,6 +5413,15 @@ public final class Game extends GameLib implements Constants {
          actor.setActivationFlags(activationFlags);
          actor.actorId = (short)actorId;
          assignActorSprite(kind, actor);
+         if (unleashed.stages125.Stages125.playing(levelIndex) && actor != Actor.player) {
+            // PORT (stages125): the actor at the exact 4/5 of its 240x320 place (records hold whole game pixels)
+            if (actor.xFixed == x << 8) {
+               actor.xFixed = unleashed.stages125.Stages125.actorPointFixed(actorId, x, false);
+            }
+            if (actor.yFixed == y << 8) {
+               actor.yFixed = unleashed.stages125.Stages125.actorPointFixed(actorId, y, true);
+            }
+         }
          stages125RestoreActor(record, actor); // PORT (stages125)
          return actor;
       }

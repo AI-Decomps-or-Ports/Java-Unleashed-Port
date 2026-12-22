@@ -2035,11 +2035,16 @@ public final class Sprite {
       if ((flips & FLIP_Y) != 0) {
          y = -y - h;
       }
-      out[0] = unleashed.stages125.Stages125.toGame(x << 8);
-      out[1] = unleashed.stages125.Stages125.toGame(y << 8);
-      out[2] = unleashed.stages125.Stages125.toGame(x + w << 8);
-      out[3] = unleashed.stages125.Stages125.toGame(y + h << 8);
+      out[0] = box125(x);
+      out[1] = box125(y);
+      out[2] = box125(x + w);
+      out[3] = box125(y + h);
       return true;
+   }
+
+   /** 4/5 of a 240x320 pixel coordinate in 8.8, rounded to the nearest (as the exact positions are). */
+   private static int box125(int v) {
+      return Math.round(v * 1024f / 5f);
    }
    /** The 240x320 frame times (its units: one per 62 ms update), for {@link #getAFrameDurationMs}. */
    private byte[] hdAFrameTime125;

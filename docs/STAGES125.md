@@ -137,8 +137,9 @@ give both the walkthrough's speed and its jump heights (a single 4/5 or sqrt(4/5
 player makes the jumps too low, which the first spike had). Launch speeds therefore stay the 240x320
 numbers (the movement scale converts them). Distances in the player code (tile probes, ranges: 4096,
 12288, 32768 against 5120, 15360, 40960) are 5/4 in that build because its world is; they stay this game's.
-Not ported (differs in the 240x320 code): the swing's angle step (2275 against 1661; the swing pictures
-are this game's Sonic), OVERSPEED_DECEL, the fall-speed cap.
+Also ported since (see "Checked against the 240x320 jar"): the swing's angle step and frames, OVERSPEED_DECEL
+(25), no fall-speed cap, the path friction and acceleration values, the 50-update hurt cooldown, its tile
+tests and camera.
 
 ### Objects of Mazuri act 1
 
@@ -163,13 +164,16 @@ Every record kind in the stage, against the 176x220 code (`Game.instantiateLevel
 | 106 | 2 | camera regions | position, extent, trigger box |
 | (41) | +1 | added: Chip's sprite (7/41) is loaded only for a level with a kind-41 record; every 176x220 level has one at the start, the 240x320 levels don't | |
 
-**The game's own 240x320 sprites.** For five sprite slots the 176x220 sprite lacks what Mazuri needs:
+**The game's own 240x320 sprites.** For these sprite slots the 176x220 sprite lacks what Mazuri needs (and
+Sonic, 7/0, and the rings and items, 7/6, are taken from the 240x320 build too, for their collision boxes
+and frame times):
 18 and 23 are empty (scenery), 7/1 has no picture for anim 54 (the jet pillar launcher), 7/12 has an empty
 frame for anims 15-17 and 21-23 (the spiked-ball chain bridge: no picture and no collision box) and 26, and
 7/28's flame jets differ in timing and boxes. While a 240x320 stage is played the game loads the 240x320
 sprite itself for these slots (`Stages125.OWN_SPRITES`, served through the pack reader), and
 `Sprite.hdUseAsGameSprite` makes it the game's own: its geometry (animation offsets, collision rectangles,
-measured bounds) is scaled to game pixels (x 4/5, rounded), its animation times to the game's 40 ms units
+measured bounds) is scaled to game pixels (x 4/5, rounded; the collision boxes are also kept exact in
+8.8 for the game's tests), its animation times to the game's 40 ms units
 (the 240x320 build plays a unit in 62 ms: x 62/40), and its pictures are drawn by a binding to the same
 sprite at their own pixels. The actor code for these kinds is the same in both builds (kind dispatch
 read in the 240x320 classes: 18 and 23 are the plain sprite actor, 1 the launcher, 12 the platform, 28 the
@@ -270,35 +274,74 @@ this game's x 5/4 (20 px tiles against 16), so a 240x320 position or distance is
 player's speeds stay in 240x320 units (its movement is scaled by 4/5, "Pace" above). Numbers below are in
 240x320 pixels and its 8.8 speed units, per update.
 
-| Measured (same keys, from standing at the start) | 240x320 jar | Port | |
-| --- | --- | --- | --- |
-| Standing jump (2 held), peak | 91 px, 17 updates | 91 px, 17 updates | same |
-| Running jump | the same arc to the pixel | same | same |
-| Acceleration on the ground | +384 a update from 1216 | +384, but the 2nd update +139 | open (5 px behind after it) |
-| Top running speed | 6656 | 6656 | same |
-| Boost | 7680, held 30 updates after the boost | was 6656 at once; now 7680 and 30 updates | fixed |
-| Fall speed | no cap | was capped at 4608 | fixed |
-| Landing after a running jump | lands 1 update earlier than the port did | | fixed with the cap |
-| Roll on flat ground, slowing | about 307 a update | 448 a update | open |
-| First loop (with boost) | | its points rounded to whole pixels: up to 12 px off at the top | improved (exact 4/5 points and lengths, slope part of the leftover scaled); still up to 12 px off at the top: open |
-| Spring (launch, gravity) | -6400, then +512 a update | same | same |
-| Spring under a rail | catches the rail while still rising | lands on it on the way down | open |
-| Chain bridge piece | crumbles 10 updates after landing, stays empty until off screen | same 10; came back at once | fixed |
-| Jet slab | stays 20 updates, then drops (15 frames) | same | same |
-| Flower swing | angle step 1661, 17 frames, a swing of 32 updates | step 2275, 12 frames: 24 updates | fixed |
-| Robot (13) | walk 2 px, wind-up 6 updates, charge 10 px a update, stop at its range's end, turn | same (wind-up was 10 updates) | fixed (frame times) |
-| Shielded robot (119) | the same with a 5 px charge | same | fixed (frame times) |
-| Bird (19) | patrol 2 px, wind-up, swoop to the player's place (an 1/8 of the way a update), hover, back | same, path identical to the pixel | fixed (frame times) |
-| Death to respawn | 15 updates | 11 updates | open |
-| Camera while boosting | Sonic left of centre | Sonic further right | open |
-| Standing height | y 1020 | y 1018.8 (a game pixel higher) | open |
+**Full-route replay.** The walkthrough's route is replayed with the same keys in both builds from the stage
+start (35 s on the fixed clock) and compared every update. Tolerance: 2 px (240x320 pixels) and 1 update.
+Result: from the start to 107.8 s (1171 updates: the run, the first three loops, the boosts, springs, dash
+rings, slopes and enemies on the way) the two stay together within 1.62 px, and within 1 px on all but one
+update. At 107.8 s both are hit by the same robot on the same update but are knocked opposite ways (below),
+and after that the routes part. Short replays from standing (run, roll, boost) agree within 1 px to their
+ends; still drops next to every gadget and enemy (both builds drop Sonic on the same update, at rest in the
+air) agree within 2 px except where the table says.
 
-Not compared yet: an enemy hit by Sonic (bounce, defeat, explosion, score), the moving slabs, the dash
-panels, rails and the jet pillar, rings collected on a route, and the route between the third and fourth
-loops (its upper path). The full-route replay with the same keys parts ways in the first loop (12 px is
-enough to meet the next objects differently), so route landmarks are still timed against the walkthrough.
-Enemy and gadget timings were taken with Sonic dropped next to them (the two builds set him down a few
-updates apart, so their clocks differ by 2 updates; their own moves are the same).
+| Checked (same keys, or the same still drop) | 240x320 jar | Port | Status |
+| --- | --- | --- | --- |
+| Standing jump (2 held), peak | 91 px, 17 updates | same | same |
+| Running jump | the same arc to the pixel | same | same |
+| Acceleration on the ground | +384 a update from 1216 | same (the 2nd update was +139: the path speed came from the scaled move) | fixed |
+| Top running speed | 6656 | 6656 | same |
+| Boost | 7680, held 30 updates after the boost | same | same |
+| Fall speed | no cap | same | same |
+| Roll on flat ground, slowing | 307 a update | same (was 448) | fixed (its path friction values) |
+| Spin dash | 7679, its speed kept 22 updates (no slow-down on segment ends) | same | fixed |
+| Loops | exact | within 1.62 px (was up to 12 px) | fixed (its slope table, segment-end rules, 10 path steps) |
+| Standing height | 1 of its px above the tile | same (was a game px, 1.25 of its) | fixed (its tile tests) |
+| Wall and ledge stops | at the tile, no pull-back, its 19 px move steps | same (was 5 px apart) | fixed |
+| Spring (launch, gravity) | -6400, then +512 a update | same | same |
+| Spring caught while falling onto it (still drop) | caught | same update | fixed (actors at their exact 4/5 place; edges that meet there meet here within 8/256 px) |
+| Rail dash (launcher 40) above a spring | caught while rising, onto the rail at 8704 | missed: its animation runs an update behind, and Sonic is 2 px short of its box | open |
+| Dash rings (launchers 32-39) | caught, centred, launched | same update and place | fixed (plain box tests) |
+| Chain bridge piece | crumbles 10 updates after landing, then empty until off screen | same | same |
+| Crumbling slabs over spikes (still drop) | fall, spikes, death, restart | same updates | same |
+| Jet slab | stays 20 updates, then drops (15 frames) | same | same |
+| Flower swing | step 1661, 17 frames, 32-update swing, 9 px links | same (links were 11 of its px: grabbed 70 px away) | fixed |
+| Robot (13) | walk 2 px, wind-up 6 updates, charge 10 px a update | same | same |
+| Turning round on the spot (Right while facing left, still drop) | 1 px forward | 1 px back | open (2 px; its frame offsets) |
+| Shielded robot (119) | the same with a 5 px charge | same | same |
+| Bird (19) | patrol, wind-up, swoop an 1/8 of the way a update, back | same | same |
+| Sonic hurt by a robot or bird | rings lost, 50-update cooldown, knock-back 3072 | same (cooldown was 25) | fixed |
+| Death to restart (no checkpoint) | | same update in every drop test (was 4 updates apart) | fixed |
+| Rings on the route | 25 by 107 s | 24: 6 of them 1 update later, 1 (at 51.4 s) not taken | open (one ring) |
+| Ring pull (attraction) | 30 of its px | same (was 30 game px) | fixed |
+| Camera | centres its 240x320 screen, 46 px look-ahead, catch-up point while boosting | its camera the same within 1-2 px; the game's smaller screen shows the middle of it | fixed |
+| Which actors move | everything in its screen + 70% margin; actors never dropped, they stop out of reach and go on later | same rectangles; dropped actors are kept and put back | fixed |
+| Knock-back from the robot at 107.8 s | Sonic turns to face right in his own update just before the hit, so he is knocked right | knocked left | open (not found in its player code yet) |
+| Level timer | 1 update later than the port | | open (1 update) |
+| Checkpoints, item monitor, bubble shield, corkscrews | not reached in step (both builds part at 107.8 s; the jar dies at 112 s) | | not compared yet |
+
+### What the port does like the jar now (Mazuri only)
+
+Each of these was found by running both builds and reading the 240x320 classes where they part; written in
+our own words, in game pixels (its pixel is 4/5 of one, 205 in 8.8):
+- **Tile tests** (`Actor.setStages125Tiles`): one of its pixels around the box; ground rows that start half a
+  tile right of the box and end a tile (less a pixel) right of it; moves in steps of its 19 px; walls and
+  floors snapped against with no pull-back; no extra ground reach for a standing player; the player is not
+  held on the tile top every step. Landing snaps use its pixel.
+- **Boxes**: its own sprites' collision rectangles are kept exact (4/5 in 8.8, `Sprite.getAFrameBox125`), and
+  Sonic and the rings use their 240x320 sprites too. Two boxes touch where they are (no sweep by speed).
+- **Paths**: 10 steps over 20 of its px; the slope and segment-end speeds on its own point table.
+- **Camera and reach** (`Game.updateFollowCamera`, `updateLevelFrame`): its camera (centred 192 x 256, 46 px
+  look-ahead moving 4 px a update, the catch-up point while boosting) decides which actors move (its screen
+  and 70% margin); no player-distance test. Actors are made farther out (up to 127 at once) and a dropped
+  actor is kept and put back as it was (`Game.stages125KeepActor`).
+- **Chains**: 9 of its px a link, its reach and hand sizes.
+- **Positions**: actors start at the exact 4/5 of their 240x320 place (the records hold whole game pixels);
+  box tests let edges that meet in that build meet here within 8/256 px (4/5 of its 8.8 values rounds).
+- **Desktop teleport** (testing): drops the player at rest in the air (fractions allowed), like the harness
+  does in the jar.
+
+Seen in the still of the boost and not yet checked frame by frame: the port adds sparkles and a white burst
+at Sonic's feet that the jar does not draw, and its after-images may show over a foreground pillar the jar
+draws over them.
 
 ### Enemies and gadgets: what the jar does (plain-language notes)
 
@@ -340,6 +383,9 @@ like everything here):
   153 / 5). No blur, no smoothing; whole pixels.
 - **Order**: the after-images, then Sonic, then the boost aura over him at alpha 179 (the port drew the aura
   behind him; on Mazuri it is now drawn as the build does).
+- **History**: kept after the update's animations (where the player moves), so the newest copy is half-way
+  between the last update's place and Sonic's: it sits right behind him, as in the jar (it was one update
+  further back, the "missing one behind Sonic").
 - **Where in the port**: `Player.stages125EndOfUpdate` (the count and the history), `stages125DrawAfterImages`;
   `Graphics.setPortAlpha` (shim) draws an image with that one alpha. It could be offered on the other stages
   as an option easily (the code does not depend on the stage); not done.
