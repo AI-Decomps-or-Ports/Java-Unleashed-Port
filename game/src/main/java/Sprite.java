@@ -1993,6 +1993,74 @@ public final class Sprite {
     */
    boolean hdGameScale;
    private byte[] hdAFrameX125, hdAFrameY125;
+   /** PORT (stages125): a game-scale 240x320 sprite's collision rectangles at its own size (before {@link #hdUseAsGameSprite}). */
+   private byte[] hdFrameRects125;
+   private short[] hdFrameRectsShort125;
+   /** PORT (stages125): set while {@link #getAFrameBoundsFixed} measures: the bounds stay at the 240x320 size. */
+   private boolean hdBoundsUnscaled;
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): getAFrameBounds in game pixels, 8.8 fixed point. For a game-scale
+    * 240x320 sprite without rounding to whole game pixels (its pixels x 4/5), as the 240x320 build tests
+    * contacts in its own whole pixels.
+    */
+   final void getAFrameBoundsFixed(int[] out, int anim, int aframe, int flipFlags) {
+      boolean exact = this.hdGameScale;
+      this.hdBoundsUnscaled = exact;
+      try {
+         this.getAFrameBounds(out, anim, aframe, 0, 0, flipFlags);
+      } finally {
+         this.hdBoundsUnscaled = false;
+      }
+      for (int i = 0; i < 4; i++) {
+         out[i] = exact ? unleashed.stages125.Stages125.toGame(out[i] << 8) : out[i] << 8;
+      }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): for a game-scale 240x320 sprite, collision rectangle {@code rect} of
+    * frame {@code aframe} of {@code anim} moved by that frame's offset (both flipped as an actor with
+    * {@code drawFlags} draws them), as a box (min x, min y, max x, max y) in game pixels, 8.8 fixed point,
+    * without rounding to whole game pixels. False (out unchanged) for any other sprite.
+    */
+   final boolean hdRectFixed(int anim, int aframe, int rect, int[] out, int drawFlags) {
+      if (!this.hdGameScale || this.hdAFrameX125 == null) {
+         return false;
+      }
+      int index = this.animFirstAFrame[anim] + aframe;
+      int frame = this.aframeFrame[index] & 255 | (this.aframeFlags[index] & AFRAME_FRAME_HIGH_BITS) << 2;
+      int flip = drawFlags ^ this.aframeFlags[index] & FLIP_BITS;
+      short first = this.frameFirstRect[frame];
+      int count = this.frameFirstRect[frame + 1] - first;
+      int x = 0, y = 0, w = 0, h = 0;
+      if (count > 0 && rect >= 0 && rect < count) {
+         int offset = first + rect << 2;
+         if (this.hdFrameRects125 != null) {
+            x = this.hdFrameRects125[offset];
+            y = this.hdFrameRects125[offset + 1];
+            w = this.hdFrameRects125[offset + 2] & 255;
+            h = this.hdFrameRects125[offset + 3] & 255;
+         } else if (this.hdFrameRectsShort125 != null) {
+            x = this.hdFrameRectsShort125[offset];
+            y = this.hdFrameRectsShort125[offset + 1];
+            w = this.hdFrameRectsShort125[offset + 2];
+            h = this.hdFrameRectsShort125[offset + 3];
+         }
+         if ((flip & FLIP_X) != 0) {
+            x = -x - w;
+         }
+         if ((flip & FLIP_Y) != 0) {
+            y = -y - h;
+         }
+      }
+      int ox = (drawFlags & FLIP_X) != 0 ? -this.hdAFrameX125[index] : this.hdAFrameX125[index];
+      int oy = (drawFlags & FLIP_Y) != 0 ? -this.hdAFrameY125[index] : this.hdAFrameY125[index];
+      out[0] = unleashed.stages125.Stages125.toGame(x + ox << 8);
+      out[1] = unleashed.stages125.Stages125.toGame(y + oy << 8);
+      out[2] = unleashed.stages125.Stages125.toGame(x + w + ox << 8);
+      out[3] = unleashed.stages125.Stages125.toGame(y + h + oy << 8);
+      return true;
+   }
 
    /** Makes this (240x320) sprite the game's own: see {@link #hdGameScale}. */
    void hdUseAsGameSprite(unleashed.hdart.Binding binding) {
@@ -2005,6 +2073,8 @@ public final class Sprite {
             this.aframeTime[i] = (byte) unleashed.stages125.LevelConvert.animTime(this.aframeTime[i] & 255);
          }
       }
+      this.hdFrameRects125 = this.frameRects != null ? this.frameRects.clone() : null;
+      this.hdFrameRectsShort125 = this.frameRectsShort != null ? this.frameRectsShort.clone() : null;
       if (this.frameRects != null) {
          for (int r = 0; r + 3 < this.frameRects.length; r += 4) {
             int x0 = this.frameRects[r], y0 = this.frameRects[r + 1];
@@ -2034,7 +2104,7 @@ public final class Sprite {
 
    /** Measured bounds (min x, min y, max x, max y) of a game-scale 240x320 sprite in game pixels; others unchanged. */
    private void hdScaleBounds(int[] out) {
-      if (this.hdGameScale && out[2] >= out[0]) {
+      if (this.hdGameScale && !this.hdBoundsUnscaled && out[2] >= out[0]) {
          for (int i = 0; i < 4; i++) {
             out[i] = unleashed.stages125.LevelConvert.pos(out[i]);
          }

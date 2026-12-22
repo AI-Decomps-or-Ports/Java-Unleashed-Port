@@ -179,6 +179,17 @@ public final class LevelConvert {
         return writeRecords(out);
     }
 
+    /** Where the records of a 240x320 level are: record id -> {x, y}, that build's pixels. */
+    public static java.util.Map<Integer, int[]> recordPositions(byte[] data) {
+        java.util.Map<Integer, int[]> out = new java.util.HashMap<Integer, int[]>();
+        for (short[] r : parseRecords(data)) {
+            if (r.length >= 4) {
+                out.put((int) r[1], new int[] {r[2], r[3]});
+            }
+        }
+        return out;
+    }
+
     /** The 240x320 build's patrolling robots of kind 4 (p1 = the robot's first animation in its enemy sheet 7/4). */
     static boolean isRobotVariant(int v) {
         return v == 5 || v == 13 || v == 19 || v == 33 || v == 62 || v == 80 || v == 105 || v == 119;

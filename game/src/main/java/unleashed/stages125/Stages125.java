@@ -57,11 +57,13 @@ public final class Stages125 {
 
     /** Desktop testing: print the player each update of a 240x320 stage (-Dunleashed.stages125.trace). */
     public static final boolean TRACE = Boolean.getBoolean("unleashed.stages125.trace");
+    /** With {@link #TRACE}: also the enemies (type, id, position, state) each update (-Dunleashed.stages125.traceEnemies). */
+    public static final boolean TRACE_ENEMIES = Boolean.getBoolean("unleashed.stages125.traceEnemies");
 
-    /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim, path, segment, path speed). */
+    /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim, path, segment, path speed, slope, position in 8.8). */
     public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim, int path, int segment, int pathSpeed, int slope) {
         System.out.println("s125trace t=" + levelMs + " c=" + (unleashed.port.Clock.millis() - 1230768000000L) + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
-                + " path=" + path + "/" + segment + " ps=" + pathSpeed + " sl=" + slope);
+                + " path=" + path + "/" + segment + " ps=" + pathSpeed + " sl=" + slope + " fx=" + xFixed + " fy=" + yFixed);
     }
 
     /**
@@ -188,6 +190,46 @@ public final class Stages125 {
     public static int hdSwingFrames(int fallback) {
         SpriteView v = HdArt.hdSprite("7", 0);
         return v != null && v.animCount() > 81 && v.aframeCount(81) > 0 ? v.aframeCount(81) : fallback;
+    }
+
+    /** Per 240x320 level pack: where its records are (record id -> {x, y}) in that build's pixels. */
+    private static final Map<Integer, Map<Integer, int[]>> JAR_POSITIONS = new HashMap<Integer, Map<Integer, int[]>>();
+
+    /**
+     * Game.buildPathSegments, on a stage checked against the jar (jarVerified): path vertex {@code id}
+     * of the level played where the 240x320 build has it, in game pixels (8.8) without rounding to
+     * whole pixels ({x, y}), or null (then the converted record's whole pixels stay). The 240x320
+     * build finds where a move crosses a path in its own whole pixels (Actor.findMovementSegmentIntersection);
+     * a path rounded to game pixels moves those crossings (measured: the first loop of Chun-Nan act 3
+     * caught one update late).
+     */
+    public static int[] exactPathPoint(int id) {
+        int[] p = jarPathPoint(id);
+        return p == null ? null : new int[] {toGame(p[0] << 8), toGame(p[1] << 8)};
+    }
+
+    /** Path vertex {@code id} in the 240x320 build's own pixels ({x, y}), on a stage checked against the jar; else null. */
+    public static int[] jarPathPoint(int id) {
+        if (!jarVerified()) {
+            return null;
+        }
+        Map<Integer, int[]> points = JAR_POSITIONS.get(HD_LEVEL_PACK[current - MAZURI_1]);
+        return points == null ? null : points.get(id);
+    }
+
+    /**
+     * Game.parseLevelActorData / Actor.initActor, on a stage checked against the jar: where the actor of
+     * record {@code id}, placed at game pixel (x, y), is in the 240x320 build, in game pixels (8.8) without
+     * rounding to whole pixels ({x, y}); null when the record is not that level's or was placed elsewhere.
+     * The 240x320 build tests contacts in its own whole pixels: a gadget rounded to game pixels can take the
+     * player an update early (measured: a spring of Chun-Nan act 3).
+     */
+    public static int[] exactPosition(int id, int x, int y) {
+        int[] p = jarPathPoint(id);
+        if (p == null || LevelConvert.pos(p[0]) != x || LevelConvert.pos(p[1]) != y) {
+            return null;
+        }
+        return new int[] {toGame(p[0] << 8), toGame(p[1] << 8)};
     }
 
     /** A distance in the 240x320 build's pixels (8.8) in game pixels: x 4/5. */
@@ -594,6 +636,7 @@ public final class Stages125 {
         out[6] = new byte[0];
         out[7] = LevelConvert.packCollision(hd.entry(p, 6), cols * rows, report);
         out[8] = LevelConvert.convertRecords(hd.entry(p, 7), report);
+        JAR_POSITIONS.put(pack, LevelConvert.recordPositions(hd.entry(p, 7)));
         out[9] = LevelConvert.convertTasks(hd.entry(p, 8));
         return out;
     }

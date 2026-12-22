@@ -4149,6 +4149,16 @@ public final class Game extends GameLib implements Constants {
       if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
          unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim(),
             Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed, Actor.player.pathSlopeAccelerationFixed);
+         if (unleashed.stages125.Stages125.TRACE_ENEMIES) {
+            StringBuilder enemies = new StringBuilder("s125enemies");
+            for (int i = 0; i < levelActorCount; i++) {
+               Actor a = levelActors[i];
+               if (a != null && (a.type == 65542 || a.type == 65545)) {
+                  enemies.append(' ').append(a.type).append(':').append(a.uniqueId).append(':').append(a.xFixed >> 8).append(',').append(a.yFixed >> 8).append(',').append(a.state);
+               }
+            }
+            System.out.println(enemies);
+         }
       }
       // PORT (stages125): desktop testing, -Dunleashed.stages125.keys presses keys by update count on a 240x320 stage
       if (unleashed.stages125.Stages125.TEST_KEYS != null && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
@@ -5016,6 +5026,17 @@ public final class Game extends GameLib implements Constants {
          usedActorSlot = new byte[scaleToWidth(40)];
          activeActors = new Actor[scaleToWidth(30)];
          actorDrawList = new Actor[scaleToWidth(25)];
+         // PORT (stages125, docs/STAGES125.md): a stage checked against the 240x320 jar gets lists as long as
+         // that build's (it makes every actor at load, 1500 at most): with the 176x220 game's 40 pooled
+         // actors the rainbow rings before Chun-Nan act 3's goal are not made (no actor free). The pool
+         // stays under 128 (pool slots are bytes).
+         if (unleashed.stages125.Stages125.jarVerified()) {
+            levelActors = new Actor[Math.max(levelActors.length, 240)];
+            actorPool = new Actor[Math.max(actorPool.length, 120)];
+            usedActorSlot = new byte[actorPool.length];
+            activeActors = new Actor[Math.max(activeActors.length, 120)];
+            actorDrawList = new Actor[Math.max(actorDrawList.length, 120)];
+         }
          regionActorParams = new short[10][];
 
          for (int i = 0; i < actorPool.length; i++) {
@@ -5183,11 +5204,18 @@ public final class Game extends GameLib implements Constants {
             actor = new Actor();
          }
 
+         Actor.stages125RecordId = actorId; // PORT (stages125): for Actor.initActor
          // Record kind -> Actor runtime type (see docs/objects.md); kinds without a case create nothing.
          switch (kind) {
             case RECORD_KIND_PLAYER:
             case RECORD_KIND_PLAYER_ALT:
                (Actor.player = (Player)actor).initPlayer(196608, x, y, actorParams[0] != 0, kind);
+               // PORT (stages125): on a stage checked against the 240x320 jar, the start where that build has it
+               int[] exactStart = unleashed.stages125.Stages125.exactPosition(actorId, x, y);
+               if (exactStart != null) {
+                  Actor.player.xFixed = exactStart[0];
+                  Actor.player.yFixed = exactStart[1];
+               }
                break;
             // Path records: the activation word holds the path flags (header) or segment flags (vertex).
             case RECORD_KIND_PATH_HEADER:
@@ -6260,6 +6288,12 @@ public final class Game extends GameLib implements Constants {
             for (int k = 0; k < pointCount; k++) {
                path[pos++] = rawPathSegmentRecords[point2][3] << 8;
                path[pos++] = rawPathSegmentRecords[point2][4] << 8;
+               // PORT (stages125): on a stage checked against the 240x320 jar, the vertex where that build has it
+               int[] exact = unleashed.stages125.Stages125.exactPathPoint(rawPathSegmentRecords[point2][0]);
+               if (exact != null) {
+                  path[pos - 2] = exact[0];
+                  path[pos - 1] = exact[1];
+               }
                point2 = rawPathSegmentRecords[point2][5];
             }
 
@@ -6270,6 +6304,15 @@ public final class Game extends GameLib implements Constants {
                   int y1 = rawPathSegmentRecords[point3][4];
                   int x2 = rawPathSegmentRecords[next][3];
                   int y2 = rawPathSegmentRecords[next][4];
+                  int[] exact1 = unleashed.stages125.Stages125.exactPathPoint(rawPathSegmentRecords[point3][0]);
+                  int[] exact2 = unleashed.stages125.Stages125.exactPathPoint(rawPathSegmentRecords[next][0]);
+                  if (exact1 != null && exact2 != null) {
+                     // PORT (stages125): the 240x320 build's length (its pixels), in game pixels
+                     int[] j1 = unleashed.stages125.Stages125.jarPathPoint(rawPathSegmentRecords[point3][0]);
+                     int[] j2 = unleashed.stages125.Stages125.jarPathPoint(rawPathSegmentRecords[next][0]);
+                     path[pos++] = unleashed.stages125.Stages125.toGame(Actor.approxDistance(j1[0] - j2[0], j1[1] - j2[1]) << 8);
+                     continue;
+                  }
                   path[pos++] = Actor.approxDistance(x1 - x2, y1 - y2) << 8;
                }
             }

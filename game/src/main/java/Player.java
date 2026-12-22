@@ -521,7 +521,11 @@ final class Player extends Actor {
       super.drawFlags |= -1073741824;
       super.flags |= 1050624;
       super.tileCollisionFlags |= 4;
-      super.tileCollisionFlags &= -9;
+      // PORT (stages125): the 240x320 build's player keeps stopping at walls (TILE_STOP_AT_WALL), measured
+      // against its jar on Chun-Nan act 3 (its speed drops to 0 against a wall in the air too)
+      if (!unleashed.stages125.Stages125.jarVerified()) {
+         super.tileCollisionFlags &= -9;
+      }
       super.xFixed = pixelX << 8;
       super.yFixed = pixelY << 8;
       super.layer = PLAYER_LAYER;
@@ -1117,7 +1121,8 @@ final class Player extends Actor {
                   }
 
                   // Cap the falling speed (only on this path; see MAX_FALL_SPEED)
-                  if (self.velY >= MAX_FALL_SPEED) {
+                  // PORT (stages125): the 240x320 build has no such cap (measured against its jar on Chun-Nan act 3)
+                  if (self.velY >= MAX_FALL_SPEED && !unleashed.stages125.Stages125.jarVerified()) {
                      self.velY = MAX_FALL_SPEED;
                   }
                }
@@ -2666,7 +2671,7 @@ final class Player extends Actor {
 
                if (Actor.isSolidCollisionCode(Game.getCollisionTileCode(tileX, tileY))) {
                   this.setPlayerState(STATE_GROUND, 0);
-                  super.yFixed = (tileY << 12) - 256;
+                  super.yFixed = (tileY << 12) - Actor.onePixel();
                   super.velY = 0;
                }
 
@@ -2708,7 +2713,7 @@ final class Player extends Actor {
                snapReach = 1024;
             }
 
-            super.yFixed = ((super.yFixed + super.bbox[3] + snapReach >> 8) / 16 << 8 << 4) - 256 - super.bbox[3];
+            super.yFixed = ((super.yFixed + super.bbox[3] + snapReach >> 8) / 16 << 8 << 4) - Actor.onePixel() - super.bbox[3];
             if (hasAbilityFlag(ABILITY_BOOST) && (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_IDLE)) {
                this.tryLedgeBalance();
             }
@@ -3298,6 +3303,24 @@ final class Player extends Actor {
     * steer velX itself, and the loop also ends when velY stops being positive, not only on landing.
     * The argument is not used. Called by Actor's launcher contact code before it repositions the player.
     */
+   /**
+    * PORT (stages125, docs/STAGES125.md): the 240x320 build's drop after a dash panel or side spring
+    * (launchers): as {@link #dropUntilGroundContact}, but from any state (also on the ground or a path),
+    * from 20 of its pixels higher and falling at 20480 (its units, the player's on its stages).
+    */
+   public final void stages125DropUntilGroundContact() {
+      int animBefore = this.getAnim();
+      super.yFixed -= unleashed.stages125.Stages125.toGame(5120);
+      this.setPlayerState(STATE_AIRBORNE, 0);
+      this.setAnim(ANIM_FALL, 0);
+      super.velY = 20480;
+      for (int guard = 0; guard < 600 && super.state == STATE_AIRBORNE && super.velY > 0; guard++) { // (a cap the 240x320 build lacks)
+         this.moveWithCollisionChecks();
+         this.updateActor();
+      }
+      this.setAnim(animBefore, 0);
+   }
+
    public final void dropUntilGroundContact(int unusedDistance) {
       if (!(super.state != STATE_GROUND && !this.isFollowingPath())) {
           return;
