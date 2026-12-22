@@ -10,6 +10,16 @@ None of this makes the port bug-free. It is still young, and bugs do get through
 [report them](BUG-REPORT.md). What the checks below do is catch most mistakes early, and make sure a
 bug that was fixed once stays fixed.
 
+## Who does what
+
+| Role | Who | What they do |
+|---|---|---|
+| **Builders** | AI helpers | Build new features and changes, then run the full test suite once the work is done |
+| **Testers** | AI helpers (the picky fan and the fan who loves the game) | Play test builds and write bug reports |
+| **Bug fixers** | AI helpers | Fix one problem each and send back screenshots and videos as proof |
+| **Lead** | Claude | Hands out the work, checks every report, fix and video against the project's rules, sends failing work back, and merges what passes |
+| **Project owner** | A person | Confirms every report and fix, decides what gets fixed, plays every test build and release on real devices, and approves everything that goes public |
+
 ## Why releases can come out fast
 
 - **The game's own code is already checked.** The port runs the code of the
