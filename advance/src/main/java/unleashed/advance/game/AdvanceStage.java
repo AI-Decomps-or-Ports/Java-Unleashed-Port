@@ -905,6 +905,7 @@ public final class AdvanceStage {
             t.setAnim(v + 8 < art.animCount(o.originalKind) ? v + 8 : t.anim, true);
             t.state = 1;
         } else if (o.kind == Kind.DASH_PANEL) {
+            if (!player.isOnGround() && isFloorPanel(t)) dropOntoPanelGround(t, vx);
             if (player.isOnGround() && vy == 0) player.launch(vx, 0);
             else player.launch(vx, vy);
             launchAnim = -1;
@@ -921,6 +922,53 @@ public final class AdvanceStage {
         t.cooldown = 20;
         sfx(Extras.SFX_SPRING);
         log(o.kind + " #" + t.index + " v" + v + " (" + o.param(0, 0) + "," + o.param(1, 0) + ")@" + o.x + "," + o.y);
+    }
+
+    /** A floor dash panel (variants 40 and 44: the original puts the player on its ground, see {@link #dropOntoPanelGround}). */
+    private static boolean isFloorPanel(Thing t) {
+        int v = t.o.param(2, 0);
+        return t.o.kind == Kind.DASH_PANEL && t.o.param(1, 0) == 0 && (v == 40 || v == 44);
+    }
+
+    /** Feet more than this under a dash panel's ground count as under it (a player leaving a rail end sits a pixel or two low). */
+    static final int PANEL_UNDER = 4;
+
+    /** How far below a dash panel's box the ground is looked for when it is touched in the air. */
+    static final int PANEL_DROP_MAX = 64;
+
+    /**
+     * A floor dash panel (variants 40 and 44) touched in the air: as the original
+     * (Actor.updatePlayerLauncher, cases 40 / 44: Player.dropUntilGroundContact, then 10 px past the
+     * panel's far edge), the player is put on the ground the panel stands on, so the launch runs along
+     * it. Without this a player sprung up past a panel from below is launched at its own height, under
+     * the ledge (Apotos act 1's last spring sent Sonic round under the goal ledge for ever). Nothing
+     * changes when no ground is found within {@link #PANEL_DROP_MAX} px under the panel.
+     */
+    private void dropOntoPanelGround(Thing t, int vx) {
+        int left = t.bw > 0 ? t.px() + t.bx : t.px() - 12, right = t.bw > 0 ? left + t.bw - 1 : t.px() + 12;
+        int top = t.bh > 0 ? t.py() + t.by : t.py() - 20, bottom = t.bh > 0 ? top + t.bh - 1 : t.py();
+        int x = vx > 0 ? right + 10 : vx < 0 ? left - 10 : (left + right) / 2;
+        int from = (top + bottom) / 2 - 16; // the box's middle, raised one tile (dropUntilGroundContact)
+        int layer = player.layer();
+        if (map.solid(x, from, layer) != CollisionMap.EMPTY) return;
+        int floor = Integer.MAX_VALUE, last = bottom + PANEL_DROP_MAX;
+        for (int y = from + 1; y <= last; y++) {
+            if (map.solid(x, y, layer) != CollisionMap.EMPTY) { floor = y; break; }
+        }
+        // the original's ground is its paths: a grind rail under the panel counts (it is no collision here)
+        for (StagePath p : paths) {
+            if (p.behavior != StageObject.BEHAVIOR_GRIND_RAIL) continue;
+            for (int i = 0; i + 1 < p.xs.length; i++) {
+                int x0 = p.xs[i], x1 = p.xs[i + 1];
+                if (x < Math.min(x0, x1) || x > Math.max(x0, x1) || x0 == x1) continue;
+                int y = p.ys[i] + (p.ys[i + 1] - p.ys[i]) * (x - x0) / (x1 - x0);
+                if (y > from && y <= last && y < floor) floor = y;
+            }
+        }
+        // from above (falling onto the panel) the launch lands on that ground anyway: only a player under it is moved
+        if (floor == Integer.MAX_VALUE || player.y() <= floor + PANEL_UNDER) return;
+        player.setAirborne(x << 8, (floor - 1) << 8, 0, 0, false);
+        log("dash panel #" + t.index + ": onto the ground at (" + x + "," + floor + ")");
     }
 
     /** The original's jumps fall at 4 px per tick squared (GRAVITY_JUMP): speeds scale by sqrt(g / 4) to keep heights and distances. */
@@ -1619,11 +1667,11 @@ public final class AdvanceStage {
         spawnPlayer();
     }
 
-    /** Test hook: set the ring count. */
-    void setRings(int n) { ringCount = n; }
+    /** Test hook (also the desktop runner's "hurt" script command): set the ring count. */
+    public void setRings(int n) { ringCount = n; }
 
-    /** Test hook: hurt as by an enemy on the left. */
-    void hurtForTest() { hurtPlayer(true); }
+    /** Test hook (also the desktop runner's "hurt" script command): hurt as by an enemy on the left. */
+    public void hurtForTest() { hurtPlayer(true); }
 
     /** Test hook: kill the player. */
     void killForTest() { player.kill(); deadFrames = 0; }

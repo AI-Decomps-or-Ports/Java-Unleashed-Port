@@ -72,6 +72,7 @@ final class RouteSearch {
                 case "--all-checkpoints": allCheckpoints = true; break;
                 case "--seed": seed = Long.parseLong(args[++i]); break;
                 case "--iters": iters = Integer.parseInt(args[++i]); break;
+                case "--prefix": explorePrefix = Integer.parseInt(args[++i]); break;
                 default: throw new IllegalArgumentException("unknown option " + args[i]);
             }
         }
@@ -104,7 +105,12 @@ final class RouteSearch {
             return;
         }
         if (explore) {
-            explore(fresh, level, macro, maxFrames, seed, iters, outDir);
+            int[] prefix = new int[0];
+            if (from != null) { // --explore --from rec [--prefix n]: go on from the recording's first n updates (all without n)
+                int[] all = InputRecording.read(new FileInputStream(from)).perFrame();
+                prefix = Arrays.copyOf(all, explorePrefix >= 0 ? Math.min(explorePrefix, all.length) : all.length);
+            }
+            explore(fresh, level, macro, maxFrames, seed, iters, outDir, prefix);
             return;
         }
         AdvanceStage first = fresh.call();
@@ -254,13 +260,21 @@ final class RouteSearch {
      * pick a cell (rarely picked ones first), play a few random human-sized inputs from it (the same
      * input is kept with 3 in 4 odds), keep every new or faster cell; until the goal is reached.
      */
-    static void explore(java.util.concurrent.Callable<AdvanceStage> fresh, int level, int macro, int maxFrames, long seed, int iters, File outDir) throws Exception {
+    /** {@code --prefix n}: with {@code --explore --from}, how many updates of the recording to start from (-1: all). */
+    static int explorePrefix = -1;
+
+    static void explore(java.util.concurrent.Callable<AdvanceStage> fresh, int level, int macro, int maxFrames, long seed, int iters, File outDir,
+            int[] prefix) throws Exception {
         java.util.Random rnd = new java.util.Random(seed);
         Map<Long, Cell> archive = new HashMap<>();
         List<Cell> cells = new ArrayList<>();
         Cell c0 = new Cell();
         c0.s = fresh.call();
         c0.node = new Node();
+        for (int f = 0; f < prefix.length; f++) c0.s.step(prefix[f]);
+        c0.node.len = prefix.length;
+        c0.cp = c0.s.checkpointsReached();
+        if (prefix.length > 0) System.out.println("explore from update " + prefix.length + " at (" + c0.s.player().x() + "," + c0.s.player().y() + "), checkpoints " + c0.s.checkpointsReached());
         c0.key = cellKey(c0.s);
         archive.put(c0.key, c0);
         cells.add(c0);
@@ -348,7 +362,7 @@ final class RouteSearch {
             return;
         }
         System.out.println("goal reached at update " + done.len + " (" + String.format(Locale.ROOT, "%.1f", done.len / 60.0) + " s)");
-        InputRecording rec = InputRecording.of(level, inputs(done, new int[0], macro), done.len);
+        InputRecording rec = InputRecording.of(level, inputs(done, prefix, macro), done.len);
         save(new File(outDir, "raw.rec"), rec, "raw explore result");
         rec = simplify(fresh, rec);
         save(new File(outDir, "level" + level + ".rec"), rec, "level " + level + ": " + rec.changes.size() + " button changes");
