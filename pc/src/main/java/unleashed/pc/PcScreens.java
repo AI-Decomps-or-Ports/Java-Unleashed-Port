@@ -6,6 +6,7 @@ import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Locale;
+import unleashed.launcher.BindTabs;
 import unleashed.launcher.Launcher;
 import unleashed.launcher.PrefKeys;
 import unleashed.launcher.Prefs;
@@ -15,28 +16,26 @@ import unleashed.launcher.Ui;
 /**
  * The PC's own launcher screens, in the launcher's look (palette, pixel font, bevels) but laid out
  * for a monitor and a mouse: the main menu (a menu down the side, a title area with the title picture
- * from the player's own 240x320 jar when there is one, and a news and version panel), SETTINGS in
- * tabs, and KEYS & BUTTONS (rebinding the keyboard and controller). The other screens are the shared
- * ones in the desktop style (a key-hint bar instead of soft keys).
+ * from the player's own 240x320 jar when there is one, and a news and version panel) and SETTINGS in
+ * tabs, KEYBOARD and CONTROLLER among them (rebinding, the shared launcher's {@link BindTabs} pages).
+ * The other screens are the shared ones in the desktop style (a key-hint bar instead of soft keys).
  */
 final class PcScreens implements Screens {
-    static final int TAB_DISPLAY = 0, TAB_SOUND = 1, TAB_CONTROLS = 2, TAB_GAME = 3, TAB_VERSION = 4, TAB_FILES = 5;
-    static final String[] TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "VERSION", "FILES"};
+    static final int TAB_DISPLAY = 0, TAB_SOUND = 1, TAB_CONTROLS = 2, TAB_KEYBOARD = 3, TAB_CONTROLLER = 4, TAB_GAME = 5,
+            TAB_VERSION = 6, TAB_FILES = 7;
+    static final String[] TABS = {"DISPLAY", "SOUND", "CONTROLS", "KEYBOARD", "CONTROLLER", "GAME", "VERSION", "FILES"};
 
     private final Launcher l;
     private final PcLauncher pc;
     private final Prefs prefs;
     private final Ui ui;
     int tab = TAB_DISPLAY;
-    private int keysFrom = Launcher.S_HOME;
 
-    // KEYS & BUTTONS
+    // KEYBOARD and CONTROLLER
     private PcKeyMap keyMap;
     private PadMap padMap;
-    /** The action (index in Bindings.ACTIONS) waiting for a key (or button), or -1. */
-    private int captureKey = -1, captureButton = -1;
-    /** Which cell has the focus after the last frame: action * 2 (+1 for the controller), or -1. */
-    private int focusedCell = -1;
+    private BindTabs.KeyBinds keyBinds;
+    private BindTabs.PadBinds padBinds;
 
     PcScreens(Launcher l, PcLauncher pc) {
         this.l = l;
@@ -49,6 +48,17 @@ final class PcScreens implements Screens {
     void reloadBindings() {
         keyMap = PcKeyMap.parse(prefs.getString(PrefKeys.INPUT, PrefKeys.KEYMAP, null));
         padMap = PadMap.parse(prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null));
+        keyBinds = Bindings.keys(keyMap, this::saveBindings);
+        padBinds = Bindings.pad(padMap, this::saveBindings);
+    }
+
+    /** The maps the pages show (tests). */
+    PcKeyMap keyMap() {
+        return keyMap;
+    }
+
+    PadMap padMap() {
+        return padMap;
     }
 
     @Override
@@ -56,23 +66,19 @@ final class PcScreens implements Screens {
         switch (screen) {
             case Launcher.S_HOME: home(); return true;
             case Launcher.S_OPTIONS: settings(); return true;
-            case Launcher.S_CONTROLS: keys(); return true;
+            case Launcher.S_CONTROLS:
+                // the old KEYS & BUTTONS screen: its pages are SETTINGS' KEYBOARD and CONTROLLER tabs now
+                openTab(pc.padInUse() ? TAB_CONTROLLER : TAB_KEYBOARD);
+                settings();
+                return true;
             default: return false;
         }
     }
 
     @Override
     public boolean back(int screen) {
-        if (screen == Launcher.S_OPTIONS) {
-            l.screen = Launcher.S_HOME;
-            return true;
-        }
-        if (screen == Launcher.S_CONTROLS) {
-            if (capturing()) {
-                captureKey = captureButton = -1;
-            } else {
-                l.screen = keysFrom;
-            }
+        if (screen == Launcher.S_OPTIONS || screen == Launcher.S_CONTROLS) {
+            if (!l.binds.back()) l.screen = Launcher.S_HOME;
             return true;
         }
         return false;
@@ -104,7 +110,7 @@ final class PcScreens implements Screens {
             case 0: pc.play(); break;
             case 1: l.screen = Launcher.S_OPTIONS; break;
             case 2: l.screen = Launcher.S_EXTRAS; break;
-            case 3: openKeys(Launcher.S_HOME); break;
+            case 3: openTab(pc.padInUse() ? TAB_CONTROLLER : TAB_KEYBOARD); break;
             case 4: l.screen = Launcher.S_CREDITS; break;
             case 5: l.updates.open(); break;
             case 6: l.bugReport.enter(Launcher.S_HOME); break;
@@ -216,37 +222,62 @@ final class PcScreens implements Screens {
 
     // ---------------- settings ----------------
 
+    /** Opens SETTINGS on tab {@code t}, the selection on it. */
+    void openTab(int t) {
+        l.binds.cancel();
+        tab = t;
+        l.screen = Launcher.S_OPTIONS;
+        ui.focus = t;
+    }
+
     private void settings() {
+        l.binds.beginScreen();
         l.background();
         l.header("SETTINGS");
         float tx = 24, tw = 220, y = 80;
+        int was = tab;
         // LB / RB, Page Up / Page Down: the previous / next tab, the selection on it (the tabs are the first widgets)
         if (ui.prevTab || ui.nextTab) {
             tab = (tab + (ui.nextTab ? 1 : TABS.length - 1)) % TABS.length;
             ui.prevTab = ui.nextTab = false;
             ui.focus = tab;
         }
+        // the tabs down the side, 48 apart while they fit (eight do); more (a MENUS tab) come closer
+        float pitch = tabPitch(TABS.length);
         for (int i = 0; i < TABS.length; i++) {
             boolean on = tab == i;
-            if (tabButton(tx, y, tw, 40, TABS[i], on, tx + tw + 28)) tab = i;
-            y += 48;
+            if (tabButton(tx, y, tw, pitch - 8, TABS[i], on, tx + tw + 28)) tab = i;
+            y += pitch;
         }
-        float px = tx + tw + 28, pw = Math.min(700, ui.vw - px - 24);
+        boolean binds = tab == TAB_KEYBOARD || tab == TAB_CONTROLLER;
+        float px = tx + tw + 28, pw = binds ? ui.vw - px - 24 : Math.min(700, ui.vw - px - 24);
         l.panel(px, 80, pw, 408);
         float rx = px + 30, rw = pw - 60, ry = 80 + 36;
         l.heading(rx, ry, TABS[tab]);
         ry += 30;
+        if (tab != was) l.binds.cancel();
         switch (tab) {
             case TAB_DISPLAY: display(rx, ry, rw); break;
             case TAB_SOUND: sound(rx, ry, rw); break;
             case TAB_CONTROLS: controls(rx, ry, rw); break;
+            case TAB_KEYBOARD: l.binds.keyboardPage(px + 20, ry - 2, pw - 40, 488 - 12 - (ry - 2), keyBinds); break;
+            case TAB_CONTROLLER: l.binds.controllerPage(px + 20, ry - 2, pw - 40, 488 - 12 - (ry - 2), padBinds); break;
             case TAB_GAME: game(rx, ry, rw); break;
             case TAB_VERSION: version(rx, ry, rw); break;
             default: files(rx, ry, rw); break;
         }
-        int sk = l.hints("NEXT TAB", "BACK");
-        if (sk == 1) tab = (tab + 1) % TABS.length;
-        if (sk == 2) l.screen = Launcher.S_HOME;
+        boolean waiting = l.binds.capturing();
+        int sk = l.hints(waiting ? null : "NEXT TAB", waiting ? "CANCEL" : "BACK");
+        if (sk == 1) {
+            tab = (tab + 1) % TABS.length;
+            l.binds.cancel();
+        }
+        if (sk == 2) back(Launcher.S_OPTIONS);
+    }
+
+    /** The tab column's pitch for {@code n} tabs: 48, or less so they end above the panel's foot (488). */
+    static float tabPitch(int n) {
+        return Math.min(48, (float) Math.floor((488 - 80 + 8) / (float) n));
     }
 
     /**
@@ -334,7 +365,9 @@ final class PcScreens implements Screens {
         boolean pad = prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true);
         if (l.choice(x, y, w, "CONTROLLER", pad ? "ON" : "OFF")) prefs.putBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, !pad);
         y += ROW;
-        if (l.choice(x, y, w, "KEYS & BUTTONS", "CHANGE")) openKeys(Launcher.S_OPTIONS);
+        if (l.choice(x, y, w, "KEYBOARD KEYS", "CHANGE")) openTab(TAB_KEYBOARD);
+        y += ROW;
+        if (l.choice(x, y, w, "CONTROLLER BUTTONS", "CHANGE")) openTab(TAB_CONTROLLER);
         y += ROW + 10;
         l.body(x, y, w, "The keyboard and controller work in the menus and in the game. In the game: Esc pauses, "
                 + "F11 or Alt+Enter switches fullscreen, F12 saves a screenshot.");
@@ -412,193 +445,38 @@ final class PcScreens implements Screens {
         if (l.choice(x, y, w, "SCREENSHOTS FOLDER", "OPEN")) pc.openScreenshots();
     }
 
-    // ---------------- KEYS & BUTTONS ----------------
-
-    private void openKeys(int from) {
-        keysFrom = from;
-        note = null;
-        reloadBindings();
-        captureKey = captureButton = -1;
-        l.screen = Launcher.S_CONTROLS;
-        ui.focus = 0;
-    }
-
-    private static final float CAPTURE_W = 560, CAPTURE_H = 150, CAPTURE_Y = 190;
-    private String note;
-    private long noteUntil;
+    // ---------------- KEYBOARD and CONTROLLER ----------------
 
     boolean capturing() {
-        return captureKey >= 0 || captureButton >= 0;
-    }
-
-    private void keys() {
-        l.background();
-        l.header("KEYS & BUTTONS");
-        float w = Math.min(980, ui.vw - 48), x = (ui.vw - w) / 2, y = 76;
-        l.panel(x, y, w, 416);
-        float ax = x + 24, kx = x + w * 0.34f, cx = x + w * 0.72f, kw = cx - kx - 12, cw = x + w - 24 - cx;
-        float ry = y + 30;
-        l.heading(ax, ry, "ACTION");
-        l.heading(kx, ry, "KEYBOARD");
-        l.heading(cx, ry, "CONTROLLER");
-        ry += 26;
-        int focused = -1;
-        boolean inert = capturing();
-        for (int i = 0; i < Bindings.ACTIONS.length; i++) {
-            float rowY = ry + i * 28;
-            ui.rect(ax - 6, rowY - 3, w - 36, 27, rgb(i % 2 == 0 ? 0xC8F4FF : K_PALE));
-            pc.fine().text(F_BOLD, ax, rowY - 3, 27, Bindings.NAMES[i], K_INK, -1, null);
-            int midp = Bindings.ACTIONS[i];
-            int k = cell(kx, rowY - 2, kw, 24, Bindings.keysText(keyMap, midp), captureKey == i);
-            int c = cell(cx, rowY - 2, cw, 24, Bindings.buttonsText(padMap, midp), captureButton == i);
-            if (inert) continue; // waiting for a key: the cells don't react
-            if ((k & 1) != 0) focused = i * 2;
-            if ((c & 1) != 0) focused = i * 2 + 1;
-            if ((k & 2) != 0) startCapture(i, false);
-            if ((c & 2) != 0) startCapture(i, true);
-        }
-        focusedCell = focused;
-        String alt = capturing() ? null : "RESTORE DEFAULTS";
-        int sk = l.hints(alt, capturing() ? "CANCEL" : "BACK");
-        if (sk == 1) {
-            l.confirm("RESTORE THE DEFAULTS?", "Every key and controller button goes back to how it was at first.",
-                    "RESTORE", "NO", this::restoreDefaults);
-        }
-        if (sk == 2) back(Launcher.S_CONTROLS);
-        float helpY = ry + Bindings.ACTIONS.length * 28 + 6;
-        // the small list lettering is drawn over the picture: a dialog on top hides and dims it
-        if (capturing()) pc.fine().cover((ui.vw - CAPTURE_W) / 2, CAPTURE_Y, CAPTURE_W, CAPTURE_H, 140);
-        else if (l.modal != Launcher.M_NONE) pc.fine().cover((ui.vw - 620) / 2, (540 - 300) / 2, 620, 300, 170);
-        String n = note();
-        if (capturing()) captureOverlay();
-        else if (n != null) ui.outlined(F_BOLD, 16, x + 24, helpY - 1, rgb(K_TEXT_Y), n, 0.5f, 2, K_NAVY);
-        else ui.text(F_REG, 16, x + 24, helpY, rgb(K_INK), "CLICK OR ENTER: ADD A KEY OR BUTTON. BACKSPACE: CLEAR.", 0);
+        return l.binds.capturing();
     }
 
     /**
-     * A short notice on the keys screen ("Z MOVED FROM UP / JUMP"). It takes the place of the help
-     * line for a few seconds, so it never covers a row.
-     */
-    private void note(String text) {
-        note = text;
-        noteUntil = System.currentTimeMillis() + 3000;
-    }
-
-    private String note() {
-        return note != null && System.currentTimeMillis() < noteUntil ? note : null;
-    }
-
-    /** One binding cell; returns the widget state (bit 1 selected, bit 2 chosen). */
-    private int cell(float x, float y, float w, float h, String text, boolean waiting) {
-        int s = ui.widget(x, y, w, h);
-        boolean sel = (s & 1) != 0 || waiting;
-        ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(sel ? K_YELLOW : K_NAVY));
-        ui.rect(x, y, w, h, rgb(K_AZURE));
-        ui.rect(x, y + h - 6, w, 6, rgb(K_AZURE_DK));
-        String shown = waiting ? "..." : fit(text, w - 16);
-        pc.fine().text(F_BOLD, x + 8, y, h - 6, shown, waiting ? K_TEXT_Y : 0xFFFFFF, K_NAVY,
-                new java.awt.geom.Rectangle2D.Float(x + 4, y, w - 8, h));
-        return s;
-    }
-
-    /** A list "A, B, C" that fits in width w: whole names only, then "+N" for the rest. */
-    private String fit(String list, float w) {
-        FineText fine = pc.fine();
-        if (fine.width(F_BOLD, list) <= w) return list;
-        String[] parts = list.split(", ");
-        for (int keep = parts.length - 1; keep > 0; keep--) {
-            String t = String.join(", ", java.util.Arrays.copyOf(parts, keep)) + " +" + (parts.length - keep);
-            if (fine.width(F_BOLD, t) <= w) return t;
-        }
-        String count = parts.length + (parts.length == 1 ? " KEY" : " KEYS");
-        return fine.width(F_BOLD, parts[0]) <= w ? parts[0] : count;
-    }
-
-    private void startCapture(int action, boolean button) {
-        captureKey = button ? -1 : action;
-        captureButton = button ? action : -1;
-    }
-
-    private void captureOverlay() {
-        ui.rect(0, -ui.top, ui.vw, 500 + 2 * ui.top, rgba(K_NIGHT, 140)); // all but the bottom bar
-        float w = CAPTURE_W, h = CAPTURE_H, x = (ui.vw - w) / 2, y = CAPTURE_Y;
-        l.panel(x, y, w, h);
-        int a = captureKey >= 0 ? captureKey : captureButton;
-        l.headingC(ui.vw / 2, y + 40, (captureKey >= 0 ? "PRESS A KEY FOR " : "PRESS A CONTROLLER BUTTON FOR ") + Bindings.NAMES[a]);
-        String t = "ESC: CANCEL   BACKSPACE: CLEAR THIS ACTION";
-        ui.text(F_REG, 16, (ui.vw - ui.textW(F_REG, 16, t, 0)) / 2, y + 80, rgb(K_INK), t, 0);
-        String n = note();
-        if (n != null) ui.outlined(F_BOLD, 16, (ui.vw - ui.textW(F_BOLD, 16, n, 0.5f)) / 2, y + 106, rgb(K_TEXT_Y), n, 0.5f, 2, K_NAVY);
-    }
-
-    /**
-     * A key from the keyboard, before the launcher's own keys. True if it was used here: while waiting
-     * for a key (or button) it binds, clears or cancels; on this screen Backspace / Delete clears the
-     * selected cell.
+     * A key from the keyboard, before the launcher's own keys. True if it was used here: while KEYBOARD
+     * waits for a key it binds it (Esc cancels, Backspace / Delete clears the action); on KEYBOARD and
+     * CONTROLLER Backspace / Delete clears the selected row (or the selected button on the picture).
      */
     boolean rawKey(int vk) {
-        if (l.screen != Launcher.S_CONTROLS || l.modal != Launcher.M_NONE) return false;
+        if (l.screen != Launcher.S_OPTIONS || l.modal != Launcher.M_NONE) return false;
         boolean clear = vk == KeyEvent.VK_BACK_SPACE || vk == KeyEvent.VK_DELETE;
-        if (captureKey >= 0) {
-            int midp = Bindings.ACTIONS[captureKey];
-            if (vk == KeyEvent.VK_ESCAPE) {
-                captureKey = -1;
-            } else if (clear) {
-                Bindings.clearKeys(keyMap, midp);
-                saveBindings();
-                captureKey = -1;
-            } else {
-                String from = Bindings.bindKey(keyMap, vk, midp);
-                if (from == null) {
-                    note(Bindings.keyName(vk) + " IS KEPT FOR THE PROGRAM");
-                    return true;
-                }
-                saveBindings();
-                if (!from.isEmpty()) note(Bindings.keyName(vk) + " MOVED FROM " + from);
-                captureKey = -1;
-            }
-            return true;
+        if (l.binds.capturingKey()) return l.binds.keyPressed(keyBinds, vk, vk == KeyEvent.VK_ESCAPE, clear);
+        if (l.binds.capturingButton()) {
+            if (vk == KeyEvent.VK_ESCAPE) l.binds.cancel();
+            return true; // waiting for a controller button: the keyboard only cancels
         }
-        if (captureButton >= 0) {
-            if (vk == KeyEvent.VK_ESCAPE) captureButton = -1;
-            else if (clear) {
-                Bindings.clearButtons(padMap, Bindings.ACTIONS[captureButton]);
-                saveBindings();
-                captureButton = -1;
-            }
-            return true;
-        }
-        if (clear && focusedCell >= 0) {
-            int midp = Bindings.ACTIONS[focusedCell / 2];
-            if (focusedCell % 2 == 0) Bindings.clearKeys(keyMap, midp);
-            else Bindings.clearButtons(padMap, midp);
-            saveBindings();
-            note("CLEARED");
-            return true;
-        }
+        if (clear && tab == TAB_KEYBOARD) return l.binds.clearSelected(keyBinds, null);
+        if (clear && tab == TAB_CONTROLLER) return l.binds.clearSelected(null, padBinds);
         return false;
     }
 
     /** A controller button went down (Swing thread). True if it was used (binding). */
     boolean rawButton(String name) {
-        if (captureButton < 0 || l.screen != Launcher.S_CONTROLS) return false;
-        String from = Bindings.bindButton(padMap, name, Bindings.ACTIONS[captureButton]);
-        saveBindings();
-        if (!from.isEmpty()) note(name + " MOVED FROM " + from);
-        captureButton = -1;
-        return true;
+        if (l.screen != Launcher.S_OPTIONS || tab != TAB_CONTROLLER || l.modal != Launcher.M_NONE) return false;
+        return l.binds.buttonPressed(padBinds, name);
     }
 
     private void saveBindings() {
         prefs.putString(PrefKeys.INPUT, PrefKeys.KEYMAP, keyMap.serialize());
         prefs.putString(PrefKeys.INPUT, PadMap.PREF_KEY, padMap.serialize());
     }
-
-    private void restoreDefaults() {
-        prefs.remove(PrefKeys.INPUT, PrefKeys.KEYMAP);
-        prefs.remove(PrefKeys.INPUT, PadMap.PREF_KEY);
-        reloadBindings();
-        note("DEFAULT KEYS AND BUTTONS");
-    }
-
 }

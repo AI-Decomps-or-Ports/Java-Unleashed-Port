@@ -7,7 +7,7 @@ import java.util.Map;
  * Controller buttons to the game's MIDP key codes. Buttons by name: A B X Y LB RB LT RT START BACK and
  * the D-pad UP DOWN LEFT RIGHT (the left stick follows the D-pad's bindings). The defaults are the
  * Android app's controller defaults. Saved in the "input" settings, key "padmap", as "NAME:code,...";
- * changed on the KEYS & BUTTONS screen.
+ * changed on SETTINGS > CONTROLLER.
  */
 public final class PadMap {
     public static final String[] BUTTONS = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK",
