@@ -2,8 +2,9 @@
 
 An editor for the Java port's own stages: open a day stage of the game, change it, save it as your own
 stage file and play it in the Java port. It is optional and hidden: nothing of it shows until it is
-turned on (EXTRAS > STAGES > EDITOR: ON, then STAGE EDITOR in the bottom bar; on a phone it is the soft
-key in the middle of the bottom bar, shown on the STAGES tab while EDITOR is on).
+turned on (EXTRAS > STAGES > EDITOR: ON, then STAGE EDITOR on that tab's bottom bar: PC, a button by
+FULLSCREEN (EDITOR where the bar is short; in a window too narrow for it, OPEN THE STAGE EDITOR on the page);
+phone, the soft key in the middle of the bottom bar).
 
 Nothing of the game is in the editor or in this repository: tiles, sprites and stages are read at run
 time from your own game file (and your 240x320 jar for its stages). The editor never writes into a jar.

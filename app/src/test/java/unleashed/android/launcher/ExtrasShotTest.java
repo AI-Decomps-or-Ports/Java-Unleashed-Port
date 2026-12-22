@@ -70,6 +70,21 @@ public class ExtrasShotTest {
         shot(v, "extras-5-sound-test", w, h);
         shot(v, "extras-6-sound-test-16x9", 1920, 1080);
         shot(v, "extras-6-sound-test-800x480", 800, 480);
+        // EXTRAS > STAGES with the stage editor (docs/EDITOR.md): it shows once a game file is installed
+        // (stand-in empty files here); EDITOR off, then on with STAGE EDITOR in the middle of the bottom bar
+        File game = new File(ctx.getFilesDir(), "game");
+        for (String r : unleashed.launcher.GameFile.REQUIRED) {
+            File f = new File(game, r);
+            f.getParentFile().mkdirs();
+            f.createNewFile();
+        }
+        v.launcher.screen = Launcher.S_EXTRAS;
+        v.launcher.extrasTab = Launcher.ET_STAGES;
+        shot(v, "extras-8-stages-editor-off", w, h);
+        shot(v, "extras-8-stages-editor-off-800x480", 800, 480);
+        ctx.getSharedPreferences("extras", Context.MODE_PRIVATE).edit().putBoolean("stageEditor", true).commit();
+        shot(v, "extras-9-stages-editor-on", w, h);
+        shot(v, "extras-9-stages-editor-on-800x480", 800, 480);
         // OPTIONS > SOUND with the extras' sound settings on (sound effects, 50%, MENU MUSIC: CHUN-NAN)
         v.launcher.screen = Launcher.S_OPTIONS;
         v.launcher.optionsTab = Launcher.OT_SOUND;

@@ -2,7 +2,7 @@
 
 Optional additions to the game, chosen from what players say they want from Sonic Unleashed and from
 fan ports of other Java/mobile Sonic games. They live on the launcher's **EXTRAS** screen (main menu:
-PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS), in the tabs STAGES (NIGHT STAGES, ALL STAGES), PLAY (BOOST
+PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS), in the tabs STAGES (NIGHT STAGES, ALL STAGES, EDITOR), PLAY (BOOST
 AURA, QUICK RESTART, BEST TIME, GHOST RUN) and SOUND TEST; the extras' sound settings are with the
 other sound settings, on OPTIONS > SOUND (PC: SETTINGS > SOUND). **Every extra is off by default**, and with all of them off
 the game plays exactly as without them. The game's hooks are listed in `docs/GAME-CHANGES.md` ("Extras").
@@ -40,6 +40,7 @@ command `<t> extras <names>`.
 | --- | --- | --- |
 | STAGES: NIGHT STAGES: PLAY / SKIP | `skip_night` false | `skipNightStages` |
 | STAGES: ALL STAGES: OFF / OPEN | `unlock_all` false | `unlockAllStages` |
+| STAGES: EDITOR: OFF / ON (then STAGE EDITOR in the bottom bar; docs/EDITOR.md) | `stageEditor` false | (launcher) |
 | SOUND EFFECTS (EXTRA): OFF / ON (on OPTIONS > SOUND) | `sfx` false | `soundEffects` |
 | EFFECTS VOLUME (on OPTIONS > SOUND) | `sfx_volume` 70 (0-100, steps of 10) | (SfxPlayer) |
 | MUSIC VOLUME (on OPTIONS > SOUND) | `music_volume` 100 | `musicVolume` |

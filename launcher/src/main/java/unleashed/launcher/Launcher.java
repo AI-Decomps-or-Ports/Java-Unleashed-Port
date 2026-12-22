@@ -156,6 +156,7 @@ public final class Launcher {
         }
         boolean back = ui.back;
         footerRight = ui.vw - 24;
+        hintsRight = 0;
         if (modal != M_NONE) {
             ui.inert = true; // the screen behind a dialog doesn't take input
             drawAny();
@@ -343,6 +344,8 @@ public final class Launcher {
 
     /** Where the next {@link #footerButton} ends (from the right of the hint bar). */
     private float footerRight;
+    /** Where the hint bar's key hints end (from the left), this frame; 0 before {@link #hints}. */
+    private float hintsRight;
 
     /**
      * The desktop's bottom bar instead of the soft keys: key hints on the left ([Enter] SELECT,
@@ -377,7 +380,9 @@ public final class Launcher {
                 ui.alt = false;
                 r = 1;
             }
+            x += hintWidth(pad ? "Y" : "TAB", left) + 26;
         }
+        hintsRight = x - 26;
         if (!pad) {
             float w = hintWidth("F11", "FULLSCREEN");
             if (keyHint(footerRight - w, "F11", "FULLSCREEN", true)) platform.toggleFullscreen();
@@ -400,6 +405,11 @@ public final class Launcher {
         ui.text(F_BOLD, 16, x + 8, 509, rgb(K_INK), key, 1);
         ui.outlined(F_BOLD, 16, x + kw + 10, 509, rgb((s & 1) != 0 ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
         return (s & 2) != 0;
+    }
+
+    /** True if a {@link #footerButton} with this label, drawn next, leaves the hint bar's key hints clear. */
+    public boolean footerFits(String label) {
+        return footerRight - (ui.textW(F_BOLD, 16, label, 1) + 32) >= hintsRight + 16;
     }
 
     /** A small button at the right end of the desktop's hint bar (right to left). */
@@ -1140,18 +1150,18 @@ public final class Launcher {
         int t = tabs(x, w, EXTRAS_TABS, test ? ET_SOUND_TEST : extrasTab);
         openExtrasTab(t);
         panel(x, TAB_PANEL_Y, w, TAB_PANEL_H);
-        float rx = x + 30, rw = w - 60, y = PAGE_TOP;
+        float rx = x + 30, rw = w - 60, y = PAGE_TOP, noteEnd = y;
         if (t == ET_STAGES) {
             toggle(rx, y, rw, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
             toggle(rx, y + PAGE_ROW, rw, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
             // STAGE EDITOR (docs/EDITOR.md): where the platform has it; off by default, opened from the bottom bar
             float ny = y + 2 * PAGE_ROW;
             if (platform.hasEditor()) {
-                toggle(rx, ny, rw, "EDITOR", PrefKeys.STAGE_EDITOR, "ON", "OFF", "STAGE EDITOR: OPEN IT FROM THE BAR BELOW");
+                toggle(rx, ny, rw, "EDITOR", PrefKeys.STAGE_EDITOR, "ON", "OFF", "MAKE AND PLAY YOUR OWN STAGES: ON SHOWS ITS OPEN BUTTON");
                 ny += PAGE_ROW;
             }
             // (MAZURI and CHUN-NAN 3, the 240x320 build's stages, are under OPTIONS / SETTINGS, VERSION)
-            ui.textWrap(F_REG, 16, rx, ny + 4, rw, 20, rgb(K_INK),
+            noteEnd = ny + 4 + ui.textWrap(F_REG, 16, rx, ny + 4, rw, 20, rgb(K_INK),
                     "The 240x320 build's stages (Mazuri, Chun-Nan 3) are in " + (platform.desktop() ? "SETTINGS" : "OPTIONS") + " > VERSION.", 0);
         } else if (t == ET_PLAY) {
             toggle(rx, y, rw, "BOOST AURA", PrefKeys.AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
@@ -1164,10 +1174,19 @@ public final class Launcher {
         // the phone's left soft key stops the sound test; on a desktop [Tab] goes to the next tab
         boolean desk = platform.desktop();
         boolean editorOn = t == ET_STAGES && platform.hasEditor() && prefs.getBoolean(PrefKeys.EXTRAS, PrefKeys.STAGE_EDITOR, false);
-        if (editorOn && desk && footerButton("STAGE EDITOR")) platform.openEditor();
         int sk = softKeys(desk ? "NEXT TAB" : t == ET_SOUND_TEST ? "STOP" : null, "BACK");
-        // a touch screen has no hint bar: STAGE EDITOR is a soft key in the middle of the bottom bar
-        if (editorOn && !desk && softKeyMiddle("STAGE EDITOR")) platform.openEditor();
+        // STAGE EDITOR: a button on the desktop's hint bar (after it, or the bar covers it); a touch screen
+        // has no hint bar: a soft key in the middle of the bottom bar
+        // (EDITOR alone where STAGE EDITOR would cover the key hints, [Tab] NEXT TAB and F11 on a 960 px bar;
+        // a window narrower than that has no room on the bar: the button is on the page, under the note)
+        if (editorOn) {
+            boolean open;
+            if (!desk) open = softKeyMiddle("STAGE EDITOR");
+            else if (footerFits("STAGE EDITOR")) open = footerButton("STAGE EDITOR");
+            else if (footerFits("EDITOR")) open = footerButton("EDITOR");
+            else open = button(rx, noteEnd + 16, Math.min(rw, ui.textW(F_BOLD, 16, "OPEN THE STAGE EDITOR", 1) + 48), 40, "OPEN THE STAGE EDITOR");
+            if (open) platform.openEditor();
+        }
         if (sk == 1) {
             if (desk) openExtrasTab((t + 1) % EXTRAS_TABS.length);
             else platform.playTrack(TRACK_SILENCE);
