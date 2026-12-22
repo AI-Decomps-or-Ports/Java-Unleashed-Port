@@ -2030,6 +2030,10 @@ public final class Game extends GameLib implements Constants {
             if (!AdvanceHooks.levelUpdate()) { // PORT (advance): the Advance stage replaces the level update
                this.updateLevelFrame();
                ExtrasHooks.afterLevelUpdate(); // PORT (extras): sound effect events, ghost recording
+               if (unleashed.stages.pack.StageOverride.testing() && Actor.player != null) { // PORT (stage editor): the test-play trail (state 20: dead)
+                  unleashed.stages.pack.TestPlayTrail.frame(levelIndex, Actor.player.xFixed, Actor.player.yFixed, Actor.player.state == 20,
+                     stateChangePending && pendingGameState == STATE_LEVEL_RESULTS);
+               }
             }
          }
 
