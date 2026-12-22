@@ -480,7 +480,7 @@ Platforms: Android (`InGameSettingsStore`: SharedPreferences with commit(), live
 `AudioEngine.volumeChanged`, effects through `SfxPlayer.setVolume`, TOUCH through `TouchControls.openEditor`;
 the launcher reads the files again when it comes back, `SharedPrefs.reload`), PC (`PcInGameSettings`: the
 settings files, `MidiPlayer.volumeChanged`, `PcSfx.setVolume`; the launcher already reads the files again
-after a game). The PC has no TOUCH row and no KEYS row: the launcher's KEYS & BUTTONS screen is in the
+after a game). The PC has no TOUCH row and no KEYS row: the launcher's KEYBOARD and CONTROLLER tabs are in the
 launcher's process and can't be opened from the game. Advance day stages use this pause menu too (they
 freeze and hand over to it, docs/ADVANCE.md "Pause with MENUS: NEW"); with ORIGINAL they keep their own
 overlay.

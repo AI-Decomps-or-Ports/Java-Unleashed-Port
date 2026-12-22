@@ -292,7 +292,34 @@ final class PcLauncher extends JPanel implements Platform {
 
     @Override
     protected void paintComponent(Graphics g) {
-        int w = getWidth(), h = getHeight();
+        paintFrame((Graphics2D) g, getWidth(), getHeight());
+        Toolkit.getDefaultToolkit().sync();
+    }
+
+    /** For tests and stills: a launcher with no window, its settings in {@code paths}. */
+    static PcLauncher offscreen(PcPaths paths) {
+        return new PcLauncher(paths);
+    }
+
+    /** For tests and stills: one frame as a {@code w} x {@code h} window shows it. */
+    BufferedImage render(int w, int h) {
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        paintFrame(g, w, h);
+        g.dispose();
+        return out;
+    }
+
+    Launcher launcher() {
+        return launcher;
+    }
+
+    PcScreens pcScreens() {
+        return screens;
+    }
+
+    /** Draws a frame of the launcher on {@code g}, a window {@code w} x {@code h} pixels. */
+    private void paintFrame(Graphics2D g2, int w, int h) {
         if (w <= 0 || h <= 0) return;
         int[] lay = layout(w, h);
         int k = lay[0], fw = lay[1], fh = lay[2], extra = lay[3], y = lay[4];
@@ -308,16 +335,14 @@ final class PcLauncher extends JPanel implements Platform {
         fine.begin(unit * k);
         launcher.frame(gfx, fw / unit, fh / unit, unit * k);
         pg.dispose();
-        Graphics2D g2 = (Graphics2D) g;
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g2.drawImage(picture, 0, y, fw * k, fh * k, null);
         g2.translate(0, top);
         fine.draw(g2, unleashed.launcher.Ui.K_NIGHT);
         g2.translate(0, -top);
-        Toolkit.getDefaultToolkit().sync();
     }
 
-    /** Smaller lettering drawn on the window after the scale-up (KEYS & BUTTONS lists). */
+    /** Smaller lettering drawn on the window after the scale-up (unused since KEYS & BUTTONS became the KEYBOARD and CONTROLLER tabs). */
     FineText fine() {
         return fine;
     }

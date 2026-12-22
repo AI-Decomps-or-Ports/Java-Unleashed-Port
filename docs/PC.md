@@ -22,10 +22,9 @@ by hand on GitHub Actions. macOS and Linux are still to come.
   (a maximized window 1009 high: 3x is 810) gets more launcher rows instead of bars: the sky fills
   the whole window, the header sits at its top edge and the bottom bar at its bottom edge, and the
   screens stay in the middle (`PcLauncher.layout`, `Ui.top`). It is as wide as the window too, so
-  the whole launcher is always inside the window, with no bars. KEYS & BUTTONS draws its lists after the scale-up, in the same
-  font at a whole multiple of its 8-pixel size: half the launcher's lettering at 1080p, about 60% at
-  1440p, and the launcher's own size at 720p (the next size down, 8 pixels, is too small to read).
-  Every letter pixel stays a square of whole screen pixels; a list that doesn't fit ends in "+N".
+  the whole launcher is always inside the window, with no bars. SETTINGS' KEYBOARD and CONTROLLER
+  tabs draw the port's own button art in the launcher picture, one art pixel to one launcher pixel
+  (whole screen pixels at every size); a row that doesn't fit ends in "+N".
 - The game stays the vanilla game, with the same options as Android (all off by default, Classic
   gameplay by default). The Classic regression test (`gradle :desktop:test`) is unchanged.
 - Icons are original pixel art (the window icon is the launcher's night sky and light, drawn in
@@ -62,8 +61,9 @@ The PC launcher looks and works like the Android launcher: the same night sky wi
 light, azure bars, pale panels, yellow selection frame, Silkscreen lettering, and the same screens:
 first-run AI notice, SET UP (CHOOSE FILE and the game-file check, INSTALL, unpacking progress), MAIN
 MENU (PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS, REPORT BUG; ADD / FORGET MY 240x320 JAR, FORGET MY
-GAME DATA), OPTIONS (Android: the tabs DISPLAY, SOUND, CONTROLS, GAME, MENUS, VERSION; the PC: SETTINGS, the same
-tabs with FILES), EXTRAS (the tabs STAGES, PLAY, SOUND TEST), CONTROLS, CREDITS (with the AI note and AI INFO),
+GAME DATA), OPTIONS (Android: the tabs DISPLAY, SOUND, CONTROLS, CONTROLLER, TOUCH, GAME, MENUS, VERSION; the
+PC: SETTINGS, the same tabs with KEYBOARD instead of TOUCH, and FILES), EXTRAS (the tabs STAGES, PLAY, SOUND TEST),
+CONTROLS, CREDITS (with the AI note and AI INFO),
 and UPDATES.
 
 **How the code is shared.** The Android launcher used to draw straight onto an Android `Canvas`. The
@@ -120,14 +120,19 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
   - **Settings** in tabs: DISPLAY (screen: window / borderless / fullscreen, window size presets
     1280x720 to 2560x1440 or auto, V-Sync, pixels whole / fill, widescreen, frame rate), SOUND (music
     and effects volume, launcher music, what happens when the window isn't active: pause the game,
-    mute, or keep playing; the sound output), CONTROLS (controller on / off, KEYS & BUTTONS), GAME
+    mute, or keep playing; the sound output), CONTROLS (controller on / off, rows that open KEYBOARD
+    and CONTROLLER), KEYBOARD (the keys as key caps), CONTROLLER (a controller picture with each
+    button's action, and the actions with their buttons), GAME
     (gameplay, fast spin dash, extras, menus), VERSION (VERSION: CLASSIC / MOBILE, HUD, and the 240x320
     STAGES MAZURI and CHUN-NAN 3, with room below for a 240x320 BOSS switch), FILES (the 240x320 jar, forget game data, back up and
     restore saves and settings, F12 screenshot size, the screenshots folder).
-  - **Keys & buttons**: every game action with its keys and controller buttons; click (or Enter) a
-    cell and press a key or button to add it, Backspace clears; a key or button already used elsewhere
-    is moved, and the screen says from where; F11 and F12 stay the program's; RESTORE DEFAULTS (Tab)
-    asks first. Saved per user (`input.properties`: `keymap`, `padmap`), used by the game.
+  - **KEYBOARD and CONTROLLER** (SETTINGS tabs; the main menu's CONTROLS opens one of them, CONTROLLER
+    when a controller was used last): every game action with its keys as key caps, or the controller
+    with its buttons' actions; choose an action (click, Enter, A) and press a key or button to add it
+    (PRESS A KEY... / PRESS A BUTTON..., Esc cancels), Backspace clears; a key or button already used
+    elsewhere is moved, and the page says from where; F11 and F12 stay the program's; RESET TO DEFAULTS
+    asks first. LB / RB (Page Up / Page Down) switch tabs as on the others. Saved per user
+    (`input.properties`: `keymap`, `padmap`), used by the game. See [KEYS.md](KEYS.md).
 
 ## (b) The game window
 
@@ -200,7 +205,7 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
 Z / Space / J / Up jump (2), X / Enter / K / Shift boost and confirm (5), the digit row and numpad
 are the phone's keypad (1 and 3 diagonal jumps), Q / F1 the left soft key (select), Esc / E / F2 the
 right soft key (pause, back). The table is saved in `input.properties` (`keymap`), so it can be
-changed on KEYS & BUTTONS (see the desktop style above). In the launcher: arrows / WASD move, Enter /
+changed on SETTINGS > KEYBOARD (see the desktop style above). In the launcher: arrows / WASD move, Enter /
 Space / X / K choose, Esc / Backspace go back, Tab is the screen's second action. Linux X11 key repeat
 (which sends release + press pairs) is filtered so held keys stay held.
 
@@ -210,7 +215,7 @@ jar carries the native library for Windows (x86, x64), macOS (x64, arm64) and Li
 and SDL's controller database (Xbox, PlayStation, Switch Pro, 8BitDo and many more, with hot-plugging).
 Gradle fetched it from Maven Central here without trouble (it is in the local cache, so offline builds
 work). Buttons follow the Android defaults: D-pad / left stick 2 8 4 6, A 5, B 2, X / Y 1 / 3,
-LB / RB 7 / 9, LT 8, RT 5, Start left soft key, Back right soft key (changeable on KEYS & BUTTONS;
+LB / RB 7 / 9, LT 8, RT 5, Start left soft key, Back right soft key (changeable on SETTINGS > CONTROLLER;
 the left stick follows the D-pad's bindings); in the launcher A / Start choose, B / Back go back and Y
 is the second action. SETTINGS > CONTROLS > CONTROLLER turns it off. Still to check on real hardware: the sign of
 the stick's Y axis, Windows on ARM (no native library in this version), and on macOS whether SDL's

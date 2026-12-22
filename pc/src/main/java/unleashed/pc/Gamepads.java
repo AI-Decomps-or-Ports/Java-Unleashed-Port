@@ -8,7 +8,7 @@ import unleashed.launcher.Ui;
  * Game controllers through Jamepad (SDL2's GameController database: Xbox, PlayStation, Switch Pro and
  * many others, on Windows, macOS and Linux; natives bundled in its jar). Polled 120 times a second on
  * its own thread. In the game the buttons become the game's keys through the player's {@link PadMap}
- * (the Android defaults unless changed on KEYS & BUTTONS); the left stick follows the D-pad's
+ * (the Android defaults unless changed on SETTINGS > CONTROLLER); the left stick follows the D-pad's
  * bindings. In the launcher they move the selection (A / Start choose, B / Back go back, Y is the
  * screen's second action, LB / RB the previous / next tab) and report raw presses (for binding a
  * button). If the library can't load on this computer, controllers are simply not read.
@@ -62,7 +62,7 @@ final class Gamepads implements Runnable {
         }
     }
 
-    /** The bindings changed (KEYS & BUTTONS). */
+    /** The bindings changed (SETTINGS > CONTROLLER). */
     void setMap(PadMap m) {
         map = m;
     }

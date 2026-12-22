@@ -89,6 +89,23 @@
 - **MENUS: ORIGINAL / NEW** moved from GAME to the new MENUS tab (GAME holds only what changes how the game
   plays). See [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md), "Menu backgrounds".
 
+### Launcher: KEYBOARD, CONTROLLER and TOUCH tabs
+
+- **KEYBOARD** (PC SETTINGS): every action with its keys drawn as key caps from the port's own button
+  art. Choose an action, press a key (PRESS A KEY... until you do; Esc cancels); a key used elsewhere
+  moves and you're told from where; RESET TO DEFAULTS. It replaces the KEYS & BUTTONS screen.
+- **CONTROLLER** (PC SETTINGS and Android OPTIONS): a pixel-art gamepad (grips, shoulders, D-pad, face
+  buttons, two sticks) with each button's action labelled beside it, and the actions with their buttons in the port's button art. Choose an action and
+  press a button, or choose a button on the picture and then its action; RESET TO DEFAULTS. On Android
+  this is new: the controller's buttons could not be changed before.
+- **TOUCH** (Android OPTIONS): the touch settings (Show, Style, Opacity, Vibrate) and two touch layouts,
+  **DAY** and **WEREHOG**, each with a live preview on a screen of your device's shape (your buttons at
+  their real places and sizes, over a still of Chun-Nan drawn from your own game file), EDIT LAYOUT and
+  RESET LAYOUT. The game uses the Werehog's layout while he is played and the day one otherwise. Your
+  layout so far becomes the DAY layout and the WEREHOG layout starts from it.
+- The tab rows still fit every screen (crowded rows use narrower lettering). See
+  [docs/KEYS.md](docs/KEYS.md).
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

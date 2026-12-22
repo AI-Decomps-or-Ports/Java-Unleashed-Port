@@ -10,7 +10,7 @@ import java.util.TreeMap;
  * (2), X / K / Enter / Shift boost and confirm (5), the digit row and numpad are the phone's keypad,
  * Q / F1 is the left soft key (select) and E / F2 / Esc the right soft key (pause, back).
  * The table can be changed and is saved in the "input" settings, key "keymap", as
- * "awtCode:midpCode,..." ({@link #serialize}); a CONTROLS screen to change it comes later (docs/PC.md).
+ * "awtCode:midpCode,..." ({@link #serialize}); SETTINGS > KEYBOARD changes it (docs/KEYS.md).
  */
 public final class PcKeyMap {
     public static final int KEY_NUM0 = 48, KEY_STAR = 42, KEY_POUND = 35, SOFT_LEFT = -6, SOFT_RIGHT = -7;

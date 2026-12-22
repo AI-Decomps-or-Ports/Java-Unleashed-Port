@@ -27,23 +27,36 @@ import unleashed.android.Viewport;
  * the defaults) for a game screen that is already running in its own process.
  */
 public final class TouchLayoutEditorActivity extends Activity implements TouchLayoutEditorView.Actions {
-    /** Result: the saved layout ({@link TouchLayout#serialize}); absent or null means the defaults. */
+    /**
+     * Result: the layout as stored ({@link TouchLayouts}: a {@link TouchLayout#serialize} form, null for
+     * the day layout's defaults, {@link TouchLayouts#DEFAULTS} for the Werehog's).
+     */
     public static final String EXTRA_LAYOUT = "unleashed.android.touch.LAYOUT";
+    /** Request and result: the layout edited is the Werehog stages' (true) or the day stages' (false). */
+    public static final String EXTRA_WEREHOG = "unleashed.android.touch.WEREHOG";
+    /** Result, on the day layout's first change: the Werehog layout as it was kept (stored value). */
+    public static final String EXTRA_WEREHOG_KEPT = "unleashed.android.touch.WEREHOG_KEPT";
     /** Optional: where the game picture is ({left, top, width, height}) on a screen of {@link #EXTRA_SCREEN}. */
     public static final String EXTRA_VIEWPORT = "unleashed.android.touch.VIEWPORT";
     /** Optional: the game screen's size ({width, height}) that {@link #EXTRA_VIEWPORT} is for. */
     public static final String EXTRA_SCREEN = "unleashed.android.touch.SCREEN";
 
     private TouchLayoutEditorView view;
+    private boolean werehog;
 
-    /** Opens the editor; the game picture's place comes from the display settings. */
+    /** Opens the editor for the day stages' layout; the game picture's place comes from the display settings. */
     public static Intent intent(Context c) {
-        return new Intent(c, TouchLayoutEditorActivity.class);
+        return intent(c, false);
     }
 
-    /** Opens the editor showing the game picture where it is on the game screen. */
-    public static Intent intent(Context c, Viewport vp, int screenW, int screenH) {
-        Intent i = intent(c);
+    /** Opens the editor for the Werehog stages' layout ({@code werehog}) or the day stages'. */
+    public static Intent intent(Context c, boolean werehog) {
+        return new Intent(c, TouchLayoutEditorActivity.class).putExtra(EXTRA_WEREHOG, werehog);
+    }
+
+    /** Opens the editor for a layout, showing the game picture where it is on the game screen. */
+    public static Intent intent(Context c, Viewport vp, int screenW, int screenH, boolean werehog) {
+        Intent i = intent(c, werehog);
         if (vp != null && vp.width > 0) {
             i.putExtra(EXTRA_VIEWPORT, new int[] {vp.left, vp.top, vp.width, vp.height});
             i.putExtra(EXTRA_SCREEN, new int[] {screenW, screenH});
@@ -59,10 +72,12 @@ public final class TouchLayoutEditorActivity extends Activity implements TouchLa
         Settings settings = Settings.load(this);
         final int[] vpExtra = getIntent().getIntArrayExtra(EXTRA_VIEWPORT);
         final int[] screenExtra = getIntent().getIntArrayExtra(EXTRA_SCREEN);
-        String saved = TouchControls.savedLayout(this);
+        werehog = getIntent().getBooleanExtra(EXTRA_WEREHOG, false);
+        String saved = TouchLayouts.saved(this, werehog);
         view = new TouchLayoutEditorView(this, saved, settings.touchOpacity,
                 (w, h) -> viewportFor(settings, vpExtra, screenExtra, w, h), this);
         view.setRoundStyle(settings.touchRound);
+        view.setWerehog(werehog);
         setContentView(view);
         view.requestFocus();
     }
@@ -80,18 +95,16 @@ public final class TouchLayoutEditorActivity extends Activity implements TouchLa
 
     @Override
     public void save(String layout) {
-        SharedPreferences.Editor e = getSharedPreferences(Settings.INPUT, Context.MODE_PRIVATE).edit();
-        if (layout == null) {
-            e.remove(TouchLayout.PREF_KEY);
-        } else {
-            e.putString(TouchLayout.PREF_KEY, layout);
-        }
-        if (!e.commit()) {
+        SharedPreferences p = getSharedPreferences(Settings.INPUT, Context.MODE_PRIVATE);
+        boolean keptBefore = p.contains(TouchLayouts.WEREHOG_KEY);
+        if (!TouchLayouts.store(p, werehog, layout)) {
             Toast.makeText(this, R.string.touch_layout_not_saved, Toast.LENGTH_LONG).show();
             return;
         }
         Intent result = new Intent();
-        result.putExtra(EXTRA_LAYOUT, layout);
+        result.putExtra(EXTRA_WEREHOG, werehog);
+        result.putExtra(EXTRA_LAYOUT, TouchLayouts.storedValue(p, werehog));
+        if (!werehog && !keptBefore) result.putExtra(EXTRA_WEREHOG_KEPT, TouchLayouts.storedValue(p, true));
         setResult(RESULT_OK, result);
         finish();
     }

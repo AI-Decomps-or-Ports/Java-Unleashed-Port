@@ -179,8 +179,9 @@ More in `README-PC.txt` inside the zip and in [docs/PC.md](docs/PC.md).
 
 ## Options
 
-On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, GAME, MENUS and VERSION (tap a
-tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
+On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, CONTROLLER, TOUCH, GAME, MENUS
+and VERSION (tap a tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs with KEYBOARD
+instead of TOUCH, and FILES):
 
 | Option | Choices |
 | --- | --- |
@@ -188,20 +189,23 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 | Pixels | Fill (default: fills the screen), Whole (sharpest: every pixel the same size, black borders; with sharp pixels) |
 | Widescreen | Off (default, the original 176 wide), On |
 | Frame rate | 60 fps (default), 120 fps, Original |
-| Version | CLASSIC (default, the 176x220 v1.2.9 look), MOBILE (the 240x320 v1.2.5 look; needs your 240x320 file) |
-| HUD | CLASSIC, MOBILE (needs your 240x320 file; follows Version until you choose) |
-| 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On. VERSION MOBILE only (and your 240x320 file): with CLASSIC they show NEEDS MOBILE, and pressing one offers to switch |
-| Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
+| Keyboard (PC: KEYBOARD) | What each key does, shown as key caps; choose an action and press a key |
+| Controller (CONTROLLER) | What each button does, on a picture of a controller; choose an action and press a button |
+| Touch controls (TOUCH) | Show (Auto, Always, Never), Style (Classic, Round), Opacity, Vibrate; a DAY and a WEREHOG layout, each with a preview, Edit and Reset |
+| Gameplay | Classic (default), Advance (experimental) |
 | Faster spin dash | Off (default), On |
 | Ring loss | One ring (default, as the 176x220 game), Scatter (every ring flies out, as the 240x320 game) |
 | Drown warning | Off (default), On (a 5..0 countdown above Sonic in the last seconds of air) |
-| Gameplay | Classic (default), Advance (experimental) |
 | Menus | ORIGINAL (default), NEW (the port's settings in the game's own menus) |
 | Menu background | ORIGINAL (default, the game's menu art), NIGHT CITY, DAY & NIGHT, STAGE (our own pixel art, or a stage's background from your game file) |
 | Menu stage | CYCLE (default: a new stage each time the game starts), CHUN-NAN, APOTOS, SPAGONIA, MAZURI (with Version MOBILE and your 240x320 file); STAGE only |
 | Style | DAY (default), NIGHT (recoloured), SPLIT (day on the left, night on the right); STAGE only |
 | Split line | DIAGONAL (default), STRAIGHT; DAY & NIGHT and a SPLIT stage |
 | Menu effects | OFF (default), DARKENED ART, PIXEL PATTERN, PIXEL MOSAIC, BLUE MOSAIC: the sides of the original menu art (widescreen, Menu background ORIGINAL) |
+| Version | CLASSIC (default, the 176x220 v1.2.9 look), MOBILE (the 240x320 v1.2.5 look; needs your 240x320 file) |
+| HUD | CLASSIC, MOBILE (needs your 240x320 file; follows Version until you choose) |
+| 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On. VERSION MOBILE only (and your 240x320 file): with CLASSIC they show NEEDS MOBILE, and pressing one offers to switch |
+| Background scroll | ORIGINAL (default: the 240x320 backgrounds stay still up and down, as in the 240x320 game), PARALLAX (they also move up and down with the camera); Mazuri, Chun-Nan 3 and every stage with Version MOBILE (needs your 240x320 file) |
 
 SOUND holds music volume, MUSIC SOUND, LAUNCHER MUSIC and MENU MUSIC, and the extra sound effects and
 their volume. **MUSIC SOUND** picks the synthesizer that plays the game's MIDI music: PHONE (the
@@ -210,7 +214,8 @@ sound). On the PC the same choice is SETTINGS > SOUND > MUSIC SOUND, where PHONE
 Sonivox EAS's instruments.
 The **EXTRAS** screen holds the optional additions listed under [Features](#features), in the tabs
 STAGES, PLAY and SOUND TEST.
-The **CONTROLS** screen shows the buttons.
+The **CONTROLS** screen shows the buttons. The touch buttons have two layouts, one for the day stages and
+one for the Werehog's, and the game switches between them by itself; see [docs/KEYS.md](docs/KEYS.md).
 
 ## FAQ
 

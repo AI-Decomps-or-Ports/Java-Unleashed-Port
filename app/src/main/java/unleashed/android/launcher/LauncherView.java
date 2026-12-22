@@ -12,6 +12,7 @@ import android.view.View;
 import java.io.File;
 import unleashed.android.ArtSettings;
 import unleashed.android.BuildConfig;
+import unleashed.launcher.BindTabs;
 import unleashed.launcher.BugReport;
 import unleashed.launcher.GameFile;
 import unleashed.launcher.Launcher;
@@ -34,6 +35,11 @@ final class LauncherView extends View implements Platform {
 
         /** Opens the touch controls' layout editor. */
         void editTouchLayout();
+
+        /** Opens the layout editor for the Werehog stages' layout or the day stages'. */
+        default void editTouchLayout(boolean werehog) {
+            editTouchLayout();
+        }
 
         /** Opens the stage editor (the main menu's EDITOR drawer, OPEN EDITOR). */
         default void openEditor() {}
@@ -74,6 +80,12 @@ final class LauncherView extends View implements Platform {
     /** Its input and widgets (the activity sets {@code ui.back}). */
     final Ui ui;
     private final AndroidGfx gfx;
+    /** OPTIONS > CONTROLLER's buttons, and OPTIONS > TOUCH's preview. */
+    final AndroidPadBinds padBinds;
+    final unleashed.android.touch.TouchPreview touchPreview;
+    /** OPTIONS > TOUCH's preview box this frame (virtual units), drawn over the scaled picture; null if none. */
+    private float[] previewBox;
+    private boolean previewWerehog;
 
     // the half-resolution picture everything is drawn into, then scaled up with sharp pixels
     private Bitmap frame;
@@ -87,6 +99,8 @@ final class LauncherView extends View implements Platform {
         this.version = version;
         gfx = new AndroidGfx(ctx.getAssets());
         prefs = new SharedPrefs(ctx);
+        padBinds = new AndroidPadBinds(ctx);
+        touchPreview = new unleashed.android.touch.TouchPreview(ctx);
         launcher = new Launcher(this, prefs);
         ui = launcher.ui;
         setFocusable(true);
@@ -165,12 +179,42 @@ final class LauncherView extends View implements Platform {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (launcher.binds.capturingButton()) {
+            // OPTIONS > CONTROLLER waits for a button: Back (or Esc) cancels, a controller button is bound
+            if (event.getRepeatCount() == 0) {
+                String b = AndroidPadBinds.button(keyCode);
+                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) launcher.binds.cancel();
+                else if (b != null) launcher.binds.buttonPressed(padBinds, b);
+            }
+            invalidate();
+            return true;
+        }
+        String pad = AndroidPadBinds.button(keyCode);
+        if (pad != null && event.getRepeatCount() == 0 && launcher.screen() == Launcher.S_OPTIONS
+                && launcher.optionsTab == Launcher.OT_CONTROLLER) {
+            launcher.binds.buttonPressed(padBinds, pad); // lights the button up on the picture
+        }
         int nav = navKey(keyCode);
         if (nav >= 0 && ui.nav(nav)) {
             invalidate();
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    /** Analog triggers while OPTIONS > CONTROLLER waits for a button: they bind LT / RT. */
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent e) {
+        if (launcher.binds.capturingButton() && e.getAction() == MotionEvent.ACTION_MOVE) {
+            float l = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+            float r = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+            if (l >= 0.5f || r >= 0.5f) {
+                launcher.binds.buttonPressed(padBinds, l >= r ? "LT" : "RT");
+                invalidate();
+                return true;
+            }
+        }
+        return super.onGenericMotionEvent(e);
     }
 
     // ---------------- frame ----------------
@@ -185,10 +229,18 @@ final class LauncherView extends View implements Platform {
             frameCanvas = new Canvas(frame);
         }
         float draw = fh / 540f;
+        previewBox = null;
         gfx.begin(frameCanvas, draw);
         launcher.frame(gfx, fw / draw, vh / 540f);
         gfx.end();
         canvas.drawBitmap(frame, new Rect(0, 0, fw, fh), new Rect(0, 0, vwPx, vh), blit);
+        if (previewBox != null) {
+            // OPTIONS > TOUCH: the preview at full resolution, its buttons as sharp as in the game
+            float sx = vwPx / (fw / draw), sy = vh / 540f;
+            float[] b = previewBox;
+            touchPreview.draw(canvas, b[0] * sx, b[1] * sy, b[2] * sx, b[3] * sy, Math.max(vwPx, vh), Math.min(vwPx, vh),
+                    previewWerehog);
+        }
         postInvalidateOnAnimation(); // the background moves
     }
 
@@ -216,6 +268,38 @@ final class LauncherView extends View implements Platform {
     @Override public boolean musicSounds() { return true; }
     @Override public void displayChanged() {}
     @Override public void editTouchLayout() { actions.editTouchLayout(); }
+    @Override public void editTouchLayout(boolean werehog) { actions.editTouchLayout(werehog); }
+    @Override public BindTabs.PadBinds padBinds() { return padBinds; }
+
+    @Override
+    public void resetTouchLayout(boolean werehog) {
+        unleashed.android.touch.TouchLayouts.store(getContext().getSharedPreferences(unleashed.android.Settings.INPUT,
+                Context.MODE_PRIVATE), werehog, null);
+    }
+
+    /**
+     * OPTIONS > TOUCH's preview, drawn in the launcher picture's own pixels for a game screen the shape
+     * of this one (the launcher fills the same screen the game uses; on the Retroid Pocket Duo the top one).
+     */
+    @Override
+    public void drawTouchPreview(unleashed.launcher.Gfx g, float x, float y, float w, float h, boolean werehog) {
+        if (launcher.modal == Launcher.M_NONE) {
+            // drawn after the picture is scaled up, at the screen's own resolution (onDraw)
+            previewBox = new float[] {x, y, w, h};
+            previewWerehog = werehog;
+            return;
+        }
+        // a dialog is open over it: in the launcher picture, so the dialog's shade covers it
+        android.graphics.Canvas c = gfx.canvas();
+        if (c == null) return;
+        float k = 270f / 540f; // the launcher picture: 270 pixels for 540 units
+        c.save();
+        c.scale(1 / k, 1 / k);
+        int sw = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int sh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+        touchPreview.draw(c, x * k, y * k, w * k, h * k, Math.max(sw, sh), Math.min(sw, sh), werehog);
+        c.restore();
+    }
     /** The stage editor (the main menu's EDITOR drawer): it needs the game file installed. */
     @Override public boolean hasEditor() { return unleashed.launcher.GameFile.installed(gameDir); }
     @Override public void openEditor() { actions.openEditor(); }
