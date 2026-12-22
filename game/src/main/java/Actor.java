@@ -1560,36 +1560,38 @@ public class Actor extends Entity {
       return true;
    }
 
-   /** PORT (stages125): the 240x320 player sprite (7/0) as that build has it, for its boxes; null if unreadable. */
-   private static Sprite stages125PlayerBoxes;
-   private static boolean stages125PlayerBoxesRead;
+   /** PORT (stages125): the 240x320 sprites 7/0 (the player) and 7/6 (rings, item boxes) as that build has them, for their boxes. */
+   private static final Sprite[] stages125BoxSprites = new Sprite[7];
+   private static final boolean[] stages125BoxSpritesRead = new boolean[7];
 
    /**
-    * PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar, the player's box is
-    * the one the 240x320 build uses: the first collision rectangle of the same animation frame of its own
-    * player sprite (7/0) and that frame's offset, in game pixels (4/5, not rounded). The 176x220
-    * sprite's boxes are other sizes (the launch pose, anim 54: 41 of that build's pixels high there, 30
-    * of the 176x220's: measured on Chun-Nan act 3, a drum's launch under a ledge). Only the box: the
-    * picture and the animation stay the game's. False (the game's box) elsewhere, or when that frame has
-    * no rectangle in the 240x320 sprite.
+    * PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar, the box of the player
+    * and of the collectibles (rings, item boxes) is the one the 240x320 build uses: the first collision
+    * rectangle of the same animation frame of its own sprite (7/0, 7/6) and that frame's offset, in game
+    * pixels (4/5, not rounded). The 176x220 sprites' boxes are other sizes (the player's launch pose, anim
+    * 54: 41 of that build's pixels high there, 30 of the 176x220's: measured on Chun-Nan act 3, a drum's
+    * launch under a ledge; a ring: 18 of its pixels, 13 of the 176x220's). Only the box: the picture and
+    * the animation stay the game's. False (the game's box) elsewhere, or when that frame has no rectangle
+    * in the 240x320 sprite.
     */
    private boolean stages125PlayerBox() {
-      if (this != player || !unleashed.stages125.Stages125.jarVerified()) {
+      int slot = this == player ? 0 : this.type == TYPE_COLLECTIBLE ? 6 : -1;
+      if (slot < 0 || !unleashed.stages125.Stages125.jarVerified()) {
          return false;
       }
-      if (!stages125PlayerBoxesRead) {
-         stages125PlayerBoxesRead = true;
+      if (!stages125BoxSpritesRead[slot]) {
+         stages125BoxSpritesRead[slot] = true;
          try {
-            byte[] data = unleashed.hdart.HdArt.packs().entry("7", 0);
-            Sprite s = new Sprite();
-            s.hdLoading = true; // only its numbers: no art binding
-            s.load(data, 0);
-            stages125PlayerBoxes = s.animFirstAFrame != null ? s : null;
+            byte[] data = unleashed.hdart.HdArt.packs().entry("7", slot);
+            Sprite boxes = new Sprite();
+            boxes.hdLoading = true; // only its numbers: no art binding
+            boxes.load(data, 0);
+            stages125BoxSprites[slot] = boxes.animFirstAFrame != null ? boxes : null;
          } catch (Exception e) {
-            stages125PlayerBoxes = null;
+            stages125BoxSprites[slot] = null;
          }
       }
-      Sprite s = stages125PlayerBoxes;
+      Sprite s = stages125BoxSprites[slot];
       int anim = this.getAnim();
       if (s == null || anim < 0 || anim >= s.animFirstAFrame.length || s.getAFrameCount(anim) <= 0) {
          return false;
@@ -6423,13 +6425,18 @@ public class Actor extends Entity {
                   }
               }
               if (this.params[1] == REWARD_RING) {
-                  if (GameLib.abs(player.xFixed - this.xFixed) < player.params[21] && GameLib.abs(player.yFixed - this.yFixed) < player.params[21]) {
+                  // PORT (stages125): on a stage checked against the 240x320 jar its distances are in its
+                  // pixels (the pull starts within 30 of them: 24 game pixels)
+                  boolean jar = unleashed.stages125.Stages125.jarVerified();
+                  int attract = jar ? unleashed.stages125.Stages125.toGame(player.params[21]) : player.params[21];
+                  int near = jar ? unleashed.stages125.Stages125.toGame(2560) : 2560;
+                  if (GameLib.abs(player.xFixed - this.xFixed) < attract && GameLib.abs(player.yFixed - this.yFixed) < attract) {
                       this.params[6] = 1;
                   }
                   if (this.params[6] == 1) {
                       int stepX = GameLib.abs(player.xFixed - this.xFixed) / 3;
                       int stepY = GameLib.abs(player.yFixed - this.yFixed) / 3;
-                      if (GameLib.abs(player.xFixed - this.xFixed) < 2560 || GameLib.abs(player.yFixed - this.yFixed) < 2560) {
+                      if (GameLib.abs(player.xFixed - this.xFixed) < near || GameLib.abs(player.yFixed - this.yFixed) < near) {
                           stepX = GameLib.abs(player.xFixed - this.xFixed);
                           stepY = GameLib.abs(player.yFixed - this.yFixed);
                       }
@@ -6503,7 +6510,8 @@ public class Actor extends Entity {
                           return;
                       }
                   } else if (actorOverlapsRect(player, this.params)) {
-                      this.velY = 5120;
+                      // PORT (stages125): the 240x320 build's fish leap at 25 of its pixels per update
+                      this.velY = unleashed.stages125.Stages125.jarVerified() ? 6400 : 5120;
                       this.velX = 0;
                       this.params[4] = 0;
                       this.state = 2;
@@ -6513,14 +6521,17 @@ public class Actor extends Entity {
               break;
           case 2:
               Actor self;
-              (self = this).yFixed -= self.velY;
-              self.xFixed += self.velX;
+              // PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar its speeds
+              // are that build's (its pixels): moved 4/5 in game pixels, and it lands at its 6912
+              boolean jar = unleashed.stages125.Stages125.jarVerified();
+              (self = this).yFixed -= jar ? unleashed.stages125.Stages125.toGame(self.velY) : self.velY;
+              self.xFixed += jar ? unleashed.stages125.Stages125.toGame(self.velX) : self.velX;
               self.velY -= 512;
               if (self.velY < 0 && self.params[4] == 1) {
                   self.setAnim(4, 0);
                   self.state = 4;
                   break;
-              } else if (Math.abs(self.velY) == 5632 && self.params[4] == 0) {
+              } else if (Math.abs(self.velY) == (jar ? 6912 : 5632) && self.params[4] == 0) {
                   self.setAnim(0, 0);
                   self.state = 1;
                   break;
