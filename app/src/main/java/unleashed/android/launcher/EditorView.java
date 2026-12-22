@@ -1855,8 +1855,8 @@ final class EditorView extends View {
         boolean hit = button(x, y, w, h, "", on);
         int k = 2; // one bitmap pixel per icon pixel
         float iw = unleashed.editor.Icons.SIZE * k, tw = ui.textW(F_BOLD, 16, label, 1);
-        float gap = 6, total = iw + gap + tw;
-        if (total > w - 8) {
+        float gap = 4, total = iw + gap + tw;
+        if (total > w - 4) {
             // too narrow for both: the name alone
             ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 17.6f) / 2, rgb(on ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
             return hit;
@@ -2111,11 +2111,15 @@ final class EditorView extends View {
             }
         }
         float tp = T();
-        float vx0 = viewX / tp * sx, vw = getWidth() / zoom / tp * sx, vh = getHeight() / zoom / tp * sy, vy0 = viewY / tp * sy;
-        ui.rect(mx + vx0, my + Math.max(0, vy0), Math.max(2, vw), 2, rgb(K_YELLOW));
-        ui.rect(mx + vx0, my + Math.min(mh, vy0 + vh) - 2, Math.max(2, vw), 2, rgb(K_YELLOW));
-        ui.rect(mx + vx0, my, 2, mh, rgb(K_YELLOW));
-        ui.rect(mx + vx0 + vw - 2, my, 2, mh, rgb(K_YELLOW));
+        // the view's box, kept on the map
+        float vx0 = Math.max(0, viewX / tp * sx), vx1 = Math.min(mw, (viewX + getWidth() / zoom) / tp * sx);
+        float vy0 = Math.max(0, viewY / tp * sy), vy1 = Math.min(mh, (viewY + getHeight() / zoom) / tp * sy);
+        if (vx1 > vx0 + 2 && vy1 > vy0 + 2) {
+            ui.rect(mx + vx0, my + vy0, vx1 - vx0, 2, rgb(K_YELLOW));
+            ui.rect(mx + vx0, my + vy1 - 2, vx1 - vx0, 2, rgb(K_YELLOW));
+            ui.rect(mx + vx0, my + vy0, 2, vy1 - vy0, rgb(K_YELLOW));
+            ui.rect(mx + vx1 - 2, my + vy0, 2, vy1 - vy0, rgb(K_YELLOW));
+        }
         // the flow strip: how fast Sonic goes along the stage (CHECK's run, or the last test-play)
         float fy = y + MAP_H - 8;
         if (flow != null && flow.bins.length > 0) {
@@ -2409,8 +2413,9 @@ final class EditorView extends View {
             cx += cw + 8;
         }
         // the rest of the line: the marks in words, where they fit
-        String legend = ui.fitWords(F_REG, 16, "HOLD A TILE: WHAT ITS GROUND DOES", 0, ui.vw - cx - 16);
-        if (!legend.isEmpty()) ui.text(F_REG, 16, cx + 4, cy + 3, rgb(K_PALE), legend, 0);
+        String legend = "HOLD A TILE: WHAT ITS GROUND DOES";
+        if (ui.textW(F_REG, 16, legend, 0) > ui.vw - cx - 16) legend = "HOLD A TILE: ITS GROUND";
+        if (ui.textW(F_REG, 16, legend, 0) <= ui.vw - cx - 16) ui.text(F_REG, 16, cx + 4, cy + 3, rgb(K_PALE), legend, 0);
     }
 
     /** The tray shows tab i (the tool follows: OBJECTS places, STAMPS stamps, the tile tabs paint). */
@@ -3121,7 +3126,7 @@ final class EditorView extends View {
         // TOCK, at a whole-number size
         long now = System.currentTimeMillis();
         ui.pixels(unleashed.editor.Mascot.frame(1, now % 1400), unleashed.editor.Mascot.SIZE, unleashed.editor.Mascot.SIZE, x + 24, y + 28, 4);
-        heading(x + tx, y + 24, (tourCard + 1) + "/" + tourCards.size() + "  " + card.title.toUpperCase(Locale.ROOT));
+        heading(x + tx, y + 24, card.title.toUpperCase(Locale.ROOT)); // the card's title has its "1 / 5"
         float ly = y + 52;
         for (String l : lines) ly += ui.textWrap(F_REG, 16, x + tx, ly, textW, 20, rgb(K_INK), l, 0);
         float by = y + h - 52;
