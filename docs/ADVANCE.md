@@ -400,6 +400,12 @@ run, so we chose not to. Camera moves, task sprites and input blocks are skipped
   `PhysicsRunCheck.toAdvance`; springs `bounce` (ground springs 16 / 20 set the ground speed), dash
   panels and boost rings `launch`; all drag-free until landing (`Tuning.launchWithoutDrag`). The
   launcher plays its own fired animation (variant + 8).
+  A floor dash panel (variants 40 and 44) touched in the air by a player more than 4 px under the ground it
+  stands on (sprung up past it from below) puts the player on that ground first, 10 px past the panel's far
+  edge, as the original's `dropUntilGroundContact` does; a grind rail counts as ground (the original's ground
+  is its paths). Without it the launch ran under the ledge: Apotos act 1's last spring (#54) and panel #86
+  sent Sonic round the boost rings and back onto the spring for ever, never reaching the goal on the rail
+  (Classic: the rail and the goal, with no button pressed). `DashPanelDropTest`.
 - Item boxes (monitors): opened on touch, as the original collects every reward on contact
   (Actor.updateCollectibleState); a curled player falling on one bounces (the Advance monitor feel).
   The original's rewards (5 rings, +300 energy, shield, invincibility 744 frames, 1-up).
@@ -479,7 +485,8 @@ our Unleashed moves. Tests: `UnleashedTuningTest`.
   [--shot-every n | --shots a,b] [--sheet] [--size WxH] [--debug] [--log] [--start x,y] --out /tmp/...`:
   plays one stage update by update without the rest of the game (deterministic), writes shots, a
   contact sheet, `trail.png` (the run over the whole stage) and, with `--log`, the launchers, rides,
-  checkpoints and deaths. Scripts use play.sh's commands with times in game seconds.
+  checkpoints and deaths. Scripts use play.sh's commands with times in game seconds. `<t> hurt n`
+  hurts the player holding n rings (as an enemy's touch).
 - `desktop sprite-sheet --jar game.jar --pack /7 --entry 0 --out /tmp/x.png`: every animation of an
   original sprite (for finding animation numbers).
 - In the whole game: `-Dunleashed.advance.test=goal|fail|bot` (desktop only) jumps to the goal after
@@ -487,7 +494,8 @@ our Unleashed moves. Tests: `UnleashedTuningTest`.
 - `AdvanceStageTest` (object logic on synthetic stages with the original art; skipped without the
   jar), `SessionTest` (keys), `RouteRecordingTest` (the route proofs), `ChunkCacheTest`, `LevelTasksTest`.
 - `desktop route-search --jar game.jar --level n --explore --all-checkpoints --out /tmp/...` finds a route
-  (see "Polish pass"); `--simplify`, `--verify` and `--robust [--shift n]` take `--from rec`.
+  (see "Polish pass"); `--simplify`, `--verify` and `--robust [--shift n]` take `--from rec`; `--explore --from rec
+  --prefix n` searches on from the recording's first n updates (to repair a route after a change).
 - `desktop advance ... --perf [--no-chunks]`: draw time per frame (and by part) and the camera look-ahead.
 
 ### Status after the first runner pass (desktop, bot)
@@ -513,9 +521,15 @@ format in `InputRecording`) and checks CLEARED, every checkpoint and no death (s
 | Stage | Recording | Stage clock | Button changes | Closed-loop slack (3 / 6 updates off) |
 | --- | --- | --- | --- | --- |
 | 0 Chun-Nan 1 | 1313 updates | 0:21.66 | 27 | 100% / 100% |
-| 2 Apotos 1 | 2635 | 0:43.91 | 69 | 92% / 88% |
-| 3 Apotos 2 | 6582 | 1:49.70 | 169 | 83% / 79% |
-| 5 Spagonia 1 | 2813 | 0:46.88 | 81 | 79% / 83% |
+| 2 Apotos 1 | 2635 | 0:43.80 | 69 | 92% / 88% |
+| 3 Apotos 2 | 6168 | 1:42.80 | 156 | not measured again |
+| 5 Spagonia 1 | 3090 | 0:51.50 | 94 | not measured again |
+
+Since the floor dash panel fix (Objects, dash panels) the Apotos 1 recording ends 0.11 s sooner, and the
+Apotos 2 and Spagonia 1 ones were searched again from updates 2700 and 1860 (`--explore --from rec --prefix n`;
+they were 6582 updates / 1:49.70 and 2813 / 0:46.88). Their old routes were launched under a ledge by a spring
+and a dash panel above it (Apotos 2 #46 / #222, Spagonia 1 #74 / #67), which the original does not do: the
+panel puts the player on its rail.
 
 The recordings were found by `desktop route-search --explore --all-checkpoints` (Go-Explore: an archive of
 the fastest state reaching each 32 px cell, layer and speed band, with deep copies of the whole runner,
