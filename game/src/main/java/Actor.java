@@ -3737,6 +3737,14 @@ public class Actor extends Entity {
                   this.onActorInteraction(player, HIT_CONTACT);
                   return true;
                }
+               // PORT (stages125, docs/STAGES125.md): an item box met on a side opens to the same poses or a speed of
+               // 5632 (its units) or more, as the 240x320 build's contact does
+               if (this.type == TYPE_COLLECTIBLE && this.state == 2 && unleashed.stages125.Stages125.scalesPlayer()
+                     && (player.getAnim() == 4 || player.getAnim() == 6 || player.getAnim() == 181 || Math.abs(player.getSignedSpeed()) >= 5632)) {
+                  this.flags &= ~FLAG_ANY_CONTACT_SIDE;
+                  this.onActorInteraction(player, HIT_CONTACT);
+                  return true;
+               }
 
                boolean facingRight = (super.drawFlags & DRAW_FLIP_X) == 0;
                if ((mask & (CONTACT_FRONT | CONTACT_BACK)) != 0 && other.attachedActor != this) {
