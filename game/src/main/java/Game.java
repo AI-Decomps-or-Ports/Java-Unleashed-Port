@@ -5884,6 +5884,9 @@ public final class Game extends GameLib implements Constants {
                activeActor2.updateActor();
             }
          }
+         if (unleashed.stages125.Stages125.scalesPlayer()) {
+            Actor.stages125ItemTests(); // PORT (stages125): items open to a ball as the 240x320 build tests them
+         }
 
 
          for (int i5 = 0; i5 < activeActorCount; i5++) {

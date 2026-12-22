@@ -2162,6 +2162,39 @@ public class Actor extends Entity {
       }
    }
 
+   /**
+    * PORT (stages125, docs/STAGES125.md): after every actor's update and before the moves (Game's actor loop),
+    * as the 240x320 build tests its items: an item box (not a ring) opens to a ball or a fast player whose
+    * drawn frame meets its drawn frame where they are, falling or level (the player's gravity already
+    * added); a falling ball bounces off it.
+    */
+   static void stages125ItemTests() {
+      if (player == null || !(player.getAnim() == 6 || isPlayerAboveSpeedThreshold()) || player.velY < 0) {
+         return;
+      }
+      int[] a = new int[4], b = new int[4];
+      ((Actor) player).stages125DrawnBounds(a);
+      a[0] += Math.min(0, moveX(player));
+      a[2] += Math.max(0, moveX(player));
+      a[3] += Math.max(0, moveY(player));
+      for (int i = 0; i < Game.activeActorCount; i++) {
+         Actor item = Game.activeActors[i];
+         if (item == null || item.type != TYPE_COLLECTIBLE || item.state != 2 || item.params == null || item.params[1] == REWARD_RING) {
+            continue;
+         }
+         item.stages125DrawnBounds(b);
+         if (rectsOverlap(a, b)) {
+            boolean ball = player.getAnim() == 6;
+            item.flags &= ~FLAG_ANY_CONTACT_SIDE;
+            item.onActorInteraction(player, HIT_CONTACT);
+            if (ball && player.velY > 0) {
+               player.velY = -player.velY;
+            }
+            return;
+         }
+      }
+   }
+
    /** PORT (stages125): the world bounds (8.8) of the frame drawn, exact for a 240x320 own sprite. */
    private void stages125DrawnBounds(int[] out) {
       if (super.sprite != null && super.sprite.getAFrameBoundsFixed125(out, GameLib.atLeastZero(this.getAnim(), 0), GameLib.atLeastZero(this.getClampedAFrame(), 0), super.drawFlags)) {
@@ -3648,21 +3681,7 @@ public class Actor extends Entity {
                   return false;
                }
                if (player.getAnim() == 6 || isPlayerAboveSpeedThreshold()) {
-                  // that build tests the drawn bounds of both frames (the ball's picture, not its collision box),
-                  // where they are: a ball goes on into the item this update and opens it on the next
-                  int[] a = new int[4], b = new int[4];
-                  ((Actor) player).stages125DrawnBounds(a);
-                  this.stages125DrawnBounds(b);
-                  boolean hit = player.velY >= 0 && rectsOverlap(a, b);
-                  if (hit) {
-                     boolean ball = player.getAnim() == 6;
-                     this.flags &= ~FLAG_ANY_CONTACT_SIDE;
-                     this.onActorInteraction(player, HIT_CONTACT);
-                     if (ball && player.velY > 0) {
-                        player.velY = -player.velY;
-                     }
-                  }
-                  return false;
+                  return false; // not solid to a ball or a fast player: it opens to them (stages125ItemTests)
                }
             }
             if (player.state == 3 && player.attachedActor == this || mask != 0) {
