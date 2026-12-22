@@ -6098,8 +6098,11 @@ public final class Game extends GameLib implements Constants {
          // decides which actors move; the picture is the middle of its screen, kept within the bounds
          // of the game's smaller one
          // all in its own pixels (5/4 of a game one), as it computes it: its 240 x 320 screen, its easing steps
-         int jarX = (targetXFixed * 5 / 4 >> 8) - 120 + stages125LeadX + cameraShakeOffsetX;
-         int jarY = (targetYFixed * 5 / 4 >> 8) - 160 + cameraShakeOffsetY;
+         // (the player's own position in its pixels when it follows him, exact; else back from game pixels)
+         int targetJX = targetXFixed == Actor.player.xFixed ? Actor.player.s125JarX() : unleashed.stages125.Stages125.jarPosition(targetXFixed);
+         int targetJY = targetYFixed == Actor.player.yFixed ? Actor.player.s125JarY() : unleashed.stages125.Stages125.jarPosition(targetYFixed);
+         int jarX = (targetJX >> 8) - 120 + stages125LeadX + cameraShakeOffsetX;
+         int jarY = (targetJY >> 8) - 160 + cameraShakeOffsetY;
          // its easing: not while Sonic is a ball (animations 6, 9, 43-51); the countdown runs as the game's
          int anim = Actor.player.getAnim();
          boolean smooth = Actor.cameraSmoothingCountdown > 0 && !snap && anim != 9 && anim != 6 && (anim < 43 || anim > 51);
