@@ -2835,7 +2835,7 @@ public final class Game extends GameLib implements Constants {
                   menuSprites.paintAFrame(g, 4, 0, 0, GameLib.getScreenHeight(), 0, 0, 0);
                }
 
-               fontSprites[0].drawString(g, GameLib.getText(leftSoftKeyTextId).toUpperCase(), 4, GameLib.getScreenHeight() - 5, 36);
+               fontSprites[0].drawString(g, unleashed.port.KeyPrompts.softKey(GameLib.getText(leftSoftKeyTextId).toUpperCase(), true), 4, GameLib.getScreenHeight() - 5, 36); // PORT (BUTTON PROMPTS)
             }
          }
 
@@ -2844,7 +2844,7 @@ public final class Game extends GameLib implements Constants {
                menuSprites.paintAFrame(g, 5, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight(), 0, 0, 0);
             }
 
-            fontSprites[0].drawString(g, GameLib.getText(rightSoftKeyTextId).toUpperCase(), GameLib.getScreenWidth() - 4, GameLib.getScreenHeight() - 5, 40);
+            fontSprites[0].drawString(g, unleashed.port.KeyPrompts.softKey(GameLib.getText(rightSoftKeyTextId).toUpperCase(), false), GameLib.getScreenWidth() - 4, GameLib.getScreenHeight() - 5, 40); // PORT (BUTTON PROMPTS)
          }
       }
    }
@@ -3727,7 +3727,7 @@ public final class Game extends GameLib implements Constants {
       }
 
       if (frameCounter % 4 > 1) {
-         fontSprites[0].drawString(GameLib.graphics, taskDialogContinueLabel, x + width - 3, y + height - 3, 40);
+         fontSprites[0].drawString(GameLib.graphics, unleashed.port.KeyPrompts.keyText(taskDialogContinueLabel), x + width - 3, y + height - 3, 40); // PORT (BUTTON PROMPTS)
       }
 
       GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
@@ -5080,6 +5080,10 @@ public final class Game extends GameLib implements Constants {
             }
          } else {
             sprites[spriteLoadIndex] = null;
+         }
+
+         if (spriteLoadIndex == 22 && sprites[spriteLoadIndex] != null) {
+            sprites[spriteLoadIndex].keyHintDigits = true; // PORT (BUTTON PROMPTS): the trick signs' key numbers
          }
 
          spriteLoadIndex++;

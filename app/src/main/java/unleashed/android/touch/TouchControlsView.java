@@ -96,6 +96,7 @@ public final class TouchControlsView extends View implements TouchTracker.Listen
      * by itself as stages change (TouchControls reads unleashed.port.TouchHints each frame).
      */
     public void setWerehog(boolean on) {
+        TouchFaces.werehog = on; // BUTTON PROMPTS: his faces on the buttons
         if (on != tracker.werehog()) {
             tracker.setWerehog(on);
             relayout();

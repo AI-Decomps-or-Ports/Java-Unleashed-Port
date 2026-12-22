@@ -86,8 +86,12 @@ final class PcGame {
         GameWindow window = GameWindow.open(prefs, paths, held, hires ? width * 5 / 4 : width, hires ? 275 : PrefKeys.HEIGHT);
         host.setScreen(window);
         PcInGameSettings.window = window; // WIDESCREEN in the game: the shape of the window's own monitor
+        // BUTTON PROMPTS (docs/KEYS.md): the game's texts name these keys and buttons
+        PcPrompts prompts = new PcPrompts(window.keys(), PadMap.parse(prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null)));
+        prompts.reload(prefs);
+        Gamepads pads = null;
         if (prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)) {
-            Gamepads pads = Gamepads.start(new Gamepads.Sink() {
+            pads = Gamepads.start(new Gamepads.Sink() {
                 @Override
                 public void game(String source, int code) {
                     held.set(source, code);
@@ -96,10 +100,17 @@ final class PcGame {
                 @Override
                 public void nav(int navKey) {
                 }
-            }, PadMap.parse(prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null)));
+
+                @Override
+                public void used(String type) {
+                    prompts.controllerUsed(type);
+                }
+            }, prompts.pad());
             // the end: SDL is let go of on its own thread before the process ends (bounded, PcExit)
-            if (pads != null) window.exit.beforeExit(() -> pads.stopAndWait(PcExit.STEP_MS));
+            final Gamepads started = pads;
+            if (started != null) window.exit.beforeExit(() -> started.stopAndWait(PcExit.STEP_MS));
         }
+        watchBindings(paths, prefs, prompts, window, pads);
         crashTestIfAsked();
         if (testStage != null) {
             unleashed.stages.pack.StageOverride.testPlay(testLevel, testStage); // the run's trail goes beside it (the editor's test folder)
@@ -124,6 +135,33 @@ final class PcGame {
         // the 240x320 build's stages (docs/STAGES125.md); the game also needs the jar and MOBILE JAVA art (Stages125.available)
         Extras.stages125 = prefs.getBoolean(X, PrefKeys.STAGES125, false);
         Extras.chunnan3 = prefs.getBoolean(X, PrefKeys.CHUNNAN3, false);
+    }
+
+    /**
+     * Changed bindings, BUTTON PROMPTS or BUTTON STYLE (the "input" settings saved again while the game runs)
+     * take effect at once: the keys, the controller map and the prompts the game's texts show.
+     */
+    private static void watchBindings(PcPaths paths, Prefs prefs, PcPrompts prompts, GameWindow window, Gamepads pads) {
+        java.io.File input = new java.io.File(paths.settings, PrefKeys.INPUT + ".properties");
+        Thread t = new Thread(() -> {
+            long seen = input.lastModified();
+            while (true) {
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                long now = input.lastModified();
+                if (now == seen) continue;
+                seen = now;
+                if (prefs instanceof PcPrefs) ((PcPrefs) prefs).reload();
+                prompts.reload(prefs);
+                window.setKeys(prompts.keys());
+                if (pads != null) pads.setMap(prompts.pad());
+            }
+        }, "bindings-watch");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**

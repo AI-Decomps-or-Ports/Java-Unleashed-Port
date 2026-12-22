@@ -1223,9 +1223,30 @@ public final class Launcher {
             optionsTab = OT_TOUCH;
             ui.focus = OT_TOUCH;
         }
-        y += PAGE_ROW + 10;
+        y += PAGE_ROW;
+        y = promptRows(x, y, w, PAGE_ROW); // BUTTON PROMPTS, BUTTON STYLE (they name the controls in the game)
+        y += 10;
         body(x, y, w, "Change what each controller button does on CONTROLLER. The touch controls' layouts "
                 + "(day stages and Werehog stages), style and opacity are on TOUCH.");
+    }
+
+    /**
+     * BUTTON PROMPTS (YOUR CONTROLS / ORIGINAL) and BUTTON STYLE (AUTO / XBOX / PLAYSTATION), one under the
+     * other {@code pitch} apart (Android OPTIONS and PC SETTINGS, tab CONTROLS; docs/KEYS.md). Returns where
+     * the next row would go.
+     */
+    public float promptRows(float x, float y, float w, float pitch) {
+        boolean on = PrefKeys.prompts(prefs);
+        if (choice(x, y, w, "BUTTON PROMPTS", on ? "YOUR CONTROLS" : "ORIGINAL")) {
+            prefs.putBoolean(PrefKeys.INPUT, PrefKeys.PROMPTS, !on);
+            toast(on ? PrefKeys.PROMPTS_ORIGINAL_TOAST : PrefKeys.PROMPTS_ON_TOAST);
+        }
+        y += pitch;
+        String style = PrefKeys.buttonStyle(prefs);
+        if (choice(x, y, w, "BUTTON STYLE", PrefKeys.buttonStyleLabel(style))) {
+            prefs.putString(PrefKeys.INPUT, PrefKeys.BUTTON_STYLE, PrefKeys.nextButtonStyle(style));
+        }
+        return y + pitch;
     }
 
     /**

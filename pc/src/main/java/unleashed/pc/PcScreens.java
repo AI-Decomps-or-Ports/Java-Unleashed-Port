@@ -371,7 +371,9 @@ final class PcScreens implements Screens {
         if (l.choice(x, y, w, "KEYBOARD KEYS", "CHANGE")) openTab(TAB_KEYBOARD);
         y += ROW;
         if (l.choice(x, y, w, "CONTROLLER BUTTONS", "CHANGE")) openTab(TAB_CONTROLLER);
-        y += ROW + 10;
+        y += ROW;
+        y = l.promptRows(x, y, w, ROW); // BUTTON PROMPTS, BUTTON STYLE (the shared launcher's rows)
+        y += 10;
         l.body(x, y, w, "The keyboard and controller work in the menus and in the game. In the game: Esc pauses, "
                 + "F11 or Alt+Enter switches fullscreen, F12 saves a screenshot.");
     }

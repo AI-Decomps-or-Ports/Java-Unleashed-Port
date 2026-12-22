@@ -44,6 +44,8 @@ public final class Settings {
     public static final String KEY_TOUCH_OPACITY = "touch_opacity";
     public static final String KEY_VIBRATE = "vibrate";
     public static final String KEY_TOUCH_STYLE = "touch_style";
+    /** BUTTON PROMPTS (boolean, default true: YOUR CONTROLS) and BUTTON STYLE ("auto" | "xbox" | "playstation"), unleashed.launcher.PrefKeys. */
+    public static final String KEY_PROMPTS = "prompts", KEY_BUTTON_STYLE = "button_style";
 
     public static final int DEFAULT_WIDTH = 176;
     public static final int MIN_WIDTH = 176;
@@ -76,6 +78,10 @@ public final class Settings {
     /** Touch style Round (else Classic). */
     public final boolean touchRound;
     public final KeyMap keyMap;
+    /** BUTTON PROMPTS: YOUR CONTROLS (else ORIGINAL, the phone's key numbers). */
+    public final boolean prompts;
+    /** BUTTON STYLE: "auto", "xbox" or "playstation". */
+    public final String buttonStyle;
     /** Enhancement: faster spin dash (off = the original). */
     public final boolean fastSpinDash;
     /** RING LOSS: SCATTER (off = the original's one ring). */
@@ -101,6 +107,8 @@ public final class Settings {
         vibrate = in.getBoolean(KEY_VIBRATE, true);
         touchRound = TOUCH_STYLE_ROUND.equals(in.getString(KEY_TOUCH_STYLE, TOUCH_STYLE_CLASSIC));
         keyMap = KeyMap.parse(in.getString(KeyMap.PREF_KEY, null));
+        prompts = in.getBoolean(KEY_PROMPTS, true);
+        buttonStyle = in.getString(KEY_BUTTON_STYLE, "auto");
         SharedPreferences e = c.getSharedPreferences(ENHANCE, Context.MODE_PRIVATE);
         fastSpinDash = e.getBoolean(KEY_FAST_SPIN_DASH, false);
         ringScatter = e.getInt(KEY_RING_SCATTER, 0) != 0;

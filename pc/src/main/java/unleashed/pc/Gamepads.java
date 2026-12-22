@@ -23,6 +23,9 @@ final class Gamepads implements Runnable {
 
         /** A button (PadMap.BUTTONS name) went down. Called on the polling thread. */
         default void button(String name) {}
+
+        /** A button went down on a controller of SDL type {@code type} (null if not known; BUTTON STYLE: AUTO). */
+        default void used(String type) {}
     }
 
     static final int MAX = 4;
@@ -128,7 +131,10 @@ final class Gamepads implements Runnable {
         for (int b = 0; b < p.length; b++) {
             String name = PadMap.BUTTONS[b];
             sink.game(prefix + name, p[b] ? m.get(name) : 0);
-            if (p[b] && !lastButton[i][b]) sink.button(name);
+            if (p[b] && !lastButton[i][b]) {
+                sink.button(name);
+                sink.used(s == null ? null : s.controllerType);
+            }
             lastButton[i][b] = p[b];
         }
         // launcher navigation: D-pad / stick, A or Start, B or Back, Y, LB / RB (the previous / next tab)

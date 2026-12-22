@@ -171,6 +171,13 @@ public final class Sprite {
    private short[][] charMap;
    private short charMapBuckets;
    private int lineSpacing;
+   /**
+    * PORT (BUTTON PROMPTS, docs/GAME-CHANGES.md): true for the trick signs' sprite (7/22), whose first
+    * modules are the key numbers {@link #KEY_HINT_DIGITS}; with YOUR CONTROLS they show the player's control.
+    */
+   boolean keyHintDigits;
+   /** PORT (BUTTON PROMPTS): the keys of the trick signs' first modules, in order. */
+   static final String KEY_HINT_DIGITS = "134567890#*2";
    private int lineHeight;
    private int fontTop;
    private int fontBaseline;
@@ -1069,6 +1076,9 @@ public final class Sprite {
 
       if ((moduleFlags & FMODULE_IS_FRAME) != 0) {
          this.paintFrameAt(g, module, x, y, flipFlags ^ moduleFlags & FLIP_BITS, offsetX, offsetY);
+      } else if (this.keyHintDigits && g != null && module < KEY_HINT_DIGITS.length() // (g null: only measuring bounds)
+            && unleashed.port.KeyPrompts.drawSignKey(g, KEY_HINT_DIGITS.charAt(module), x, y, this.getModuleWidth(module), this.getModuleHeight(module))) {
+         // PORT (BUTTON PROMPTS): a trick sign's key number shows the player's own control instead
       } else {
          this.paintModule(g, module, x, y, flipFlags ^ moduleFlags & FLIP_BITS);
       }
@@ -1633,6 +1643,11 @@ public final class Sprite {
             lineWidth = 0;
             wordWidth = 0;
          } else {
+            int charWidth;
+            if (unleashed.port.KeyPrompts.isGlyph(ch)) {
+               // PORT (BUTTON PROMPTS): a prompt's glyph is as wide as its picture
+               charWidth = unleashed.port.PromptArt.advance(ch);
+            } else {
             int frame;
             if (ch < ' ') {
                if (ch == TEXT_SET_PALETTE) {
@@ -1654,9 +1669,10 @@ public final class Sprite {
                frame = 0;
             }
 
-            int charWidth = adjustWidth(this.getFrameFirstModuleX(frame, 0), this);
+            charWidth = adjustWidth(this.getFrameFirstModuleX(frame, 0), this);
             if (bold) {
                charWidth++;
+            }
             }
 
             wordWidth = (short)(wordWidth + charWidth);
@@ -1722,6 +1738,10 @@ public final class Sprite {
                   bold = !bold;
                }
             } else {
+               if (unleashed.port.KeyPrompts.isGlyph(ch)) { // PORT (BUTTON PROMPTS)
+                  lineWidth += unleashed.port.PromptArt.advance(ch);
+                  continue;
+               }
                int frame;
                if (ch > ' ') {
                   frame = this.getCharFrame(ch);
@@ -1847,6 +1867,10 @@ public final class Sprite {
                   this.setPalette(digit - 48);
                }
             } else {
+               if (unleashed.port.KeyPrompts.isGlyph(ch)) { // PORT (BUTTON PROMPTS): the prompt's picture
+                  penX += unleashed.port.PromptArt.draw(g, ch, penX, penY - this.fontTop, (this).lineHeight); // the line's box: fontTop above the pen
+                  continue;
+               }
                int frame;
                if (ch > ' ') {
                   frame = this.getCharFrame(ch);

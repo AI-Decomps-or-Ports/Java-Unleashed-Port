@@ -80,9 +80,13 @@ checked one by one yet; if something doesn't work on yours, please report it.
 
 - **Touch and controller.** On-screen controls (classic or round style, movable, adjustable
   opacity and vibration) that, by default, show only when no controller or keyboard is
-  connected; gamepad and D-pad support. The buttons carry the keypad numbers the game's own
-  help uses (2 jump, 5 boost / attack, OK), and in Werehog stages 1 and 3 appear for his jumps
-  to the left and right.
+  connected; gamepad and D-pad support. On a controller A boosts and B, X and Y jump. In Werehog
+  stages two more touch buttons appear for his jumps to the left and right.
+- **Button prompts.** The game's texts were written for a phone's keypad ("PRESS 5", the HELP pages,
+  the loading tips, the stages' arrow signs). By default they show the key, button or touch button
+  you are using instead (keyboard keys, controller buttons in Xbox or PlayStation style, the touch
+  buttons' pictures), following the last thing you pressed and your own bindings. BUTTON PROMPTS:
+  ORIGINAL brings back the phone's numbers.
 - **Widescreen.** Turn it on in OPTIONS to widen the game's 176x220 view to fill your screen (up
   to 528 wide), with the HUD and menus placed for it. Off by default (the original 176 wide).
 - **60 fps** (or 120 fps), with smooth in-between frames. The original frame rate is still an
@@ -189,6 +193,8 @@ instead of TOUCH, and FILES):
 | Pixels | Fill (default: fills the screen), Whole (sharpest: every pixel the same size, black borders; with sharp pixels) |
 | Widescreen | Off (default, the original 176 wide), On |
 | Frame rate | 60 fps (default), 120 fps, Original |
+| Button prompts | YOUR CONTROLS (default: texts name your keys, buttons and touch buttons), ORIGINAL (the phone's key numbers) |
+| Button style | AUTO (default: from the controller you use), XBOX, PLAYSTATION |
 | Keyboard (PC: KEYBOARD) | What each key does, shown as key caps; choose an action and press a key |
 | Controller (CONTROLLER) | What each button does, on a picture of a controller; choose an action and press a button |
 | Touch controls (TOUCH) | Show (Auto, Always, Never), Style (Classic, Round), Opacity, Vibrate; a DAY and a WEREHOG layout, each with a preview, Edit and Reset |

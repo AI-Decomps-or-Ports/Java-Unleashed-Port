@@ -125,3 +125,59 @@ in `Launcher.OPTIONS_TABS` / `PcScreens.TABS` (and its `OT_` / `TAB_` number).
 `unleashed.desktop.Keys` uses FreeJ2ME's mapping so that the same scripts drive both: arrows → 2/8/4/6
 (50/56/52/54), Return → 5 (53), q / w → soft keys -6 / -7, e / r → * / #, a / z → -1 / -2, the digit
 keys → 48..57.
+
+## Controller defaults
+
+Android (`unleashed.android.input.KeyMap`) and PC (`unleashed.pc.PadMap`) share them: D-pad / left stick
+2 8 4 6; A → 5 (boost, attack, confirm); B, X and Y → 2 (jump); LB / RB → 7 / 9; LT → 8; RT → 5; START → left
+soft key; BACK (Android: SELECT) → right soft key. Up to 0.3.0 X and Y were 1 and 3 (the diagonal jumps); a
+saved map that is exactly those old defaults (never changed by the player) reads as the new defaults, any
+other saved map is kept as it is. 1 and 3 can still be bound on KEYS & BUTTONS. The keyboard's digit row and
+numpad stay the phone's keypad.
+
+## Button prompts
+
+BUTTON PROMPTS (launcher CONTROLS tab; settings file `input`, key `prompts`, default true = YOUR CONTROLS) makes
+the game name the player's controls where it names the phone's keys. Off (ORIGINAL) every text and picture is
+the game's own. The shim's `unleashed.port.KeyPrompts` holds the switch, the device used last (keyboard,
+controller, touch; set by the platform on every press) and the platform's `Source` of what is bound, read
+each time something is shown, so a changed binding or device shows at once.
+
+Where the game names keys, and what changes (game changes: docs/GAME-CHANGES.md, "Button prompts"):
+
+| Where | Original | With YOUR CONTROLS |
+| --- | --- | --- |
+| Title screen, story pages | PRESS 5 (text 63) | the boost / confirm control |
+| HELP pages 1-4 (texts 185-188) | "4 or D-pad left", "5 or OK", "Jump left: 1" | one prompt per action |
+| Loading tips (texts 189-196) | "Press 2 ...", "Press 7/8/9 ..." | the same with prompts |
+| Soft-key labels (screen corners) | SELECT, NEXT, SKIP, BACK ... | the bound control in front |
+| Stage dialogue | "5 >>" | the confirm control |
+| Stages' arrow signs (sprite 7/22) | a key number in the arrow | the control's picture in its place (VERSION: CLASSIC; MOBILE's signs keep their numbers) |
+
+A number stands for its game action: 2 jump (and up), 4 / 6 run, 8 crouch (7/8/9 together read as crouch), 5
+boost / attack / confirm, 1 / 3 the diagonal jumps (with nothing bound to them, the two directions together,
+e.g. LEFT+B), 7 / 9 crouch left / right. Which binding shows first: keyboard Space, Enter, Esc, then arrows,
+letters, other keys, the digit row, the numpad (for moving, the arrows first); controller A B X Y LB RB LT RT
+START BACK, the D-pad first for moving; touch the JUMP / BOOST buttons, the D-pad's arms, SELECT and PAUSE,
+and in the Werehog's texts and stages his own layout's buttons.
+
+BUTTON STYLE (`input` / `button_style`: `auto`, `xbox`, `playstation`; default auto) picks the controller
+pictures: PlayStation style shows CROSS CIRCLE SQUARE TRIANGLE L1 R1 L2 R2 OPTIONS SHARE for the same places as
+A B X Y LB RB LT RT START BACK. AUTO follows the controller used last (PC: SDL's controller type; Android: Sony's
+vendor id or the device name).
+
+Touch buttons: with YOUR CONTROLS JUMP, BOOST and the Werehog's diagonal jumps show pictures instead of 2, 5,
+1, 3 (`app/.../touch/TouchFaces`), the Werehog's own while he is played.
+
+The pictures are the port's own pixel art (`shim/src/main/resources/unleashed/port/prompts/`: PNG sheets with a
+manifest of `id size x y w h`: L (11 px tall) on VERSION: CLASSIC's 176x220 screen, XL (14 px) on VERSION: MOBILE's
+1.25x screen at its own pixels, S (9 px) where neither is there; and the touch faces' C1-C3 and R9), drawn at whole
+pixels. Every size fits the game's line pitch, so lines with prompts keep the game's spacing. A glyph the sheets lack is drawn in code (`PromptArt.Placeholder`).
+Keyboard keys without a cap of their own are built from the sheet's cap pieces and small letters.
+
+Live changes: the PC game watches its `input` settings file, so new bindings, BUTTON PROMPTS and BUTTON STYLE
+take effect while it runs (keys, controller map and prompts); Android follows changes made in the game's own
+process (the game's OPTIONS page) at once and the launcher's when the game starts.
+
+Desktop runs and the regression test are ORIGINAL; `-Dunleashed.prompts=keyboard|controller|touch` turns
+prompts on with the port's default bindings (for screenshots).

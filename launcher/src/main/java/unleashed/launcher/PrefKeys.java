@@ -69,6 +69,37 @@ public final class PrefKeys {
     public static final String KEYMAP = "keymap";
     /** PC: boolean [true]: read game controllers. */
     public static final String GAMEPAD = "gamepad";
+    /**
+     * boolean [true]: BUTTON PROMPTS: YOUR CONTROLS (true: the game's texts name the player's own keys,
+     * buttons or touch buttons, unleashed.port.KeyPrompts) or ORIGINAL (false: the phone's key numbers).
+     */
+    public static final String PROMPTS = "prompts";
+    /** BUTTON STYLE of controller prompts: "auto" (from the controller used, the default), "xbox", "playstation". */
+    public static final String BUTTON_STYLE = "button_style", STYLE_AUTO = "auto", STYLE_XBOX = "xbox",
+            STYLE_PLAYSTATION = "playstation";
+    public static final String PROMPTS_ON_TOAST = "BUTTON PROMPTS: YOUR CONTROLS",
+            PROMPTS_ORIGINAL_TOAST = "BUTTON PROMPTS: ORIGINAL (THE PHONE'S KEY NUMBERS)";
+
+    /** BUTTON PROMPTS: YOUR CONTROLS is chosen (the default). */
+    public static boolean prompts(Prefs p) {
+        return p.getBoolean(INPUT, PROMPTS, true);
+    }
+
+    /** BUTTON STYLE: "auto", "xbox" or "playstation" (anything else is auto). */
+    public static String buttonStyle(Prefs p) {
+        String s = p.getString(INPUT, BUTTON_STYLE, STYLE_AUTO);
+        return STYLE_XBOX.equals(s) || STYLE_PLAYSTATION.equals(s) ? s : STYLE_AUTO;
+    }
+
+    /** The BUTTON STYLE after {@code s}: AUTO, XBOX, PLAYSTATION, AUTO ... */
+    public static String nextButtonStyle(String s) {
+        return STYLE_AUTO.equals(s) ? STYLE_XBOX : STYLE_XBOX.equals(s) ? STYLE_PLAYSTATION : STYLE_AUTO;
+    }
+
+    /** What BUTTON STYLE shows for {@code s}. */
+    public static String buttonStyleLabel(String s) {
+        return STYLE_XBOX.equals(s) ? "XBOX" : STYLE_PLAYSTATION.equals(s) ? "PLAYSTATION" : "AUTO";
+    }
 
     // ---- "enhance" ----
     public static final String ENHANCE = "enhance";

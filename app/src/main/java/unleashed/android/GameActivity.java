@@ -80,6 +80,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
 
         router = new InputRouter(GameActivity::sendToGame);
         controllers = new ControllerInput(router, settings.keyMap, this::leaveGame);
+        startPrompts();
 
         InputManager im = (InputManager) getSystemService(Context.INPUT_SERVICE);
         if (im != null) {
@@ -213,7 +214,12 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         if (Settings.TOUCH_OFF.equals(settings.touch)) {
             return;
         }
-        touch = new TouchControls(this, settings, touchOverlay, gameView, this::sendKey);
+        touch = new TouchControls(this, settings, touchOverlay, gameView, (code, down) -> {
+            if (down && prompts != null) {
+                prompts.touchUsed(); // BUTTON PROMPTS name the touch buttons now
+            }
+            sendKey(code, down);
+        });
         touch.setShown(touchControlsWanted());
     }
 
@@ -314,6 +320,9 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (controllers != null && controllers.onKeyEvent(event)) {
+            if (prompts != null && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                prompts.keyUsed(event); // BUTTON PROMPTS name this keyboard's keys or this controller's buttons
+            }
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -322,9 +331,70 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
         if (controllers != null && controllers.onGenericMotionEvent(event)) {
+            if (prompts != null && clearlyMoved(event)) {
+                prompts.motionUsed(event.getDevice());
+            }
             return true;
         }
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    /** A stick, hat or trigger pushed well past its middle (not drift): the controller is in use. */
+    private static boolean clearlyMoved(MotionEvent e) {
+        int[] axes = {MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y,
+            MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER};
+        for (int a : axes) {
+            if (Math.abs(e.getAxisValue(a)) > 0.6f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---- BUTTON PROMPTS (unleashed.port.KeyPrompts, docs/KEYS.md) ----
+
+    private unleashed.android.input.AndroidPrompts prompts;
+    /** Kept so it isn't collected (SharedPreferences hold listeners weakly). */
+    private android.content.SharedPreferences.OnSharedPreferenceChangeListener inputListener;
+
+    /**
+     * The game's texts name the player's own controls (BUTTON PROMPTS: YOUR CONTROLS), from the key map in
+     * use and the touch style; a change to the "input" settings (bindings, BUTTON PROMPTS, BUTTON STYLE,
+     * touch style) shows at once.
+     */
+    private void startPrompts() {
+        prompts = new unleashed.android.input.AndroidPrompts(() -> controllers.keyMap());
+        prompts.setRound(settings.touchRound);
+        prompts.setStyle(settings.buttonStyle);
+        unleashed.port.KeyPrompts.enabled = settings.prompts;
+        unleashed.port.KeyPrompts.source = prompts;
+        android.content.SharedPreferences in = getSharedPreferences(Settings.INPUT, Context.MODE_PRIVATE);
+        inputListener = (p, key) -> {
+            if (key == null) {
+                return;
+            }
+            switch (key) {
+                case Settings.KEY_PROMPTS:
+                    unleashed.port.KeyPrompts.enabled = p.getBoolean(key, true);
+                    break;
+                case Settings.KEY_BUTTON_STYLE:
+                    prompts.setStyle(p.getString(key, "auto"));
+                    break;
+                case Settings.KEY_TOUCH_STYLE:
+                    prompts.setRound(Settings.TOUCH_STYLE_ROUND.equals(p.getString(key, Settings.TOUCH_STYLE_CLASSIC)));
+                    break;
+                case unleashed.android.input.KeyMap.PREF_KEY:
+                    controllers.setKeyMap(unleashed.android.input.KeyMap.parse(p.getString(key, null)));
+                    break;
+                default:
+                    return;
+            }
+            View v = findViewById(R.id.touch_controls);
+            if (v != null) {
+                v.invalidate(); // the buttons' faces follow BUTTON PROMPTS
+            }
+        };
+        in.registerOnSharedPreferenceChangeListener(inputListener);
     }
 
     @Override
