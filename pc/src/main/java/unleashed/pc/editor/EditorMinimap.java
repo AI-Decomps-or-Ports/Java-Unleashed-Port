@@ -57,7 +57,7 @@ final class EditorMinimap extends JComponent {
     @Override
     public String getToolTipText(MouseEvent e) {
         unleashed.editor.Flow f = flow;
-        if (f != null && e.getY() >= getHeight() - STRIP - 2) {
+        if (f != null && img != null && e.getY() >= 2 + (int) Math.round(img.getHeight() * scale()) + 2) {
             double s = scale();
             int x = (int) ((e.getX() - 2) / s * T());
             return "FLOW " + (f.fromTrail ? "(YOUR LAST TEST-PLAY)" : "(HOLDING RIGHT, FROM CHECK)") + " HERE: " + paceWords(f.at(x));
@@ -109,7 +109,7 @@ final class EditorMinimap extends JComponent {
         unleashed.editor.Flow f = flow;
         if (f != null && f.bins.length > 0) {
             // whole pixels: each bin from its left edge to the next one's, the strip's own row under the map
-            int y0 = getHeight() - STRIP - 2;
+            int y0 = Math.min(getHeight() - STRIP - 1, 2 + h + 3); // just under the map
             g.setColor(new Color(0x0E1A40));
             g.fillRect(2, y0, Math.max(1, w), STRIP);
             for (int i = 0; i < f.bins.length; i++) {

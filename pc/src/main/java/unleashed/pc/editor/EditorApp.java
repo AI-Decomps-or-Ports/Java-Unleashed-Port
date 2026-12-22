@@ -200,6 +200,8 @@ public final class EditorApp {
     private final JTabbedPane tabs = new JTabbedPane();
     private final JPanel inspector = new JPanel(new BorderLayout());
     private final JLabel inspectorTitle = new JLabel(" ");
+    /** The line under the inspector's title (what the part does), wrapped, in the small pixel font. */
+    private final JTextArea inspectorHelp = EditorPalettes.words(EditorPalettes.pixelFont(8, false), EditorPalettes.PALE);
     private final ParamModel params = new ParamModel();
     private final JTable paramTable = new JTable(params);
     private final JCheckBox flipBox = new JCheckBox("FLIP / FACE LEFT");
@@ -231,7 +233,9 @@ public final class EditorApp {
     /** The inspector's two faces: a part's params, or (nothing selected) the stage, its limits and the tool's help. */
     private final CardLayout inspectorCards = new CardLayout();
     private final JPanel inspectorBody = new JPanel(inspectorCards);
-    private final JLabel stageSummary = new JLabel(" "), noneHelp = new JLabel(" ");
+    private final JLabel stageName = new JLabel(" ");
+    private final JTextArea stageSummary = EditorPalettes.words(EditorPalettes.pixelFont(16, false), Color.WHITE),
+            noneHelp = EditorPalettes.words(EditorPalettes.pixelFont(16, false), EditorPalettes.PALE);
     /** The tile palette's filter chips. */
     private final List<JToggleButton> tileChips = new ArrayList<>();
     private File file;
@@ -714,9 +718,8 @@ public final class EditorApp {
         saveButton = iconButton("SAVE", unleashed.editor.Icons.Icon.SAVE, () -> save(false));
         saveButton.setToolTipText("Save (Ctrl+S): your .stage.json and the .level beside it that the game plays");
         bar2.add(saveButton);
-        bar2.add(button("KEYS", this::shortcutsDialog));
-        helpButton = iconButton("?", unleashed.editor.Icons.Icon.HELP, this::startTour);
-        helpButton.setToolTipText("TOCK's short tour of the first steps");
+        helpButton = iconButton("?", unleashed.editor.Icons.Icon.HELP, this::helpMenu);
+        helpButton.setToolTipText("Help: TOCK's short tour, the keys and mouse (F1)");
         bar2.add(helpButton);
         // ---- tool options: rings, lines, loops
         JPanel opts = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 1));
@@ -959,27 +962,33 @@ public final class EditorApp {
         inspectorTitle.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
         inspectorTitle.setFont(EditorPalettes.pixelFont(16, true));
         inspectorTitle.setForeground(new Color(0xFDF24C));
-        inspector.add(inspectorTitle, BorderLayout.NORTH);
+        JPanel titles = new JPanel(new BorderLayout());
+        titles.setBackground(EditorPalettes.NAVY);
+        titles.add(inspectorTitle, BorderLayout.NORTH);
+        titles.add(inspectorHelp, BorderLayout.CENTER);
+        inspector.add(titles, BorderLayout.NORTH);
         paramTable.setFont(font);
         paramTable.setRowHeight(20);
         paramTable.setToolTipText("Type a number, or ++16, --8, *2, /2 to change every picked part of this kind by that much");
         inspectorBody.add(new JScrollPane(paramTable), "part");
         // nothing selected: the stage at a glance, the limits meter and the tool's help (not an empty box)
-        JPanel none = new JPanel(new BorderLayout());
+        EditorPalettes.WidthPanel none = new EditorPalettes.WidthPanel(new BorderLayout());
         none.setBackground(EditorPalettes.NAVY);
-        stageSummary.setFont(font);
-        stageSummary.setForeground(Color.WHITE);
-        stageSummary.setVerticalAlignment(javax.swing.SwingConstants.TOP);
-        stageSummary.setBorder(BorderFactory.createEmptyBorder(2, 8, 4, 8));
-        none.add(stageSummary, BorderLayout.NORTH);
+        JPanel noneTop = new JPanel(new BorderLayout());
+        noneTop.setBackground(EditorPalettes.NAVY);
+        stageName.setFont(font);
+        stageName.setForeground(EditorPalettes.YELLOW);
+        stageName.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));
+        noneTop.add(stageName, BorderLayout.NORTH);
+        noneTop.add(stageSummary, BorderLayout.CENTER);
+        none.add(noneTop, BorderLayout.NORTH);
         meterBig = new EditorPalettes.Meter(editor, false);
         none.add(meterBig, BorderLayout.CENTER);
-        noneHelp.setFont(font);
-        noneHelp.setForeground(EditorPalettes.PALE);
-        noneHelp.setVerticalAlignment(javax.swing.SwingConstants.TOP);
-        noneHelp.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         none.add(noneHelp, BorderLayout.SOUTH);
-        inspectorBody.add(new JScrollPane(none, javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER), "none");
+        JScrollPane noneScroll = new JScrollPane(none, javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        noneScroll.setBorder(null);
+        noneScroll.getVerticalScrollBar().setUnitIncrement(16);
+        inspectorBody.add(noneScroll, "none");
         inspector.add(inspectorBody, BorderLayout.CENTER);
         JPanel ib = new JPanel(new BorderLayout());
         JPanel one = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
@@ -1044,6 +1053,9 @@ public final class EditorApp {
         hints.setForeground(new Color(0xFDF24C));
         hints.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
         foot.add(hints, BorderLayout.NORTH);
+        hints.addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent e) { showHints(hintTool); }
+        });
         root.add(foot, BorderLayout.SOUTH);
         frame.setJMenuBar(menus());
         frame.setContentPane(root);
@@ -1224,16 +1236,17 @@ public final class EditorApp {
                         : r != null ? String.format(Locale.ROOT, "SELECTION %dx%d TILES (H MIRRORS IT)", r[2] - r[0] + 1, r[3] - r[1] + 1) : "NOTHING SELECTED: THE STAGE");
                 params.set(null, null);
                 flipBox.setEnabled(false);
+                setHelp(null);
                 showStageSummary(); // also beside a box or a mixed pick: the stage stays in view
                 return;
             }
             inspectorCards.show(inspectorBody, "part");
             if (sameKind) {
-                inspectorTitle.setText("<html>" + many.size() + " x " + esc(Palettes.name(o)) + "<br><font size=2 color='#B4EDFF'>"
-                        + "TYPE A NUMBER FOR ALL, OR ++16 --8 *2 /2 TO CHANGE EACH ONE</font></html>");
+                inspectorTitle.setText(many.size() + " x " + Palettes.name(o));
+                setHelp("TYPE A NUMBER FOR ALL OF THEM, OR ++16 --8 *2 /2 TO CHANGE EACH ONE BY THAT MUCH");
             } else {
-                inspectorTitle.setText("<html>" + esc(Palettes.name(o)) + "  AT " + (s.px() + o.x) + "," + (s.py() + o.y) + "<br><font size=2 color='#B4EDFF'>"
-                        + esc(Palettes.category(o).title + ". " + Palettes.help(o)) + "</font></html>");
+                inspectorTitle.setText(Palettes.name(o) + "  AT " + (s.px() + o.x) + "," + (s.py() + o.y));
+                setHelp((Palettes.category(o).title + ". " + Palettes.help(o)).toUpperCase(Locale.ROOT));
             }
             params.set(o, s);
             flipBox.setSelected(o.flipped());
@@ -1288,7 +1301,8 @@ public final class EditorApp {
             for (DocObject other : editor.selectedObjects()) if (other != o && other.kind == o.kind) all.add(other);
             int keep = editor.snap;
             editor.snap = 1; // typed positions are exact
-            editor.history.begin(r < 2 ? "move " + Palettes.name(o) : "set " + Palettes.name(o));
+            String what = all.size() > 1 ? all.size() + " x " + Palettes.name(o) : Palettes.name(o);
+            editor.history.begin(r < 2 ? "move " + what : "set " + what);
             try {
                 for (DocObject obj : all) {
                     int[] p = editor.stagePos(obj);
@@ -1358,6 +1372,12 @@ public final class EditorApp {
         return true;
     }
 
+    /** The inspector's line under its title (null: none). */
+    private void setHelp(String s) {
+        inspectorHelp.setVisible(s != null);
+        if (s != null && !s.equals(inspectorHelp.getText())) inspectorHelp.setText(s);
+    }
+
     /** Nothing (or a box) selected: the stage at a glance, its limits and what the tool does. */
     private void showStageSummary() {
         inspectorCards.show(inspectorBody, "none");
@@ -1376,15 +1396,15 @@ public final class EditorApp {
                 }
             }
         }
-        String sum = ("<html><font color='#FDF24C'>" + esc(d.name == null ? "THIS STAGE" : d.name.toUpperCase(Locale.ROOT)) + "</font><br>"
-                + d.widthTiles() * d.tile + " x " + d.heightTiles() * d.tile + " PX, " + d.sections.size() + (d.sections.size() == 1 ? " SECTION" : " SECTIONS") + "<br>"
-                + parts + " PARTS: " + rings + " RINGS, " + enemies + " ENEMIES, " + springs + " SPRINGS AND BOOSTERS, " + checkpoints + " CHECKPOINTS<br>"
-                + (start ? "START: YES" : "<font color='#FF8080'>START: NONE YET</font>") + "   " + (goal ? "GOAL: YES" : "<font color='#FF8080'>GOAL: NONE YET</font>") + "</html>");
+        String nm = d.name == null ? "THIS STAGE" : d.name.toUpperCase(Locale.ROOT);
+        if (!nm.equals(stageName.getText())) stageName.setText(nm);
+        String sum = d.widthTiles() * d.tile + " x " + d.heightTiles() * d.tile + " PX, " + d.sections.size() + (d.sections.size() == 1 ? " SECTION" : " SECTIONS") + "\n"
+                + parts + " PARTS: " + rings + " RINGS, " + enemies + " ENEMIES, " + springs + " SPRINGS AND BOOSTERS, " + checkpoints + " CHECKPOINTS\n"
+                + (start ? "START: YES" : "START: NONE YET (START & GOAL)") + "   " + (goal ? "GOAL: YES" : "GOAL: NONE YET (START & GOAL)");
         // set only when it changed (a brush stroke refreshes this for every cell)
         if (!sum.equals(stageSummary.getText())) stageSummary.setText(sum);
         EditorCanvas.Tool t = canvas.tool;
-        String help = "<html><font color='#FDF24C'>" + esc(t.label) + " (" + t.key + ")</font>: " + esc(toolText(t))
-                + "<br>CLICK A PART TO SEE ITS PARAMS. RIGHT-CLICK ONE FOR ITS OPTIONS.</html>";
+        String help = t.label + " (" + t.key + "): " + toolText(t) + "\nCLICK A PART TO SEE ITS PARAMS. RIGHT-CLICK ONE FOR ITS OPTIONS.";
         if (!help.equals(noneHelp.getText())) noneHelp.setText(help);
         meterBig.repaint();
     }
@@ -1406,9 +1426,25 @@ public final class EditorApp {
             case STAMP: left = "DROP STAMP"; break;
             default: left = "DRAW"; break;
         }
-        hints.setText("LEFT " + left + "  RIGHT " + (t == EditorCanvas.Tool.OBJECT || t == EditorCanvas.Tool.SELECT ? "OPTIONS" : "ERASE")
-                + "  ALT PICK  MIDDLE PAN  WHEEL ZOOM  CTRL+Z / Y UNDO / REDO  J TIDY  P PLAY  ENTER AGAIN  CTRL+S SAVE  F1 KEYS");
+        hintTool = t;
+        // as many hints as the window has room for, in this order, F1 KEYS always last (no "..." cut)
+        String[] items = {"LEFT " + left, "RIGHT " + (t == EditorCanvas.Tool.OBJECT || t == EditorCanvas.Tool.SELECT ? "OPTIONS" : "ERASE"),
+            "MIDDLE PAN", "WHEEL ZOOM", "CTRL+Z / Y UNDO / REDO", "P PLAY", "ENTER AGAIN", "CTRL+S SAVE", "ALT PICK", "J TIDY"};
+        String end = "F1 KEYS";
+        java.awt.FontMetrics fm = hints.getFontMetrics(hints.getFont());
+        java.awt.Insets in = hints.getInsets();
+        int room = hints.getWidth() - in.left - in.right - 4;
+        StringBuilder b = new StringBuilder();
+        for (String it : items) {
+            String next = b.length() == 0 ? it : b + "  " + it;
+            if (room > 0 && fm.stringWidth(next + "  " + end) > room) continue;
+            b.setLength(0);
+            b.append(next);
+        }
+        hints.setText(b + "  " + end);
     }
+
+    private EditorCanvas.Tool hintTool = EditorCanvas.Tool.BRUSH;
 
     private void setTool(EditorCanvas.Tool t) {
         showHints(t);
@@ -1778,6 +1814,19 @@ public final class EditorApp {
     }
 
     // ------------------------------------------------------------------ the tour, NEW and play again
+
+    /** The ? button: the tour, the keys, making a stage longer. */
+    private void helpMenu() {
+        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+        for (Object[] it : new Object[][] {{"FIRST STEPS (TOCK'S SHORT TOUR)", (Runnable) this::startTour},
+                {"KEYS AND MOUSE   (F1)", (Runnable) this::shortcutsDialog}, {"HOW TO MAKE A STAGE LONGER", (Runnable) this::longerHelp}}) {
+            JMenuItem i = new JMenuItem((String) it[0]);
+            i.setFont(font);
+            i.addActionListener(ev -> ((Runnable) it[1]).run());
+            m.add(i);
+        }
+        m.show(helpButton, 0, helpButton.getHeight());
+    }
 
     private void startTour() {
         if (tourShown != null && tourShown.showing()) return;
@@ -2777,7 +2826,7 @@ public final class EditorApp {
         // CHECK: problems, then tips; the flow strip under the map
         Validator.Report rep = Validator.deep(editor.doc());
         unleashed.editor.Flow fl = unleashed.editor.Flow.of(editor.doc());
-        onUi(() -> { showReport(rep); minimap.flow = checkFlow = fl; canvas.fitAll(); });
+        onUi(() -> { showReport(rep); tabs.setSelectedIndex(TAB_PROBLEMS); minimap.flow = checkFlow = fl; canvas.fitAll(); });
         shot(dir, p + "07-check-tips-flow");
         // the first-run tour's first card (when the cards exist)
         onUi(() -> { tabs.setSelectedIndex(TAB_TILES); startTour(); });

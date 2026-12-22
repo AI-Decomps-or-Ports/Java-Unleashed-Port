@@ -186,8 +186,7 @@ final class EditorTour extends JComponent {
         }
         // step count and buttons along the bottom
         int by = cy + ch - pad - 28;
-        g.setColor(EditorPalettes.PALE);
-        g.drawString((index + 1) + " / " + cards.size(), cx + pad, by + 20);
+        // (the card's title carries its number: "1 / 5  PAINT GROUND")
         int bx = cx + cw - pad;
         bx = button(g, next, bx, by, index == cards.size() - 1 ? "DONE" : "NEXT >", true);
         bx = button(g, back, bx - 8, by, "< BACK", index > 0);

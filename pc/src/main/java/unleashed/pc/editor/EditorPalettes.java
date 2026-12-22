@@ -45,7 +45,11 @@ final class EditorPalettes {
 
     private static Font load(String path) {
         try (java.io.InputStream in = EditorPalettes.class.getResourceAsStream(path)) {
-            return in == null ? null : Font.createFont(Font.TRUETYPE_FONT, in);
+            if (in == null) return null;
+            Font f = Font.createFont(Font.TRUETYPE_FONT, in);
+            // registered, so the HTML in labels and lists finds Silkscreen by its name too (else it fell back to a smooth font)
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(f);
+            return f;
         } catch (Exception e) {
             return null;
         }
@@ -372,6 +376,33 @@ final class EditorPalettes {
         g.drawImage(small, 0, 0, s * scale, s * scale, null);
         g.dispose();
         return new ImageIcon(big);
+    }
+
+    /** A panel as wide as its scroll pane's view (so wrapped text inside it wraps), scrolling only up and down. */
+    static final class WidthPanel extends javax.swing.JPanel implements Scrollable {
+        WidthPanel(java.awt.LayoutManager l) {
+            super(l);
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(java.awt.Rectangle r, int o, int d) { return 16; }
+        @Override public int getScrollableBlockIncrement(java.awt.Rectangle r, int o, int d) { return 64; }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
+    /** Wrapped words in the pixel font (a JTextArea that can't be edited or focused), on navy. */
+    static javax.swing.JTextArea words(Font f, Color c) {
+        javax.swing.JTextArea t = new javax.swing.JTextArea();
+        t.setFont(f);
+        t.setForeground(c);
+        t.setBackground(NAVY);
+        t.setEditable(false);
+        t.setFocusable(false);
+        t.setLineWrap(true);
+        t.setWrapStyleWord(true);
+        t.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 8, 2, 8));
+        return t;
     }
 
     /** A picture of a collision shape (for the shapes list). */
