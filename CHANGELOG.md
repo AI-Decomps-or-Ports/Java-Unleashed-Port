@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 ### Launcher: the EDITOR drawer and DISCORD
 
@@ -37,8 +37,6 @@ on the PC, the phone and the Retroid Pocket Duo:
 - **Duo**: the bottom panel gets group chips and FIND, hold to pin, the limits meter, tile chips with the
   legend, and the trail on its map; the top tray folds down to its tabs while the panel is up.
 - **Launcher (PC)**: the F11 hint shortens so it never covers the key hints in a narrow window.
-
-## 0.3.0
 
 - **PC version (Windows):** a portable zip, `SonicUnleashed-PC-Windows-x64-<number>.zip`, with its
   own Java runtime inside: unzip it anywhere and run `SonicUnleashed.exe` (nothing to install). Like
