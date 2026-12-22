@@ -42,6 +42,8 @@ public class LauncherTest {
         @Override public boolean updatesInstallInApp() { return false; }
         boolean desktop;
         @Override public boolean desktop() { return desktop; }
+        boolean sounds;
+        @Override public boolean musicSounds() { return sounds; }
     }
 
     private static void frames(Launcher l, int n) {
@@ -51,6 +53,143 @@ public class LauncherTest {
     private static void nav(Launcher l, int key) {
         l.ui.nav(key);
         frames(l, 2);
+    }
+
+    /** A tap in the middle of widget {@code i} of the last frame. */
+    private static void tap(Launcher l, int i) {
+        float[] r = l.ui.widgetRect(i);
+        float cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
+        l.ui.pointer(Ui.P_DOWN, cx, cy, false);
+        l.ui.pointer(Ui.P_UP, cx, cy, false);
+        frames(l, 2);
+    }
+
+    private static Launcher phoneOn(int screen, FakePlatform p, MemPrefs prefs) {
+        prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, true);
+        Launcher l = new Launcher(p, prefs);
+        l.screen = screen;
+        frames(l, 1);
+        return l;
+    }
+
+    @Test
+    public void optionsCategoriesSwitchWithL1R1TheTabRowAndATap() {
+        FakePlatform p = new FakePlatform();
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, new MemPrefs());
+        assertEquals(Launcher.OT_DISPLAY, l.optionsTab);
+        nav(l, Ui.NAV_NEXT_TAB);
+        assertEquals(Launcher.OT_SOUND, l.optionsTab);
+        assertEquals("the selection goes to the open tab", Launcher.OT_SOUND, l.ui.focus);
+        nav(l, Ui.NAV_PREV_TAB);
+        nav(l, Ui.NAV_PREV_TAB);
+        assertEquals("round from the first to the last", Launcher.OT_VERSION, l.optionsTab);
+        nav(l, Ui.NAV_LEFT);
+        assertEquals("left along the tab row opens that tab", Launcher.OT_GAME, l.optionsTab);
+        tap(l, Launcher.OT_CONTROLS);
+        assertEquals(Launcher.OT_CONTROLS, l.optionsTab);
+        nav(l, Ui.NAV_BACK);
+        assertEquals(Launcher.S_HOME, l.screen());
+    }
+
+    @Test
+    public void upFromAPageLandsOnItsOwnTab() {
+        FakePlatform p = new FakePlatform();
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, new MemPrefs());
+        nav(l, Ui.NAV_NEXT_TAB);
+        nav(l, Ui.NAV_NEXT_TAB);
+        assertEquals(Launcher.OT_CONTROLS, l.optionsTab);
+        nav(l, Ui.NAV_DOWN);
+        assertEquals("down: the page's first row", Launcher.OPTIONS_TABS.length, l.ui.focus);
+        nav(l, Ui.NAV_DOWN);
+        nav(l, Ui.NAV_UP);
+        nav(l, Ui.NAV_UP);
+        assertEquals(Launcher.OT_CONTROLS, l.ui.focus);
+        assertEquals("not the tab nearest the middle", Launcher.OT_CONTROLS, l.optionsTab);
+    }
+
+    @Test
+    public void enteringOptionsWithKeysStartsOnTheOpenTab() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        Launcher l = phoneOn(Launcher.S_HOME, p, prefs);
+        l.optionsTab = Launcher.OT_GAME;
+        nav(l, Ui.NAV_DOWN); // the selection shows on the main menu
+        nav(l, Ui.NAV_DOWN);
+        nav(l, Ui.NAV_DOWN);
+        l.screen = Launcher.S_OPTIONS;
+        frames(l, 2);
+        assertEquals("the main menu's selection doesn't open another tab", Launcher.OT_GAME, l.optionsTab);
+        assertEquals(Launcher.OT_GAME, l.ui.focus);
+    }
+
+    @Test
+    public void soundHoldsTheLauncherMusicAndKeepsTheKeys() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+        l.optionsTab = Launcher.OT_SOUND;
+        frames(l, 1);
+        int first = Launcher.OPTIONS_TABS.length;
+        // MUSIC VOLUME, LAUNCHER MUSIC, MENU MUSIC, SOUND EFFECTS, EFFECTS VOLUME (no MUSIC SOUND here)
+        tap(l, first + 1);
+        assertEquals("false", prefs.m.get(PrefKeys.LAUNCHER + "/" + PrefKeys.MUSIC));
+        tap(l, first + 2);
+        assertEquals("7", prefs.m.get(PrefKeys.EXTRAS + "/" + PrefKeys.LAUNCHER_TRACK));
+        assertTrue(p.calls.contains("playTrack -1"));
+        tap(l, first + 3);
+        assertEquals("true", prefs.m.get(PrefKeys.EXTRAS + "/" + PrefKeys.SFX));
+        tap(l, first);
+        assertEquals("0", prefs.m.get(PrefKeys.EXTRAS + "/" + PrefKeys.MUSIC_VOLUME));
+        assertFalse("PHONE by default", PrefKeys.pcMusicSound(prefs));
+    }
+
+    @Test
+    public void musicSoundShowsWhereThePlatformHasBoth() {
+        FakePlatform p = new FakePlatform();
+        p.sounds = true;
+        MemPrefs prefs = new MemPrefs();
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+        l.optionsTab = Launcher.OT_SOUND;
+        frames(l, 1);
+        tap(l, Launcher.OPTIONS_TABS.length + 1);
+        assertEquals(PrefKeys.SOUND_PC, prefs.m.get(PrefKeys.EXTRAS + "/" + PrefKeys.MUSIC_SOUND));
+        assertTrue(PrefKeys.pcMusicSound(prefs));
+        assertTrue("the launcher music restarts with it", p.calls.contains("musicChanged"));
+        tap(l, Launcher.OPTIONS_TABS.length + 1);
+        assertFalse(PrefKeys.pcMusicSound(prefs));
+    }
+
+    @Test
+    public void gameplayIsARowOfGame() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+        l.optionsTab = Launcher.OT_GAME;
+        frames(l, 1);
+        tap(l, Launcher.OPTIONS_TABS.length);
+        assertTrue(PrefKeys.advance(prefs));
+    }
+
+    @Test
+    public void extrasSoundTestIsATabAndBackGoesHomeWithTheMusic() {
+        FakePlatform p = new FakePlatform();
+        Launcher l = phoneOn(Launcher.S_EXTRAS, p, new MemPrefs());
+        nav(l, Ui.NAV_NEXT_TAB);
+        assertEquals(Launcher.ET_PLAY, l.extrasTab);
+        assertEquals(Launcher.S_EXTRAS, l.screen());
+        nav(l, Ui.NAV_NEXT_TAB);
+        assertEquals(Launcher.S_SOUND_TEST, l.screen());
+        assertTrue("the launcher's music stops", p.calls.contains("playTrack -2"));
+        nav(l, Ui.NAV_NEXT_TAB);
+        assertEquals(Launcher.S_EXTRAS, l.screen());
+        assertEquals(Launcher.ET_STAGES, l.extrasTab);
+        assertTrue("and comes back", p.calls.contains("playTrack -1"));
+        tap(l, Launcher.ET_SOUND_TEST);
+        assertEquals(Launcher.S_SOUND_TEST, l.screen());
+        p.calls.clear();
+        nav(l, Ui.NAV_BACK);
+        assertEquals(Launcher.S_HOME, l.screen());
+        assertTrue(p.calls.contains("playTrack -1"));
     }
 
     @Test

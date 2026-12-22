@@ -13,7 +13,7 @@ Nothing from either jar is in the repository, the APK or any test output.
 ## Switch and gating
 
 - `unleashed.port.Extras.stages125` (off by default). Desktop: script line `<t> extras stages125` or
-  `-Dunleashed.extras=stages125`. Android: OPTIONS, 240x320 STAGES (next to VERSION), MAZURI: OFF / ON;
+  `-Dunleashed.extras=stages125`. Android: OPTIONS > VERSION, 240x320 STAGES (under VERSION and HUD), MAZURI: OFF / ON;
   PC: SETTINGS, VERSION, MAZURI (key `stages125`; until 0.3.0's test builds the rows were on EXTRAS). Greyed out
   ("NO JAR", pressing it opens the jar picker) without the 240x320 jar, like VERSION; switching it on with
   VERSION: CLASSIC says it needs VERSION MOBILE.
@@ -509,9 +509,9 @@ happens with its own option on, MOBILE art on and the 240x320 jar installed.
 ## Switch and gating
 
 - `unleashed.port.Extras.chunnan3` (off by default), separate from `stages125` (Mazuri). Desktop: script
-  `<t> extras chunnan3` or `-Dunleashed.extras=chunnan3`. Android: OPTIONS, 240x320 STAGES,
+  `<t> extras chunnan3` or `-Dunleashed.extras=chunnan3`. Android: OPTIONS > VERSION, 240x320 STAGES,
   CHUN-NAN 3: OFF / ON; PC: SETTINGS, VERSION (key `chunnan3`), greyed with the jar picker without the 240x320
-  jar ("NO JAR"; "OFF" in Android's narrow column, where "NO JAR" would touch the label); with
+  jar ("NO JAR"); with
   VERSION: CLASSIC it says "ZONE 1 ACT 3: NEEDS VERSION MOBILE".
 - `Stages125.available(9)` = `Extras.chunnan3 && HdArt.active()`. With the option alone (no stage played)
   no frame changes (`Stages125RunTest.theChunNanOptionAloneChangesNoFrame`).

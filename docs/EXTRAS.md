@@ -2,7 +2,9 @@
 
 Optional additions to the game, chosen from what players say they want from Sonic Unleashed and from
 fan ports of other Java/mobile Sonic games. They live on the launcher's **EXTRAS** screen (main menu:
-PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS). **Every extra is off by default**, and with all of them off
+PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS), in the tabs STAGES (NIGHT STAGES, ALL STAGES), PLAY (BOOST
+AURA, QUICK RESTART, BEST TIME, GHOST RUN) and SOUND TEST; the extras' sound settings are with the
+other sound settings, on OPTIONS > SOUND (PC: SETTINGS > SOUND). **Every extra is off by default**, and with all of them off
 the game plays exactly as without them. The game's hooks are listed in `docs/GAME-CHANGES.md` ("Extras").
 
 ## Why these
@@ -34,22 +36,22 @@ Desktop runner: the system property `unleashed.extras`
 (`skipNight,unlockAll,sfx,aura,quickRestart,bestTime,ghost,logSfx,stages125,chunnan3`) or the script
 command `<t> extras <names>`.
 
-| Extra (screen row) | Key, default | `Extras` field |
+| Extra (tab, row) | Key, default | `Extras` field |
 | --- | --- | --- |
-| NIGHT STAGES: PLAY / SKIP | `skip_night` false | `skipNightStages` |
-| ALL STAGES: OFF / OPEN | `unlock_all` false | `unlockAllStages` |
-| SOUND EFFECTS: OFF / ON | `sfx` false | `soundEffects` |
-| EFFECTS VOLUME | `sfx_volume` 70 (0-100, steps of 10) | (SfxPlayer) |
-| MUSIC VOLUME | `music_volume` 100 | `musicVolume` |
-| MENU MUSIC | `launcher_track` 0 (0, 7, 6, 5, 8, 4, 9) | (launcher) |
-| LAUNCHER MUSIC: ON / OFF (until 0.3.0: OPTIONS > LAUNCHER > MUSIC) | file `launcher`, `music` true | (launcher) |
-| BOOST AURA | `aura` false | `boostAura` |
-| QUICK RESTART | `quick_restart` false | `quickRestart` |
-| BEST TIME | `best_time` false | `bestTimeBanner` |
-| GHOST RUN | `ghost` false | `ghostRun` |
-| SOUND TEST (left soft key) | | |
-| MAZURI: OFF / ON (on OPTIONS, 240x320 STAGES; greyed out without the 240x320 jar) | `stages125` false | `stages125` |
-| CHUN-NAN 3: OFF / ON (on OPTIONS, 240x320 STAGES; greyed out without the 240x320 jar) | `chunnan3` false | `chunnan3` |
+| STAGES: NIGHT STAGES: PLAY / SKIP | `skip_night` false | `skipNightStages` |
+| STAGES: ALL STAGES: OFF / OPEN | `unlock_all` false | `unlockAllStages` |
+| SOUND EFFECTS (EXTRA): OFF / ON (on OPTIONS > SOUND) | `sfx` false | `soundEffects` |
+| EFFECTS VOLUME (on OPTIONS > SOUND) | `sfx_volume` 70 (0-100, steps of 10) | (SfxPlayer) |
+| MUSIC VOLUME (on OPTIONS > SOUND) | `music_volume` 100 | `musicVolume` |
+| MENU MUSIC (on OPTIONS > SOUND) | `launcher_track` 0 (0, 7, 6, 5, 8, 4, 9) | (launcher) |
+| LAUNCHER MUSIC: ON / OFF (on OPTIONS > SOUND; for a while on EXTRAS, before that OPTIONS > LAUNCHER > MUSIC) | file `launcher`, `music` true | (launcher) |
+| PLAY: BOOST AURA | `aura` false | `boostAura` |
+| PLAY: QUICK RESTART | `quick_restart` false | `quickRestart` |
+| PLAY: BEST TIME | `best_time` false | `bestTimeBanner` |
+| PLAY: GHOST RUN | `ghost` false | `ghostRun` |
+| SOUND TEST (the third tab; it stops the launcher's music, which comes back when you leave it) | | |
+| MAZURI: OFF / ON (on OPTIONS > VERSION, 240x320 STAGES; greyed out without the 240x320 jar) | `stages125` false | `stages125` |
+| CHUN-NAN 3: OFF / ON (on OPTIONS > VERSION, 240x320 STAGES; greyed out without the 240x320 jar) | `chunnan3` false | `chunnan3` |
 
 ### Night stages: skip
 
@@ -152,9 +154,8 @@ the stored one (or there is none), and drawn as the same pale silhouette with a 
 ### 240x320 stages (MAZURI, CHUN-NAN 3)
 
 Since 0.3.0's VERSION setting these two rows are not on the EXTRAS screen any more: they are the
-**240x320 STAGES** rows next to VERSION (Android: OPTIONS, the column right of VERSION; PC: SETTINGS,
-VERSION tab), where a later 240x320 BOSS switch can join them (PC: the VERSION tab has room for it; Android:
-the column is full at two rows, so it will need a row moved). Their keys and values are unchanged.
+**240x320 STAGES** rows under VERSION and HUD (Android: OPTIONS > VERSION; PC: SETTINGS > VERSION), where a
+later 240x320 BOSS switch can join them (both pages have room for it). Their keys and values are unchanged.
 
 `stages125`: stages of the player's own 240x320 jar that this game doesn't have, played with this game's
 code (first: Mazuri act 1, the stage selection's ZONE4 and in story mode after Spagonia act 2). Only with

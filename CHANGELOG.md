@@ -11,17 +11,24 @@
   **Run anyway**). macOS and Linux are still to come. See [docs/PC.md](docs/PC.md).
 - **One launcher for Android and PC:** the launcher's screens are now shared by both, so EXTRAS,
   REPORT BUG and UPDATES work the same on each.
-- **MENUS: ORIGINAL / NEW** (Android: OPTIONS, under FAST DASH; PC: SETTINGS, GAME): with NEW, the
+- **MENUS: ORIGINAL / NEW** (Android: OPTIONS > GAME; PC: SETTINGS, GAME): with NEW, the
   game's own OPTIONS page holds the port's settings (sound, music and effects volume, HUD, VERSION,
   SCREEN, gameplay style, touch layout, reset game), and the pause menu shows the stage behind a
   panel with its name, time and rings, with QUICK OPTIONS (in Advance gameplay's day stages too).
   ORIGINAL (the default) keeps the original menus. Changes made in the game show in the launcher,
   and the other way round.
 - **ART is now VERSION: CLASSIC / MOBILE** (CLASSIC: the 176x220 v1.2.9 look, the default; MOBILE:
-  the 240x320 v1.2.5 look from your own 240x320 file). Your choice carries over. Android: OPTIONS,
-  VERSION column (VERSION, HUD), with the 240x320 STAGES next to it; LAUNCHER MUSIC moved to EXTRAS,
-  next to MENU MUSIC. PC: SETTINGS has a VERSION tab (VERSION, HUD, 240x320 STAGES).
-- **Mazuri act 1 and Chun-Nan act 3** (OPTIONS > 240x320 STAGES, next to VERSION; PC: SETTINGS > VERSION; off by default): the
+  the 240x320 v1.2.5 look from your own 240x320 file). Your choice carries over. Android: OPTIONS >
+  VERSION (VERSION, HUD, and the 240x320 STAGES under them). PC: SETTINGS has a VERSION tab (VERSION, HUD,
+  240x320 STAGES).
+- **OPTIONS and EXTRAS in tabs (Android)**, one roomy page each instead of one crowded panel:
+  OPTIONS has DISPLAY, SOUND, CONTROLS, GAME and VERSION (the PC's SETTINGS tabs, in the same order);
+  EXTRAS has STAGES, PLAY and SOUND TEST. Tap a tab, or move along the tab row, or press L1 / R1 on a
+  controller (PC: Page Up / Page Down, LB / RB). All sound settings are together on SOUND (music
+  volume, LAUNCHER MUSIC, MENU MUSIC, the extra sound effects and their volume; on the PC too, where
+  WINDOW NOT ACTIVE moved to GAME). GAMEPLAY (Classic / Advance) is a row on GAME instead of OPTIONS'
+  left soft key. Every setting keeps its saved value.
+- **Mazuri act 1 and Chun-Nan act 3** (OPTIONS > VERSION, 240x320 STAGES; PC: SETTINGS > VERSION; off by default): the
   two day stages only the 240x320 build (v1.2.5) has, played from **your own** 240x320 game file
   with this game's code and that build's rules (physics, enemies, items, camera). Mazuri is the
   stage selection's fourth zone and comes after Spagonia act 2 in the story; Chun-Nan act 3 is

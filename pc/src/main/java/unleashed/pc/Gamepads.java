@@ -10,8 +10,8 @@ import unleashed.launcher.Ui;
  * its own thread. In the game the buttons become the game's keys through the player's {@link PadMap}
  * (the Android defaults unless changed on KEYS & BUTTONS); the left stick follows the D-pad's
  * bindings. In the launcher they move the selection (A / Start choose, B / Back go back, Y is the
- * screen's second action) and report raw presses (for binding a button). If the library can't load on
- * this computer, controllers are simply not read.
+ * screen's second action, LB / RB the previous / next tab) and report raw presses (for binding a
+ * button). If the library can't load on this computer, controllers are simply not read.
  */
 final class Gamepads implements Runnable {
     interface Sink {
@@ -27,7 +27,8 @@ final class Gamepads implements Runnable {
 
     static final int MAX = 4;
     private static final float STICK = 0.5f;
-    private static final int[] NAV = {Ui.NAV_UP, Ui.NAV_DOWN, Ui.NAV_LEFT, Ui.NAV_RIGHT, Ui.NAV_OK, Ui.NAV_BACK, Ui.NAV_ALT};
+    private static final int[] NAV = {Ui.NAV_UP, Ui.NAV_DOWN, Ui.NAV_LEFT, Ui.NAV_RIGHT, Ui.NAV_OK, Ui.NAV_BACK, Ui.NAV_ALT,
+        Ui.NAV_PREV_TAB, Ui.NAV_NEXT_TAB};
 
     static final String MAPPINGS = "/unleashed/pc/pad-mappings.txt";
 
@@ -113,8 +114,8 @@ final class Gamepads implements Runnable {
             if (p[b] && !lastButton[i][b]) sink.button(name);
             lastButton[i][b] = p[b];
         }
-        // launcher navigation: D-pad / stick, A or Start, B or Back, Y
-        boolean[] nav = {p[10], p[11], p[12], p[13], p[0] || p[8], p[1] || p[9], p[3]};
+        // launcher navigation: D-pad / stick, A or Start, B or Back, Y, LB / RB (the previous / next tab)
+        boolean[] nav = {p[10], p[11], p[12], p[13], p[0] || p[8], p[1] || p[9], p[3], p[4], p[5]};
         for (int k = 0; k < nav.length; k++) {
             if (nav[k] && !lastNav[i][k]) sink.nav(NAV[k]);
             lastNav[i][k] = nav[k];

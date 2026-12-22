@@ -144,6 +144,13 @@ final class LauncherView extends View implements Platform {
             case KeyEvent.KEYCODE_BUTTON_B:
             case KeyEvent.KEYCODE_ESCAPE:
                 return Ui.NAV_BACK;
+            // OPTIONS and EXTRAS: the previous / next category tab
+            case KeyEvent.KEYCODE_BUTTON_L1:
+            case KeyEvent.KEYCODE_PAGE_UP:
+                return Ui.NAV_PREV_TAB;
+            case KeyEvent.KEYCODE_BUTTON_R1:
+            case KeyEvent.KEYCODE_PAGE_DOWN:
+                return Ui.NAV_NEXT_TAB;
             default:
                 return -1;
         }

@@ -187,6 +187,8 @@ public class PcTest {
         assertEquals(Ui.NAV_UP, PcLauncher.navKey(KeyEvent.VK_W));
         assertEquals(Ui.NAV_OK, PcLauncher.navKey(KeyEvent.VK_ENTER));
         assertEquals(Ui.NAV_BACK, PcLauncher.navKey(KeyEvent.VK_ESCAPE));
+        assertEquals("the previous / next tab", Ui.NAV_PREV_TAB, PcLauncher.navKey(KeyEvent.VK_PAGE_UP));
+        assertEquals(Ui.NAV_NEXT_TAB, PcLauncher.navKey(KeyEvent.VK_PAGE_DOWN));
         assertEquals(-1, PcLauncher.navKey(KeyEvent.VK_F5));
         List<String> cmd = PcLauncher.gameCommand();
         assertEquals("--play", cmd.get(cmd.size() - 1));

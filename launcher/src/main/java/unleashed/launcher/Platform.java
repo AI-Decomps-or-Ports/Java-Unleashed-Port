@@ -50,6 +50,14 @@ public interface Platform {
     /** Sound test: plays track {@code track} (-1 back to the launcher music, -2 silence). */
     void playTrack(int track);
 
+    /**
+     * True where both MUSIC SOUND choices can be played here: PHONE (the phones' MIDI sound, Android's
+     * own synthesizer) and PC (Java's Gervill, the PC version's). Only then does SOUND show the row.
+     */
+    default boolean musicSounds() {
+        return false;
+    }
+
     /** Sound test: the track playing now, or -1. */
     int playingTrack();
 

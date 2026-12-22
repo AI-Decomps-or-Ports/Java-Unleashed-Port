@@ -208,6 +208,12 @@ final class PcScreens implements Screens {
         l.background();
         l.header("SETTINGS");
         float tx = 24, tw = 220, y = 80;
+        // LB / RB, Page Up / Page Down: the previous / next tab, the selection on it (the tabs are the first widgets)
+        if (ui.prevTab || ui.nextTab) {
+            tab = (tab + (ui.nextTab ? 1 : TABS.length - 1)) % TABS.length;
+            ui.prevTab = ui.nextTab = false;
+            ui.focus = tab;
+        }
         for (int i = 0; i < TABS.length; i++) {
             boolean on = tab == i;
             if (tabButton(tx, y, tw, 40, TABS[i], on, tx + tw + 28)) tab = i;
@@ -288,34 +294,14 @@ final class PcScreens implements Screens {
         }
     }
 
+    /**
+     * SOUND: the shared sound rows (MUSIC VOLUME, MUSIC SOUND, LAUNCHER MUSIC, MENU MUSIC, the extra
+     * SOUND EFFECTS and their volume, as Android's OPTIONS > SOUND), then the output. Rows 44 apart, so
+     * seven fit the panel.
+     */
     private void sound(float x, float y, float w) {
-        String X = PrefKeys.EXTRAS, L = PrefKeys.LAUNCHER;
-        int mv = prefs.getInt(X, PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME);
-        if (l.choice(x, y, w, "MUSIC VOLUME", mv + "%")) {
-            prefs.putInt(X, PrefKeys.MUSIC_VOLUME, PrefKeys.nextVolume(mv));
-            pc.musicChanged();
-        }
-        y += ROW;
-        boolean sfx = prefs.getBoolean(X, PrefKeys.SFX, false);
-        if (l.choice(x, y, w, "SOUND EFFECTS (EXTRA)", sfx ? "ON" : "OFF")) prefs.putBoolean(X, PrefKeys.SFX, !sfx);
-        y += ROW;
-        int sv = prefs.getInt(X, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME);
-        if (l.choice(x, y, w, "EFFECTS VOLUME", sv + "%")) prefs.putInt(X, PrefKeys.SFX_VOLUME, PrefKeys.nextVolume(sv));
-        y += ROW;
-        boolean music = prefs.getBoolean(L, PrefKeys.MUSIC, true);
-        if (l.choice(x, y, w, "LAUNCHER MUSIC", music ? "ON" : "OFF")) {
-            prefs.putBoolean(L, PrefKeys.MUSIC, !music);
-            pc.musicChanged();
-        }
-        y += ROW;
-        boolean pause = prefs.getBoolean(L, PcLauncher.PAUSE_INACTIVE, true), mute = prefs.getBoolean(L, PcLauncher.MUTE_INACTIVE, true);
-        String bg = pause ? "PAUSE THE GAME" : mute ? "MUTE" : "KEEP PLAYING";
-        if (l.choice(x, y, w, "WINDOW NOT ACTIVE", bg)) {
-            // PAUSE (and mute the launcher) -> MUTE -> KEEP PLAYING -> PAUSE
-            prefs.putBoolean(L, PcLauncher.PAUSE_INACTIVE, !pause && !mute);
-            prefs.putBoolean(L, PcLauncher.MUTE_INACTIVE, pause || !mute);
-        }
-        y += ROW;
+        y = l.soundRows(x, y, w, 44);
+        String L = PrefKeys.LAUNCHER;
         String out = prefs.getString(L, PcLauncher.OUTPUT, "");
         String shown = out.isEmpty() ? "SYSTEM DEFAULT" : out.toUpperCase(Locale.ROOT);
         if (shown.length() > 26) shown = shown.substring(0, 25) + "...";
@@ -360,6 +346,16 @@ final class PcScreens implements Screens {
         if (l.choice(x, y, w, "MENUS", inGame ? "NEW" : "ORIGINAL")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
             l.toast(!inGame ? PrefKeys.MENUS_NEW_TOAST : PrefKeys.MENUS_ORIGINAL_TOAST);
+        }
+        y += ROW;
+        // (it was on SOUND, which now has the sound rows Android has)
+        String L = PrefKeys.LAUNCHER;
+        boolean pause = prefs.getBoolean(L, PcLauncher.PAUSE_INACTIVE, true), mute = prefs.getBoolean(L, PcLauncher.MUTE_INACTIVE, true);
+        String bg = pause ? "PAUSE THE GAME" : mute ? "MUTE" : "KEEP PLAYING";
+        if (l.choice(x, y, w, "WINDOW NOT ACTIVE", bg)) {
+            // PAUSE (and mute the launcher) -> MUTE -> KEEP PLAYING -> PAUSE
+            prefs.putBoolean(L, PcLauncher.PAUSE_INACTIVE, !pause && !mute);
+            prefs.putBoolean(L, PcLauncher.MUTE_INACTIVE, pause || !mute);
         }
     }
 

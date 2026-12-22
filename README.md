@@ -101,7 +101,7 @@ checked one by one yet; if something doesn't work on yours, please report it.
 - **Classic / Advance gameplay switch.** *Classic* is the original game. *Advance* (experimental)
   replays the day stages on a Sonic Advance-style physics engine: momentum, slopes, loops,
   rolling and spin dash. See [docs/ADVANCE.md](docs/ADVANCE.md).
-- **Mazuri act 1 and Chun-Nan act 3**, optional (OPTIONS > 240x320 STAGES, next to VERSION; PC:
+- **Mazuri act 1 and Chun-Nan act 3**, optional (OPTIONS > VERSION, 240x320 STAGES; PC:
   SETTINGS > VERSION): the two day stages only the 240x320
   build has, played from **your own** 240x320 game file with that build's rules and its speed
   effect; they need VERSION: MOBILE. See [docs/STAGES125.md](docs/STAGES125.md).
@@ -169,7 +169,8 @@ More in `README-PC.txt` inside the zip and in [docs/PC.md](docs/PC.md).
 
 ## Options
 
-On the launcher's **OPTIONS** screen:
+On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, GAME and VERSION (tap a
+tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 
 | Option | Choices |
 | --- | --- |
@@ -181,10 +182,12 @@ On the launcher's **OPTIONS** screen:
 | 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On (need your 240x320 file and Version MOBILE) |
 | Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
 | Faster spin dash | Off (default), On |
-| Gameplay (left soft key) | Classic (default), Advance (experimental) |
+| Gameplay | Classic (default), Advance (experimental) |
 | Menus | ORIGINAL (default), NEW (the port's settings in the game's own menus) |
 
-The **EXTRAS** screen holds the optional additions listed under [Features](#features).
+SOUND holds music volume, LAUNCHER MUSIC and MENU MUSIC, and the extra sound effects and their volume.
+The **EXTRAS** screen holds the optional additions listed under [Features](#features), in the tabs
+STAGES, PLAY and SOUND TEST.
 The **CONTROLS** screen shows the buttons.
 
 ## FAQ
@@ -195,7 +198,7 @@ and 2 (night), and the final boss. Mazuri 1 and 2 (night), and a third Chun-Nan 
 the 240x320 build (v1.2.5). The 176x220 game still lists "LV 9 - Mazuri" in its text, a leftover
 from the bigger build, but has no Mazuri stage data. From 0.3.0, Mazuri act 1 and Chun-Nan act 3
 can be played as optional extras: add your own 240x320 file, choose VERSION: MOBILE, and turn on
-MAZURI or CHUN-NAN 3 next to it (OPTIONS > 240x320 STAGES; PC: SETTINGS > VERSION) (see [docs/STAGES125.md](docs/STAGES125.md)). Mazuri 2 is a
+MAZURI or CHUN-NAN 3 next to it (OPTIONS > VERSION, 240x320 STAGES; PC: SETTINGS > VERSION) (see [docs/STAGES125.md](docs/STAGES125.md)). Mazuri 2 is a
 night stage, which the port doesn't add.
 
 ## Building from source

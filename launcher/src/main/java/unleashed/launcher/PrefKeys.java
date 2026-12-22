@@ -80,6 +80,14 @@ public final class PrefKeys {
      * launcher they are the 240x320 STAGES rows next to VERSION.
      */
     public static final String STAGES125 = "stages125", CHUNNAN3 = "chunnan3";
+    /**
+     * MUSIC SOUND, the synthesizer the game's MIDI music plays with: "phone" (the default: Android's own
+     * MIDI synthesizer, Sonivox EAS, closest to the 2009 phones) or "pc" (Java's Gervill, the PC
+     * version's sound). Shown where the platform has both ({@link Platform#musicSounds}).
+     */
+    public static final String MUSIC_SOUND = "music_sound", SOUND_PHONE = "phone", SOUND_PC = "pc";
+    public static final String MUSIC_SOUND_PHONE_TOAST = "MUSIC SOUND: PHONE (ANDROID'S MIDI SYNTH)",
+            MUSIC_SOUND_PC_TOAST = "MUSIC SOUND: PC (JAVA'S MIDI SYNTH)";
     public static final int DEFAULT_SFX_VOLUME = 70, DEFAULT_MUSIC_VOLUME = 100;
 
     /** The game's sounds (pack "3", entries 0 to 9), named after what plays them. */
@@ -147,6 +155,11 @@ public final class PrefKeys {
         if (!hasJar) return false;
         String hud = p.getString(ART, KEY_HUD, null);
         return hud == null ? mobileArt(p, true) : MOBILE.equals(hud);
+    }
+
+    /** MUSIC SOUND: PC (else PHONE, the default). */
+    public static boolean pcMusicSound(Prefs p) {
+        return SOUND_PC.equals(p.getString(EXTRAS, MUSIC_SOUND, SOUND_PHONE));
     }
 
     /** MENUS: NEW (settings in game); off by default: the game's menus are the original's. */

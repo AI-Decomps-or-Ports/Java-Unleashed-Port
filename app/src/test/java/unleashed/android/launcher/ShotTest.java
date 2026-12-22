@@ -57,13 +57,24 @@ public class ShotTest {
         v.launcher.screen = Launcher.S_WORK; v.launcher.jobStep = 2; v.launcher.jobFrac = 0.6; v.launcher.jobStatus = "7.2"; v.launcher.jobDone = 0;
         shot(v, "4-work", w, h);
         v.launcher.screen = Launcher.S_HOME; shot(v, "5-home", w, h);
-        v.launcher.screen = Launcher.S_OPTIONS; shot(v, "6-options", w, h);
-        shot(v, "6b-options-800x480", 800, 480);
-        // MENUS: NEW (settings in game; the row under FAST DASH)
+        // OPTIONS: every category, at 20:9, 16:9 and 800x480
+        v.launcher.screen = Launcher.S_OPTIONS;
+        for (int t = 0; t < Launcher.OPTIONS_TABS.length; t++) {
+            v.launcher.optionsTab = t;
+            String n = "6-options-" + (t + 1) + "-" + Launcher.OPTIONS_TABS[t].toLowerCase(java.util.Locale.ROOT);
+            shot(v, n, w, h);
+            shot(v, n + "-16x9", 1920, 1080);
+            shot(v, n + "-800x480", 800, 480);
+        }
+        // MENUS: NEW (settings in game) and GAMEPLAY: ADVANCE on GAME
+        v.launcher.optionsTab = Launcher.OT_GAME;
         ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().putBoolean("settings_in_game", true).commit();
-        shot(v, "6c-options-menus-new", w, h);
+        ctx.getSharedPreferences("gameplay", android.content.Context.MODE_PRIVATE).edit().putString("mode", "advance").commit();
+        shot(v, "6c-options-game-menus-new-advance-800x480", 800, 480);
         ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().remove("settings_in_game").commit();
+        ctx.getSharedPreferences("gameplay", android.content.Context.MODE_PRIVATE).edit().clear().commit();
         // VERSION with a 240x320 file (an empty stand-in: only its presence is read here): CLASSIC, then MOBILE
+        v.launcher.optionsTab = Launcher.OT_VERSION;
         File hd = unleashed.android.ArtSettings.jar(ctx);
         hd.getParentFile().mkdirs();
         new FileOutputStream(hd).close();
@@ -75,6 +86,18 @@ public class ShotTest {
         ctx.getSharedPreferences("art", android.content.Context.MODE_PRIVATE).edit().clear().commit();
         ctx.getSharedPreferences("extras", android.content.Context.MODE_PRIVATE).edit().clear().commit();
         hd.delete();
+        // a controller's selection on the open tab, and on a row of the page
+        v.launcher.optionsTab = Launcher.OT_SOUND;
+        v.launcher.screen = Launcher.S_HOME; shot(v, "6g-pad-tmp", 800, 480);
+        v.launcher.screen = Launcher.S_OPTIONS; shot(v, "6g-pad-tmp", 800, 480);
+        v.ui.nav(unleashed.launcher.Ui.NAV_DOWN);
+        shot(v, "6g-options-sound-pad-on-tab", w, h);
+        v.ui.nav(unleashed.launcher.Ui.NAV_DOWN);
+        shot(v, "6g-pad-tmp", w, h);
+        v.ui.nav(unleashed.launcher.Ui.NAV_DOWN);
+        shot(v, "6h-options-sound-pad-on-row", w, h);
+        new File(System.getProperty("shots.dir", "build/launcher-shots") + "/6g-pad-tmp.png").delete();
+        v.ui.pointer(unleashed.launcher.Ui.P_MOVE, -100, -100, false); // back to touch: no frame
         v.launcher.screen = Launcher.S_CONTROLS; shot(v, "7-controls", w, h);
         v.launcher.screen = Launcher.S_CREDITS; shot(v, "8-credits", w, h);
         Texts.spritePackLoaded = true; // the row a loaded sprite pack adds (no pack loader yet)

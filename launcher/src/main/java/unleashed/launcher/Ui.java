@@ -28,6 +28,8 @@ public final class Ui {
     public static final int NAV_UP = 0, NAV_DOWN = 1, NAV_LEFT = 2, NAV_RIGHT = 3, NAV_OK = 4, NAV_BACK = 5;
     /** The screen's second action (a phone's left soft key): Tab or a controller's Y on the PC. */
     public static final int NAV_ALT = 6;
+    /** The previous / next category tab: a controller's L1 / R1 (LB / RB), Page Up / Page Down. */
+    public static final int NAV_PREV_TAB = 7, NAV_NEXT_TAB = 8;
     /** Pointer actions. */
     public static final int P_DOWN = 0, P_UP = 1, P_MOVE = 2, P_CANCEL = 3;
 
@@ -51,6 +53,10 @@ public final class Ui {
     boolean activate;        // OK pressed: press the focused widget
     public boolean back;     // BACK pressed this frame
     public boolean alt;      // the second action (NAV_ALT) pressed this frame
+    /** NAV_PREV_TAB / NAV_NEXT_TAB pressed this frame (a screen with tabs takes them). */
+    public boolean prevTab, nextTab;
+    /** The focus before this frame's key move, or -1 when the focus didn't move by a key this frame. */
+    public int movedFrom = -1;
     boolean usingPad;        // last input came from keys (show the focus ring)
     boolean inert;           // widgets are drawn but don't react (the screen behind a dialog)
     private int pendingMove = -1;
@@ -68,7 +74,9 @@ public final class Ui {
         lastFocusables.clear();
         lastFocusables.addAll(focusables);
         focusables.clear();
+        movedFrom = -1;
         if (pendingMove >= 0) {
+            movedFrom = focus;
             focus = moveFocus(lastFocusables, focus, pendingMove);
             pendingMove = -1;
         }
@@ -81,6 +89,7 @@ public final class Ui {
         activate = false;
         back = false;
         alt = false;
+        prevTab = nextTab = false;
     }
 
     // ---- input from the platform ----
@@ -123,6 +132,11 @@ public final class Ui {
         return pointerScale;
     }
 
+    /** True while the selection is moved with keys or a controller (the yellow frame shows), not a pointer. */
+    public boolean keyFocus() {
+        return usingPad;
+    }
+
     /** How many widgets the last frame drew, and where widget {@code i} was: {left, top, right, bottom}. */
     public int widgetCount() {
         return focusables.size();
@@ -150,6 +164,12 @@ public final class Ui {
                 return true;
             case NAV_ALT:
                 alt = true;
+                return true;
+            case NAV_PREV_TAB:
+            case NAV_NEXT_TAB:
+                usingPad = true;
+                if (key == NAV_PREV_TAB) prevTab = true;
+                else nextTab = true;
                 return true;
             default:
                 return false;

@@ -284,7 +284,7 @@ which change progress the way playing would, are listed as such.
 
 The day stages (levels 0, 2, 3 and 5) can run on the Advance engine (module `advance`, docs/ADVANCE.md)
 instead of the original code. The switch is `unleashed.port.Gameplay.advance` (shim; default on), which the
-platform sets before the game starts (Android: the launcher's GAMEPLAY soft key on the OPTIONS screen, prefs
+platform sets before the game starts (Android: the launcher's OPTIONS > GAME > GAMEPLAY row, prefs
 file `gameplay` key `mode`; desktop: `--gameplay advance|classic|debug` or `-Dunleashed.gameplay=...`). With
 it off, and always for night stages and bosses, every hook below does nothing and the game is unchanged.
 
@@ -352,7 +352,7 @@ is still loaded and used for all of them).
 
 ## Settings in game
 
-The launcher row **MENUS: ORIGINAL / NEW** ("settings in game"; Android: OPTIONS, under FAST DASH; PC: SETTINGS,
+The launcher row **MENUS: ORIGINAL / NEW** ("settings in game"; Android: OPTIONS, GAME; PC: SETTINGS,
 GAME; ORIGINAL by default, stored as `enhance` / `settings_in_game`) puts the port's settings in the game's own menus (NEW). With
 ORIGINAL (off) every hook below does nothing (or returns false, so the original code runs) and the menus are the
 original's: the Classic regression runs `menus-176` and `pause-176` (the pause menu: every row, SOUND

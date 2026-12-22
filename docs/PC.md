@@ -58,8 +58,8 @@ The PC launcher looks and works like the Android launcher: the same night sky wi
 light, azure bars, pale panels, yellow selection frame, Silkscreen lettering, and the same screens:
 first-run AI notice, SET UP (CHOOSE FILE and the game-file check, INSTALL, unpacking progress), MAIN
 MENU (PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS, REPORT BUG; ADD / FORGET MY 240x320 JAR, FORGET MY
-GAME DATA), OPTIONS (display, controls, ENHANCEMENTS, VERSION and HUD, 240x320 STAGES, the GAMEPLAY
-switch on the left soft key), EXTRAS and SOUND TEST, CONTROLS, CREDITS (with the AI note and AI INFO),
+GAME DATA), OPTIONS (Android: the tabs DISPLAY, SOUND, CONTROLS, GAME, VERSION; the PC: SETTINGS, the same
+tabs with FILES), EXTRAS (the tabs STAGES, PLAY, SOUND TEST), CONTROLS, CREDITS (with the AI note and AI INFO),
 and UPDATES.
 
 **How the code is shared.** The Android launcher used to draw straight onto an Android `Canvas`. The
@@ -101,8 +101,8 @@ shared version separates the drawing from `android.view`:
 paths; its 28 launcher pictures stay identical) switches the shared screens to a desktop look:
 
 - A key-hint bar at the bottom instead of the phone's soft-key bar: `[ENTER] SELECT`, `[ESC] BACK`
-  (or EXIT / CANCEL), `[TAB]` the screen's second action (the old left soft key: INSTALL, SOUND TEST,
-  AI INFO, ...), `[F11] FULLSCREEN`; every hint can be clicked. With a controller in use the hints show
+  (or EXIT / CANCEL), `[TAB]` the screen's second action (the old left soft key: INSTALL, NEXT TAB,
+  AI INFO, ...), `[PAGE UP]` / `[PAGE DOWN]` the previous / next tab (a controller: LB / RB), `[F11] FULLSCREEN`; every hint can be clicked. With a controller in use the hints show
   its buttons: (A) select, (B) back, (Y) second action.
 - Mouse first: whatever the pointer is over is highlighted, everything can be clicked; Esc goes back.
   Leaving from the first screen asks first (QUIT SONIC UNLEASHED?).
@@ -207,9 +207,10 @@ the unpacked data, as on Android. The port's own sound effects (EXTRAS) are synt
 and mixed on one audio line. To compare by ear on Windows: Gervill's default instruments sound
 different from Android's MIDI synth; a small free SoundFont could be offered later (licence to check).
 
-**Sound settings** (SETTINGS > SOUND): music volume and the extras' effects and their volume (the same
-settings as EXTRAS), launcher music, what happens when the window isn't active (pause the game and
-mute the launcher, mute only, or keep playing), and the output. The output list is Java Sound's
+**Sound settings** (SETTINGS > SOUND): the same rows as Android's OPTIONS > SOUND (music volume,
+launcher music and MENU MUSIC, the extra sound effects and their volume), then the output. What
+happens when the window isn't active (pause the game and mute the launcher, mute only, or keep
+playing) is on SETTINGS > GAME. The output list is Java Sound's
 mixers that can play sound; the choice is applied through Java Sound's documented default-line
 property (`javax.sound.sampled.SourceDataLine`), which the synthesizer and the effects both use when
 they open, so it takes effect when sound opens (the game at its start, the launcher music at once).

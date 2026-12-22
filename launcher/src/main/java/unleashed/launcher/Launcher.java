@@ -28,6 +28,20 @@ public final class Launcher {
     /** Sound test: stop the test track and play nothing / back to the launcher's own music. */
     public static final int TRACK_SILENCE = -2, TRACK_LAUNCHER = -1;
 
+    /**
+     * OPTIONS' categories on a touch screen, one roomy page each (the PC's SETTINGS has the same tabs,
+     * down its side, with FILES after them).
+     */
+    public static final String[] OPTIONS_TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "VERSION"};
+    public static final int OT_DISPLAY = 0, OT_SOUND = 1, OT_CONTROLS = 2, OT_GAME = 3, OT_VERSION = 4;
+    /** EXTRAS' categories; SOUND TEST is the {@link #S_SOUND_TEST} screen (it stops the launcher's music). */
+    public static final String[] EXTRAS_TABS = {"STAGES", "PLAY", "SOUND TEST"};
+    public static final int ET_STAGES = 0, ET_PLAY = 1, ET_SOUND_TEST = 2;
+    /** The open OPTIONS category and EXTRAS category (STAGES or PLAY; kept while the launcher runs). */
+    public int optionsTab = OT_DISPLAY, extrasTab = ET_STAGES;
+    /** The screen the last frame drew (a screen with tabs puts the selection on its open tab when entered). */
+    private int drawnScreen = -1;
+
     public final Ui ui = new Ui();
     final Platform platform;
     /** The settings (for a platform's own screens). */
@@ -124,6 +138,13 @@ public final class Launcher {
      */
     public void frame(Gfx g, float virtualWidth, float pointerScale) {
         ui.begin(g, virtualWidth, pointerScale);
+        if (screen != drawnScreen) {
+            // a screen with tabs starts with the selection on its open tab (its first widgets are the tabs)
+            if (screen == S_OPTIONS && !platform.desktop()) ui.focus = optionsTab;
+            else if (screen == S_EXTRAS) ui.focus = extrasTab;
+            else if (screen == S_SOUND_TEST) ui.focus = ET_SOUND_TEST;
+            drawnScreen = screen;
+        }
         boolean back = ui.back;
         footerRight = ui.vw - 24;
         if (modal != M_NONE) {
@@ -178,8 +199,8 @@ public final class Launcher {
             case S_OPTIONS: screenOptions(); break;
             case S_CONTROLS: screenControls(); break;
             case S_CREDITS: screenCredits(); break;
-            case S_EXTRAS: screenExtras(); break;
-            case S_SOUND_TEST: screenSoundTest(); break;
+            case S_EXTRAS:
+            case S_SOUND_TEST: screenExtras(); break;
             case S_BUG_REPORT: bugReport.draw(); break;
             case S_UPDATES: updates.draw(); break;
             default: break;
@@ -672,25 +693,213 @@ public final class Launcher {
         screenOptionsTouch();
     }
 
+    // ---------------- category tabs (OPTIONS and EXTRAS) ----------------
+
+    /** Where a screen with tabs puts them and its panel (virtual units; the panel ends where OPTIONS' always did). */
+    static final float TAB_Y = 72, TAB_H = 40, TAB_PANEL_Y = 120, TAB_PANEL_H = 366;
+    /** The first row of a tab's page, and the rows' pitch (40 high, 6 apart: room for the yellow frame). */
+    static final float PAGE_TOP = TAB_PANEL_Y + 40, PAGE_ROW = 46;
+
     /**
-     * OPTIONS' last rows, three columns of two: ENHANCEMENTS (FAST DASH, MENUS), VERSION (VERSION, HUD)
-     * and 240x320 STAGES (MAZURI, CHUN-NAN 3). LAUNCHER MUSIC is on EXTRAS, next to MENU MUSIC.
+     * A row of category tabs across the top of a panel ({@code x}, {@code w}: the panel's), the open one
+     * pressed in and joined to the panel. A tap or OK opens a tab; with keys or a controller the tab
+     * the selection moves to opens at once (left / right along the row), and L1 / R1 (Page Up / Page
+     * Down) open the previous / next one from anywhere on the screen. Coming up from the page the
+     * selection lands on the open tab. Must be the screen's first widgets. Returns the tab to show now.
      */
-    private void enhancementVersionStages(float rx, float ry, float col) {
+    public int tabs(float x, float w, String[] names, int open) {
+        int n = names.length, base = ui.widgetCount();
+        if (ui.prevTab || ui.nextTab) {
+            open = (open + (ui.nextTab ? 1 : n - 1)) % n;
+            ui.prevTab = ui.nextTab = false;
+            ui.focus = base + open;
+        } else if (ui.keyFocus() && ui.focus >= base && ui.focus < base + n) {
+            if (ui.movedFrom >= base + n) ui.focus = base + open; // up from the page: the open tab
+            else open = ui.focus - base; // along the row: that tab opens
+        }
+        float gap = 10, tw = (w - gap * (n - 1)) / n;
+        int shown = open;
+        for (int i = 0; i < n; i++) {
+            if ((tab(x + i * (tw + gap), TAB_Y, tw, TAB_H, names[i], i == open, TAB_PANEL_Y) & 2) != 0) shown = i;
+        }
+        return shown;
+    }
+
+    /**
+     * One tab: a menu button; the open one is drawn pressed in (dark, yellow lettering) and joined to
+     * the panel below, as the PC's SETTINGS tabs are to theirs. The yellow frame stays the selection only.
+     */
+    private int tab(float x, float y, float w, float h, String label, boolean open, float panelY) {
+        int s = ui.widget(x, y, w, h);
+        boolean sel = (s & 1) != 0;
+        if (sel) {
+            ui.rect(x - 8, y - 8, w + 16, h + 16, rgb(K_YELLOW));
+            ui.rect(x - 4, y - 4, w + 8, h + 8, rgb(K_NAVY));
+        } else {
+            ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
+        }
+        float spacing = ui.textW(F_BOLD, 16, label, 1) + 16 <= w ? 1 : 0;
+        float tw = ui.textW(F_BOLD, 16, label, spacing);
+        if (open) {
+            // pressed in, and reaching down into the panel's top bar (the panel is drawn after it)
+            float bottom = panelY + 2;
+            ui.rect(x - 2, y + h, w + 4, bottom - y - h, rgb(K_NAVY));
+            ui.rect(x, y, w, bottom - y, rgb(K_NAVY));
+            ui.rect(x + 4, y + 4, w - 8, bottom - y - 4, rgb(K_AZURE_DK2));
+            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2 + 2, rgb(K_TEXT_Y), label, spacing, 2, K_NAVY);
+        } else {
+            ui.rect(x, y, w, h, rgb(K_BEVEL));
+            ui.rect(x + 4, y + 4, w - 8, h - 8, rgb(K_AZURE));
+            ui.rect(x + 4, y + h - 10, w - 8, 6, rgb(K_AZURE_DK));
+            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2, rgb(0xFFFFFF), label, spacing, 2, K_NAVY);
+        }
+        return s;
+    }
+
+    /** The panel width of a screen with tabs (as OPTIONS' and EXTRAS' always were). */
+    private float tabPanelW() {
+        return Math.min(820, ui.vw - 80);
+    }
+
+    // ---------------- OPTIONS on a touch screen (Android) ----------------
+
+    /**
+     * OPTIONS on a touch screen (Android): the categories DISPLAY, SOUND, CONTROLS (touch), GAME and
+     * VERSION as tabs, each one page of full-width rows (the same settings and keys as when they
+     * shared one crowded panel).
+     */
+    private void screenOptionsTouch() {
+        background();
+        header("OPTIONS");
+        float w = tabPanelW(), x = (ui.vw - w) / 2;
+        optionsTab = tabs(x, w, OPTIONS_TABS, optionsTab);
+        panel(x, TAB_PANEL_Y, w, TAB_PANEL_H);
+        float rx = x + 30, rw = w - 60;
+        switch (optionsTab) {
+            case OT_DISPLAY: optionsDisplay(rx, PAGE_TOP, rw); break;
+            case OT_SOUND: soundRows(rx, PAGE_TOP, rw, PAGE_ROW); break;
+            case OT_CONTROLS: optionsTouch(rx, PAGE_TOP, rw); break;
+            case OT_GAME: optionsGame(rx, PAGE_TOP, rw); break;
+            default: optionsVersion(rx, PAGE_TOP, rw); break;
+        }
+        if (softKeys(null, "BACK") == 2) screen = S_HOME;
+        if (updateShortcut(null, null, 0)) updates.open(); // in the middle of the bar
+    }
+
+    private void optionsDisplay(float x, float y, float w) {
+        String D = PrefKeys.DISPLAY;
+        // Sharp (nearest) -> Smooth (pixel-art upscaler) -> Soft (bilinear) -> Sharp.
+        String scaling = prefs.getString(D, PrefKeys.SCALING, "sharp");
+        boolean up = "upscale".equals(scaling), soft = "smooth".equals(scaling);
+        if (choice(x, y, w, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
+            prefs.putString(D, PrefKeys.SCALING, up ? "smooth" : soft ? "sharp" : "upscale");
+        }
+        y += PAGE_ROW;
+        boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
+        if (choice(x, y, w, "WIDESCREEN", wide ? "ON" : "OFF")) {
+            prefs.putInt(D, PrefKeys.WIDTH, wide ? PrefKeys.DEFAULT_WIDTH : platform.widescreenWidth());
+        }
+        y += PAGE_ROW;
+        int fps = prefs.getInt(D, PrefKeys.FPS, 60);
+        if (choice(x, y, w, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
+            prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
+        }
+    }
+
+    /**
+     * The sound settings, one row each, {@code pitch} apart (Android: OPTIONS > SOUND; the PC's SETTINGS
+     * > SOUND has them too, with its own rows after them): MUSIC VOLUME, MUSIC SOUND (where the
+     * platform has both sounds), LAUNCHER MUSIC and MENU MUSIC, the extra SOUND EFFECTS and their
+     * volume. Returns where the next row would go.
+     */
+    public float soundRows(float x, float y, float w, float pitch) {
+        if (volume(x, y, w, "MUSIC VOLUME", PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME)) platform.musicChanged();
+        y += pitch;
+        if (platform.musicSounds()) {
+            boolean pc = PrefKeys.pcMusicSound(prefs);
+            if (choice(x, y, w, "MUSIC SOUND", pc ? "PC" : "PHONE")) {
+                prefs.putString(PrefKeys.EXTRAS, PrefKeys.MUSIC_SOUND, pc ? PrefKeys.SOUND_PHONE : PrefKeys.SOUND_PC);
+                toast(pc ? PrefKeys.MUSIC_SOUND_PHONE_TOAST : PrefKeys.MUSIC_SOUND_PC_TOAST);
+                platform.musicChanged();
+            }
+            y += pitch;
+        }
+        // LAUNCHER MUSIC: the launcher's own music on or off; MENU MUSIC: which of the game's tracks it is
+        boolean music = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true);
+        if (choice(x, y, w, "LAUNCHER MUSIC", music ? "ON" : "OFF")) {
+            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, !music);
+            platform.musicChanged();
+        }
+        y += pitch;
+        int track = PrefKeys.validLauncherTrack(prefs.getInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, 0));
+        if (choice(x, y, w, "MENU MUSIC", PrefKeys.TRACKS[track])) {
+            prefs.putInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, PrefKeys.nextLauncherTrack(track));
+            platform.playTrack(TRACK_LAUNCHER);
+        }
+        y += pitch;
+        toggle(x, y, w, "SOUND EFFECTS (EXTRA)", PrefKeys.SFX, "ON", "OFF", "NEW CHIP SOUNDS FOR JUMPS, RINGS AND MORE");
+        y += pitch;
+        volume(x, y, w, "EFFECTS VOLUME", PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME);
+        return y + pitch;
+    }
+
+    /** CONTROLS on a touch screen: the touch controls' rows. */
+    private void optionsTouch(float x, float y, float w) {
+        String I = PrefKeys.INPUT;
+        String touch = prefs.getString(I, PrefKeys.TOUCH, "auto");
+        String tl = "on".equals(touch) ? "ALWAYS" : "off".equals(touch) ? "NEVER" : "AUTO";
+        if (choice(x, y, w, "TOUCH CONTROLS", tl)) {
+            prefs.putString(I, PrefKeys.TOUCH, "auto".equals(touch) ? "on" : "on".equals(touch) ? "off" : "auto");
+        }
+        y += PAGE_ROW;
+        boolean round = "round".equals(prefs.getString(I, PrefKeys.TOUCH_STYLE, "classic"));
+        if (choice(x, y, w, "STYLE", round ? "ROUND" : "CLASSIC")) {
+            prefs.putString(I, PrefKeys.TOUCH_STYLE, round ? "classic" : "round");
+        }
+        y += PAGE_ROW;
+        if (choice(x, y, w, "LAYOUT", "EDIT")) platform.editTouchLayout();
+        y += PAGE_ROW;
+        int op = prefs.getInt(I, PrefKeys.TOUCH_OPACITY, 70);
+        if (choice(x, y, w, "OPACITY", op + "%")) prefs.putInt(I, PrefKeys.TOUCH_OPACITY, op >= 100 ? 30 : op + 10);
+        y += PAGE_ROW;
+        boolean vib = prefs.getBoolean(I, PrefKeys.VIBRATE, true);
+        if (choice(x, y, w, "VIBRATE", vib ? "ON" : "OFF")) prefs.putBoolean(I, PrefKeys.VIBRATE, !vib);
+    }
+
+    /** GAME: GAMEPLAY (Classic / Advance, docs/ADVANCE.md), FAST SPIN DASH, MENUS (as the PC's GAME tab). */
+    private void optionsGame(float x, float y, float w) {
+        boolean advance = PrefKeys.advance(prefs);
+        if (choice(x, y, w, "GAMEPLAY", advance ? "ADVANCE (EXPERIMENTAL)" : "CLASSIC")) toggleGameplay();
+        y += PAGE_ROW;
         boolean fastDash = prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false);
-        if (choice(rx, ry, col, "FAST DASH", fastDash ? "ON" : "OFF")) {
+        if (choice(x, y, w, "FAST SPIN DASH", fastDash ? "ON" : "OFF")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
         }
+        y += PAGE_ROW;
         // MENUS: ORIGINAL / NEW, the port's settings in the game's own menus (docs/GAME-CHANGES.md)
         boolean inGame = PrefKeys.settingsInGame(prefs);
-        if (choice(rx, ry + 44, col, "MENUS", inGame ? "NEW" : "ORIGINAL")) {
+        if (choice(x, y, w, "MENUS", inGame ? "NEW" : "ORIGINAL")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
             toast(!inGame ? PrefKeys.MENUS_NEW_TOAST : PrefKeys.MENUS_ORIGINAL_TOAST);
         }
-        float vx = rx + col + 20;
-        versionChoice(vx, ry, col);
-        hudChoice(vx, ry + 44, col);
-        stageToggles(vx + col + 20, ry, col, 44);
+    }
+
+    /**
+     * VERSION: VERSION and HUD, then the 240x320 STAGES (MAZURI, CHUN-NAN 3; a 240x320 BOSS row fits
+     * under them) and a line on what needs the 240x320 jar.
+     */
+    private void optionsVersion(float x, float y, float w) {
+        versionChoice(x, y, w);
+        y += PAGE_ROW;
+        hudChoice(x, y, w);
+        y += PAGE_ROW + 6;
+        heading(x, y, "240x320 STAGES");
+        y += 26;
+        stageToggles(x, y, w, PAGE_ROW);
+        y += 2 * PAGE_ROW + 4;
+        ui.textWrap(F_REG, 16, x, y, w, 20, rgb(K_INK), platform.hasHdJar()
+                ? "CLASSIC is the 176x220 game (v1.2.9); MOBILE draws it with your 240x320 file's art (v1.2.5). Its stages need MOBILE."
+                : "MOBILE and the 240x320 stages need your own 240x320 game file: add it on the main menu, or choose one of these rows.", 0);
     }
 
     /** VERSION: CLASSIC (176x220, v1.2.9) / MOBILE (240x320, v1.2.5; greyed out "NO JAR" without that file). */
@@ -733,79 +942,11 @@ public final class Launcher {
                 "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2", "ZONE 1 ACT 3: NEEDS VERSION MOBILE");
     }
 
-    /** The gameplay switch (docs/ADVANCE.md) on OPTIONS' left soft key: its label. */
-    private String gameplaySoftKey() {
-        return PrefKeys.advance(prefs) ? "GAMEPLAY: ADVANCE" : "GAMEPLAY: CLASSIC";
-    }
-
     /** Flips Advance / Classic and says which. */
     private void toggleGameplay() {
         boolean advance = !PrefKeys.advance(prefs);
         prefs.putString(PrefKeys.GAMEPLAY, PrefKeys.MODE, advance ? PrefKeys.ADVANCE : PrefKeys.CLASSIC);
         toast(advance ? "DAY STAGES: ADVANCE ENGINE" : "CLASSIC: THE ORIGINAL GAME");
-    }
-
-    /** OPTIONS on a touch screen (Android): scaling choices and the touch controls' rows. */
-    private void screenOptionsTouch() {
-        background();
-        header("OPTIONS");
-        // (rows 44 apart, sections 46, headings 26: room for two rows in the last section's columns)
-        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 78;
-        panel(x, y, w, 408);
-        float rx = x + 30, rw = w - 60, ry = y + 36;
-        String D = PrefKeys.DISPLAY, I = PrefKeys.INPUT;
-        heading(rx, ry, "DISPLAY");
-        ry += 26;
-        // Sharp (nearest) -> Smooth (pixel-art upscaler) -> Soft (bilinear) -> Sharp.
-        String scaling = prefs.getString(D, PrefKeys.SCALING, "sharp");
-        boolean up = "upscale".equals(scaling), soft = "smooth".equals(scaling);
-        if (choice(rx, ry, rw, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
-            prefs.putString(D, PrefKeys.SCALING, up ? "smooth" : soft ? "sharp" : "upscale");
-        }
-        ry += 44;
-        boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
-        float dh = (rw - 20) / 2;
-        if (choice(rx, ry, dh, "WIDESCREEN", wide ? "ON" : "OFF")) {
-            prefs.putInt(D, PrefKeys.WIDTH, wide ? PrefKeys.DEFAULT_WIDTH : platform.widescreenWidth());
-        }
-        int fps = prefs.getInt(D, PrefKeys.FPS, 60);
-        if (choice(rx + dh + 20, ry, dh, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
-            prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
-        }
-        ry += 46;
-        heading(rx, ry, "TOUCH CONTROLS");
-        ry += 26;
-        String touch = prefs.getString(I, PrefKeys.TOUCH, "auto");
-        String tl = "on".equals(touch) ? "ALWAYS" : "off".equals(touch) ? "NEVER" : "AUTO";
-        float third = (rw - 40) / 3;
-        if (choice(rx, ry, third, "SHOW", tl)) {
-            prefs.putString(I, PrefKeys.TOUCH, "auto".equals(touch) ? "on" : "on".equals(touch) ? "off" : "auto");
-        }
-        boolean round = "round".equals(prefs.getString(I, PrefKeys.TOUCH_STYLE, "classic"));
-        if (choice(rx + third + 20, ry, third, "STYLE", round ? "ROUND" : "CLASSIC")) {
-            prefs.putString(I, PrefKeys.TOUCH_STYLE, round ? "classic" : "round");
-        }
-        if (choice(rx + 2 * (third + 20), ry, third, "LAYOUT", "EDIT")) platform.editTouchLayout();
-        ry += 44;
-        int op = prefs.getInt(I, PrefKeys.TOUCH_OPACITY, 70);
-        boolean vib = prefs.getBoolean(I, PrefKeys.VIBRATE, true);
-        float half = (rw - 20) / 2;
-        if (choice(rx, ry, half, "OPACITY", op + "%")) prefs.putInt(I, PrefKeys.TOUCH_OPACITY, op >= 100 ? 30 : op + 10);
-        if (choice(rx + half + 20, ry, half, "VIBRATE", vib ? "ON" : "OFF")) prefs.putBoolean(I, PrefKeys.VIBRATE, !vib);
-
-        ry += 46;
-        float col = (rw - 40) / 3;
-        heading(rx, ry, "ENHANCEMENTS");
-        heading(rx + col + 20, ry, "VERSION");
-        heading(rx + 2 * (col + 20), ry, "240x320 STAGES");
-        ry += 26;
-        enhancementVersionStages(rx, ry, col);
-        // Gameplay switch (docs/ADVANCE.md) on the left soft key: Advance / Classic
-        String gameplayLabel = gameplaySoftKey();
-        int sk = softKeys(gameplayLabel, "BACK");
-        if (sk == 1) toggleGameplay();
-        if (sk == 2) screen = S_HOME;
-        if (updateShortcut(gameplayLabel, "BACK", 0)) updates.open();
     }
 
     /** UPDATES in the spare middle of the soft-key bar, as on Android. */
@@ -872,12 +1013,25 @@ public final class Launcher {
 
     // ---------------- extras (docs/EXTRAS.md) ----------------
 
+    /** BACK on EXTRAS (any tab): the main menu, with the launcher's own music again after the sound test. */
     private void extrasBack() {
+        if (screen == S_SOUND_TEST) platform.playTrack(TRACK_LAUNCHER);
+        screen = S_HOME;
+    }
+
+    /** Opens EXTRAS' tab {@code t}: SOUND TEST stops the launcher's music, leaving it brings it back. */
+    private void openExtrasTab(int t) {
+        if (t == ET_SOUND_TEST) {
+            if (screen != S_SOUND_TEST) {
+                screen = S_SOUND_TEST;
+                platform.playTrack(TRACK_SILENCE);
+            }
+            return;
+        }
+        extrasTab = t;
         if (screen == S_SOUND_TEST) {
             screen = S_EXTRAS;
             platform.playTrack(TRACK_LAUNCHER);
-        } else {
-            screen = S_HOME;
         }
     }
 
@@ -911,63 +1065,47 @@ public final class Launcher {
         return false;
     }
 
+    /** EXTRAS (docs/EXTRAS.md) in tabs: STAGES, PLAY and SOUND TEST (the {@link #S_SOUND_TEST} screen). */
     void screenExtras() {
         background();
+        boolean test = screen == S_SOUND_TEST;
         header("EXTRAS");
-        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 76;
-        panel(x, y, w, 410);
-        // (rows 46 apart, sections 48, headings 26: room for the SOUND section's third row)
-        float rx = x + 30, rw = w - 60, ry = y + 30, half = (rw - 20) / 2, rx2 = rx + half + 20;
-        heading(rx, ry, "STAGES");
-        ry += 26;
-        toggle(rx, ry, half, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
-        toggle(rx2, ry, half, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
-        // (MAZURI and CHUN-NAN 3, the 240x320 build's stages, are under VERSION: OPTIONS / SETTINGS, VERSION)
-        ry += 48;
-        heading(rx, ry, "SOUND");
-        ry += 26;
-        toggle(rx, ry, half, "SOUND EFFECTS", PrefKeys.SFX, "ON", "OFF", "NEW CHIP SOUNDS FOR JUMPS, RINGS AND MORE");
-        volume(rx2, ry, half, "EFFECTS VOLUME", PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME);
-        ry += 46;
-        if (volume(rx, ry, half, "MUSIC VOLUME", PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME)) platform.musicChanged();
-        int track = PrefKeys.validLauncherTrack(prefs.getInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, 0));
-        if (choice(rx2, ry, half, "MENU MUSIC", PrefKeys.TRACKS[track])) {
-            prefs.putInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, PrefKeys.nextLauncherTrack(track));
-            platform.playTrack(TRACK_LAUNCHER);
+        float w = tabPanelW(), x = (ui.vw - w) / 2;
+        int t = tabs(x, w, EXTRAS_TABS, test ? ET_SOUND_TEST : extrasTab);
+        openExtrasTab(t);
+        panel(x, TAB_PANEL_Y, w, TAB_PANEL_H);
+        float rx = x + 30, rw = w - 60, y = PAGE_TOP;
+        if (t == ET_STAGES) {
+            toggle(rx, y, rw, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
+            toggle(rx, y + PAGE_ROW, rw, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
+            // (MAZURI and CHUN-NAN 3, the 240x320 build's stages, are under OPTIONS / SETTINGS, VERSION)
+            ui.textWrap(F_REG, 16, rx, y + 2 * PAGE_ROW + 4, rw, 20, rgb(K_INK),
+                    "The 240x320 build's stages (Mazuri, Chun-Nan 3) are in " + (platform.desktop() ? "SETTINGS" : "OPTIONS") + " > VERSION.", 0);
+        } else if (t == ET_PLAY) {
+            toggle(rx, y, rw, "BOOST AURA", PrefKeys.AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
+            toggle(rx, y + PAGE_ROW, rw, "QUICK RESTART", PrefKeys.QUICK_RESTART, "ON", "OFF", "PAUSE, RESTART: NO QUESTION ASKED");
+            toggle(rx, y + 2 * PAGE_ROW, rw, "BEST TIME", PrefKeys.BEST_TIME, "SHOW", "OFF", "TIME ATTACK SHOWS YOUR BEST TIME AT THE START");
+            toggle(rx, y + 3 * PAGE_ROW, rw, "GHOST RUN", PrefKeys.GHOST, "ON", "OFF", "TIME ATTACK: RACE YOUR BEST RUN");
+        } else {
+            soundTestPage(rx, y, rw);
         }
-        ry += 46;
-        // LAUNCHER MUSIC (was OPTIONS > LAUNCHER > MUSIC): the launcher's own title music on or off
-        boolean music = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true);
-        if (choice(rx, ry, half, "LAUNCHER MUSIC", music ? "ON" : "OFF")) {
-            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, !music);
-            platform.musicChanged();
-        }
-        ry += 48;
-        heading(rx, ry, "PLAY");
-        ry += 26;
-        toggle(rx, ry, half, "BOOST AURA", PrefKeys.AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
-        toggle(rx2, ry, half, "QUICK RESTART", PrefKeys.QUICK_RESTART, "ON", "OFF", "PAUSE, RESTART: NO QUESTION ASKED");
-        ry += 46;
-        toggle(rx, ry, half, "BEST TIME", PrefKeys.BEST_TIME, "SHOW", "OFF", "TIME ATTACK SHOWS YOUR BEST TIME AT THE START");
-        toggle(rx2, ry, half, "GHOST RUN", PrefKeys.GHOST, "ON", "OFF", "TIME ATTACK: RACE YOUR BEST RUN");
-        int sk = softKeys("SOUND TEST", "BACK");
+        // the phone's left soft key stops the sound test; on a desktop [Tab] goes to the next tab
+        boolean desk = platform.desktop();
+        int sk = softKeys(desk ? "NEXT TAB" : t == ET_SOUND_TEST ? "STOP" : null, "BACK");
         if (sk == 1) {
-            screen = S_SOUND_TEST;
-            platform.playTrack(TRACK_SILENCE);
+            if (desk) openExtrasTab((t + 1) % EXTRAS_TABS.length);
+            else platform.playTrack(TRACK_SILENCE);
         }
+        if (desk && t == ET_SOUND_TEST && footerButton("STOP")) platform.playTrack(TRACK_SILENCE);
         if (sk == 2) extrasBack();
     }
 
-    void screenSoundTest() {
-        background();
-        header("SOUND TEST");
-        float w = Math.min(900, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
-        panel(x, y, w, 404);
-        float rx = x + 30, rw = w - 60, colW = (rw - 20) / 2;
-        heading(rx, y + 40, "THE GAME'S OWN MUSIC, FROM YOUR GAME FILE");
+    /** The sound test's page: the game's 10 sounds in two columns of five, and what the chosen one is. */
+    private void soundTestPage(float rx, float y, float rw) {
+        float colW = (rw - 20) / 2;
         int playing = platform.playingTrack();
         for (int i = 0; i < PrefKeys.TRACKS.length; i++) {
-            float cx = rx + (i / 5) * (colW + 20), cy = y + 70 + (i % 5) * 46;
+            float cx = rx + (i / 5) * (colW + 20), cy = y + (i % 5) * PAGE_ROW;
             String label = (i + 1 < 10 ? "0" : "") + (i + 1) + " " + PrefKeys.TRACKS[i];
             if (choice(cx, cy, colW, label, playing == i ? "PLAYING" : "PLAY")) {
                 lastTrack = i;
@@ -975,14 +1113,9 @@ public final class Launcher {
             }
         }
         int shown = playing >= 0 ? playing : lastTrack;
-        if (shown >= 0) {
-            String what = (playing >= 0 ? "NOW PLAYING: " : "") + PrefKeys.TRACK_INFO[shown]
-                    + (PrefKeys.isMusic(shown) ? "" : " (a short jingle)");
-            body(rx, y + 70 + 5 * 46 + 6, rw, what);
-        }
-        int sk = softKeys("STOP", "BACK");
-        if (sk == 1) platform.playTrack(TRACK_SILENCE);
-        if (sk == 2) extrasBack();
+        String what = shown < 0 ? "The game's own music, from your game file."
+                : (playing >= 0 ? "NOW PLAYING: " : "") + PrefKeys.TRACK_INFO[shown] + (PrefKeys.isMusic(shown) ? "" : " (a short jingle)");
+        body(rx, y + 5 * PAGE_ROW + 2, rw, what);
     }
 
     // ---------------- dialogs ----------------

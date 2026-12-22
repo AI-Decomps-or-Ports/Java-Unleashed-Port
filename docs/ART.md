@@ -121,9 +121,9 @@ the buffer is marked out of date for CLASSIC), `LoadedStage.drawLayer` (Advance)
 
 ## Platforms
 
-- Android: OPTIONS > VERSION column > VERSION (CLASSIC / MOBILE; greyed out "NO JAR" until the 240x320 jar
-  is added, pressing it then opens the file picker), with HUD under it and the 240x320 STAGES column
-  (MAZURI, CHUN-NAN 3, docs/STAGES125.md) next to it. Main menu: ADD MY 240x320 JAR (MOBILE) / FORGET MY
+- Android: OPTIONS > VERSION tab > VERSION (CLASSIC / MOBILE; greyed out "NO JAR" until the 240x320 jar
+  is added, pressing it then opens the file picker), with HUD under it and the 240x320 STAGES rows
+  (MAZURI, CHUN-NAN 3, docs/STAGES125.md) under them. Main menu: ADD MY 240x320 JAR (MOBILE) / FORGET MY
   240x320 JAR. PC: SETTINGS > VERSION (the same rows; FILES: 240x320 JAR (MOBILE) ADD / FORGET). In the
   game (MENUS: NEW): OPTIONS > DISPLAY > VERSION. Bug reports: `Version: classic|mobile`.
   The jar is checked (Sonic Unleashed, not 1.2.9, its sprite packs unpack and decode) and kept unchanged in
@@ -169,7 +169,7 @@ Stays CLASSIC:
 
 ## HUD: CLASSIC / MOBILE (MobileHud)
 
-OPTIONS > VERSION column > HUD. MOBILE draws the 240x320 build's own in-stage HUD in place of the v1.2.9
+OPTIONS > VERSION > HUD. MOBILE draws the 240x320 build's own in-stage HUD in place of the v1.2.9
 bars; CLASSIC keeps the bars. Like VERSION it needs the player's 240x320 jar (greyed "NO JAR" without it).
 Until the player picks one, the HUD follows VERSION (MOBILE with MOBILE, CLASSIC with CLASSIC);
 after that either HUD goes with either version. Saved with the VERSION setting (prefs "art", key "hud"; absent =

@@ -49,16 +49,31 @@ public class ExtrasShotTest {
         int w = 2400, h = 1080;
         v.launcher.screen = Launcher.S_HOME;
         shot(v, "extras-1-home", w, h);
+        // every category, off and on, at 20:9, 16:9 and 800x480
         v.launcher.screen = Launcher.S_EXTRAS;
-        shot(v, "extras-2-off", w, h);
+        String[] names = {"stages", "play"};
+        for (int t = 0; t < 2; t++) {
+            v.launcher.extrasTab = t;
+            shot(v, "extras-2-" + names[t] + "-off", w, h);
+        }
         ctx.getSharedPreferences("extras", Context.MODE_PRIVATE).edit()
                 .putBoolean("skip_night", true).putBoolean("sfx", true).putBoolean("aura", true)
                 .putBoolean("ghost", true).putBoolean("stages125", true).putInt("sfx_volume", 50).putInt("launcher_track", 7).commit();
-        shot(v, "extras-3-on", w, h);
-        shot(v, "extras-4-16x9", 1920, 1080);
+        for (int t = 0; t < 2; t++) {
+            v.launcher.extrasTab = t;
+            shot(v, "extras-3-" + names[t] + "-on", w, h);
+            shot(v, "extras-4-" + names[t] + "-16x9", 1920, 1080);
+            shot(v, "extras-4-" + names[t] + "-800x480", 800, 480);
+        }
         v.launcher.screen = Launcher.S_SOUND_TEST;
         playing = 6;
         shot(v, "extras-5-sound-test", w, h);
         shot(v, "extras-6-sound-test-16x9", 1920, 1080);
+        shot(v, "extras-6-sound-test-800x480", 800, 480);
+        // OPTIONS > SOUND with the extras' sound settings on (sound effects, 50%, MENU MUSIC: CHUN-NAN)
+        v.launcher.screen = Launcher.S_OPTIONS;
+        v.launcher.optionsTab = Launcher.OT_SOUND;
+        shot(v, "extras-7-options-sound-on", w, h);
+        shot(v, "extras-7-options-sound-on-800x480", 800, 480);
     }
 }

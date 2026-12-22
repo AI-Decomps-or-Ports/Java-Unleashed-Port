@@ -4,7 +4,7 @@
 engine. That means momentum physics, real slopes and loops, rolling, spin dash and Advance-style
 boost, all using the original game's graphics and stage layouts. The player can switch between
 **Classic** (the default: the verified original code) and **Advance** (experimental) on the
-launcher's OPTIONS screen.
+launcher's OPTIONS screen (Android: OPTIONS > GAME > GAMEPLAY; PC: SETTINGS > GAME > GAMEPLAY).
 
 Physics are tuned toward the Sonic Advance / Rush feel. The Sonic Advance 2 decompilation (SAT-R/sa2)
 is a behaviour reference only: no code is copied from it.
@@ -330,8 +330,8 @@ overlay and the timing. `AdvanceFactory` is what the game's hooks find by name (
 "Advance mode").
 
 **Switch.** `unleashed.port.Gameplay.advance` (default true). Android: prefs file `gameplay`, key
-`mode` = `advance` | `classic` (`GameplaySettings`), set with the left soft key of the launcher's
-OPTIONS screen ("GAMEPLAY: ADVANCE"). Desktop: `--gameplay advance|classic|debug`
+`mode` = `advance` | `classic` (`GameplaySettings`), set on the launcher's OPTIONS > GAME > GAMEPLAY
+row (until 0.3.0's test builds: OPTIONS' left soft key, "GAMEPLAY: ADVANCE"). Desktop: `--gameplay advance|classic|debug`
 (`-Dunleashed.gameplay=...`); `debug` draws the engine's state, speed, angle, layer, energy and
 hitbox over the stage.
 

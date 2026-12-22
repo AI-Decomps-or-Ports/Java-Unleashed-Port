@@ -149,7 +149,10 @@ final class PcLauncher extends JPanel implements Platform {
         addMouseMotionListener(mouse);
     }
 
-    /** Launcher keys: arrows / WASD move, Enter / Space / X / K choose, Esc / Backspace back, Tab second action; else -1. */
+    /**
+     * Launcher keys: arrows / WASD move, Enter / Space / X / K choose, Esc / Backspace back, Tab second
+     * action, Page Up / Page Down the previous / next tab; else -1.
+     */
     static int navKey(int vk) {
         switch (vk) {
             case KeyEvent.VK_UP: case KeyEvent.VK_W: case KeyEvent.VK_KP_UP: return Ui.NAV_UP;
@@ -159,6 +162,8 @@ final class PcLauncher extends JPanel implements Platform {
             case KeyEvent.VK_ENTER: case KeyEvent.VK_SPACE: case KeyEvent.VK_X: case KeyEvent.VK_K: return Ui.NAV_OK;
             case KeyEvent.VK_ESCAPE: case KeyEvent.VK_BACK_SPACE: return Ui.NAV_BACK;
             case KeyEvent.VK_TAB: return Ui.NAV_ALT;
+            case KeyEvent.VK_PAGE_UP: return Ui.NAV_PREV_TAB;
+            case KeyEvent.VK_PAGE_DOWN: return Ui.NAV_NEXT_TAB;
             default: return -1;
         }
     }
