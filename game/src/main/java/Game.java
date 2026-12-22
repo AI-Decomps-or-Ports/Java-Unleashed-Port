@@ -1971,6 +1971,10 @@ public final class Game extends GameLib implements Constants {
          if (screenDirty || GameLib.justResumed || pauseMenuDirty) {
             if (screenDirty && !menusDrawStageBehind()) { // PORT (settings in game): the dimmed stage; false when off
                drawLevelAndHud();
+            } else if (pauseMenuDirty) {
+               // PORT (settings in game): the kept stage picture again, so a selection frame that reaches past the
+               // panel (QUICK OPTIONS rows) leaves nothing behind when it moves; does nothing when off
+               menusDrawStageBehind();
             }
 
             setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
