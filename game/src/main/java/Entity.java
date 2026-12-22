@@ -991,7 +991,17 @@ class Entity implements Runnable {
     * date, so JAVA CLASSIC redraws it whole when it takes over again. False: draw as the original.
     */
    private static boolean drawHdLayer(Graphics g, int layer, int scrollX, int scrollY, int offsetY, int viewWidth, int viewHeight) {
-      if (layer == 0) {
+      if (layer == 0 && unleashed.stages125.Stages125.current() >= 0) {
+         // PORT (stages125, docs/STAGES125.md): that build scrolls its background layer at its size against the
+         // ground's (columns, and rows up to the layer's height less its screen's), from its camera; the
+         // picture shown is the middle of its screen
+         int cols0 = layerInfo[0][LAYER_COLS], rows0 = layerInfo[0][LAYER_ROWS], cols1 = layerInfo[1][LAYER_COLS], rows1 = layerInfo[1][LAYER_ROWS];
+         int sx = cols1 > 0 ? Game.stages125CameraJX * cols0 / cols1 : 0;
+         int sy = rows1 > 0 ? Math.max(0, Math.min(Game.stages125CameraJY * rows0 / rows1, rows0 * 20 - 320)) : 0;
+         sx += scrollX * 5 / 4 - Game.stages125CameraJX;
+         sy += scrollY * 5 / 4 - Game.stages125CameraJY;
+         hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackgroundAt(g, Game.levelIndex, sx, sy, 0, offsetY, viewWidth, viewHeight, bandTop, bandBottom);
+      } else if (layer == 0) {
          hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackground(g, Game.levelIndex, scrollX, scrollY, 0, offsetY, viewWidth, viewHeight,
             layerInfo[1][LAYER_WIDTH], layerInfo[1][LAYER_HEIGHT], bandTop, bandBottom);
       } else if (layer != 1 || !hdBackgroundDrawn) {

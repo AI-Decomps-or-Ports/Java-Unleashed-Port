@@ -325,7 +325,8 @@ air) agree within 2 px except where the table says.
 | Item boxes (rings, boost, life, shield, protection; still drops) | solid: Sonic lands and stands on them; a touch does not open them | opened on touch | fixed (same updates in all five drops) |
 | Item opened by jumping onto it | opens as the ball comes down on it, Sonic bounces | opens 1 update later and does not bounce | open (its test is on the drawn frames; not matched yet) |
 | Checkpoints (walk through after a still drop) | | same until Sonic leaves the path's end; then it keeps 10 px less of that update's move | open (the leftover at a path's end, here) |
-| Background (layer 0) | its background tile layer, scrolled at its size against the ground (camera x 44/600, y 17/90) | the same picture scrolled by the picture's own rule | open: placement differs |
+| Background (layer 0) | its background layer (the picture built from its level's layer 0), x = its camera x the layer's columns / the ground's, y = its camera x rows / rows, at most the layer's height less its 320 (here 20) | the same picture, placed by that rule from its camera and shown as the middle of its screen | fixed (read from the jar's layer table at run time; same picture in the loop and rail stills) |
+| Camera right after the first loop | | up to 8 px apart for 9 updates | open: on the loop's last corner the jar changes segment on its first path step and keeps the whole move as its speed (-1066, 7680), the port on its last (11, 382); the look-ahead then takes another sign for 2 updates. Needs the player's path steps run on that build's path table |
 | Corkscrews | | | not compared (not found by kind; the replay reaches them only after 108.4 s) |
 
 ### What the port does like the jar now (Mazuri only)
@@ -356,6 +357,8 @@ our own words, in game pixels (its pixel is 4/5 of one, 205 in 8.8):
   are the right way up.
 - **Enemies**: before hurting Sonic a patrolling enemy turns him to face it (unless he is in his cooldown).
 - **Items**: solid boxes (stood on), opened by a ball or a fast Sonic, not by a touch.
+- **Background**: its background layer placed by its own rule (columns and rows against the ground's,
+  clamped to the layer's height less its screen), from its camera, through `MapObjects.drawBackgroundAt`.
 - **Camera**: computed in its own pixels: its 240 x 320 screen, look-ahead, catch-up point and easing
   (12 updates on new bounds, not while a ball); the shake is part of it.
 
