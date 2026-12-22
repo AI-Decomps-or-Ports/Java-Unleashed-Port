@@ -372,7 +372,7 @@ final class PcLauncher extends JPanel implements Platform {
     @Override
     public void chooseHdJar() {
         SwingUtilities.invokeLater(() -> {
-            File f = pick("Choose your 240x320 game file (.jar) for the MOBILE JAVA art", ".jar", FileDialog.LOAD, null);
+            File f = pick("Choose your 240x320 game file (.jar) for VERSION: MOBILE", ".jar", FileDialog.LOAD, null);
             if (f == null) return;
             String why;
             try (InputStream in = new FileInputStream(f)) {

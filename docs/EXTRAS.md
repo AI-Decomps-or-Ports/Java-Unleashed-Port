@@ -42,13 +42,14 @@ command `<t> extras <names>`.
 | EFFECTS VOLUME | `sfx_volume` 70 (0-100, steps of 10) | (SfxPlayer) |
 | MUSIC VOLUME | `music_volume` 100 | `musicVolume` |
 | MENU MUSIC | `launcher_track` 0 (0, 7, 6, 5, 8, 4, 9) | (launcher) |
+| LAUNCHER MUSIC: ON / OFF (until 0.3.0: OPTIONS > LAUNCHER > MUSIC) | file `launcher`, `music` true | (launcher) |
 | BOOST AURA | `aura` false | `boostAura` |
 | QUICK RESTART | `quick_restart` false | `quickRestart` |
 | BEST TIME | `best_time` false | `bestTimeBanner` |
 | GHOST RUN | `ghost` false | `ghostRun` |
 | SOUND TEST (left soft key) | | |
-| MAZURI: OFF / ON (greyed out without the 240x320 jar) | `stages125` false | `stages125` |
-| CHUN-NAN 3: OFF / ON (greyed out without the 240x320 jar) | `chunnan3` false | `chunnan3` |
+| MAZURI: OFF / ON (on OPTIONS, 240x320 STAGES; greyed out without the 240x320 jar) | `stages125` false | `stages125` |
+| CHUN-NAN 3: OFF / ON (on OPTIONS, 240x320 STAGES; greyed out without the 240x320 jar) | `chunnan3` false | `chunnan3` |
 
 ### Night stages: skip
 
@@ -150,9 +151,14 @@ the stored one (or there is none), and drawn as the same pale silhouette with a 
 
 ### 240x320 stages (MAZURI, CHUN-NAN 3)
 
+Since 0.3.0's VERSION setting these two rows are not on the EXTRAS screen any more: they are the
+**240x320 STAGES** rows next to VERSION (Android: OPTIONS, the column right of VERSION; PC: SETTINGS,
+VERSION tab), where a later 240x320 BOSS switch can join them (PC: the VERSION tab has room for it; Android:
+the column is full at two rows, so it will need a row moved). Their keys and values are unchanged.
+
 `stages125`: stages of the player's own 240x320 jar that this game doesn't have, played with this game's
 code (first: Mazuri act 1, the stage selection's ZONE4 and in story mode after Spagonia act 2). Only with
-MOBILE JAVA art and that jar: the row is greyed out ("NO JAR") without the jar, like ART, and pressing it
+MOBILE art and that jar: the row is greyed out ("NO JAR") without the jar, like VERSION, and pressing it
 then opens the jar picker. `chunnan3` is its own switch for the 240x320 build's Chun-Nan act 3 (ZONE1's
 third act, and in story mode after Chun-Nan act 2), with the same needs. Details, what is converted and
 what is still missing: `docs/STAGES125.md`.

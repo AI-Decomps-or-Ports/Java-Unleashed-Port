@@ -50,7 +50,7 @@ Modules:
 | Module | What it is |
 | --- | --- |
 | `launcher` (new) | The launcher's screens and logic, plain Java 8 with no Android or AWT classes: `Launcher` (the screens), `Ui` (the immediate-mode widgets), `Gfx` (what it draws with), `Prefs` (settings files), `Platform` (file picker, PLAY, sound), `PrefKeys` (the settings' names and defaults, the same as Android's), `GameFile`, `Texts`, `SoundPack`. |
-| `pc` (new) | The PC app: `PcMain` (entry), `PcLauncher` (window, mouse/keys/controller, file dialogs, starts the game), `Java2dGfx`, `PcPrefs` (properties files), `PcPaths` (per-user folders), `PcGame` + `GameWindow` + `PcHost` (the game process), `MidiPlayer`/`PcAudio`/`PcSfx`/`PcMusic` (sound), `PcKeyMap`/`HeldKeys`/`Gamepads` (input), `HdJar` (MOBILE JAVA art), `PixelFit`. Java 17. |
+| `pc` (new) | The PC app: `PcMain` (entry), `PcLauncher` (window, mouse/keys/controller, file dialogs, starts the game), `Java2dGfx`, `PcPrefs` (properties files), `PcPaths` (per-user folders), `PcGame` + `GameWindow` + `PcHost` (the game process), `MidiPlayer`/`PcAudio`/`PcSfx`/`PcMusic` (sound), `PcKeyMap`/`HeldKeys`/`Gamepads` (input), `HdJar` (MOBILE art), `PixelFit`. Java 17. |
 
 ## (a) The launcher, shared with Android
 
@@ -58,7 +58,7 @@ The PC launcher looks and works like the Android launcher: the same night sky wi
 light, azure bars, pale panels, yellow selection frame, Silkscreen lettering, and the same screens:
 first-run AI notice, SET UP (CHOOSE FILE and the game-file check, INSTALL, unpacking progress), MAIN
 MENU (PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS, REPORT BUG; ADD / FORGET MY 240x320 JAR, FORGET MY
-GAME DATA), OPTIONS (display, controls, ENHANCEMENTS, ART and HUD, LAUNCHER music, the GAMEPLAY
+GAME DATA), OPTIONS (display, controls, ENHANCEMENTS, VERSION and HUD, 240x320 STAGES, the GAMEPLAY
 switch on the left soft key), EXTRAS and SOUND TEST, CONTROLS, CREDITS (with the AI note and AI INFO),
 and UPDATES.
 
@@ -117,7 +117,8 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
     1280x720 to 2560x1440 or auto, V-Sync, pixels whole / fill, widescreen, frame rate), SOUND (music
     and effects volume, launcher music, what happens when the window isn't active: pause the game,
     mute, or keep playing; the sound output), CONTROLS (controller on / off, KEYS & BUTTONS), GAME
-    (gameplay, fast spin dash, art, HUD, extras), FILES (the 240x320 jar, forget game data, back up and
+    (gameplay, fast spin dash, extras, menus), VERSION (VERSION: CLASSIC / MOBILE, HUD, and the 240x320
+    STAGES MAZURI and CHUN-NAN 3, with room below for a 240x320 BOSS switch), FILES (the 240x320 jar, forget game data, back up and
     restore saves and settings, F12 screenshot size, the screenshots folder).
   - **Keys & buttons**: every game action with its keys and controller buttons; click (or Enter) a
     cell and press a key or button to add it, Backspace clears; a key or button already used elsewhere
@@ -155,7 +156,7 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
 - **60 / 120 fps** and ORIGINAL: the game's `FrameRate` (in-between frames), as on Android. Frames are
   shown as they come; Java2D can't wait for the screen's refresh, so 120 fps on a 60 Hz monitor
   shows every other frame. A later step can try a `BufferStrategy` page-flip for steadier pacing.
-- **MOBILE JAVA art** from the player's own 240x320 jar (picked from the launcher, checked as on
+- **MOBILE art** from the player's own 240x320 jar (picked from the launcher, checked as on
   Android, kept unchanged in the data folder) and the MOBILE HUD; the screen is drawn at 5/4 so that
   art keeps its own pixels.
 - Minimizing pauses the game (`Port.pause`); when the window loses the keyboard, held keys are
@@ -330,10 +331,10 @@ without a real crash, start the launcher with the environment variable `UNLEASHE
 
 One test pass on a virtual X display (Linux, 1920x1080, no window manager), driven by keys and the
 mouse: first-run notice, SET UP with CHOOSE FILE (the system file dialog) and the check of the 1.2.9
-file, INSTALL, main menu (mouse hover and clicks), OPTIONS (widescreen on, 120 fps, ART: MOBILE JAVA
+file, INSTALL, main menu (mouse hover and clicks), OPTIONS (widescreen on, 120 fps, VERSION: MOBILE
 with the 240x320 jar), EXTRAS, CONTROLS, CREDITS; then two games: Classic art, widescreen 390 wide at a
 whole 4x, played with the keyboard into Chun-Nan act 1 (run, boost, jump), F11 fullscreen and back,
-pause; and MOBILE JAVA art and HUD at a whole 3x. The save file and the settings files were written in
+pause; and MOBILE art and HUD at a whole 3x. The save file and the settings files were written in
 the per-user folders, and the launcher came back after the game process ended. Not checked yet: sound
 (no sound device there), a real controller, Windows itself.
 
@@ -347,7 +348,7 @@ the per-user folders, and the launcher came back after the game process ended. N
    in tabs, key and button binding, window modes and remembered places, V-Sync, pause in the
    background, F12 screenshots, back up and restore, crash help, sound settings.
 4. **W3:** a first workflow run on GitHub and play-testing on Windows by the owner (keyboard, a
-   controller, windowed/fullscreen, high-DPI laptop, 60/120 fps, MOBILE JAVA, sound); fixes; a key
+   controller, windowed/fullscreen, high-DPI laptop, 60/120 fps, MOBILE, sound); fixes; a key
    remapping screen; a proper `.ico`.
 5. **W4:** first Windows release (the zip attached to a GitHub release).
 6. **M1-M3:** macOS (controller threading check, .app/.dmg, Gatekeeper notes). **L1-L3:** Linux.

@@ -41,7 +41,7 @@ public final class OptionsPage {
         p.add(ROW, EFFECTS, "EFFECTS");
         p.add(HEADER, NONE, "DISPLAY");
         p.add(ROW, HUD, "HUD");
-        p.add(ROW, ART, "ART");
+        p.add(ROW, ART, "VERSION"); // ART: the VERSION setting (CLASSIC / MOBILE)
         p.add(ROW, SCREEN, "SCREEN");
         p.add(HEADER, NONE, "PLAY");
         p.add(ROW, STYLE, "STYLE");

@@ -14,7 +14,7 @@ public class OptionsPageTest {
         for (int i = 0; i < p.count(); i++) {
             sb.append(p.kind(i) == OptionsPage.HEADER ? "[" + p.label(i) + "]" : p.label(i)).append(' ');
         }
-        assertEquals("[SOUND] SOUND MUSIC EFFECTS [DISPLAY] HUD ART SCREEN [PLAY] STYLE TOUCH [SAVE] RESET GAME ",
+        assertEquals("[SOUND] SOUND MUSIC EFFECTS [DISPLAY] HUD VERSION SCREEN [PLAY] STYLE TOUCH [SAVE] RESET GAME ",
                 sb.toString());
         assertEquals(OptionsPage.SOUND, p.selectedId());
         assertEquals(0, p.top());
@@ -64,7 +64,7 @@ public class OptionsPageTest {
         OptionsPage p = OptionsPage.main("TOUCH");
         assertTrue(p.moreBelow());
         assertFalse(p.moreAbove());
-        // SOUND, MUSIC, EFFECTS, DISPLAY, HUD, ART, SCREEN fit at the top
+        // SOUND, MUSIC, EFFECTS, DISPLAY, HUD, VERSION, SCREEN fit at the top
         assertEquals(8, p.end());
         p.select(OptionsPage.RESET);
         assertTrue(p.moreAbove());

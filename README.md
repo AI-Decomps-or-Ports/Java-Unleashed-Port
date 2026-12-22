@@ -68,7 +68,7 @@ Played on real hardware:
 | vivo V25 | a player | 0.2.4 | Works, widescreen; reported the boss arenas' invisible walls in widescreen, fixed in 0.2.5 |
 
 Checked in the owner's runs: the game starts from your own game file and plays; the touch controls
-(numbered buttons, the Werehog's 1 and 3, OK by the thumb); MOBILE JAVA art; the MOBILE HUD in
+(numbered buttons, the Werehog's 1 and 3, OK by the thumb); MOBILE art; the MOBILE HUD in
 Advance gameplay. Other phones, Android versions and settings have not been
 checked one by one yet; if something doesn't work on yours, please report it.
 
@@ -92,21 +92,22 @@ checked one by one yet; if something doesn't work on yours, please report it.
   A portable zip with its own Java runtime; needs your own game file too. See
   [docs/PC.md](docs/PC.md).
 - **MENUS: ORIGINAL / NEW.** With NEW, the game's own OPTIONS and pause menus hold the port's
-  settings (volume, HUD, ART, widescreen, touch layout and more), with QUICK OPTIONS in the pause
+  settings (volume, HUD, VERSION, widescreen, touch layout and more), with QUICK OPTIONS in the pause
   menu. ORIGINAL (the default) keeps the original menus.
-- **ART: JAVA CLASSIC or MOBILE JAVA.** Play with the 176x220 game's art, or switch to the
+- **VERSION: CLASSIC or MOBILE** (called ART before 0.3.0). Play with the 176x220 game's art (v1.2.9), or switch to the
   bigger, more detailed art of the 240x320 build (v1.2.5), taken from **your own** 240x320 game
   file. Only the pictures change; the game itself stays version 1.2.9. A HUD setting picks the
   240x320 build's own HUD or the original bars, with either art.
 - **Classic / Advance gameplay switch.** *Classic* is the original game. *Advance* (experimental)
   replays the day stages on a Sonic Advance-style physics engine: momentum, slopes, loops,
   rolling and spin dash. See [docs/ADVANCE.md](docs/ADVANCE.md).
-- **Mazuri act 1 and Chun-Nan act 3**, optional (EXTRAS): the two day stages only the 240x320
+- **Mazuri act 1 and Chun-Nan act 3**, optional (OPTIONS > 240x320 STAGES, next to VERSION; PC:
+  SETTINGS > VERSION): the two day stages only the 240x320
   build has, played from **your own** 240x320 game file with that build's rules and its speed
-  effect; they need ART: MOBILE JAVA. See [docs/STAGES125.md](docs/STAGES125.md).
+  effect; they need VERSION: MOBILE. See [docs/STAGES125.md](docs/STAGES125.md).
 - **EXTRAS**, all off by default: skip the night (Werehog) stages, open every stage, sound
   effects (the port's own synthesized ones), music and effects volume, a sound test, a boost aura,
-  quick restart, Time Attack best time and ghost run, and the 240x320 stages above. See
+  quick restart, Time Attack best time and ghost run, and launcher music on or off. See
   [docs/EXTRAS.md](docs/EXTRAS.md).
 - **Dual-screen handhelds:** a second screen (such as a bottom screen) can show the stage map,
   time, rings and lives.
@@ -131,7 +132,7 @@ the bridge to the dragon loop now leads up the ramp instead of into a dead end (
   | SHA-1 | `0e42b102ca01b7796f9c4185e11b29e49d17d0cd` |
 
   The launcher checks the file and tells you if it's a different version.
-- Optional, for the **MOBILE JAVA** art and the extra stages Mazuri 1 and Chun-Nan 3: your own copy
+- Optional, for the **MOBILE** art and the extra stages Mazuri 1 and Chun-Nan 3: your own copy
   of the **240x320** build (v1.2.5, `.jar`).
 - For the PC version: a 64-bit (x64) Windows PC; Java comes inside the zip (see [docs/PC.md](docs/PC.md)).
 
@@ -175,10 +176,11 @@ On the launcher's **OPTIONS** screen:
 | Scaling | Sharp pixels (default), Smooth, Soft |
 | Widescreen | Off (default, the original 176 wide), On |
 | Frame rate | 60 fps (default), 120 fps, Original |
-| Art | JAVA CLASSIC (default), MOBILE JAVA (needs your 240x320 file) |
+| Version | CLASSIC (default, the 176x220 v1.2.9 look), MOBILE (the 240x320 v1.2.5 look; needs your 240x320 file) |
+| HUD | CLASSIC, MOBILE (needs your 240x320 file; follows Version until you choose) |
+| 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On (need your 240x320 file and Version MOBILE) |
 | Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
 | Faster spin dash | Off (default), On |
-| Title music | On (default), Off |
 | Gameplay (left soft key) | Classic (default), Advance (experimental) |
 | Menus | ORIGINAL (default), NEW (the port's settings in the game's own menus) |
 
@@ -192,8 +194,8 @@ The **CONTROLS** screen shows the buttons.
 and 2 (night), and the final boss. Mazuri 1 and 2 (night), and a third Chun-Nan act, are only in
 the 240x320 build (v1.2.5). The 176x220 game still lists "LV 9 - Mazuri" in its text, a leftover
 from the bigger build, but has no Mazuri stage data. From 0.3.0, Mazuri act 1 and Chun-Nan act 3
-can be played as optional extras: add your own 240x320 file, choose ART: MOBILE JAVA, and turn on
-EXTRAS > STAGES > MAZURI or CHUN-NAN 3 (see [docs/STAGES125.md](docs/STAGES125.md)). Mazuri 2 is a
+can be played as optional extras: add your own 240x320 file, choose VERSION: MOBILE, and turn on
+MAZURI or CHUN-NAN 3 next to it (OPTIONS > 240x320 STAGES; PC: SETTINGS > VERSION) (see [docs/STAGES125.md](docs/STAGES125.md)). Mazuri 2 is a
 night stage, which the port doesn't add.
 
 ## Building from source

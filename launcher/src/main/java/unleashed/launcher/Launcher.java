@@ -110,7 +110,7 @@ public final class Launcher {
     public void hdJarChosen(String why) {
         if (why == null) {
             prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, PrefKeys.MOBILE);
-            toast("ART: MOBILE JAVA (240x320)");
+            toast(PrefKeys.VERSION_MOBILE_TOAST);
         } else {
             error("CAN'T USE THAT FILE", why);
         }
@@ -397,7 +397,7 @@ public final class Launcher {
         return (s & 2) != 0;
     }
 
-    /** The ART and HUD rows: greyed out (value "NO JAR") without the 240x320 jar; pressing one then opens the picker. */
+    /** The VERSION and HUD rows: greyed out (value "NO JAR") without the 240x320 jar; pressing one then opens the picker. */
     public boolean artChoice(float x, float y, float w, String label, boolean enabled, boolean mobile) {
         return jarChoice(x, y, w, label, enabled, mobile ? "MOBILE" : "CLASSIC");
     }
@@ -412,8 +412,16 @@ public final class Launcher {
         ui.rect(x, y, w, 40, rgb(0x8FA6C4));
         ui.rect(x, y + 28, w, 12, rgb(0x5C7FA8));
         ui.outlined(F_BOLD, 16, x + 16, y + 10, rgb(0xC8D4E4), label, 1, 2, K_NAVY);
-        float vw = ui.textW(F_BOLD, 16, "NO JAR", 1);
-        ui.outlined(F_BOLD, 16, x + w - 44 - vw, y + 10, rgb(0xC8D4E4), "NO JAR", 1, 2, K_NAVY);
+        // as in choice(): in a narrow column the value moves into the arrow's room; where even "NO JAR"
+        // would touch the label (CHUN-NAN 3 in OPTIONS' third column) the greyed row just says OFF
+        String shown = "NO JAR";
+        float lw = ui.textW(F_BOLD, 16, label, 1), vw = ui.textW(F_BOLD, 16, shown, 1);
+        if (16 + lw + 12 + vw + 16 > w) {
+            shown = "OFF";
+            vw = ui.textW(F_BOLD, 16, shown, 1);
+        }
+        boolean tight = 16 + lw + 12 + vw + 44 > w;
+        ui.outlined(F_BOLD, 16, x + w - (tight ? 16 : 44) - vw, y + 10, rgb(0xC8D4E4), shown, 1, 2, K_NAVY);
         return (s & 2) != 0;
     }
 
@@ -652,7 +660,7 @@ public final class Launcher {
         if (pw > 300) {
             if ((link(60, linkY + 32, "FORGET MY GAME DATA") & 2) != 0) modal = M_FORGET;
             boolean hasHd = platform.hasHdJar();
-            if ((link(60, linkY, hasHd ? "FORGET MY 240x320 ART" : "ADD MY 240x320 JAR (ART)") & 2) != 0) {
+            if ((link(60, linkY, hasHd ? "FORGET MY 240x320 JAR" : "ADD MY 240x320 JAR (MOBILE)") & 2) != 0) {
                 if (hasHd) modal = M_FORGET_ART;
                 else platform.chooseHdJar();
             }
@@ -664,8 +672,11 @@ public final class Launcher {
         screenOptionsTouch();
     }
 
-    /** OPTIONS' last rows: FAST DASH and SETTINGS IN GAME, ART and HUD, launcher MUSIC (the same on every platform). */
-    private void enhancementArtMusic(float rx, float ry, float col) {
+    /**
+     * OPTIONS' last rows, three columns of two: ENHANCEMENTS (FAST DASH, MENUS), VERSION (VERSION, HUD)
+     * and 240x320 STAGES (MAZURI, CHUN-NAN 3). LAUNCHER MUSIC is on EXTRAS, next to MENU MUSIC.
+     */
+    private void enhancementVersionStages(float rx, float ry, float col) {
         boolean fastDash = prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false);
         if (choice(rx, ry, col, "FAST DASH", fastDash ? "ON" : "OFF")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
@@ -676,31 +687,50 @@ public final class Launcher {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
             toast(!inGame ? PrefKeys.MENUS_NEW_TOAST : PrefKeys.MENUS_ORIGINAL_TOAST);
         }
+        float vx = rx + col + 20;
+        versionChoice(vx, ry, col);
+        hudChoice(vx, ry + 44, col);
+        stageToggles(vx + col + 20, ry, col, 44);
+    }
+
+    /** VERSION: CLASSIC (176x220, v1.2.9) / MOBILE (240x320, v1.2.5; greyed out "NO JAR" without that file). */
+    public void versionChoice(float x, float y, float w) {
         boolean hasHd = platform.hasHdJar();
-        boolean mobileArt = PrefKeys.mobileArt(prefs, hasHd), mobileHud = PrefKeys.mobileHud(prefs, hasHd);
-        if (artChoice(rx + col + 20, ry, col, "ART", hasHd, mobileArt)) {
-            if (hasHd) {
-                prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, mobileArt ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
-                toast(!mobileArt ? "ART: MOBILE JAVA (240x320)" : "ART: JAVA CLASSIC");
-            } else {
-                toast("CHOOSE YOUR 240x320 JAR");
-                platform.chooseHdJar();
-            }
+        boolean mobile = PrefKeys.mobileArt(prefs, hasHd);
+        if (!artChoice(x, y, w, "VERSION", hasHd, mobile)) return;
+        if (hasHd) {
+            prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, mobile ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
+            toast(!mobile ? PrefKeys.VERSION_MOBILE_TOAST : PrefKeys.VERSION_CLASSIC_TOAST);
+        } else {
+            toast("CHOOSE YOUR 240x320 JAR");
+            platform.chooseHdJar();
         }
-        if (artChoice(rx + col + 20, ry + 44, col, "HUD", hasHd, mobileHud)) {
-            if (hasHd) {
-                prefs.putString(PrefKeys.ART, PrefKeys.KEY_HUD, mobileHud ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
-                toast(!mobileHud ? "HUD: MOBILE (240x320)" : "HUD: CLASSIC");
-            } else {
-                toast("CHOOSE YOUR 240x320 JAR");
-                platform.chooseHdJar();
-            }
+    }
+
+    /** HUD: CLASSIC / MOBILE (needs the 240x320 jar, like VERSION). */
+    public void hudChoice(float x, float y, float w) {
+        boolean hasHd = platform.hasHdJar();
+        boolean mobileHud = PrefKeys.mobileHud(prefs, hasHd);
+        if (!artChoice(x, y, w, "HUD", hasHd, mobileHud)) return;
+        if (hasHd) {
+            prefs.putString(PrefKeys.ART, PrefKeys.KEY_HUD, mobileHud ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
+            toast(!mobileHud ? "HUD: MOBILE (240x320)" : "HUD: CLASSIC");
+        } else {
+            toast("CHOOSE YOUR 240x320 JAR");
+            platform.chooseHdJar();
         }
-        boolean music = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true);
-        if (choice(rx + 2 * (col + 20), ry, col, "MUSIC", music ? "ON" : "OFF")) {
-            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, !music);
-            platform.musicChanged();
-        }
+    }
+
+    /**
+     * The 240x320 STAGES rows (docs/STAGES125.md): MAZURI, then CHUN-NAN 3 {@code pitch} below; greyed
+     * out without the 240x320 jar, like VERSION. (A 240x320 BOSS switch would go below them.)
+     */
+    public void stageToggles(float x, float y, float w, float pitch) {
+        boolean hasHd = platform.hasHdJar();
+        stageToggle(x, y, w, "MAZURI", PrefKeys.STAGES125, hasHd,
+                "ZONE 4 AND IN THE STORY AFTER SPAGONIA ACT 2", "ZONE 4 AFTER SPAGONIA: NEEDS VERSION MOBILE");
+        stageToggle(x, y + pitch, w, "CHUN-NAN 3", PrefKeys.CHUNNAN3, hasHd,
+                "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2", "ZONE 1 ACT 3: NEEDS VERSION MOBILE");
     }
 
     /** The gameplay switch (docs/ADVANCE.md) on OPTIONS' left soft key: its label. */
@@ -719,7 +749,7 @@ public final class Launcher {
     private void screenOptionsTouch() {
         background();
         header("OPTIONS");
-        // (rows 44 apart, sections 46, headings 26: room for the ART column's second row, HUD)
+        // (rows 44 apart, sections 46, headings 26: room for two rows in the last section's columns)
         float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 78;
         panel(x, y, w, 408);
         float rx = x + 30, rw = w - 60, ry = y + 36;
@@ -766,10 +796,10 @@ public final class Launcher {
         ry += 46;
         float col = (rw - 40) / 3;
         heading(rx, ry, "ENHANCEMENTS");
-        heading(rx + col + 20, ry, "ART");
-        heading(rx + 2 * (col + 20), ry, "LAUNCHER");
+        heading(rx + col + 20, ry, "VERSION");
+        heading(rx + 2 * (col + 20), ry, "240x320 STAGES");
         ry += 26;
-        enhancementArtMusic(rx, ry, col);
+        enhancementVersionStages(rx, ry, col);
         // Gameplay switch (docs/ADVANCE.md) on the left soft key: Advance / Classic
         String gameplayLabel = gameplaySoftKey();
         int sk = softKeys(gameplayLabel, "BACK");
@@ -886,19 +916,13 @@ public final class Launcher {
         header("EXTRAS");
         float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 76;
         panel(x, y, w, 410);
-        // (rows 46 apart, sections 48, headings 26: room for the STAGES section's second row)
+        // (rows 46 apart, sections 48, headings 26: room for the SOUND section's third row)
         float rx = x + 30, rw = w - 60, ry = y + 30, half = (rw - 20) / 2, rx2 = rx + half + 20;
         heading(rx, ry, "STAGES");
         ry += 26;
         toggle(rx, ry, half, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
         toggle(rx2, ry, half, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
-        ry += 46;
-        // MAZURI and CHUN-NAN 3: the 240x320 build's stages (docs/STAGES125.md); greyed out without that jar, like ART
-        boolean hasHd = platform.hasHdJar();
-        stageToggle(rx, ry, half, "MAZURI", PrefKeys.STAGES125, hasHd,
-                "ZONE 4 AND IN THE STORY AFTER SPAGONIA ACT 2", "ZONE 4 AFTER SPAGONIA: NEEDS ART: MOBILE JAVA");
-        stageToggle(rx2, ry, half, "CHUN-NAN 3", PrefKeys.CHUNNAN3, hasHd,
-                "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2", "ZONE 1 ACT 3: NEEDS ART: MOBILE JAVA");
+        // (MAZURI and CHUN-NAN 3, the 240x320 build's stages, are under VERSION: OPTIONS / SETTINGS, VERSION)
         ry += 48;
         heading(rx, ry, "SOUND");
         ry += 26;
@@ -910,6 +934,13 @@ public final class Launcher {
         if (choice(rx2, ry, half, "MENU MUSIC", PrefKeys.TRACKS[track])) {
             prefs.putInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, PrefKeys.nextLauncherTrack(track));
             platform.playTrack(TRACK_LAUNCHER);
+        }
+        ry += 46;
+        // LAUNCHER MUSIC (was OPTIONS > LAUNCHER > MUSIC): the launcher's own title music on or off
+        boolean music = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true);
+        if (choice(rx, ry, half, "LAUNCHER MUSIC", music ? "ON" : "OFF")) {
+            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, !music);
+            platform.musicChanged();
         }
         ry += 48;
         heading(rx, ry, "PLAY");
@@ -973,16 +1004,16 @@ public final class Launcher {
                 toast("GAME DATA REMOVED");
             }
         } else if (modal == M_FORGET_ART) {
-            headingC(ui.vw / 2, y + 44, "FORGET THE 240x320 ART?");
+            headingC(ui.vw / 2, y + 44, "FORGET THE 240x320 JAR?");
             body(x + 40, y + 78, w - 80, "This removes your 240x320 jar from this " + platform.device()
-                    + "; the game goes back to the JAVA CLASSIC art. You can add it again from the main menu.");
+                    + "; the game goes back to VERSION: CLASSIC (176x220). You can add it again from the main menu.");
             if (button(ui.vw / 2 - 170, y + h - 92, 150, 48, "NO")) modal = M_NONE;
             if (button(ui.vw / 2 + 20, y + h - 92, 150, 48, "YES")) {
                 modal = M_NONE;
                 platform.forgetHdJar();
                 prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, PrefKeys.CLASSIC);
                 prefs.remove(PrefKeys.ART, PrefKeys.KEY_HUD);
-                toast("ART: JAVA CLASSIC");
+                toast(PrefKeys.VERSION_CLASSIC_TOAST);
             }
         } else if (modal == M_CONFIRM) {
             headingC(ui.vw / 2, y + 44, modalTitle);

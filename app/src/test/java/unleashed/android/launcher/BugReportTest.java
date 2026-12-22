@@ -48,13 +48,13 @@ public class BugReportTest {
 
     @Test public void artAndHudAreReportedWithoutTheJarsPath() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
-        assertTrue(AndroidBugReport.settings(c).contains("Art: classic (240x320 file: no)\nHUD: classic"));
+        assertTrue(AndroidBugReport.settings(c).contains("Version: classic (240x320 file: no)\nHUD: classic"));
         File jar = unleashed.android.ArtSettings.jar(c);
         jar.getParentFile().mkdirs();
         new java.io.FileOutputStream(jar).close();
         c.getSharedPreferences("art", 0).edit().putString("art", "mobile").commit();
         String report = AndroidBugReport.settings(c);
-        assertTrue(report, report.contains("Art: mobile (240x320 file: yes)\nHUD: mobile"));
+        assertTrue(report, report.contains("Version: mobile (240x320 file: yes)\nHUD: mobile"));
         assertFalse(report.contains(jar.getParent()));
         jar.delete();
     }

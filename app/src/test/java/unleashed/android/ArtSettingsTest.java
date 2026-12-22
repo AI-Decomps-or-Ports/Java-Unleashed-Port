@@ -199,7 +199,7 @@ public class ArtSettingsTest {
         ArtSettings s = ArtSettings.load(ctx());
         assertFalse(s.mobile);
         assertFalse("can't switch to MOBILE JAVA without the jar", ArtSettings.toggle(ctx()));
-        assertEquals("JAVA CLASSIC", ArtSettings.label(ctx()));
+        assertEquals("CLASSIC", ArtSettings.label(ctx()));
         s.apply(ctx());
         assertFalse(HdArt.active());
         assertEquals(1, javax.microedition.lcdui.DisplayAccess.renderScaleNum());

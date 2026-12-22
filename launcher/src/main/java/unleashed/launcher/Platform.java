@@ -32,10 +32,10 @@ public interface Platform {
     /** Opens the file picker for the 240x320 jar; later calls {@link Launcher#hdJarChosen}. */
     void chooseHdJar();
 
-    /** True if the player's 240x320 jar is installed (ART: MOBILE JAVA can be chosen). */
+    /** True if the player's 240x320 jar is installed (VERSION: MOBILE can be chosen). */
     boolean hasHdJar();
 
-    /** Removes the 240x320 jar (the prefs go back to JAVA CLASSIC: the launcher does that). */
+    /** Removes the 240x320 jar (the prefs go back to VERSION: CLASSIC: the launcher does that). */
     void forgetHdJar();
 
     /** Starts the game (the launcher hides until it ends). */

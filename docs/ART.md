@@ -1,8 +1,9 @@
-# ART: JAVA CLASSIC / MOBILE JAVA
+# VERSION: CLASSIC / MOBILE
 
 The player's own 240x320 jar of Sonic Unleashed (v1.2.5, "Mobile Java") has bigger, richer
 art than the 176x220 build the port runs (v1.2.9, "Java Classic"): a Sonic with 215 frames instead of 38, a
-boost aura, painted backgrounds, new title art. OPTIONS > ART switches the drawing to that art. Only images
+boost aura, painted backgrounds, new title art. OPTIONS > VERSION switches the drawing to that art (the
+setting was called ART before 0.3.0; its prefs file and key are still `art`, so saved choices carry over). Only images
 are taken from it: game logic, levels, physics, sounds and hitboxes stay v1.2.9's. Nothing from either jar
 is in the repository or the APK; the player picks their own 240x320 jar like the main game file.
 
@@ -24,7 +25,7 @@ game's own `Sprite` class reads v1.2.5 sprites unchanged.
 | loose | icon, and three textures of 3D models (clock tower, pillars); the .m3g models are not images |
 
 The levels are different maps (2-3 times longer, other objects), not v1.2.9's with bigger tiles, so the
-ground tiles can't be drawn on our levels; MOBILE JAVA keeps the Classic ground. Using that build's own
+ground tiles can't be drawn on our levels; MOBILE keeps the Classic ground. Using that build's own
 levels is for later (likely through a decomp of that version). First test: the stages this game doesn't
 have, played with this game's code (Mazuri act 1, `docs/STAGES125.md`).
 
@@ -52,13 +53,13 @@ Writes a cache of the player's own art (default `hd-art-cache/v125` under the us
   Default rules: same animation number, animation frames matched by time (the middle of the Classic frame,
   as a share of the animation), plain frames by number only when the counts are equal, scale 4/5.
 - No blur: nothing is ever smoothed. The v1.2.5 art is 1.25x the Classic world (20 px tiles),
-  so in MOBILE JAVA the screen is drawn at 5/4 (`DisplayAccess.setRenderScale(5, 4)`: 220x275 for
+  so in MOBILE the screen is drawn at 5/4 (`DisplayAccess.setRenderScale(5, 4)`: 220x275 for
   176x220; the game keeps its own coordinates, `Graphics` scales them). On that screen the v1.2.5 art is
   drawn at its own pixel size (`Graphics.drawNative`) and the Classic art that stays (ground tiles,
   font, HUD bars) nearest-neighbour x1.25. Anchors are the Classic sprite's, so hitboxes and level
   geometry stay right. Where a screen isn't 5/4 (tools) the art is nearest-neighbour
   4/5. `HdArt.drawMode`: HIRES (default), BIG (176x220 screen, the art at its own size, 25% bigger),
-  NEAREST (176x220, 4/5 nearest); desktop `--art-mode hires|big|nearest`. JAVA CLASSIC keeps the
+  NEAREST (176x220, 4/5 nearest); desktop `--art-mode hires|big|nearest`. CLASSIC keeps the
   1/1 screen and the old drawing code. Results are cached per frame, offset, flip, palette and scale.
 - Screen art laid out for 240x320 is lined up with the Classic piece it stands for (`Binding.align`:
   an edge or the centre of the v1.2.5 frame meets the same edge of the Classic frame), so it can be
@@ -104,7 +105,7 @@ path is never used for objects (they are all drawn through animations).
 The ground tilesets stay Classic. Not seen in play: the bosses (7/14, 7/30) and the boss stages, which the
 desktop Advance runner doesn't load; their tables rest on the sheet and bounding-box checks only.
 
-**Backgrounds.** MOBILE JAVA draws v1.2.5's painted background in place of layer 0: Chun-Nan 1 (lv0) p12,
+**Backgrounds.** MOBILE draws v1.2.5's painted background in place of layer 0: Chun-Nan 1 (lv0) p12,
 Chun-Nan 2 night (lv1) p13, Apotos 1 / 2 / boss (lv2-4) p15 / p16 / p17, Spagonia 1 (lv5) p18, Spagonia 2
 night (lv6) p19, Spagonia boss (lv7) p18 (v1.2.5's p22 is drawn with the Mazuri tileset, a desert town).
 The picture is built at run time from the player's jar (level entries 0-2 and the tileset given by
@@ -115,17 +116,20 @@ share of the stage its width is); down, proportional over the stage's height so 
 covers the view (our levels are 2-3 times shorter than v1.2.5's, so its own vertical factor would scroll
 past the picture's bottom). A single layer: the Advance-style bands were not needed, the picture reads
 well as one slow layer. Hooks: `Entity.drawLayer` (Classic; layers 0 and 1 share one opaque buffer, so
-in MOBILE JAVA layer 1's tiles are drawn straight over the picture, the original's unbuffered path, and
-the buffer is marked out of date for JAVA CLASSIC), `LoadedStage.drawLayer` (Advance).
+in MOBILE layer 1's tiles are drawn straight over the picture, the original's unbuffered path, and
+the buffer is marked out of date for CLASSIC), `LoadedStage.drawLayer` (Advance).
 
 ## Platforms
 
-- Android: OPTIONS > ART (JAVA CLASSIC / MOBILE JAVA; greyed out "NO JAR" until the 240x320 jar is added,
-  pressing it then opens the file picker). Main menu: ADD MY 240x320 JAR (ART) / FORGET MY 240x320 ART.
+- Android: OPTIONS > VERSION column > VERSION (CLASSIC / MOBILE; greyed out "NO JAR" until the 240x320 jar
+  is added, pressing it then opens the file picker), with HUD under it and the 240x320 STAGES column
+  (MAZURI, CHUN-NAN 3, docs/STAGES125.md) next to it. Main menu: ADD MY 240x320 JAR (MOBILE) / FORGET MY
+  240x320 JAR. PC: SETTINGS > VERSION (the same rows; FILES: 240x320 JAR (MOBILE) ADD / FORGET). In the
+  game (MENUS: NEW): OPTIONS > DISPLAY > VERSION. Bug reports: `Version: classic|mobile`.
   The jar is checked (Sonic Unleashed, not 1.2.9, its sprite packs unpack and decode) and kept unchanged in
   the app's private files (`files/hdart/game_240x320.jar`); prefs file `art`, key `art`. The game screen
   applies it before drawing (`ArtSettings.apply`). The check also wants the 240x320 build
-  (Sonic with 170+ animations, a 240 px wide title, level packs up to 22). In MOBILE JAVA the game screen
+  (Sonic with 170+ animations, a 240 px wide title, level packs up to 22). In MOBILE the game screen
   is always scaled sharp (nearest), whatever DISPLAY > SCALING says (no blur).
 - Desktop: `--hd-jar FILE [--art mobile|classic]` on every command (or `UNLEASHED_HD_JAR`).
 
@@ -138,7 +142,7 @@ outer and bottom edges, everything else by its centre. Bars and the title pictur
 centred and lose their sides. Checked at 176x220 and 391x220 (the spread bars and the mirrored
 title sides work with the new art).
 
-| Classic sprite | MOBILE JAVA | Notes |
+| Classic sprite | MOBILE | Notes |
 | --- | --- | --- |
 | 5/0 splash logos | 5/0, same frames | 137x37 against 141x38, centred by the game |
 | 5/1 title | 5/1 anims 0-2 (frames 4, 5, 6) | New painted 240x320 picture at its own pixels, centred and moved down 4 px so the logo's top stays on the 220x275 screen; the sides and the bottom edge go off screen. The menu and story backgrounds (anim 1) are v1.2.5's lighter version of the picture, with its own copyright line at the bottom. |
@@ -165,11 +169,11 @@ Stays CLASSIC:
 
 ## HUD: CLASSIC / MOBILE (MobileHud)
 
-OPTIONS > ART column > HUD. MOBILE draws the 240x320 build's own in-stage HUD in place of the v1.2.9
-bars; CLASSIC keeps the bars. Like ART it needs the player's 240x320 jar (greyed "NO JAR" without it).
-Until the player picks one, the HUD follows ART (MOBILE with MOBILE JAVA, CLASSIC with JAVA CLASSIC);
-after that either HUD goes with either art. Saved with the art setting (prefs "art", key "hud"; absent =
-follow the art; FORGET MY 240x320 ART clears it). Desktop: `--hud mobile|classic` (default: as `--art`).
+OPTIONS > VERSION column > HUD. MOBILE draws the 240x320 build's own in-stage HUD in place of the v1.2.9
+bars; CLASSIC keeps the bars. Like VERSION it needs the player's 240x320 jar (greyed "NO JAR" without it).
+Until the player picks one, the HUD follows VERSION (MOBILE with MOBILE, CLASSIC with CLASSIC);
+after that either HUD goes with either version. Saved with the VERSION setting (prefs "art", key "hud"; absent =
+follow the version; FORGET MY 240x320 JAR clears it). Desktop: `--hud mobile|classic` (default: as `--art`).
 
 - **Drawing only.** `Game.paintMobileHud` runs the Classic HUD step's game work unchanged (the level
   clock, its 9:59 cap, the 999-ring cap, all skipped during a cutscene dialog as before), works out the
@@ -205,7 +209,7 @@ follow the art; FORGET MY 240x320 ART clears it). Desktop: `--hud mobile|classic
   stage's own values (lives, timer, rings, speed = (speed % of boost speed)² / 10000, boost energy, air),
   and fills the bands the same way (`AdvanceStage.draw`: layers 0 and 1 drawn over the whole screen;
   camera and view unchanged). HUD = CLASSIC keeps the Advance stage's Classic-style HUD.
-- **No blur.** With the MOBILE HUD (or MOBILE JAVA) the screen is drawn at 5/4 (`HdArt.hiresScreen`), so
-  the HUD is at its own pixels; JAVA CLASSIC art with the MOBILE HUD then has its Classic art
-  nearest-neighbour x1.25, as with MOBILE JAVA. JAVA CLASSIC with HUD = CLASSIC keeps the 1/1 screen and
+- **No blur.** With the MOBILE HUD (or MOBILE) the screen is drawn at 5/4 (`HdArt.hiresScreen`), so
+  the HUD is at its own pixels; CLASSIC art with the MOBILE HUD then has its Classic art
+  nearest-neighbour x1.25, as with MOBILE. CLASSIC with HUD = CLASSIC keeps the 1/1 screen and
   is frame-identical to the game without a jar.

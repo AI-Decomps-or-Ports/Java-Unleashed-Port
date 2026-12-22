@@ -63,6 +63,18 @@ public class ShotTest {
         ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().putBoolean("settings_in_game", true).commit();
         shot(v, "6c-options-menus-new", w, h);
         ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().remove("settings_in_game").commit();
+        // VERSION with a 240x320 file (an empty stand-in: only its presence is read here): CLASSIC, then MOBILE
+        File hd = unleashed.android.ArtSettings.jar(ctx);
+        hd.getParentFile().mkdirs();
+        new FileOutputStream(hd).close();
+        shot(v, "6d-options-version-classic", w, h);
+        ctx.getSharedPreferences("art", android.content.Context.MODE_PRIVATE).edit().putString("art", "mobile").commit();
+        ctx.getSharedPreferences("extras", android.content.Context.MODE_PRIVATE).edit().putBoolean("stages125", true).commit();
+        shot(v, "6e-options-version-mobile", w, h);
+        shot(v, "6f-options-version-mobile-800x480", 800, 480);
+        ctx.getSharedPreferences("art", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        ctx.getSharedPreferences("extras", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        hd.delete();
         v.launcher.screen = Launcher.S_CONTROLS; shot(v, "7-controls", w, h);
         v.launcher.screen = Launcher.S_CREDITS; shot(v, "8-credits", w, h);
         Texts.spritePackLoaded = true; // the row a loaded sprite pack adds (no pack loader yet)

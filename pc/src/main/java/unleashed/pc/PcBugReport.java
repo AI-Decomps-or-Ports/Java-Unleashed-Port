@@ -42,7 +42,7 @@ final class PcBugReport {
                 + "\nKeys: " + (keymap == null || keymap.trim().isEmpty() ? "default" : "changed")
                 + "\nFast spin dash: " + p.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false)
                 + "\nGameplay: " + (PrefKeys.advance(p) ? "advance" : "classic")
-                + "\nArt: " + (PrefKeys.mobileArt(p, hasJar) ? "mobile" : "classic") + " (240x320 file: " + (hasJar ? "yes" : "no") + ")"
+                + "\nVersion: " + (PrefKeys.mobileArt(p, hasJar) ? "mobile" : "classic") + " (240x320 file: " + (hasJar ? "yes" : "no") + ")"
                 + "\nHUD: " + (PrefKeys.mobileHud(p, hasJar) ? "mobile" : "classic")
                 + "\nSkip night: " + p.getBoolean(X, PrefKeys.SKIP_NIGHT, false)
                 + "\nUnlock all: " + p.getBoolean(X, PrefKeys.UNLOCK_ALL, false)
@@ -53,7 +53,7 @@ final class PcBugReport {
                 + "\nQuick restart: " + p.getBoolean(X, PrefKeys.QUICK_RESTART, false)
                 + "\nBest time banner: " + p.getBoolean(X, PrefKeys.BEST_TIME, false)
                 + "\nGhost run: " + p.getBoolean(X, PrefKeys.GHOST, false)
-                + "\n240x320 stages: " + p.getBoolean(X, PrefKeys.STAGES125, false)
+                + "\nMazuri: " + p.getBoolean(X, PrefKeys.STAGES125, false)
                 + "\nChun-Nan 3: " + p.getBoolean(X, PrefKeys.CHUNNAN3, false)
                 + "\nLauncher track: " + PrefKeys.validLauncherTrack(p.getInt(X, PrefKeys.LAUNCHER_TRACK, 0))
                 + "\nLauncher music: " + p.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true)

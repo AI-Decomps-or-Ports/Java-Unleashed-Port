@@ -50,10 +50,18 @@ public final class PrefKeys {
     /** boolean: the AI notice was read (versioned: a changed notice is shown again). */
     public static final String AI_ACKNOWLEDGED = "ai_disclosure_acknowledged_v1";
 
-    // ---- "art" (ART: JAVA CLASSIC / MOBILE JAVA, and the HUD) ----
+    // ---- "art" (VERSION: CLASSIC / MOBILE, and the HUD) ----
+    /**
+     * VERSION (players see this name; it was called ART before 0.3.0, and the file and key keep that
+     * name so saved settings carry over): "classic" the 176x220 v1.2.9 look (default), "mobile" the
+     * 240x320 v1.2.5 look from the player's own 240x320 jar.
+     */
     public static final String ART = "art";
     public static final String KEY_ART = "art", KEY_HUD = "hud";
     public static final String CLASSIC = "classic", MOBILE = "mobile";
+    /** What VERSION says when it changes (Android and PC). */
+    public static final String VERSION_MOBILE_TOAST = "VERSION: MOBILE (240x320)",
+            VERSION_CLASSIC_TOAST = "VERSION: CLASSIC (176x220)";
 
     // ---- "gameplay" ----
     public static final String GAMEPLAY = "gameplay";
@@ -68,7 +76,8 @@ public final class PrefKeys {
             LAUNCHER_TRACK = "launcher_track";
     /**
      * The 240x320 build's extra stages (docs/STAGES125.md): "stages125" Mazuri act 1, "chunnan3" Chun-Nan
-     * act 3; both off by default, and both need the player's 240x320 jar and ART: MOBILE JAVA.
+     * act 3; both off by default, and both need the player's 240x320 jar and VERSION: MOBILE. On the
+     * launcher they are the 240x320 STAGES rows next to VERSION.
      */
     public static final String STAGES125 = "stages125", CHUNNAN3 = "chunnan3";
     public static final int DEFAULT_SFX_VOLUME = 70, DEFAULT_MUSIC_VOLUME = 100;
@@ -126,9 +135,9 @@ public final class PrefKeys {
         return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, w));
     }
 
-    // ---- ART and HUD, as ArtSettings reads them ----
+    // ---- VERSION and HUD, as ArtSettings reads them ----
 
-    /** ART: MOBILE JAVA (only with the 240x320 jar). */
+    /** VERSION: MOBILE (only with the 240x320 jar). */
     public static boolean mobileArt(Prefs p, boolean hasJar) {
         return hasJar && MOBILE.equals(p.getString(ART, KEY_ART, CLASSIC));
     }

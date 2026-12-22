@@ -2,7 +2,7 @@
 
 **Status: Mazuri act 1, steps 1-4 done.** Mazuri act 1 is the stage selection's fourth zone (MAZURI)
 and comes in story mode between Spagonia act 2 and the final boss, with its intro, results, rank and the
-240x320 build's pace (Classic gameplay, MOBILE JAVA art). Still to do: the toppling columns (step 5),
+240x320 build's pace (Classic gameplay, MOBILE art). Still to do: the toppling columns (step 5),
 Mazuri act 2 (step 6).
 
 The 240x320 build of Sonic Unleashed (v1.2.5, the player's own jar, docs/ART.md) has stages the 176x220
@@ -13,21 +13,22 @@ Nothing from either jar is in the repository, the APK or any test output.
 ## Switch and gating
 
 - `unleashed.port.Extras.stages125` (off by default). Desktop: script line `<t> extras stages125` or
-  `-Dunleashed.extras=stages125`. Android and PC (the shared launcher): EXTRAS, STAGES, MAZURI: OFF / ON (key `stages125`), greyed out
-  ("NO JAR", pressing it opens the jar picker) without the 240x320 jar, like ART; switching it on with ART:
-  JAVA CLASSIC says it needs ART: MOBILE JAVA.
-- The stages exist only when the option is on **and** MOBILE JAVA art is on with the player's 240x320 jar
+  `-Dunleashed.extras=stages125`. Android: OPTIONS, 240x320 STAGES (next to VERSION), MAZURI: OFF / ON;
+  PC: SETTINGS, VERSION, MAZURI (key `stages125`; until 0.3.0's test builds the rows were on EXTRAS). Greyed out
+  ("NO JAR", pressing it opens the jar picker) without the 240x320 jar, like VERSION; switching it on with
+  VERSION: CLASSIC says it needs VERSION MOBILE.
+- The stages exist only when the option is on **and** MOBILE art is on with the player's 240x320 jar
   installed (`Stages125.available()`: `Extras.stages125 && HdArt.active()`). Decision: the 176x220 jar has
   no Mazuri tileset, so these stages are drawn with the 240x320 art only; without it they aren't offered.
 - With the option off, or on but no 240x320 stage started, every hook returns the game's own value: the
-  Classic regression hashes are unchanged, and a Chun-Nan act 1 run with MOBILE JAVA art is frame-identical
+  Classic regression hashes are unchanged, and a Chun-Nan act 1 run with MOBILE art is frame-identical
   with the option on and off (`Stages125RunTest.theOptionAloneChangesNoFrame`).
 
 ## Getting there
 
 - **Stage selection** (Continue): a fourth tab, ZONE4, MAZURI (the 176x220 jar's own zone name, text
   169), one row, ACT 1, with its rank. It opens once the final boss is unlocked (or with ALL STAGES), as the
-  zones' rows do. With the option off (or no jar / ART: JAVA CLASSIC) the game's three zones.
+  zones' rows do. With the option off (or no jar / VERSION: CLASSIC) the game's three zones.
 - **Story**: after Spagonia act 2's results (and its emerald screen) comes Mazuri's intro, then after
   Mazuri's results the final boss's intro, as the 240x320 build orders its stages (Mazuri before the final
   boss). With NIGHT STAGES: SKIP, Spagonia act 2 is skipped and Mazuri still comes before the final boss.
@@ -231,7 +232,7 @@ Not checked: exact timings of the swoop against the video frame by frame.
   (art mode BIG / NEAREST) nearest-neighbour 4/5. Never blurred. Images cached per tile and flip.
 - Background: the painted background as for the other stages (`MapObjects.drawBackground`, docs/ART.md):
   level 8 -> 240x320 pack 20 (its layer 0 with the Mazuri tileset's entry 0).
-- Objects: the 176x220 sprites with their MOBILE JAVA bindings (docs/ART.md), as on every stage.
+- Objects: the 176x220 sprites with their MOBILE bindings (docs/ART.md), as on every stage.
 
 ## Compared with the walkthrough (owner's 240x320 video)
 
@@ -503,14 +504,15 @@ checkpoints (path ends, and the restart place after a death), the turn on the sp
 **Status: playable from start to goal, checked against the player's 240x320 jar with the same keys.**
 Level 9 is the 240x320 build's Chun-Nan act 3 (pack 14, tileset pack 8), the second extra stage of this
 system after Mazuri act 1 (level 8). The main game stays the vanilla 176x220 game: everything below only
-happens with its own option on, MOBILE JAVA art on and the 240x320 jar installed.
+happens with its own option on, MOBILE art on and the 240x320 jar installed.
 
 ## Switch and gating
 
 - `unleashed.port.Extras.chunnan3` (off by default), separate from `stages125` (Mazuri). Desktop: script
-  `<t> extras chunnan3` or `-Dunleashed.extras=chunnan3`. Android and PC: EXTRAS, STAGES, CHUN-NAN 3: OFF / ON
-  (key `chunnan3`), greyed "NO JAR" with the jar picker without the 240x320 jar; with ART: JAVA CLASSIC it
-  says "ZONE 1 ACT 3: NEEDS ART: MOBILE JAVA".
+  `<t> extras chunnan3` or `-Dunleashed.extras=chunnan3`. Android: OPTIONS, 240x320 STAGES,
+  CHUN-NAN 3: OFF / ON; PC: SETTINGS, VERSION (key `chunnan3`), greyed with the jar picker without the 240x320
+  jar ("NO JAR"; "OFF" in Android's narrow column, where "NO JAR" would touch the label); with
+  VERSION: CLASSIC it says "ZONE 1 ACT 3: NEEDS VERSION MOBILE".
 - `Stages125.available(9)` = `Extras.chunnan3 && HdArt.active()`. With the option alone (no stage played)
   no frame changes (`Stages125RunTest.theChunNanOptionAloneChangesNoFrame`).
 

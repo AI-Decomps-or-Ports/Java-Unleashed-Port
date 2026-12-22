@@ -20,8 +20,8 @@ import unleashed.launcher.Ui;
  * ones in the desktop style (a key-hint bar instead of soft keys).
  */
 final class PcScreens implements Screens {
-    static final int TAB_DISPLAY = 0, TAB_SOUND = 1, TAB_CONTROLS = 2, TAB_GAME = 3, TAB_FILES = 4;
-    static final String[] TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "FILES"};
+    static final int TAB_DISPLAY = 0, TAB_SOUND = 1, TAB_CONTROLS = 2, TAB_GAME = 3, TAB_VERSION = 4, TAB_FILES = 5;
+    static final String[] TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "VERSION", "FILES"};
 
     private final Launcher l;
     private final PcLauncher pc;
@@ -223,6 +223,7 @@ final class PcScreens implements Screens {
             case TAB_SOUND: sound(rx, ry, rw); break;
             case TAB_CONTROLS: controls(rx, ry, rw); break;
             case TAB_GAME: game(rx, ry, rw); break;
+            case TAB_VERSION: version(rx, ry, rw); break;
             default: files(rx, ry, rw); break;
         }
         int sk = l.hints("NEXT TAB", "BACK");
@@ -353,26 +354,6 @@ final class PcScreens implements Screens {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
         }
         y += ROW;
-        boolean hasHd = pc.hasHdJar();
-        boolean mobileArt = PrefKeys.mobileArt(prefs, hasHd), mobileHud = PrefKeys.mobileHud(prefs, hasHd);
-        if (l.artChoice(x, y, w, "ART", hasHd, mobileArt)) {
-            if (hasHd) {
-                prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, mobileArt ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
-                l.toast(!mobileArt ? "ART: MOBILE JAVA (240x320)" : "ART: JAVA CLASSIC");
-            } else {
-                pc.chooseHdJar();
-            }
-        }
-        y += ROW;
-        if (l.artChoice(x, y, w, "HUD", hasHd, mobileHud)) {
-            if (hasHd) {
-                prefs.putString(PrefKeys.ART, PrefKeys.KEY_HUD, mobileHud ? PrefKeys.CLASSIC : PrefKeys.MOBILE);
-                l.toast(!mobileHud ? "HUD: MOBILE (240x320)" : "HUD: CLASSIC");
-            } else {
-                pc.chooseHdJar();
-            }
-        }
-        y += ROW;
         if (l.choice(x, y, w, "EXTRAS", "OPEN")) l.screen = Launcher.S_EXTRAS;
         y += ROW;
         boolean inGame = PrefKeys.settingsInGame(prefs);
@@ -382,9 +363,27 @@ final class PcScreens implements Screens {
         }
     }
 
+    /**
+     * VERSION: CLASSIC (176x220, v1.2.9) / MOBILE (240x320, v1.2.5), the HUD, and the 240x320 build's
+     * stages under them (room below for a 240x320 BOSS switch). The rows are the shared launcher's.
+     */
+    private void version(float x, float y, float w) {
+        l.versionChoice(x, y, w);
+        y += ROW;
+        l.hudChoice(x, y, w);
+        y += ROW + 4;
+        l.heading(x, y, "240x320 STAGES");
+        y += 30;
+        l.stageToggles(x, y, w, ROW);
+        y += 2 * ROW + 6;
+        l.body(x, y, w, pc.hasHdJar()
+                ? "CLASSIC is the 176x220 game (v1.2.9). MOBILE draws it with your 240x320 file's art (v1.2.5); its stages need MOBILE."
+                : "MOBILE and the 240x320 stages need your own 240x320 game file: add it in FILES, or choose one of these rows.");
+    }
+
     private void files(float x, float y, float w) {
         boolean hasHd = pc.hasHdJar();
-        if (l.choice(x, y, w, "240x320 JAR (ART)", hasHd ? "FORGET" : "ADD")) {
+        if (l.choice(x, y, w, "240x320 JAR (MOBILE)", hasHd ? "FORGET" : "ADD")) {
             if (hasHd) l.modal = Launcher.M_FORGET_ART;
             else pc.chooseHdJar();
         }

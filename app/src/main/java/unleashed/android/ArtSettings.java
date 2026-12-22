@@ -15,16 +15,17 @@ import unleashed.hdart.HdArt;
 import unleashed.hdart.HdPacks;
 
 /**
- * The ART setting (OPTIONS): JAVA CLASSIC (the v1.2.9 art, default) or MOBILE JAVA (the art of the
- * player's own 240x320 jar, v1.2.5). Only drawing changes; levels, physics and hitboxes stay v1.2.9's.
- * The 240x320 jar is picked like the main game file and kept, unchanged, in the app's private files
- * (files/hdart/game_240x320.jar). Without it MOBILE JAVA can't be chosen. Prefs file "art", written
- * with commit() because the game screen runs in its own process.
+ * The VERSION setting (OPTIONS; called ART before 0.3.0, the prefs keep that name): CLASSIC (the
+ * 176x220 v1.2.9 art, default) or MOBILE (the art of the player's own 240x320 jar, v1.2.5). Only
+ * drawing changes; levels, physics and hitboxes stay v1.2.9's. The 240x320 jar is picked like the
+ * main game file and kept, unchanged, in the app's private files (files/hdart/game_240x320.jar).
+ * Without it MOBILE can't be chosen. Prefs file "art", written with commit() because the game screen
+ * runs in its own process.
  *
- * <p>The HUD setting (OPTIONS, ART column): CLASSIC (the v1.2.9 bars) or MOBILE (the 240x320 jar's
+ * <p>The HUD setting (OPTIONS, VERSION column): CLASSIC (the v1.2.9 bars) or MOBILE (the 240x320 jar's
  * own HUD, unleashed.hdart.MobileHud). It also needs the jar. Until the player picks one it follows
- * the art: MOBILE with MOBILE JAVA, CLASSIC with JAVA CLASSIC; after that either HUD goes with
- * either art. Key "hud" in the same prefs file (absent = follow the art).
+ * the version: MOBILE with MOBILE, CLASSIC with CLASSIC; after that either HUD goes with either
+ * version. Key "hud" in the same prefs file (absent = follow the version).
  */
 public final class ArtSettings {
     private static final String TAG = "ArtSettings";
@@ -79,9 +80,9 @@ public final class ArtSettings {
         return mobile;
     }
 
-    /** "CLASSIC" / "MOBILE JAVA" for the OPTIONS row. */
+    /** "CLASSIC" / "MOBILE" for the VERSION row. */
     public static String label(Context c) {
-        return load(c).mobile ? "MOBILE JAVA" : "JAVA CLASSIC";
+        return load(c).mobile ? "MOBILE" : "CLASSIC";
     }
 
     /** Hands the setting and the jar to the game (game screen, before drawing). */

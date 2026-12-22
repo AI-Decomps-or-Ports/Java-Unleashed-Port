@@ -68,7 +68,7 @@ public final class PortSettings {
         return steps(store.getInt(InGameSettings.FILE_EXTRAS, InGameSettings.KEY_SFX_VOLUME, InGameSettings.DEFAULT_SFX_VOLUME));
     }
 
-    /** ART: MOBILE JAVA (only with the 240x320 jar). */
+    /** VERSION (row ART): MOBILE (only with the 240x320 jar). */
     public boolean mobileArt() {
         return hasJar && InGameSettings.MOBILE.equals(store.getString(InGameSettings.FILE_ART, InGameSettings.KEY_ART, InGameSettings.CLASSIC));
     }
