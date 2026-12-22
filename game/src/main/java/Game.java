@@ -3195,7 +3195,7 @@ public final class Game extends GameLib implements Constants {
             hudBackgroundDirty = false;
          }
 
-         if (gameState == STATE_LEVEL) {
+         if (gameState == STATE_LEVEL && !(stages125ClockStopped && unleashed.stages125.Stages125.jarVerified())) {
             levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
          }
 
@@ -4771,6 +4771,7 @@ public final class Game extends GameLib implements Constants {
       } else if (screenStepOrScrollY == 99) {
          cameraLeadX = 0;
          Actor.stages125InPillar = false; // PORT (stages125): only ever set on a 240x320 stage
+         stages125ClockStopped = false; // PORT (stages125)
          levelElapsedMs = 0L;
          Player.clearInputBlock();
          saveCheckpointState();
@@ -6674,6 +6675,9 @@ public final class Game extends GameLib implements Constants {
       stopLevelTask();
    }
 
+   /** PORT (stages125): a cutscene's bars stop the level clock (the 240x320 build; only on a stage checked against its jar). */
+   private static boolean stages125ClockStopped;
+
    /** Runs a task script event. Inlined by the original's optimizer. */
    private static void triggerTaskEvent(int group, int event) {
       String message = "TriggerEvent(" + group + ", " + event + ")...";
@@ -6709,6 +6713,10 @@ public final class Game extends GameLib implements Constants {
                Actor.player.resumeControlUpdate();
          }
       } else if (group == TASK_EVENT_LETTERBOX) {
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build stops the level clock while these bars
+         // are drawn for a cutscene (events 1, 2, 4, 5) and runs it again with 0, 3, 6 (read in its task
+         // events; measured on Chun-Nan act 3: its clock starts after the opening flyover and dialogs)
+         stages125ClockStopped = event == 1 || event == 2 || event == 4 || event == 5;
          switch (event) {
             case 0:
                letterboxState = 0;
@@ -7657,7 +7665,9 @@ public final class Game extends GameLib implements Constants {
    private static void paintMobileHud(boolean tick) {
       Player player = Actor.player;
       if (tick) {
-         levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
+         if (!(stages125ClockStopped && unleashed.stages125.Stages125.jarVerified())) { // PORT (stages125): see stages125ClockStopped
+            levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
+         }
          if (levelElapsedMs > 599000L) {
             levelElapsedMs = 599000L;
          }
