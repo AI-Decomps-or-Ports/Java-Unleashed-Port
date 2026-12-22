@@ -1,4 +1,4 @@
-# 240x320 STAGES (stages125): Mazuri act 1 from the player's 240x320 jar
+# 240x320 STAGES (stages125): Mazuri act 1 and Chun-Nan act 3 from the player's 240x320 jar
 
 **Status: Mazuri act 1, steps 1-4 done.** Mazuri act 1 is the stage selection's fourth zone (MAZURI)
 and comes in story mode between Spagonia act 2 and the final boss, with its intro, results, rank and the
@@ -276,10 +276,13 @@ player's speeds stay in 240x320 units (its movement is scaled by 4/5, "Pace" abo
 
 **Full-route replay.** The walkthrough's route is replayed with the same keys in both builds from the stage
 start (35 s on the fixed clock) and compared every update. Tolerance: 2 px (240x320 pixels) and 1 update.
-Result: from the start to 108.4 s (1181 updates: the run, the first three loops, the boosts, springs, dash
-rings, slopes, enemies and a robot's hit) the two stay together within 1.62 px, within 1 px on all but two
-updates, and show the same sprite frame and facing on all but two. At 108.4 s Sonic lands on a path after
-the hit 1.2 px apart (the landing point on a path is not matched yet) and the routes part. Short replays from standing (run, roll, boost) agree within 1 px to their
+Result (after the merge with Chun-Nan act 3, "Both 240x320 stages" below): from the start to 108.6 s (1131
+updates from 38.3 s: the run, the first three loops, the boosts, springs, dash rings, slopes, enemies and a
+robot's hit) the two are at the same place on every update (0.00 px), show the same sprite, frame and flips
+on every update from 38.3 s (before it, standing, the idle animation runs a phase apart), and the camera is
+the same on every update, the boost's shake included. At 108.6 s, landing on a near-vertical path segment
+after the hit with Left still held, the port turns Sonic round and slides back; the jar stops him (cause not
+found yet) and the routes part. Short replays from standing (run, roll, boost) agree within 1 px to their
 ends; still drops next to every gadget and enemy (both builds drop Sonic on the same update, at rest in the
 air) agree within 2 px except where the table says.
 
@@ -310,7 +313,7 @@ air) agree within 2 px except where the table says.
 | Bird (19) | patrol, wind-up, swoop an 1/8 of the way a update, back | same | same |
 | Sonic hurt by a robot or bird | rings lost, 50-update cooldown, knock-back 3072 | same (cooldown was 25) | fixed |
 | Death to restart (no checkpoint) | | same update in every drop test (was 4 updates apart) | fixed |
-| Rings on the route | 25 by 107 s | 24: 6 of them 1 update later, 1 (at 51.4 s) not taken | open (one ring) |
+| Rings lost to a hit | every ring flies out on its own (rings of 18, 20 degrees apart), each worth 1 back | the 176x220 game's single ring that gives all back | fixed (both stages): Chun-Nan act 3 gets 21 of 25 back as the jar, within 1-3 updates |
 | Ring pull (attraction) | 30 of its px | same (was 30 game px) | fixed |
 | Camera | centres its 240x320 screen, 46 px look-ahead, catch-up point while boosting | its camera the same within 1-2 px; the game's smaller screen shows the middle of it | fixed |
 | Which actors move | everything in its screen + 70% margin; actors never dropped, they stop out of reach and go on later | same rectangles; dropped actors are kept and put back | fixed |
@@ -318,18 +321,18 @@ air) agree within 2 px except where the table says.
 | Level timer | starts on the update the opening dialog closes | was 1 update later | fixed |
 | Sonic's sprite on loops and walls (boosting or not) | the slope step from its own segment: a wall 1 px off vertical is a steep slope (frames 41..) | took it as vertical (4/5 rounds the 1 px away) and showed the mirrored frame: upside down | fixed, on any 240x320 stage; after-images and aura follow (they copy Sonic's frame) |
 | Sonic behind rails and pillars | on a flag-512 segment Sonic is drawn under the ground layer (layer -10); layer 0 is drawn first | drawn over them (after-images over a pillar, rail under his feet) | fixed |
-| Camera while boosting (catch-up and shake) | follows the catch-up point (3 updates still, then its 6656 a tick), shakes 3 px | catch-up was off on Mazuri, so no shake | fixed: its camera now computed in its own pixels; 728 of 1171 updates exact, the rest within 1 px but 30 (up to 8 px, after the first loop) |
+| Camera while boosting (catch-up and shake) | follows the catch-up point (3 updates still, then its 6656 a tick), shakes 3 px | same | fixed: computed in its own pixels from the player's exact place there; equal on all 1131 updates of the replay |
 | Camera easing | 12 updates after new camera bounds; none while Sonic is a ball | none | fixed |
 | Wall stop animation | idle on the stopping update (its player stops at walls) | idle one update later | fixed |
 | Sonic's sprite frame and facing over the route | | the same on all but 2 of 1126 updates (and the idle phase in the first 3 s) | |
 | Item boxes (rings, boost, life, shield, protection; still drops) | solid: Sonic lands and stands on them; a touch does not open them | opened on touch | fixed (same updates in all five drops) |
-| Item opened by jumping onto it | opens as the ball comes down on it, Sonic bounces | opens 1 update later and does not bounce | open (its test is on the drawn frames; not matched yet) |
+| Item opened by jumping onto it | tested after every actor's update, before the moves: the ball's drawn frame swept by its move meets the item's; it opens and a falling ball bounces (speed after gravity turned round) | same update, same bounce | fixed (Chun-Nan act 3 replay at update 415) |
 | Checkpoints (walk through after a still drop) | | same until Sonic leaves the path's end; then it keeps 10 px less of that update's move | open (the leftover at a path's end, here) |
 | Background (layer 0) | its background layer (the picture built from its level's layer 0), x = its camera x the layer's columns / the ground's, y = its camera x rows / rows, at most the layer's height less its 320 (here 20) | the same picture, placed by that rule from its camera and shown as the middle of its screen | fixed (read from the jar's layer table at run time; same picture in the loop and rail stills) |
-| Camera right after the first loop | | up to 8 px apart for 9 updates | open: on the loop's last corner the jar changes segment on its first path step and keeps the whole move as its speed (-1066, 7680), the port on its last (11, 382); the look-ahead then takes another sign for 2 updates. Needs the player's path steps run on that build's path table |
+| Camera right after the first loop | | same | fixed (paths followed on its own path table, both stages) |
 | Corkscrews | | | not compared (not found by kind; the replay reaches them only after 108.4 s) |
 
-### What the port does like the jar now (Mazuri only)
+### What the port does like the jar now (both 240x320 stages)
 
 Each of these was found by running both builds and reading the 240x320 classes where they part; written in
 our own words, in game pixels (its pixel is 4/5 of one, 205 in 8.8):
@@ -391,7 +394,7 @@ and from reading the parts of its classes that decide each case; written in our 
 
 ## Speed effect (after-images)
 
-The 240x320 build trails Sonic with after-images while he is fast (found in its player drawing; Mazuri only,
+The 240x320 build trails Sonic with after-images while he is fast (found in its player drawing; on both 240x320 stages,
 like everything here):
 - **When**: for 30 updates after each update with the boost on (and after a homing attack starts); the count
   goes down once an update (not on the hurt blink's odd updates). While it runs the top speed also stays the
@@ -428,6 +431,49 @@ like everything here):
 - `Stages125Test.textsAreReadFromATextPack` (invented data); `app/.../ExtrasSettingsTest` (the key, off by
   default, handed to the game); `ExtrasShotTest` (the EXTRAS screen with the new row).
 - `ClassicRegressionTest`: unchanged.
+
+# Both 240x320 stages: one set of 240x320 rules
+
+Mazuri act 1 and Chun-Nan act 3 were first matched with the 240x320 jar separately; they now share every
+240x320 rule, on one gate: a 240x320 stage is played (`Stages125.scalesPlayer()`, `current() >= 0`). Nothing
+of it runs otherwise (ClassicRegressionTest unchanged). One version of each rule was kept:
+
+- **Paths**: the player follows every path in the 240x320 build's own pixels, on one path table in its
+  pixels (`Actor.stages125JarPaths`, made from the stage's own path records, `Stages125.jarPathPoint`), and
+  keeps its exact position there next to the game one. The sprite by slope (`Player.selectPathAnimation`),
+  the speed changes at segment ends and the slope pull read the same table. The game's own path table holds
+  the same points at their exact 4/5. (Chun-Nan act 3's way; it keeps both stages in step: Mazuri's camera
+  slip after the first loop came from steps worked out in game pixels.)
+- **Positions**: actors and the player's start at the exact 4/5 of their 240x320 place; an enemy's patrol
+  rectangle too, and it walks its 2 px a tick in that build's pixels. A position taken back to its pixels
+  rounds up (`Stages125.jarPosition`), so a place goes there and back unchanged (rounded down it lost
+  1/256 each time and dropped a standing Sonic off the tile edge). The player's move off paths ends where
+  that build's does, and the tiles are tested there; a path latch takes the move's own speed.
+- **Boxes**: the 240x320 sprites' rectangles exactly at 4/5, the frame offset included in its pixels where
+  the game adds it; Sonic (7/0) and the rings and items (7/6) are the 240x320 sprites on both stages.
+- **Tiles, steps, snaps** (Mazuri's: 19 px move steps, read in the jar's move), **launchers** (Chun-Nan
+  act 3's contact: drawn box, catch in the middle, per-variant exits, side-launcher drop), the camera,
+  update rectangles, kept actors, swings, hurt cooldown, enemy turn, items, after-images and aura: one
+  version each, above and in "Behaviour notes" below.
+- **Items** are tested after every actor's update and before the moves (as that build does): a ball or a
+  fast player whose drawn frame, swept by its move, meets an item box opens it, and a falling ball bounces.
+- **Rings lost to a hit** fly out one by one as that build loses them (rings of up to 18, 20 degrees apart,
+  at most three, faster each), each worth one back.
+- **Camera**: computed from the player's exact place in its pixels.
+- **Level clock**: starts as the opening dialog closes, after an opening cutscene's bars (Chun-Nan act 3),
+  and stops while bars are up.
+- **Desktop test keys** (`-Dunleashed.stages125.keys`): a key the game lets go of itself (a side launcher
+  pushing the other way) stays released, as in the jar harness.
+
+**Same keys against the jar (both stages, after the merge)**: Mazuri act 1 in step from the start to 108.6 s
+(0.00 px; sprite, frame and both flips equal on every update from 38.3 s; camera equal on every update);
+Chun-Nan act 3 in step from the stage start to update 1135 of 1405 (within 0.5 px; sprite, frame and flips
+equal on every update, the opening ramp and the wall down after the dragon loop (anim 41) included). Where
+each parts: "Checked against the 240x320 jar" (Mazuri) and "Not matched yet" (Chun-Nan act 3).
+
+**Still different, and why**: Mazuri's corkscrews, rail dash above a spring, checkpoint path ends and the
+turn on the spot were not reached by the replay and not re-checked after the merge; the idle animation's
+phase before the first move; the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once).
 
 # Chun-Nan act 3 (level 9) from the player's 240x320 jar
 
@@ -484,8 +530,8 @@ mask from its task code (`Stages125.taskSprites`).
   Swings are made at load and swing every update from the start.
 - **Contacts are in that build's own pixels.** It places actors, path vertices and the start where its
   level says (whole 240x320 pixels): the port keeps them at 4/5 exactly (8.8), not rounded to game pixels
-  (`Stages125.exactPosition`, `exactPathPoint`), finds where a move crosses a path in 240x320 pixels
-  (`Actor.findMovementSegmentIntersection`), moves in steps of 15 of its pixels, snaps one of its pixels
+  (`Stages125.actorPointFixed`, `pathPointFixed`, `jarPathPoint`), finds where a move crosses a path in 240x320
+  pixels with the move's own speed (`Actor.findMovementSegmentIntersection`), moves in steps of 19 of its pixels, snaps one of its pixels
   away from a tile (no speed term at walls), and uses the 240x320 sprites' boxes unrounded: its player
   sprite 7/0 for the player (the launch pose is 41 of its pixels high, 30 in the 176x220 sprite), 7/6 for
   rings and item boxes, and the game's own 240x320 sprites' boxes and drawn bounds.
@@ -547,23 +593,16 @@ repository); keys are pressed by update count after the first move in both games
 
 ## Not matched yet
 
-- **Where the same-keys runs part (update 252)**: landing after the swing, the jar stops the player's x
-  speed for one update (a tile sample at the landing corner); the port keeps 1536. From there the
-  caterpillar robot is also out of step: the jar wakes it when it enters its update rectangle around the
-  jar camera (update 200), the port by nearness (update 248), and it hurts Sonic 4 updates later, knocked
-  the other way. Both are the shared 240x320 tile samples, camera, update rectangles and "turn to face the
-  enemy" rules the Mazuri act 1 work adds for every 240x320 stage; they are not repeated here.
-- **Ring counter**: on the same-keys stretch the count changes up to 5 updates apart (same total by
-  update 178): on the first loop the port picks rings 2 to 5 updates late, elsewhere 1 to 2 early. Ring
-  pull and boxes are part of the shared 240x320 rules above.
-- **Sonic down the wall after the dragon loop** (path 20, segments 14 and 15): the 240x320 build draws
-  its anim 41 (the run frames turned 180 degrees), the port its anim 36 (head up). Those segments are 1
-  of its pixels off vertical; at 4/5 they are under 1 px wide, so the port takes them as vertical and
-  skips the mirroring. The shared fix (sloped frames chosen from the 240x320 path table) comes with the
-  Mazuri act 1 work; every other segment of the stage already gives the jar's animation.
+- **Where the same-keys runs part now (update 1136)**: running into the protection item box (item kind 10)
+  at 6656 the jar opens it (Sonic's animation 166, the sparkles); the port stops at it as at any solid item.
+  The jar's "fast player" test is "more than 6656" (on paths too: the port's is now the same), so that is
+  not what opens it there; not found yet. Up to there both stages' rules give the same place (within 0.5
+  px), frame and flips on every update (see "Both 240x320 stages").
+- **Ring counter**: picked up 1 update late twice (updates 30 and 170) and the lost rings 1-3 updates
+  apart while they are taken back; the same totals.
 - **Level clock**: the headless jar closes its dialogs at once (no text in the harness), so its clock
   starts about 1.1 s earlier than the port's after the opening.
-- **Visual**: the walkthrough's speed effect (afterimages; the Mazuri branch adds it), the 240x320
+- **Visual**: the 240x320
   build's cutscene bars are 35 of its pixels high (the game's 16).
 - Apotos act 1's card after act 3 reads "LV 3 - Chun-Nan": that is the 176x220 game's own title for
   level 2 (its texts kept the 240x320 build's numbering); left as the vanilla game has it.
