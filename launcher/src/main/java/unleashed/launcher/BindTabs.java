@@ -117,9 +117,11 @@ public final class BindTabs {
         return "pad:" + b;
     }
 
-    /** The button style the pages draw (STYLE_XBOX by default). */
-    // TODO(button-prompts): follow BUTTON STYLE (AUTO / XBOX / PLAYSTATION) and the connected controller
-    // once that setting is in; until then the platform may set it here.
+    /**
+     * The button style the pages draw (STYLE_XBOX by default). The launcher sets it from BUTTON STYLE
+     * before it draws CONTROLLER ({@link Launcher#applyButtonStyle}): XBOX, PLAYSTATION, or with AUTO the
+     * controller used last (or connected) as the platform tells.
+     */
     public void setStyle(int s) {
         style = s == STYLE_PLAYSTATION ? s : STYLE_XBOX;
     }

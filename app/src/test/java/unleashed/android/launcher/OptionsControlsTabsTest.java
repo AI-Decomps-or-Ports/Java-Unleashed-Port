@@ -149,6 +149,36 @@ public class OptionsControlsTabsTest {
         assertEquals(KeyMap.defaults().get(KeyEvent.KEYCODE_BUTTON_L1), v.padBinds.get("LB"));
     }
 
+    @Test
+    public void controllerGlyphsFollowButtonStyle() throws Exception {
+        v.launcher.optionsTab = Launcher.OT_CONTROLLER;
+        draw(2400, 1080);
+        assertEquals("AUTO without a PlayStation controller: XBOX", unleashed.launcher.BindTabs.STYLE_XBOX, v.launcher.binds.style());
+        in.edit().putString(Settings.KEY_BUTTON_STYLE, "playstation").commit();
+        shot("merge-android-controller-playstation-2400x1080", 2400, 1080);
+        assertEquals(unleashed.launcher.BindTabs.STYLE_PLAYSTATION, v.launcher.binds.style());
+        shot("merge-android-controller-playstation-1440x1080", 1440, 1080);
+        in.edit().putString(Settings.KEY_BUTTON_STYLE, "xbox").commit();
+        draw(2400, 1080);
+        assertEquals(unleashed.launcher.BindTabs.STYLE_XBOX, v.launcher.binds.style());
+    }
+
+    @Test
+    public void touchPreviewShowsTheFacesWithYourControls() throws Exception {
+        gameFiles();
+        setStillsNow(true);
+        v.launcher.optionsTab = Launcher.OT_TOUCH;
+        v.launcher.touchWerehog = false;
+        shot("merge-android-touch-day-faces-2400x1080", 2400, 1080); // BUTTON PROMPTS: YOUR CONTROLS (the default)
+        v.launcher.touchWerehog = true;
+        shot("merge-android-touch-werehog-faces-2400x1080", 2400, 1080);
+        in.edit().putString(Settings.KEY_TOUCH_STYLE, "round").commit();
+        shot("merge-android-touch-werehog-faces-round-2400x1080", 2400, 1080);
+        in.edit().remove(Settings.KEY_TOUCH_STYLE).putBoolean(Settings.KEY_PROMPTS, false).commit();
+        v.launcher.touchWerehog = false;
+        shot("merge-android-touch-day-original-2400x1080", 2400, 1080);
+    }
+
     /** The game files for the preview's stage stills, where this computer has them (never committed). */
     static void gameFiles() throws Exception {
         File jar = new File(System.getProperty("unleashed.gameJar", "/home/claude/gamefiles/game.jar"));

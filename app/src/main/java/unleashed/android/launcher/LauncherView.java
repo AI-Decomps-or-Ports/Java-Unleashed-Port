@@ -190,6 +190,7 @@ final class LauncherView extends View implements Platform {
             return true;
         }
         String pad = AndroidPadBinds.button(keyCode);
+        if (pad != null && event.getDevice() != null) lastPad = event.getDevice(); // BUTTON STYLE: AUTO
         if (pad != null && event.getRepeatCount() == 0 && launcher.screen() == Launcher.S_OPTIONS
                 && launcher.optionsTab == Launcher.OT_CONTROLLER) {
             launcher.binds.buttonPressed(padBinds, pad); // lights the button up on the picture
@@ -200,6 +201,29 @@ final class LauncherView extends View implements Platform {
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    /** The controller a button came from last (BUTTON STYLE: AUTO), or null before one is used. */
+    private android.view.InputDevice lastPad;
+
+    /**
+     * BUTTON STYLE: AUTO: the controller used last, or before one is used the first connected gamepad, is a
+     * PlayStation controller (Sony's vendor id or its name), as the game's prompts decide (AndroidPrompts).
+     */
+    @Override
+    public boolean playstationPad() {
+        android.view.InputDevice d = lastPad;
+        if (d == null) {
+            for (int id : android.view.InputDevice.getDeviceIds()) {
+                android.view.InputDevice c = android.view.InputDevice.getDevice(id);
+                if (c != null && (c.getSources() & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD) {
+                    d = c;
+                    break;
+                }
+            }
+        }
+        return d != null && (unleashed.port.PromptNames.playstationVendor(d.getVendorId())
+                || unleashed.port.PromptNames.playstationController(d.getName()));
     }
 
     /** Analog triggers while OPTIONS > CONTROLLER waits for a button: they bind LT / RT. */

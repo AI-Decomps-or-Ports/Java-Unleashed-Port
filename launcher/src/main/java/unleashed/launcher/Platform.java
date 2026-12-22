@@ -140,6 +140,14 @@ public interface Platform {
         return false;
     }
 
+    /**
+     * BUTTON STYLE: AUTO: the controller used last (or, before one is used, a connected one) is a
+     * PlayStation controller, so CONTROLLER shows its CROSS CIRCLE SQUARE TRIANGLE glyphs.
+     */
+    default boolean playstationPad() {
+        return false;
+    }
+
     /** Desktop: the last input came from a controller (hints show its buttons). */
     default boolean padInUse() {
         return false;

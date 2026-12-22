@@ -248,6 +248,11 @@ final class PcLauncher extends JPanel implements Platform {
                             p.screens.rawButton(name);
                         });
                     }
+
+                    @Override
+                    public void used(String type) {
+                        if (type != null) p.padPlaystation = unleashed.port.PromptNames.playstationController(type);
+                    }
                 }, PadMap.parse(p.prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null)));
             }
         });
@@ -388,6 +393,9 @@ final class PcLauncher extends JPanel implements Platform {
     @Override public boolean musicSounds() { return PcAudio.hasPhoneSound(); }
     @Override public boolean desktop() { return true; }
     @Override public boolean padInUse() { return padInUse; }
+    /** BUTTON STYLE: AUTO: the SDL type of the controller used last is a PlayStation one. */
+    volatile boolean padPlaystation;
+    @Override public boolean playstationPad() { return padPlaystation; }
     @Override public Screens screens() { return screens; }
     @Override public boolean updatesInstallInApp() { return false; }
 

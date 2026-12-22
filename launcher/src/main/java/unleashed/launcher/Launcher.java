@@ -1108,6 +1108,7 @@ public final class Launcher {
             case OT_SOUND: soundRows(rx, PAGE_TOP, rw, PAGE_ROW); break;
             case OT_CONTROLS: optionsControls(rx, PAGE_TOP, rw); break;
             case OT_CONTROLLER:
+                applyButtonStyle();
                 if (pad != null) binds.controllerPage(x + 20, TAB_PANEL_Y + 30, w - 40, TAB_PANEL_H - 48, pad);
                 else body(rx, PAGE_TOP, rw, "Controllers aren't read on this " + platform.device() + ".");
                 break;
@@ -1235,6 +1236,16 @@ public final class Launcher {
      * other {@code pitch} apart (Android OPTIONS and PC SETTINGS, tab CONTROLS; docs/KEYS.md). Returns where
      * the next row would go.
      */
+    /**
+     * CONTROLLER's glyphs follow BUTTON STYLE (CONTROLS tab): XBOX, PLAYSTATION, or AUTO from the controller
+     * the platform saw last ({@link Platform#playstationPad}), as the game's own prompts do.
+     */
+    public void applyButtonStyle() {
+        String s = PrefKeys.buttonStyle(prefs);
+        boolean ps = PrefKeys.STYLE_PLAYSTATION.equals(s) || PrefKeys.STYLE_AUTO.equals(s) && platform.playstationPad();
+        binds.setStyle(ps ? BindTabs.STYLE_PLAYSTATION : BindTabs.STYLE_XBOX);
+    }
+
     public float promptRows(float x, float y, float w, float pitch) {
         boolean on = PrefKeys.prompts(prefs);
         if (choice(x, y, w, "BUTTON PROMPTS", on ? "YOUR CONTROLS" : "ORIGINAL")) {

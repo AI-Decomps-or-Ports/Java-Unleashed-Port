@@ -80,8 +80,9 @@ PC and Android):
   `unleashed.launcher.PromptSheet` and drawn at the L size, one art pixel to one launcher pixel, so it
   is never blurred. A key with no cap of its own is built from the cap pieces and the art's pixel font
   (cap-left, cap-mid per pixel of lettering, cap-right; the letters at x + 3, y + 2; numpad keys with the
-  NUM mark). The pages draw the Xbox-style names until the BUTTON STYLE setting chooses (to come with
-  the button prompts).
+  NUM mark). CONTROLLER's glyphs follow BUTTON STYLE (CONTROLS tab): XBOX, PLAYSTATION, or AUTO from the
+  controller used last (Android: Sony's vendor id or a PlayStation name, as the game's prompts; the PC:
+  SDL's controller type), Xbox-style before one is seen (`Launcher.applyButtonStyle`).
 - Where they are saved: the PC's `input.properties` (`keymap`, `padmap`); Android's "input"
   SharedPreferences, `keymap` (the controller's Android key codes: A B X Y, L1 R1 = LB RB, L2 R2 = LT
   RT, Start, Select = BACK, the D-pad, which Android also uses for a keyboard's arrows). The game reads
@@ -98,7 +99,8 @@ OPACITY, VIBRATE, and two layouts, chosen with **DAY** / **WEREHOG** above a pre
   PAUSE, OK.
 
 Each layout keeps its own places and sizes (`unleashed.android.touch.TouchLayouts`; "input" `touch_layout`
-for the day one, `touch_layout_werehog` for his). The game switches by itself when the Werehog is played
+for the day one, `touch_layout_werehog` for his). With BUTTON PROMPTS: YOUR CONTROLS the preview's buttons show the same picture faces as the game's
+(the Werehog's own on his layout); ORIGINAL shows the numbers. The game switches by itself when the Werehog is played
 (`unleashed.port.TouchHints.werehogInPlay`), and holding PAUSE in the game edits the layout in use. A
 player's layout from before the split becomes the DAY layout and the WEREHOG layout starts from it (the
 same places, his 1 and 3 where they were); after that each changes alone. The preview is a screen of

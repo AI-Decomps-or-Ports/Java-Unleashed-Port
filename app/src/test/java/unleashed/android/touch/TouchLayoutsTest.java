@@ -123,6 +123,29 @@ public class TouchLayoutsTest {
     }
 
     @Test
+    public void thePreviewShowsTheFacesWithYourControlsAndLeavesTheGamesSwitchesAlone() {
+        TouchPreview p = new TouchPreview(activity);
+        Bitmap faces = Bitmap.createBitmap(1200, 540, Bitmap.Config.ARGB_8888);
+        Bitmap numbers = Bitmap.createBitmap(1200, 540, Bitmap.Config.ARGB_8888);
+        unleashed.port.KeyPrompts.enabled = false;
+        TouchFaces.werehog = false;
+        p.draw(new Canvas(faces), 0, 0, 1200, 540, W, H, true); // BUTTON PROMPTS: YOUR CONTROLS by default
+        assertTrue(p.lastFaces);
+        assertFalse("the game's switch is put back", unleashed.port.KeyPrompts.enabled);
+        assertFalse(TouchFaces.werehog);
+        in.edit().putBoolean(Settings.KEY_PROMPTS, false).commit();
+        p.draw(new Canvas(numbers), 0, 0, 1200, 540, W, H, true);
+        assertFalse(p.lastFaces);
+        int differ = 0;
+        for (int y = 0; y < 540; y++) {
+            for (int x = 0; x < 1200; x++) {
+                if (faces.getPixel(x, y) != numbers.getPixel(x, y)) differ++;
+            }
+        }
+        assertTrue("faces in place of the numbers: " + differ + " pixels", differ > 50);
+    }
+
+    @Test
     public void thePreviewShowsTheSavedPlacesStyleAndOpacity() {
         TouchPreview p = new TouchPreview(activity);
         Bitmap b = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888);

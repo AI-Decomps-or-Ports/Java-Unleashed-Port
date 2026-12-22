@@ -262,7 +262,7 @@ final class PcScreens implements Screens {
             case TAB_CONTROLS: controls(rx, ry, rw); break;
             case TAB_KEYBOARD: l.binds.keyboardPage(px + 20, ry - 2, pw - 40, 488 - 12 - (ry - 2), keyBinds); break;
             // (its help line ends above the panel's foot bar)
-            case TAB_CONTROLLER: l.binds.controllerPage(px + 20, ry - 2, pw - 40, 488 - 22 - (ry - 2), padBinds); break;
+            case TAB_CONTROLLER: l.applyButtonStyle(); l.binds.controllerPage(px + 20, ry - 2, pw - 40, 488 - 22 - (ry - 2), padBinds); break;
             case TAB_GAME: game(rx, ry, rw); break;
             case TAB_MENUS: l.menuRows(rx, ry, rw, ROW); break; // MENUS, MENU BACKGROUND, MENU EFFECTS (the shared launcher's rows)
             case TAB_VERSION: version(rx, ry, rw); break;

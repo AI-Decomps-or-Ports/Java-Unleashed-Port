@@ -37,6 +37,8 @@ public final class TouchPreview {
     TouchLayout.Bounds[] lastBounds = new TouchLayout.Bounds[0];
     boolean lastRound;
     int lastAlpha;
+    /** The last {@link #draw} showed the buttons' faces (BUTTON PROMPTS: YOUR CONTROLS). */
+    boolean lastFaces;
 
     public TouchPreview(Context context) {
         this.context = context;
@@ -165,15 +167,25 @@ public final class TouchPreview {
         c.save();
         c.clipRect(left, top, left + pw, top + ph);
         c.translate(left, top);
-        // TODO(button-prompts): with BUTTON PROMPTS on YOUR CONTROLS the real buttons show picture faces
-        // (touchface:<style>:day-<id> / were-<id>); draw the same faces here once that painter is in.
-        for (TouchLayout.Bounds b : all) {
-            if (!TouchLayouts.has(b.control, werehog)) continue;
-            TouchLayout.Bounds sb = new TouchLayout.Bounds(b.control, b.cx * k, b.cy * k, b.halfW * k, b.halfH * k);
-            shown.add(sb);
-            painter.draw(c, sb, 0, alpha);
+        // BUTTON PROMPTS: YOUR CONTROLS: the buttons show the game's picture faces (TouchFaces, the
+        // layout's own: the Werehog's for his), drawn by the same painters; ORIGINAL keeps the numbers. The
+        // faces follow the game's switches, so they are set for this drawing and put back after it.
+        boolean wasOn = unleashed.port.KeyPrompts.enabled, wasWerehog = TouchFaces.werehog;
+        unleashed.port.KeyPrompts.enabled = s.prompts;
+        TouchFaces.werehog = werehog;
+        try {
+            for (TouchLayout.Bounds b : all) {
+                if (!TouchLayouts.has(b.control, werehog)) continue;
+                TouchLayout.Bounds sb = new TouchLayout.Bounds(b.control, b.cx * k, b.cy * k, b.halfW * k, b.halfH * k);
+                shown.add(sb);
+                painter.draw(c, sb, 0, alpha);
+            }
+        } finally {
+            unleashed.port.KeyPrompts.enabled = wasOn;
+            TouchFaces.werehog = wasWerehog;
         }
         c.restore();
+        lastFaces = s.prompts;
         lastBounds = shown.toArray(new TouchLayout.Bounds[0]);
         lastRound = s.touchRound;
         lastAlpha = alpha;
