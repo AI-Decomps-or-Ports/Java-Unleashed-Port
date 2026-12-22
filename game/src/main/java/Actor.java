@@ -51,6 +51,8 @@ public class Actor extends Entity {
    static boolean stages125InJarSpace;
    /** PORT (stages125): the player's protection pose is on: no other actor is updated (only set on a 240x320 stage). */
    static boolean stages125PlayerOnly;
+   /** PORT (stages125): the frame this actor draws meets the 240x320 screen (Game.shouldDrawActor). */
+   boolean stages125DrawnInView;
    /** PORT (stages125): the last path move ran in the 240x320 units (its velX, velY are that build's). */
    static boolean stages125MovedInJarSpace;
    /** PORT (stages125): during the player's scaled move, its speeds in the 240x320 units; a latch that used them. */
@@ -677,6 +679,12 @@ public class Actor extends Entity {
 
       if (rectsOverlap(tempRect, Game.updateRect)) {
          this.visibilityFlags |= 1;
+      }
+      this.stages125DrawnInView = false;
+      if (unleashed.stages125.Stages125.scalesPlayer() && super.sprite != null && this.type != TYPE_PLAYER) {
+         int[] drawn = new int[4];
+         this.stages125DrawnBounds(drawn);
+         this.stages125DrawnInView = rectsOverlap(drawn, Game.updateRect);
       }
 
       if (pointInRect(this.xFixed, this.yFixed, Game.nearRect)) {

@@ -2039,6 +2039,24 @@ public final class Game extends GameLib implements Constants {
    }
 
    /**
+    * PORT (stages125, docs/STAGES125.md): draws an actor on a 240x320 stage at its exact 240x320 pixel (its place
+    * there, rounded down, from the ground layer's origin), as that build does: drawn from its whole game pixel at
+    * 5/4 it could land a pixel off, leaving a 1-px seam between the pieces of a big object.
+    */
+   private static void stages125DrawExact(Actor actor) {
+      int sx = Entity.getScrollX(1), sy = Entity.getScrollY(1) - viewOffsetY;
+      int jx = unleashed.stages125.Stages125.jarPosition(actor.xFixed) >> 8, jy = unleashed.stages125.Stages125.jarPosition(actor.yFixed) >> 8;
+      javax.microedition.lcdui.Graphics.nativeShiftX = Math.floorDiv(-sx * 5, 4) + jx - Math.floorDiv(((actor.xFixed >> 8) - sx) * 5, 4);
+      javax.microedition.lcdui.Graphics.nativeShiftY = Math.floorDiv(-sy * 5, 4) + jy - Math.floorDiv(((actor.yFixed >> 8) - sy) * 5, 4);
+      try {
+         actor.drawActor();
+      } finally {
+         javax.microedition.lcdui.Graphics.nativeShiftX = 0;
+         javax.microedition.lcdui.Graphics.nativeShiftY = 0;
+      }
+   }
+
+   /**
     * PORT (stages125, docs/STAGES125.md): the 240x320 build's rectangles: its camera (stages125CameraX, Y) and
     * its whole 240x320 screen, 192 x 256 game pixels, with its margin of 70% of its width.
     */
@@ -3186,7 +3204,11 @@ public final class Game extends GameLib implements Constants {
                layersDrawn = true;
             }
 
-            actor.drawActor();
+            if (s125Layers) {
+               stages125DrawExact(actor);
+            } else {
+               actor.drawActor();
+            }
          }
 
          if (!layersDrawn) {
@@ -5631,14 +5653,17 @@ public final class Game extends GameLib implements Constants {
 
    /** Tells whether an actor is drawn this frame, from its visibility and draw flags. */
    private static boolean shouldDrawActor(Actor actor) {
+       // PORT (stages125, docs/STAGES125.md): on a 240x320 stage a piece is drawn when the frame it draws meets the
+       // 240x320 screen, as that build draws it (a big piece whose box is off screen was cut off)
+       int vis = actor.visibilityFlags | (actor.stages125DrawnInView ? 1 : 0);
        if ((actor.drawFlags & DRAW_FLAG_REMOVED) != 0) {
            return false;
-       } else if (actor.visibilityFlags == 0) {
+       } else if (vis == 0) {
            return false;
        } else if ((actor.drawFlags & -2147483648) != 0) {
            return true;
        } else {
-           if (!((actor.drawFlags & 2097152) == 0 && actor.type != 44 || (actor.visibilityFlags & 1) == 0 && (actor.drawFlags & 4194304) == 0)) {
+           if (!((actor.drawFlags & 2097152) == 0 && actor.type != 44 || (vis & 1) == 0 && (actor.drawFlags & 4194304) == 0)) {
                return true;
            } else {
                if (actor.type == 65547) {

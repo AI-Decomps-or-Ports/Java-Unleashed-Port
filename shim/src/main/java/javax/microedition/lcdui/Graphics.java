@@ -142,12 +142,18 @@ public class Graphics {
      * {@code transform}) at the device pixel of game position (x, y) plus ({@code ox}, {@code oy})
      * device pixels. On a plain screen that is just drawRegion at (x + ox, y + oy).
      */
+    /**
+     * PORT (stages125): device pixels added to every drawNative on a scaled screen while set (the game sets it
+     * around one actor's drawing, so a piece lands on its exact 240x320 pixel); 0 otherwise.
+     */
+    public static int nativeShiftX, nativeShiftY;
+
     public void drawNative(Image img, int x, int y, int ox, int oy, int transform) {
         if (sn == sd || inDevice) {
             drawRegion(img, 0, 0, img.width, img.height, transform, x + ox, y + oy, TOP | LEFT);
             return;
         }
-        long dx = dev((long) x + transX) + ox, dy = dev((long) y + transY) + oy;
+        long dx = dev((long) x + transX) + ox + nativeShiftX, dy = dev((long) y + transY) + oy + nativeShiftY;
         enterDevice();
         try {
             drawRegion(img, 0, 0, img.width, img.height, transform, (int) dx, (int) dy, TOP | LEFT);
