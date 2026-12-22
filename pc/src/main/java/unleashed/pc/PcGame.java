@@ -34,7 +34,8 @@ final class PcGame {
         }
         Prefs prefs = new PcPrefs(paths.settings);
         String D = PrefKeys.DISPLAY;
-        int width = PrefKeys.clampWidth(prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH));
+        java.awt.GraphicsConfiguration opening = GameWindow.openingScreen(prefs);
+        int width = gameWidth(prefs, opening != null ? opening.getBounds() : null);
         int f = prefs.getInt(D, PrefKeys.FPS, 60);
         int fps = f <= 0 ? 0 : f >= 100 ? 120 : 60;
 
@@ -66,6 +67,7 @@ final class PcGame {
         boolean hires = unleashed.hdart.HdArt.hiresScreen();
         GameWindow window = GameWindow.open(prefs, paths, held, hires ? width * 5 / 4 : width, hires ? 275 : PrefKeys.HEIGHT);
         host.setScreen(window);
+        PcInGameSettings.window = window; // WIDESCREEN in the game: the shape of the window's own monitor
         if (prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)) {
             Gamepads.start(new Gamepads.Sink() {
                 @Override
@@ -80,6 +82,17 @@ final class PcGame {
         }
         crashTestIfAsked();
         Port.start(host);
+    }
+
+    /**
+     * The game's width: the original 176, or with WIDESCREEN on the shape of the monitor the game
+     * window opens on (that monitor's, not the one the setting was chosen on, so fullscreen has no
+     * bars at the sides; the saved setting is left as it is).
+     */
+    static int gameWidth(Prefs prefs, java.awt.Rectangle screen) {
+        int saved = PrefKeys.clampWidth(prefs.getInt(PrefKeys.DISPLAY, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH));
+        if (saved <= PrefKeys.DEFAULT_WIDTH || screen == null) return saved;
+        return PrefKeys.widescreenWidth(screen.width, screen.height);
     }
 
     /**

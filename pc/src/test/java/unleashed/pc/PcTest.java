@@ -357,6 +357,117 @@ public class PcTest {
         assertEquals(4, b[4]); // four sizes
     }
 
+    private static PcPrefs tempPrefs() {
+        try {
+            return new PcPrefs(Files.createTempDirectory("pcfit").toFile());
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Screens (device pixels) the PC picture is checked on; Windows' 125 % / 150 % scaling gives the same device pixels. */
+    private static final int[][] SCREENS = {
+        {1920, 1080}, {2560, 1440}, {1920, 1200}, {1366, 768}, {3840, 2160}, {3440, 1440},
+    };
+
+    @Test
+    public void fullscreenFillFillsEveryScreenWithWidescreenOn() {
+        for (int[] s : SCREENS) {
+            int w = unleashed.launcher.PrefKeys.widescreenWidth(s[0], s[1]);
+            for (int[] pic : new int[][] {{w, 220}, {w * 5 / 4, 275}}) { // JAVA CLASSIC, and MOBILE JAVA art (5/4)
+                int[] r = PixelFit.fit(s[0], s[1], pic[0], pic[1], false);
+                assertArrayEquals(s[0] + "x" + s[1] + " " + pic[0] + "x" + pic[1], new int[] {0, 0, s[0], s[1]}, r);
+                // the pixels stay square to within 1 %
+                double sx = (double) r[2] / pic[0], sy = (double) r[3] / pic[1];
+                assertEquals(1.0, sx / sy, 0.01);
+            }
+        }
+    }
+
+    @Test
+    public void fullscreenFillUsesTheWholeHeightWithWidescreenOff() {
+        for (int[] s : SCREENS) {
+            int[] r = PixelFit.fit(s[0], s[1], 176, 220, false);
+            assertEquals(s[1], r[3]);
+            assertEquals(0, r[1]);
+            assertEquals("square pixels, bars at the sides", Math.round(176.0 * s[1] / 220), r[2], 1);
+        }
+    }
+
+    @Test
+    public void wholeStaysWhole() {
+        assertArrayEquals(new int[] {180, 100, 1560, 880}, PixelFit.fit(1920, 1080, 390, 220, true)); // 4x
+        assertArrayEquals(new int[] {110, 60, 2340, 1320}, PixelFit.fit(2560, 1440, 390, 220, true)); // 6x
+    }
+
+    @Test
+    public void maximizedWindowsUseTheirWholeHeightWithFill() {
+        // the inside of a maximized window on a 1920x1080 screen at 100 %, 125 % and 150 % (taller title bar and taskbar)
+        for (int h : new int[] {1009, 981, 962}) {
+            int[] r = PixelFit.fit(1920, h, 390, 220, false);
+            assertEquals(h, r[3]);
+            assertEquals(0, r[1]);
+            assertTrue(r[2] <= 1920);
+        }
+        // and the window's auto size is the largest whole multiple that fits inside (3x on a 1366x768 laptop, not 2x)
+        assertEquals(3, PixelFit.wholeScale(1366 - 16, 728 - 39, 390, 220));
+        assertEquals(4, PixelFit.wholeScale(1920 - 16, 1040 - 39, 390, 220));
+    }
+
+    @Test
+    public void pixelsAreFillUnlessThePlayerChoseWhole() {
+        PcPrefs fresh = tempPrefs();
+        assertFalse("a player who never chose gets FILL", GameWindow.wholePixels(fresh));
+        PcPrefs chose = tempPrefs();
+        chose.putBoolean(unleashed.launcher.PrefKeys.DISPLAY, unleashed.launcher.PrefKeys.INTEGER_SCALE, true);
+        assertTrue("WHOLE, once chosen, is kept", GameWindow.wholePixels(chose));
+    }
+
+    @Test
+    public void widescreenTakesTheShapeOfTheGameWindowsMonitor() {
+        PcPrefs p = tempPrefs();
+        String D = unleashed.launcher.PrefKeys.DISPLAY;
+        assertEquals(176, PcGame.gameWidth(p, new java.awt.Rectangle(0, 0, 3440, 1440))); // off stays off
+        p.putInt(D, unleashed.launcher.PrefKeys.WIDTH, 352); // turned on on a 16:10 laptop
+        assertEquals(390, PcGame.gameWidth(p, new java.awt.Rectangle(1920, 0, 1920, 1080)));
+        assertEquals(526, PcGame.gameWidth(p, new java.awt.Rectangle(0, 0, 3440, 1440)));
+        assertEquals(352, PcGame.gameWidth(p, null)); // no screen known: as saved
+        assertEquals(352, p.getInt(D, unleashed.launcher.PrefKeys.WIDTH, 0)); // the setting itself is unchanged
+    }
+
+    @Test
+    public void theGameWindowOpensOnItsOwnOrTheLaunchersMonitor() {
+        java.awt.Rectangle[] screens = {new java.awt.Rectangle(0, 0, 1920, 1080), new java.awt.Rectangle(1920, 0, 2560, 1440)};
+        assertEquals(1, PcWindows.openingScreen(new java.awt.Rectangle(2000, 100, 1280, 720), null, screens));
+        assertEquals(1, PcWindows.openingScreen(null, new java.awt.Rectangle(1920, 0, 2560, 1440), screens));
+        assertEquals("a remembered place wins", 0, PcWindows.openingScreen(new java.awt.Rectangle(10, 10, 800, 600), screens[1], screens));
+        assertEquals("an unplugged monitor: the main one", -1,
+                PcWindows.openingScreen(new java.awt.Rectangle(5000, 0, 800, 600), new java.awt.Rectangle(5000, 0, 1920, 1080), screens));
+    }
+
+    @Test
+    public void theLauncherFillsItsWindowAtEverySize() {
+        int[][] sizes = {
+            {1920, 1080}, {2560, 1440}, {1920, 1200}, {1366, 768}, {3840, 2160}, {3440, 1440},
+            {1920, 1009}, {1920, 981}, {1920, 962}, // maximized on 1920x1080 at 100 %, 125 %, 150 %
+            {1280, 720}, {1536, 864}, {1280, 641}, // logical sizes (if Windows ever reported them)
+            {1440, 810}, {960, 540}, {800, 900}, {721, 721},
+        };
+        for (int[] s : sizes) {
+            int[] lay = PcLauncher.layout(s[0], s[1]);
+            int k = lay[0], fw = lay[1], fh = lay[2], extra = lay[3], y = lay[4];
+            String m = s[0] + "x" + s[1];
+            assertEquals(m, PcLauncher.scaleFor(s[1]), k);
+            assertTrue(m + " covers the width", fw * k >= s[0] && fw * k < s[0] + k);
+            assertTrue(m + " covers the height", y <= 0 && y + fh * k >= s[1]);
+            assertTrue(m + " cuts under one launcher pixel at each edge", -y < k + 1 && fh * k + y - s[1] < k + 1);
+            assertEquals(m, PcLauncher.PICTURE_H + 2 * extra, fh);
+            assertTrue(m + ": the 270-pixel field is all inside the window",
+                    y + extra * k >= 0 && y + (extra + PcLauncher.PICTURE_H) * k <= s[1]);
+        }
+        assertArrayEquals(new int[] {4, 480, 270, 0, 0}, PcLauncher.layout(1920, 1080)); // exactly 16:9: as before
+    }
+
     /** No blur: the launcher's text and shapes are drawn with no in-between colours. */
     @Test
     public void launcherDrawingHasNoAntiAliasing() {

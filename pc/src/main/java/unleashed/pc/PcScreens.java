@@ -280,7 +280,7 @@ final class PcScreens implements Screens {
         boolean vsync = prefs.getBoolean(D, PcWindows.VSYNC, true);
         if (l.choice(x, y, w, "V-SYNC (GAME)", vsync ? "ON" : "OFF")) prefs.putBoolean(D, PcWindows.VSYNC, !vsync);
         y += ROW;
-        boolean whole = prefs.getBoolean(D, PrefKeys.INTEGER_SCALE, true);
+        boolean whole = GameWindow.wholePixels(prefs); // FILL unless WHOLE was chosen
         if (l.choice(x, y, w, "PIXELS", whole ? "WHOLE (SHARPEST)" : "FILL")) prefs.putBoolean(D, PrefKeys.INTEGER_SCALE, !whole);
         y += ROW;
         boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
@@ -506,7 +506,7 @@ final class PcScreens implements Screens {
     }
 
     private void captureOverlay() {
-        ui.rect(0, 0, ui.vw, 500, rgba(K_NIGHT, 140));
+        ui.rect(0, -ui.top, ui.vw, 500 + 2 * ui.top, rgba(K_NIGHT, 140)); // all but the bottom bar
         float w = CAPTURE_W, h = CAPTURE_H, x = (ui.vw - w) / 2, y = CAPTURE_Y;
         l.panel(x, y, w, h);
         int a = captureKey >= 0 ? captureKey : captureButton;

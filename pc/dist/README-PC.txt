@@ -36,15 +36,16 @@ Get-FileHash SonicUnleashed-PC-Windows-x64-@VERSIONCODE@.zip).
 Controls
 --------
 Arrows or WASD move, Z / Space jump, X / Enter boost and confirm, 1 / 3 diagonal jumps,
-Q select, Esc pause and back, F11 or Alt+Enter fullscreen, F12 screenshot. Game controllers
+Q select, Esc pause and back, F11 or Alt+Enter fullscreen (a maximized window still has its
+title bar and the taskbar; F11 fills the whole screen), F12 screenshot. Game controllers
 (Xbox, PlayStation, Switch Pro and others) work too. CONTROLS in the launcher changes the
 keys and buttons (click a cell, press a key; Backspace clears; Tab restores the defaults).
 In the launcher the mouse, the keyboard (Enter, Esc, Tab) and a controller all work.
 
 Settings
 --------
-SETTINGS has tabs: DISPLAY (window, borderless or fullscreen; window size; V-Sync; whole
-pixels; widescreen; 60 / 120 fps), SOUND (volumes, what happens when the window isn't
+SETTINGS has tabs: DISPLAY (window, borderless or fullscreen; window size; V-Sync; pixels:
+fill the screen or whole-number sizes; widescreen; 60 / 120 fps), SOUND (volumes, what happens when the window isn't
 active, the sound output), CONTROLS, GAME (Classic or Advance gameplay, art) and FILES.
 The windows remember their size and place. The game pauses while its window is in the
 background and goes on when you come back.

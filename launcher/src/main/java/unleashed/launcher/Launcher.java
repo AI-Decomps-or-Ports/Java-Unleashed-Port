@@ -137,7 +137,16 @@ public final class Launcher {
      * the width in virtual units (540 high), {@code pointerScale} window pixels per virtual unit.
      */
     public void frame(Gfx g, float virtualWidth, float pointerScale) {
-        ui.begin(g, virtualWidth, pointerScale);
+        frame(g, virtualWidth, 540, pointerScale);
+    }
+
+    /**
+     * As above, for a window taller than the launcher's 540 units ({@code virtualHeight}, the PC): the
+     * platform draws the 540-unit field {@link Ui#top} units down; the background fills the whole
+     * height, the header sits at the top edge and the bottom bar at the bottom edge.
+     */
+    public void frame(Gfx g, float virtualWidth, float virtualHeight, float pointerScale) {
+        ui.begin(g, virtualWidth, virtualHeight, pointerScale);
         if (screen != drawnScreen) {
             // a screen with tabs starts with the selection on its open tab (its first widgets are the tabs)
             if (screen == S_OPTIONS && !platform.desktop()) ui.focus = optionsTab;
@@ -212,16 +221,18 @@ public final class Launcher {
     /** Night sky: deep indigo to violet, a flickering bolt of light in the middle, drifting sparks. */
     public void background() {
         float W = ui.vw;
+        // the whole window: from -top to 540 + top (just 0 to 540 when the window has the launcher's shape)
+        float y0 = -ui.top, H = ui.vh;
         long now = platform.uptimeMillis();
         int[] sky = {K_NIGHT, 0x0A0C5A, 0x1A1080, K_VIOLET, 0x3A1CA0, K_VIOLET2, 0x3A1CA0, K_VIOLET, 0x1A1080};
-        float bandH = 540f / sky.length;
-        for (int i = 0; i < sky.length; i++) ui.rect(0, i * bandH, W, bandH + 2, rgb(sky[i]));
+        float bandH = H / sky.length;
+        for (int i = 0; i < sky.length; i++) ui.rect(0, y0 + i * bandH, W, bandH + 2, rgb(sky[i]));
         // a column of light down the middle with ragged, flickering edges (like the title screen's)
         float cx = W * 0.5f;
         int seed = (int) (now / 110);
-        for (int k = 1; k <= 4; k++) ui.rect(cx - 50 * k, 0, 100 * k, 540, rgba(K_LILAC, 12));
-        for (float y = 0; y < 540; y += 12) {
-            int j = (int) (y / 12);
+        for (int k = 1; k <= 4; k++) ui.rect(cx - 50 * k, y0, 100 * k, H, rgba(K_LILAC, 12));
+        for (float y = y0 - ((y0 % 12) + 12) % 12; y < y0 + H; y += 12) {
+            int j = (int) Math.floor(y / 12);
             float wob = (hash(seed, j) % 9) - 4;
             float outer = 46 + hash(seed + 1, j) % 18, mid = 26 + hash(seed + 2, j) % 10, core = 10 + hash(seed + 3, j) % 6;
             ui.rect(cx + wob - outer, y, outer * 2, 12, rgba(K_LILAC, 110));
@@ -232,7 +243,7 @@ public final class Launcher {
         for (int i = 0; i < 40; i++) {
             float sx = (hash(i, 7) % 1000) / 1000f * W;
             float sp = 20 + hash(i, 3) % 40;
-            float sy = 540 - ((now / 1000f * sp + hash(i, 11) % 540) % 600);
+            float sy = y0 + H - ((now / 1000f * sp + hash(i, 11) % 540) % (H + 60));
             ui.rect(sx, sy, 4, 4, rgba(i % 3 == 0 ? K_TEXT_Y : K_PALE, 200));
         }
     }
@@ -256,6 +267,16 @@ public final class Launcher {
 
     /** The header across the top: the game's name on the left, the screen's name on the right. */
     public void header(String name) {
+        float was = ui.shifted();
+        ui.shift(-ui.top);
+        try {
+            headerAtTop(name);
+        } finally {
+            ui.shift(was);
+        }
+    }
+
+    private void headerAtTop(String name) {
         float W = ui.vw;
         bar(-10, 10, W * 0.62f, 52, 0, 40);
         bar(W * 0.62f - 26, 10, W * 0.38f + 40, 34, 0, 0);
@@ -269,6 +290,16 @@ public final class Launcher {
     /** The bottom bar with the phone's two soft keys; returns 1 if the left one was pressed, 2 the right. */
     public int softKeys(String left, String right) {
         if (platform.desktop()) return hints(left, right);
+        float was = ui.shifted();
+        ui.shift(ui.top);
+        try {
+            return softKeysAtBottom(left, right);
+        } finally {
+            ui.shift(was);
+        }
+    }
+
+    private int softKeysAtBottom(String left, String right) {
         float W = ui.vw;
         bar(-10, 494, W + 20, 36, 0, 0);
         int r = 0;
@@ -302,6 +333,16 @@ public final class Launcher {
      * (Tab, Y or a click), 2 for the right one (a click; Esc arrives as BACK).
      */
     public int hints(String left, String right) {
+        float was = ui.shifted();
+        ui.shift(ui.top);
+        try {
+            return hintsAtBottom(left, right);
+        } finally {
+            ui.shift(was);
+        }
+    }
+
+    private int hintsAtBottom(String left, String right) {
         float W = ui.vw;
         bar(-10, 500, W + 20, 34, 0, 0);
         boolean pad = platform.padInUse();
@@ -347,7 +388,14 @@ public final class Launcher {
     public boolean footerButton(String label) {
         float w = ui.textW(F_BOLD, 16, label, 1) + 32;
         footerRight -= w;
-        boolean r = button(footerRight, 503, w, 28, label);
+        float was = ui.shifted();
+        ui.shift(ui.top); // on the bottom bar
+        boolean r;
+        try {
+            r = button(footerRight, 503, w, 28, label);
+        } finally {
+            ui.shift(was);
+        }
         footerRight -= 16;
         return r;
     }
@@ -1121,7 +1169,7 @@ public final class Launcher {
     // ---------------- dialogs ----------------
 
     void drawModal() {
-        ui.rect(0, 0, ui.vw, 540, rgba(K_NIGHT, 170));
+        ui.rect(0, -ui.top, ui.vw, ui.vh, rgba(K_NIGHT, 170));
         float w = 620, h = 300, x = (ui.vw - w) / 2, y = (540 - h) / 2;
         panel(x, y, w, h);
         if (modal == M_FORGET) {

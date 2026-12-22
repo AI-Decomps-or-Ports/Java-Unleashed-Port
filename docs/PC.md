@@ -14,11 +14,13 @@ by hand on GitHub Actions. macOS and Linux are still to come.
 - No game files anywhere: not in git, not in builds or CI artifacts (no jar contents, graphics,
   sounds, extracted data, screenshots or clips). The app asks for the player's copy, checks it
   (SHA-1, as on Android) and unpacks its data into the per-user data folder.
-- No blur, ever: the game and the launcher are scaled with nearest neighbour only, by whole numbers
-  by default. There is no smooth or soft scaling option on PC. The launcher is always drawn
-  270 pixels high, the size its pixel font is made for, and scaled by the largest whole number that
-  fits the window. A window between two sizes (for example 720 high: 2x is 540) gets dark bars above
-  and below rather than uneven letters. KEYS & BUTTONS draws its lists after the scale-up, in the same
+- No blur, ever: the game and the launcher are scaled with nearest neighbour only. There is no
+  smooth or soft scaling option on PC. The launcher's pixel font is made for a picture 270 pixels
+  high, scaled by the largest whole number that fits the window's height; a window between two sizes
+  (a maximized window 1009 high: 3x is 810) gets more launcher rows instead of bars: the sky fills
+  the whole window, the header sits at its top edge and the bottom bar at its bottom edge, and the
+  screens stay in the middle (`PcLauncher.layout`, `Ui.top`). It is as wide as the window too, so
+  the whole launcher is always inside the window, with no bars. KEYS & BUTTONS draws its lists after the scale-up, in the same
   font at a whole multiple of its 8-pixel size: half the launcher's lettering at 1080p, about 60% at
   1440p, and the launcher's own size at 720p (the next size down, 8 pixels, is too small to read).
   Every letter pixel stays a square of whole screen pixels; a list that doesn't fit ends in "+N".
@@ -146,13 +148,28 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
 - **Title and icon**: the windows are titled "Sonic Unleashed (Java Edition)"; the icon is the
   launcher's original pixel-art icon, and the workflow turns it into the program's `.ico`.
 - **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. SETTINGS > PIXELS:
-  WHOLE (default; the largest whole-number scale, every pixel the same size, may leave borders) or
-  FILL (the largest size that fits, still nearest neighbour, so a few pixel rows are one screen pixel
-  bigger). There is no filtered mode. High-DPI screens: the program runs with
-  `sun.java2d.uiScale=1` so Windows' 125 % / 150 % display scaling can't resize the picture by a
-  fraction.
+  FILL (the default; the first 0.3.0 test zip had WHOLE: the largest size that fits, still nearest neighbour, so a few pixel
+  rows are one screen pixel bigger; fullscreen fills the screen's height, and with WIDESCREEN its
+  width too) or WHOLE (the largest whole-number scale, every pixel the same size, may leave black
+  borders: at 1920x1080 4x is 880 lines). A player who chose WHOLE before keeps it; one who never
+  chose gets FILL. When the picture is at most 1 % (a game pixel or two) narrower or shorter than
+  the screen, because the widescreen width is a whole, even number of game pixels, FILL covers that
+  side too (`PixelFit`): 1920x1080 at 390x220 is 1920x1080, not 1915 with two thin bars. There is no
+  filtered mode. High-DPI screens: the program runs with `sun.java2d.uiScale=1` and
+  `sun.java2d.dpiaware=true` (also in the launcher's manifest, as for `java.exe`), so it draws at the
+  screen's own pixels: Windows' 125 % / 150 % display scaling neither resizes the picture by a
+  fraction nor stretches (blurs) the window.
+- **Fullscreen and maximized windows**: borderless and exclusive fullscreen have no title bar and
+  cover the whole monitor (Windows hides the taskbar while that window is active). A maximized window
+  is made normal before going fullscreen (else Windows would bring it back maximized, with the
+  title bar's place or the taskbar left over) and maximized again when F11 brings the window back;
+  a maximized window remembers that it was. A maximized window still has the title bar and the
+  taskbar: F11 or Alt+Enter is fullscreen. The window's AUTO size is the largest whole multiple of
+  the picture that fits the screen (without the taskbar, title bar and borders).
 - **Widescreen**: OPTIONS > WIDESCREEN uses the screen's shape (1920x1080 gives 390 wide), as Android
-  does with the phone's, between 176 and 528.
+  does with the phone's, between 176 and 528. With it on, the game takes the shape of the monitor its
+  window opens on when it starts (the window's remembered monitor, else the launcher's), so a setting
+  chosen on a 16:10 laptop still fills a 16:9 or 21:9 monitor; the saved setting isn't changed.
 - **60 / 120 fps** and ORIGINAL: the game's `FrameRate` (in-between frames), as on Android. Frames are
   shown as they come; Java2D can't wait for the screen's refresh, so 120 fps on a 60 Hz monitor
   shows every other frame. A later step can try a `BufferStrategy` page-flip for steadier pacing.

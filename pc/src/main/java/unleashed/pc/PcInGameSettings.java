@@ -14,6 +14,9 @@ import unleashed.port.InGameSettings;
  * the game's pages have no KEYS row.
  */
 final class PcInGameSettings implements InGameSettings.Platform {
+    /** The game window, once open: WIDESCREEN uses its monitor's shape. */
+    static volatile GameWindow window;
+
     private final Prefs prefs;
     private final boolean hasJar;
     private final PcSfx sfx;
@@ -55,12 +58,16 @@ final class PcInGameSettings implements InGameSettings.Platform {
         return hasJar;
     }
 
-    /** As the launcher's WIDESCREEN: the width that fills the main monitor at 220 lines. */
+    /** As the launcher's WIDESCREEN: the width that fills the game window's monitor (the main one before it opens) at 220 lines. */
     @Override
     public int wideWidth() {
         try {
-            Rectangle b = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
-                    .getDefaultConfiguration().getBounds();
+            GameWindow w = window;
+            Rectangle b = w != null ? w.screenBounds() : null;
+            if (b == null) {
+                b = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
+                        .getDefaultConfiguration().getBounds();
+            }
             return PrefKeys.widescreenWidth(b.width, b.height);
         } catch (RuntimeException | LinkageError e) {
             return PrefKeys.widescreenWidth(16, 9);
