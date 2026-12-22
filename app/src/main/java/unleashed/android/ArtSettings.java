@@ -32,6 +32,8 @@ public final class ArtSettings {
     public static final String FILE = "art";
     public static final String KEY_ART = "art";
     public static final String KEY_HUD = "hud";
+    /** BACKGROUND SCROLL (launcher VERSION tab): int 1 = PARALLAX (unleashed.port.GameOptions.backgroundParallax). */
+    public static final String KEY_BG_SCROLL = "bg_scroll";
     public static final String CLASSIC = "classic";
     public static final String MOBILE = "mobile";
     static final int MAX_BYTES = 8 * 1024 * 1024;
@@ -39,10 +41,13 @@ public final class ArtSettings {
     public final boolean mobile;
     /** HUD = MOBILE (only true when the jar is installed). */
     public final boolean mobileHud;
+    /** BACKGROUND SCROLL: PARALLAX (the 240x320 art's backgrounds move up and down too). */
+    public final boolean backgroundParallax;
 
-    private ArtSettings(boolean mobile, boolean mobileHud) {
+    private ArtSettings(boolean mobile, boolean mobileHud, boolean backgroundParallax) {
         this.mobile = mobile;
         this.mobileHud = mobileHud;
+        this.backgroundParallax = backgroundParallax;
     }
 
     public static SharedPreferences prefs(Context c) {
@@ -63,7 +68,13 @@ public final class ArtSettings {
         boolean jar = hasJar(c);
         boolean art = MOBILE.equals(p.getString(KEY_ART, CLASSIC)) && jar;
         String hud = p.getString(KEY_HUD, null);
-        return new ArtSettings(art, jar && (hud == null ? art : MOBILE.equals(hud)));
+        boolean parallax;
+        try {
+            parallax = p.getInt(KEY_BG_SCROLL, 0) != 0;
+        } catch (ClassCastException e) {
+            parallax = false;
+        }
+        return new ArtSettings(art, jar && (hud == null ? art : MOBILE.equals(hud)), parallax);
     }
 
     /** Flips the HUD (only to MOBILE when the jar is there) and keeps the choice. Returns true for MOBILE. */
@@ -96,6 +107,7 @@ public final class ArtSettings {
         }
         HdArt.setMobile(mobile);
         unleashed.hdart.MobileHud.setMobile(mobileHud);
+        unleashed.port.GameOptions.backgroundParallax = backgroundParallax; // BACKGROUND SCROLL (game and editor)
         // MOBILE JAVA art or HUD: the screen is drawn at 5/4, so the 240x320 art keeps its own pixels (no blur)
         boolean hires = HdArt.hiresScreen();
         javax.microedition.lcdui.DisplayAccess.setRenderScale(hires ? 5 : 1, hires ? 4 : 1);

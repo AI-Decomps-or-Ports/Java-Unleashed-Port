@@ -156,7 +156,9 @@ layer (Mazuri and Chun-Nan act 3 too) at its rate from that build's camera centr
 its end in a view wider than that build's screen, as the game draws widescreen. The style switch's
 background is a backdrop as well, with the other build's rule (it was drawn one 240 x 320 screen at a time,
 so the picture started again every screen). In either style a part is drawn whole: in every piece its picture
-reaches as drawn (the 240x320 sprites are bigger than the 176x220 ones).
+reaches as drawn (the 240x320 sprites are bigger than the 176x220 ones). With BACKGROUND SCROLL: PARALLAX (launcher VERSION tab) the
+240x320 backgrounds move down with the view too, as in the game, from their place with the camera at the
+PLAYER START (a test-play started elsewhere anchors where it starts), their top and bottom rows going on.
 
 ## Checks (Ctrl+K)
 Errors and warnings, then the TIPS (below). A start and a goal, overlapping sections, parts outside the stage, the walker from the start, spring and

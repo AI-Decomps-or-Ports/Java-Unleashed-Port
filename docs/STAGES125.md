@@ -381,6 +381,10 @@ our own words, in game pixels (its pixel is 4/5 of one, 205 in 8.8):
   picture repeats), so it scrolls past at its rate whatever the camera's lead.
   Frames drawn between updates (60 / 120 fps) are placed by the same rule from that build's camera moved
   with the frame's ground, so the picture never jumps back on an update.
+  BACKGROUND SCROLL: PARALLAX (VERSION tab, off by default) moves it down as well, at the rate it moves
+  across (Mazuri 44 / 600 columns, Chun-Nan act 3 48 / 720: about 1 px for 14 of the camera's, the same depth
+  as across), from the jar's place with the camera the stage started with; past the layer its top and bottom
+  rows go on (`Entity.stages125BackgroundAt`, `MapObjects.drawBackgroundAt`).
 - **Widescreen drawing**: every piece whose drawn frame meets the wider picture is drawn and actors are made
   out to its width; which actors move stays that build's (its screen and margin), so play is the same at
   every width.

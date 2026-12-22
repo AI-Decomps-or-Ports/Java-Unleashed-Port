@@ -224,9 +224,23 @@ public final class MapObjects implements AreaMap {
         long ws = (long) w * rn / rd + 1, camXs = (long) camX * rn / rd, camYs = (long) camY * rn / rd;
         int bw = bg.getWidth(), bh = bg.getHeight();
         long sx = camXs * bw / Math.max(1, levelWs);
-        long sy = levelHs > hs && bh > hs ? Math.max(0, Math.min(camYs, levelHs - hs)) * (bh - hs) / (levelHs - hs) : bh - hs;
+        long sy = coverScroll(camYs, levelHs, hs, bh);
+        // BACKGROUND SCROLL: PARALLAX: also down at the rate it moves across, from where it is at the stage's start
+        boolean parallax = unleashed.port.GameOptions.backgroundParallax;
+        long anchor = (long) parallaxAnchor(level, camY) * rn / rd;
+        if (parallax) {
+            sy = coverScroll(anchor, levelHs, hs, bh) + Math.floorDiv((camYs - anchor) * bw, Math.max(1, levelWs));
+        }
         int cx = g.getClipX(), cy = g.getClipY(), cw = g.getClipWidth(), ch = g.getClipHeight();
         g.clipRect(x0, y0 - extTop, w, h + extTop + extBottom);
+        if (parallax) {
+            repeatEdgeRows(g, bg, x0, y0, -sy, (long) -extTop * rn / rd - 1, (long) (h + extBottom) * rn / rd + 1, sx, ws);
+            for (long ox = -floorMod((int) (sx % bw), bw); ox < ws; ox += bw) {
+                g.drawNative(bg, x0, y0, (int) ox, (int) -sy, 0);
+            }
+            g.setClip(cx, cy, cw, ch);
+            return true;
+        }
         // picture top above the (extended) view's top? if not, its top colour fills the rows above it
         long topGap = (-sy * rd + rn - 1) / rn + extTop; // game rows from the extended top to the picture
         if (topGap > 0) {
@@ -252,6 +266,16 @@ public final class MapObjects implements AreaMap {
      * the bands above and below. Returns false when there is no picture.
      */
     public static boolean drawBackgroundAt(Graphics g, int level, int sx, int sy, int x0, int y0, int w, int h, int extTop, int extBottom) {
+        return drawBackgroundAt(g, level, sx, sy, x0, y0, w, h, extTop, extBottom, false);
+    }
+
+    /**
+     * As above; {@code repeatRows} (BACKGROUND SCROLL: PARALLAX, where the picture can come down or go up into
+     * the view): above the picture its top row goes on up, below it its bottom row goes on down (whole rows,
+     * no blending) instead of the plain colours.
+     */
+    public static boolean drawBackgroundAt(Graphics g, int level, int sx, int sy, int x0, int y0, int w, int h, int extTop, int extBottom,
+            boolean repeatRows) {
         if (!HdArt.active() || g == null || level < 0 || level >= BG_LEVEL.length) {
             return false;
         }
@@ -268,6 +292,14 @@ public final class MapObjects implements AreaMap {
         long ws = (long) w * rn / rd + 1;
         int cx = g.getClipX(), cy = g.getClipY(), cw = g.getClipWidth(), ch = g.getClipHeight();
         g.clipRect(x0, y0 - extTop, w, h + extTop + extBottom);
+        if (repeatRows) {
+            repeatEdgeRows(g, bg, x0, y0, -sys, (long) -extTop * rn / rd - 1, (long) (h + extBottom) * rn / rd + 1, sxs, ws);
+            for (long ox = -floorMod((int) (sxs % bw), bw); ox < ws; ox += bw) {
+                g.drawNative(bg, x0, y0, (int) ox, (int) -sys, 0);
+            }
+            g.setClip(cx, cy, cw, ch);
+            return true;
+        }
         long topGap = (-(sys - (long) extTop * rn / rd) * rd + rn - 1) / rn; // game rows above the picture's top
         if (topGap > 0) {
             g.setColor(topColor[level]);
@@ -283,6 +315,86 @@ public final class MapObjects implements AreaMap {
         }
         g.setClip(cx, cy, cw, ch);
         return true;
+    }
+
+    /**
+     * The picture's scroll down as the art switch places it on a 176x220 stage (BACKGROUND SCROLL: ORIGINAL):
+     * proportional over the stage's height so the picture always covers the view, or its bottom at the
+     * view's bottom when it can't (camera, stage, view and picture heights in the picture's drawn pixels).
+     */
+    public static long coverScroll(long camY, long levelH, long viewH, long picH) {
+        return levelH > viewH && picH > viewH ? Math.max(0, Math.min(camY, levelH - viewH)) * (picH - viewH) / (levelH - viewH) : picH - viewH;
+    }
+
+    // ---- BACKGROUND SCROLL: PARALLAX (unleashed.port.GameOptions.backgroundParallax) ----
+
+    private static int anchorLevel = -1, anchorCamera = Integer.MIN_VALUE;
+
+    /** A stage starts (again, from its start): the next background drawn takes its camera as the anchor. */
+    public static void resetParallaxAnchor() {
+        synchronized (LOCK) {
+            anchorLevel = -1;
+            anchorCamera = Integer.MIN_VALUE;
+        }
+    }
+
+    /**
+     * PARALLAX's anchor: the camera (y) the background of {@code level} was first drawn with since the stage
+     * started, so the picture's horizon is where ORIGINAL puts it at the stage's start (its camera units: game
+     * pixels, or that build's for the 240x320 stages). Taken whatever the setting, so switching it is the same.
+     */
+    public static int parallaxAnchor(int level, int camera) {
+        synchronized (LOCK) {
+            if (anchorLevel != level || anchorCamera == Integer.MIN_VALUE) {
+                anchorLevel = level;
+                anchorCamera = camera;
+            }
+            return anchorCamera;
+        }
+    }
+
+    private static final java.util.Map<Image, Image[]> edgeStrips = new java.util.IdentityHashMap<Image, Image[]>();
+    private static final int STRIP_H = 16;
+
+    /**
+     * Above the picture (its top at device row {@code top} from {@code y0}) its top row repeated up to device row
+     * {@code from}, below it its bottom row repeated down to {@code to}; across as the picture repeats
+     * ({@code sx}: the picture's pixel at the left, {@code ws}: the width in device pixels). Whole rows only.
+     */
+    private static void repeatEdgeRows(Graphics g, Image bg, int x0, int y0, long top, long from, long to, long sx, long ws) {
+        Image[] strips;
+        synchronized (LOCK) {
+            strips = edgeStrips.get(bg);
+            if (strips == null) {
+                int bw = bg.getWidth(), bh = bg.getHeight();
+                int[] row = new int[bw];
+                strips = new Image[2];
+                for (int k = 0; k < 2; k++) {
+                    bg.getRGB(row, 0, bw, 0, k == 0 ? 0 : bh - 1, bw, 1);
+                    int[] px = new int[bw * STRIP_H];
+                    for (int y = 0; y < STRIP_H; y++) {
+                        for (int x = 0; x < bw; x++) {
+                            px[y * bw + x] = row[x] | 0xFF000000;
+                        }
+                    }
+                    strips[k] = Image.createRGBImage(px, bw, STRIP_H, false);
+                }
+                if (edgeStrips.size() > 16) {
+                    edgeStrips.clear();
+                }
+                edgeStrips.put(bg, strips);
+            }
+        }
+        int bw = bg.getWidth();
+        long bottom = top + bg.getHeight();
+        for (long ox = -floorMod((int) (sx % bw), bw); ox < ws; ox += bw) {
+            for (long oy = top - STRIP_H; oy + STRIP_H > from; oy -= STRIP_H) {
+                g.drawNative(strips[0], x0, y0, (int) ox, (int) oy, 0);
+            }
+            for (long oy = bottom; oy < to; oy += STRIP_H) {
+                g.drawNative(strips[1], x0, y0, (int) ox, (int) oy, 0);
+            }
+        }
     }
 
     /** The background picture (world size) of v1.2.9 level {@code level}, or null. */

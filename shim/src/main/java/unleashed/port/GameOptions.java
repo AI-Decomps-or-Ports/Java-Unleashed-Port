@@ -20,7 +20,7 @@ import javax.microedition.lcdui.Graphics;
  * <p>The platform sets the fields before {@link Port#start} (launcher: Android OPTIONS, PC SETTINGS, tab
  * GAME; files and keys as unleashed.launcher.PrefKeys, ints 0 / 1 in "enhance"), the game's OPTIONS page
  * (MENUS: NEW) changes them while it runs. Desktop runs and tests: the system property
- * {@code unleashed.options}, a comma-separated list of {@code ringScatter, drownWarning}.
+ * {@code unleashed.options}, a comma-separated list of {@code ringScatter, drownWarning, backgroundParallax}.
  */
 public final class GameOptions {
     private GameOptions() {
@@ -30,6 +30,15 @@ public final class GameOptions {
     public static volatile boolean ringScatter;
     /** DROWN WARNING: ON: the air countdown above Sonic. */
     public static volatile boolean drownWarning;
+    /**
+     * BACKGROUND SCROLL: PARALLAX (VERSION tab; launcher file "art", key "bg_scroll", int 1; the game's OPTIONS
+     * page row BG SCROLL). The 240x320 art's backgrounds (MOBILE JAVA's painted pictures, Mazuri and Chun-Nan
+     * act 3) also move up and down with the camera, at the rate they move across, their horizon where the
+     * original has it at the stage's start; past the picture its top and bottom rows go on. Off (ORIGINAL, the
+     * default): as v1.2.5, whose 340 px layer on its 320 px screen stays put on the screen up and down.
+     * Drawing only; the stage editor's backdrop follows it.
+     */
+    public static volatile boolean backgroundParallax;
 
     /** The warning shows while less than this much air (ms) is left: 6 numbers, 2 s each. */
     public static final int WARNING_MS = 12000;
@@ -83,6 +92,7 @@ public final class GameOptions {
             String name = raw.trim();
             if (name.equals("ringScatter")) ringScatter = true;
             else if (name.equals("drownWarning")) drownWarning = true;
+            else if (name.equals("backgroundParallax")) backgroundParallax = true;
         }
     }
 

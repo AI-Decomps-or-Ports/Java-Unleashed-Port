@@ -123,7 +123,11 @@ the buffer is marked out of date for CLASSIC), `LoadedStage.drawLayer` (Advance)
 
 - Android: OPTIONS > VERSION tab > VERSION (CLASSIC / MOBILE; greyed out "NO JAR" until the 240x320 jar
   is added, pressing it then opens the file picker), with HUD under it and the 240x320 STAGES rows
-  (MAZURI, CHUN-NAN 3, docs/STAGES125.md) under them. Main menu: ADD MY 240x320 JAR (MOBILE) / FORGET MY
+  (MAZURI, CHUN-NAN 3, docs/STAGES125.md) under them, then BACKGROUND SCROLL: ORIGINAL / PARALLAX (prefs file
+  `art`, key `bg_scroll`, int; `GameOptions.backgroundParallax`): ORIGINAL keeps the 240x320 backgrounds still
+  up and down as v1.2.5 does (its 340 px layer on its 320 px screen); PARALLAX moves them down too, at the rate
+  they move across, from their place at the stage's start, with their top and bottom rows going on past
+  them (in the game: OPTIONS > DISPLAY > BG SCROLL; the stage editor's backdrop follows it). Main menu: ADD MY 240x320 JAR (MOBILE) / FORGET MY
   240x320 JAR. PC: SETTINGS > VERSION (the same rows; FILES: 240x320 JAR (MOBILE) ADD / FORGET). In the
   game (MENUS: NEW): OPTIONS > DISPLAY > VERSION. Bug reports: `Version: classic|mobile`.
   The jar is checked (Sonic Unleashed, not 1.2.9, its sprite packs unpack and decode) and kept unchanged in

@@ -53,6 +53,7 @@ public class PortSettingsTest {
         Gameplay.advance = true;
         GameOptions.ringScatter = false;
         GameOptions.drownWarning = false;
+        GameOptions.backgroundParallax = false;
     }
 
     @Test
@@ -71,6 +72,26 @@ public class PortSettingsTest {
         assertFalse(s.available(OptionsPage.HUD));
         assertFalse(s.available(OptionsPage.ART));
         assertFalse(s.available(OptionsPage.TOUCH));
+        assertEquals("ORIGINAL", s.value(OptionsPage.BG_SCROLL, true));
+        assertFalse("BG SCROLL is about the 240x320 art: it needs the jar", s.available(OptionsPage.BG_SCROLL));
+    }
+
+    /** BG SCROLL (BACKGROUND SCROLL, VERSION tab): ORIGINAL / PARALLAX in the launcher's "art" file, at once. */
+    @Test
+    public void backgroundScrollSwitchesAtOnceInTheLaunchersKey() {
+        PortSettings s = PortSettings.load(store, 176);
+        assertEquals("no jar: nothing", PortSettings.NOTHING, s.change(OptionsPage.BG_SCROLL, 1));
+        assertFalse(GameOptions.backgroundParallax);
+        store.jar = true;
+        s = PortSettings.load(store, 176);
+        assertTrue(s.available(OptionsPage.BG_SCROLL));
+        assertEquals(PortSettings.LIVE, s.change(OptionsPage.BG_SCROLL, 1));
+        assertEquals(1, store.getInt("art", "bg_scroll", -1));
+        assertTrue(GameOptions.backgroundParallax);
+        assertEquals("PARALLAX", s.value(OptionsPage.BG_SCROLL, true));
+        assertEquals(PortSettings.LIVE, s.change(OptionsPage.BG_SCROLL, -1));
+        assertEquals(0, store.getInt("art", "bg_scroll", -1));
+        assertFalse(GameOptions.backgroundParallax);
     }
 
     @Test

@@ -1029,7 +1029,16 @@ final class EditorCanvas extends JPanel {
         // past a layer that isn't repeated (the 240x320 build's, down): the colour its edge mostly has (the game
         // never shows past it; a carried edge row looked like streaks)
         int bw = backdrop.width, bh = backdrop.height;
-        if (!backdrop.wrapY) {
+        int[][] xs = segments(at[0], bw, backdrop.wrapX, toStageX(l), toStageX(r) + 1);
+        if (backdrop.repeatRows) {
+            // BACKGROUND SCROLL: PARALLAX: above the picture its top row goes on, below it its bottom row (one
+            // row stretched, nearest: the same pixels as the game's repeated rows)
+            int top = toScreenY(at[1]), bottom = toScreenY(at[1] + bh);
+            for (int[] x : xs) {
+                if (top > t) g.drawImage(backdropImage, toScreenX(x[0]), t, toScreenX(x[1]), top, x[2], 0, x[3], 1, null);
+                if (bottom < b) g.drawImage(backdropImage, toScreenX(x[0]), bottom, toScreenX(x[1]), b, x[2], bh - 1, x[3], bh, null);
+            }
+        } else if (!backdrop.wrapY) {
             fill(g, backdrop.fillBelow, l, toScreenY(at[1] + bh), r, b);
             fill(g, backdrop.fillAbove, l, t, r, toScreenY(at[1]));
         }
@@ -1037,7 +1046,6 @@ final class EditorCanvas extends JPanel {
             fill(g, backdrop.fillLeft, l, t, toScreenX(at[0]), b);
             fill(g, backdrop.fillRight, toScreenX(at[0] + bw), t, r, b);
         }
-        int[][] xs = segments(at[0], bw, backdrop.wrapX, toStageX(l), toStageX(r) + 1);
         int[][] ys = segments(at[1], bh, backdrop.wrapY, toStageY(t), toStageY(b) + 1);
         for (int[] y : ys) {
             for (int[] x : xs) {

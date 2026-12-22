@@ -16,7 +16,7 @@ public final class OptionsPage {
     public static final int HEADER = 0, ROW = 1, BUTTON = 2;
     /** The rows and buttons. */
     public static final int NONE = -1, SOUND = 0, MUSIC = 1, EFFECTS = 2, HUD = 3, ART = 4, SCREEN = 5, STYLE = 6,
-            TOUCH = 7, RESET = 8, RINGS = 9, DROWN = 10;
+            TOUCH = 7, RESET = 8, RINGS = 9, DROWN = 10, BG_SCROLL = 11;
 
     private final List<int[]> entries = new ArrayList<int[]>(); // {kind, id}
     private final List<String> labels = new ArrayList<String>();
@@ -30,7 +30,7 @@ public final class OptionsPage {
     }
 
     /**
-     * The main menu's OPTIONS: SOUND (sound, music, effects), DISPLAY (HUD, art, screen), PLAY (style,
+     * The main menu's OPTIONS: SOUND (sound, music, effects), DISPLAY (HUD, art, background scroll, screen), PLAY (style,
      * ring loss, drown warning, touch or not), SAVE (reset). {@code touchLabel}: the touch row's label, or
      * null for none.
      */
@@ -43,6 +43,7 @@ public final class OptionsPage {
         p.add(HEADER, NONE, "DISPLAY");
         p.add(ROW, HUD, "HUD");
         p.add(ROW, ART, "VERSION"); // ART: the VERSION setting (CLASSIC / MOBILE)
+        p.add(ROW, BG_SCROLL, "BG SCROLL"); // BACKGROUND SCROLL: ORIGINAL / PARALLAX (the 240x320 art's backgrounds)
         p.add(ROW, SCREEN, "SCREEN");
         p.add(HEADER, NONE, "PLAY");
         p.add(ROW, STYLE, "STYLE");

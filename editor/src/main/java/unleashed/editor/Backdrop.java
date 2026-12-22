@@ -29,6 +29,12 @@ import unleashed.advance.stage.GameVariant;
  * </ul>
  * In the other style ({@link StyleSwitch}) the backdrop is the other build's background of the same zone
  * with that build's rule; where it has none (Mazuri in CLASSIC) the stage's own.
+ *
+ * <p>BACKGROUND SCROLL: PARALLAX (unleashed.port.GameOptions.backgroundParallax, as the game): the 240x320 art's
+ * backgrounds (PAINTED and MOBILE) also move down at the rate they move across, from where ORIGINAL has them
+ * with the camera at the stage's start (its PLAYER START), and past the picture its top and bottom rows go on
+ * ({@link #repeatRows}: the hosts draw those rows stretched, nearest only). The game anchors on the camera the
+ * stage starts with, so a test-play started elsewhere than the start places it from there.
  */
 public final class Backdrop {
     /** How the layer scrolls: see the class comment. */
@@ -43,13 +49,18 @@ public final class Backdrop {
     public final int fillLeft, fillRight, fillAbove, fillBelow;
     /** {@link #TILED}, {@link #PAINTED} or {@link #MOBILE}. */
     public final int rule;
+    /** BACKGROUND SCROLL: PARALLAX: placed down by the parallax rule; above and below the picture its top and bottom rows go on. */
+    public final boolean repeatRows;
     private final int stageW, stageH;
+    /** PARALLAX's anchor: the camera's top (stage px) with the player at the stage's start. */
+    private int anchor;
 
     private Backdrop(int width, int height, int[] px, int rule, int stageW, int stageH) {
         this.width = width;
         this.height = height;
         this.px = px;
         this.rule = rule;
+        this.repeatRows = rule != TILED && unleashed.port.GameOptions.backgroundParallax;
         this.wrapX = true;
         this.wrapY = rule == TILED;
         this.stageW = stageW;
@@ -86,6 +97,8 @@ public final class Backdrop {
         h = mix(h, doc.widthTiles() * 7919 + doc.heightTiles());
         h = mix(h, unleashed.hdart.HdArt.active() ? 1 : 0);
         h = mix(h, StyleSwitch.other() ? 2 + StyleSwitch.style().ordinal() : 0);
+        h = mix(h, unleashed.port.GameOptions.backgroundParallax ? 1 : 0);
+        for (Object[] st : doc.starts()) h = mix(h, ((Section) st[0]).py() + ((DocObject) st[1]).y);
         if (doc.bgTiles != null) for (int i = 0; i < doc.bgTiles.length; i++) h = mix(h, doc.bgTiles[i] * 8 + doc.bgFlips[i]);
         return h;
     }
@@ -96,6 +109,21 @@ public final class Backdrop {
 
     /** The backdrop of {@code doc} in the editor's style, or null if it has none. */
     public static Backdrop of(StageDoc doc) {
+        Backdrop b = build(doc);
+        if (b != null && b.repeatRows) {
+            // the camera with the player at the stage's start: that build's (its 320 px screen centred on him) or
+            // the 176x220 game's (him two thirds down its 220 px screen)
+            int y = b.stageH / 2;
+            java.util.List<Object[]> starts = doc.starts();
+            if (!starts.isEmpty()) y = ((Section) starts.get(0)[0]).py() + ((DocObject) starts.get(0)[1]).y;
+            int view = b.rule == MOBILE ? ChunkRenderer.MOBILE_VIEW_H : 220;
+            int cam = b.rule == MOBILE ? y - view / 2 : y - view * 2 / 3;
+            b.anchor = Math.max(0, Math.min(cam, b.stageH - view));
+        }
+        return b;
+    }
+
+    private static Backdrop build(StageDoc doc) {
         StageDoc.use(doc.variant);
         final int T = doc.tile;
         int W = Math.max(T, doc.widthTiles() * T), H = Math.max(T, doc.heightTiles() * T);
@@ -148,10 +176,22 @@ public final class Backdrop {
             // MapObjects.drawBackground: across camX * picture / stage, repeating; down proportional over
             // the stage's height so the picture covers the view (or its bottom at the view's bottom)
             long sx = (long) x0 * width / Math.max(1, stageW);
-            long sy = stageH > h && height > h ? (long) Math.max(0, Math.min(y0, stageH - h)) * (height - h) / (stageH - h) : height - h;
+            long sy = cover(y0, h);
+            // PARALLAX: down at the rate across from where it is at the stage's start
+            if (repeatRows) sy = cover(anchor, h) + Math.floorDiv((long) (y0 - anchor) * width, Math.max(1, stageW));
             return new int[] {(int) (x0 - sx), (int) (y0 - sy)};
         }
-        return new int[] {mobileOriginX(x0, w, width, stageW), y0 - ChunkRenderer.clampedOffset(y0, height, stageH, Math.min(h, height))};
+        int oy = ChunkRenderer.clampedOffset(y0, height, stageH, Math.min(h, height));
+        if (repeatRows) {
+            // PARALLAX (Entity.stages125BackgroundAt): the jar's rule at the start's camera, then down at the rate across
+            oy = ChunkRenderer.clampedOffset(anchor, height, stageH, ChunkRenderer.MOBILE_VIEW_H)
+                    + (int) Math.floorDiv((long) (y0 - anchor) * width, Math.max(1, stageW));
+        }
+        return new int[] {mobileOriginX(x0, w, width, stageW), y0 - oy};
+    }
+
+    private long cover(int camY, int h) {
+        return stageH > h && height > h ? (long) Math.max(0, Math.min(camY, stageH - h)) * (height - h) / (stageH - h) : height - h;
     }
 
     /**
@@ -178,6 +218,7 @@ public final class Backdrop {
         int x = sx - at[0], y = sy - at[1];
         if (wrapX) x = Math.floorMod(x, width);
         if (wrapY) y = Math.floorMod(y, height);
+        if (repeatRows) y = Math.max(0, Math.min(height - 1, y)); // its top and bottom rows go on
         if (x < 0 || x >= width || y < 0 || y >= height) return -1;
         return x + y * width;
     }

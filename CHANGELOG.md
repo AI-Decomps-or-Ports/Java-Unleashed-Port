@@ -4,6 +4,12 @@
 
 ### Game
 
+- **BACKGROUND SCROLL: ORIGINAL / PARALLAX** (Android OPTIONS and PC SETTINGS, VERSION tab; in the game
+  OPTIONS > DISPLAY > BG SCROLL with MENUS: NEW; needs the 240x320 jar). ORIGINAL, the default, keeps the
+  240x320 backgrounds still up and down as the 240x320 game does. PARALLAX moves them up and down with the
+  camera too, at the speed they move across, starting where the original puts them at the stage's start; past
+  the picture its top and bottom rows carry on. For Mazuri, Chun-Nan act 3 and every stage with VERSION:
+  MOBILE; the stage editor's background follows it. See [docs/ART.md](docs/ART.md).
 - **240x320 stages' background up and down** (Mazuri act 1, Chun-Nan act 3; 60 and 120 fps, PC and phone):
   in the frames drawn between two updates the background moved with the ground and jumped back on every
   update, so it followed the camera up and down whenever it moved. Every frame is now placed by that build's

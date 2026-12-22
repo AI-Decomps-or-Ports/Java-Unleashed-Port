@@ -1693,7 +1693,22 @@ final class EditorView extends View {
             if (lx > l) { fillPaint.setColor(backdrop.fillLeft); c.drawRect(l, backdrop.wrapY ? t : Math.max(t, ty), lx, backdrop.wrapY ? b : Math.min(b, by), fillPaint); }
             if (rx < r) { fillPaint.setColor(backdrop.fillRight); c.drawRect(rx, backdrop.wrapY ? t : Math.max(t, ty), r, backdrop.wrapY ? b : Math.min(b, by), fillPaint); }
         }
-        if (!backdrop.wrapY) {
+        if (backdrop.repeatRows) {
+            // BACKGROUND SCROLL: PARALLAX: above the picture its top row goes on, below it its bottom row (one row
+            // stretched with the stage's paint: whole pixels, as the game's repeated rows)
+            for (int x = x0; x <= xEnd; x += bw) {
+                if (ty > t) {
+                    src.set(0, 0, bw, 1);
+                    dst.set(screenX(x), t, screenX(x + bw), ty);
+                    c.drawBitmap(backdropBitmap, src, dst, stagePaint);
+                }
+                if (by < b) {
+                    src.set(0, bh - 1, bw, bh);
+                    dst.set(screenX(x), by, screenX(x + bw), b);
+                    c.drawBitmap(backdropBitmap, src, dst, stagePaint);
+                }
+            }
+        } else if (!backdrop.wrapY) {
             if (ty > t) { fillPaint.setColor(backdrop.fillAbove); c.drawRect(l, t, r, ty, fillPaint); }
             if (by < b) { fillPaint.setColor(backdrop.fillBelow); c.drawRect(l, by, r, b, fillPaint); }
         }

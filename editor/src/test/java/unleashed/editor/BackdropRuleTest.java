@@ -43,6 +43,7 @@ public class BackdropRuleTest {
     public void ownStyle() {
         StyleSwitch.setStyle(null);
         GameData.select(null);
+        unleashed.port.GameOptions.backgroundParallax = false;
     }
 
     /**
@@ -160,5 +161,40 @@ public class BackdropRuleTest {
         r.backdrop = true;
         r.showStage = true;
         assertTrue(r.backdropShown(d));
+    }
+
+    /**
+     * BACKGROUND SCROLL: PARALLAX (as the game, Entity.stages125BackgroundAt): a 240x320 stage's layer moves down at
+     * the rate it moves across, from the jar's place with the camera at the PLAYER START; past the picture its top
+     * and bottom rows go on. ORIGINAL (the default) is as before.
+     */
+    @Test
+    public void parallaxFollowsTheOption() throws Exception {
+        Assume.assumeTrue("both jars needed", haveBoth);
+        for (int level : GameVariant.MOBILE.dayStages()) {
+            StageDoc d = StageDoc.fromOriginal(GameVariant.MOBILE, level);
+            Backdrop o = Backdrop.of(d);
+            long keyOriginal = Backdrop.key(d);
+            unleashed.port.GameOptions.backgroundParallax = true;
+            Backdrop p = Backdrop.of(d);
+            assertTrue("the hosts redraw it", keyOriginal != Backdrop.key(d));
+            assertTrue(p.repeatRows);
+            assertTrue(!o.repeatRows);
+            int W = d.widthTiles() * d.tile, H = d.heightTiles() * d.tile;
+            Object[] st = d.starts().get(0);
+            int startY = ((Section) st[0]).py() + ((DocObject) st[1]).y;
+            int anchor = Math.max(0, Math.min(startY - 160, H - 320));
+            int at0 = ChunkRenderer.clampedOffset(anchor, p.height, H, 320);
+            for (int cam = 0; cam + 400 <= H; cam += 97) {
+                int[] at = p.place(500, cam, 800, 400);
+                assertEquals("stage " + level + " camera " + cam, cam - (at0 + (int) Math.floorDiv((long) (cam - anchor) * p.width, W)), at[1]);
+                assertEquals("across as ORIGINAL", o.place(500, cam, 800, 400)[0], at[0]);
+            }
+            // past the picture: its top and bottom rows
+            int[] at = p.place(500, 0, 800, 400);
+            assertEquals(p.px[(Math.floorMod(510 - at[0], p.width))], p.colourAt(at, 510, at[1] - 50));
+            assertEquals(p.px[(Math.floorMod(510 - at[0], p.width)) + (p.height - 1) * p.width], p.colourAt(at, 510, at[1] + p.height + 70));
+            unleashed.port.GameOptions.backgroundParallax = false;
+        }
     }
 }

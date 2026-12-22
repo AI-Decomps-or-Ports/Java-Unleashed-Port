@@ -1055,10 +1055,21 @@ class Entity implements Runnable {
     * original screen size). That camera is moved with the picture as drawn ({@code scroll - upd}), so every frame
     * is placed by the same rule. On an update's own frame ({@code scroll == upd}) nothing changes.
     *
+    * <p>BACKGROUND SCROLL: PARALLAX (unleashed.port.GameOptions.backgroundParallax): down, the layer moves at the
+    * rate it moves across (columns / columns: the same depth both ways; Mazuri 44 / 600, Chun-Nan act 3 48 / 720,
+    * about 1 px in 14), from where the jar's rule has it at {@code anchorJY} (that build's camera when the stage
+    * started), so its horizon is where ORIGINAL has it there. Not kept within the layer: past it the picture's
+    * top and bottom rows go on (MapObjects.drawBackgroundAt).
+    *
     * @param wide widescreen, @param half then half the wider picture's extra width in that build's pixels
     */
    static int[] stages125BackgroundAt(int scrollX, int scrollY, int updX, int updY, int camJX, int camJY, int cols0, int rows0, int cols1, int rows1,
          boolean wide, int half) {
+      return stages125BackgroundAt(scrollX, scrollY, updX, updY, camJX, camJY, cols0, rows0, cols1, rows1, wide, half, false, 0);
+   }
+
+   static int[] stages125BackgroundAt(int scrollX, int scrollY, int updX, int updY, int camJX, int camJY, int cols0, int rows0, int cols1, int rows1,
+         boolean wide, int half, boolean parallax, int anchorJY) {
       // against the ground and the actors, which are drawn at their 240x320 pixel less the screen's own (its
       // scroll x 5/4 rounded up: Game.stages125DrawExact); rounded down here it sat a pixel off them
       int left = -Math.floorDiv(-scrollX * 5, 4), top = -Math.floorDiv(-scrollY * 5, 4);
@@ -1067,6 +1078,9 @@ class Entity implements Runnable {
       camJY += top + Math.floorDiv(-updY * 5, 4);
       int sx = cols1 > 0 ? stages125LayerScroll(camJX * cols0 / cols1, cols0 * 20 - 240) : 0;
       int sy = rows1 > 0 ? stages125LayerScroll(camJY * rows0 / rows1, rows0 * 20 - 320) : 0;
+      if (parallax && rows1 > 0 && cols1 > 0) {
+         sy = stages125LayerScroll(anchorJY * rows0 / rows1, rows0 * 20 - 320) + Math.floorDiv((camJY - anchorJY) * cols0, cols1);
+      }
       sx += left - camJX;
       sy += top - camJY;
       if (wide && cols1 > 0) {
@@ -1083,10 +1097,14 @@ class Entity implements Runnable {
       if (layer == 0 && unleashed.stages125.Stages125.current() >= 0) {
          // PORT (stages125, docs/STAGES125.md): that build's own rule for its background layer (stages125BackgroundAt)
          int cols0 = layerInfo[MAP_LAYER_BACKGROUND][LAYER_COLS], rows0 = layerInfo[MAP_LAYER_BACKGROUND][LAYER_ROWS], cols1 = layerInfo[MAP_LAYER_MAIN][LAYER_COLS], rows1 = layerInfo[MAP_LAYER_MAIN][LAYER_ROWS];
+         // BACKGROUND SCROLL: the anchor is that build's camera when the stage started (taken on an update's frame)
+         int anchor = unleashed.hdart.MapObjects.parallaxAnchor(Game.levelIndex, Game.stages125CameraJY);
+         boolean parallax = unleashed.port.GameOptions.backgroundParallax;
          int[] at = stages125BackgroundAt(scrollX, scrollY, FrameRate.updateScroll(layer << 1, scrollX), FrameRate.updateScroll((layer << 1) + 1, scrollY),
-               Game.stages125CameraJX, Game.stages125CameraJY, cols0, rows0, cols1, rows1, Game.wideExtra() > 0, viewWidth * 5 / 8 - 120);
+               Game.stages125CameraJX, Game.stages125CameraJY, cols0, rows0, cols1, rows1, Game.wideExtra() > 0, viewWidth * 5 / 8 - 120, parallax, anchor);
          int sx = at[0], sy = at[1];
-         hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackgroundAt(g, Game.levelIndex, sx, sy, 0, offsetY, viewWidth, viewHeight, bandTop, bandBottom);
+         hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackgroundAt(g, Game.levelIndex, sx, sy, 0, offsetY, viewWidth, viewHeight, bandTop, bandBottom,
+               parallax);
       } else if (layer == 0) {
          hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackground(g, Game.levelIndex, scrollX, scrollY, 0, offsetY, viewWidth, viewHeight,
             layerInfo[MAP_LAYER_MAIN][LAYER_WIDTH], layerInfo[MAP_LAYER_MAIN][LAYER_HEIGHT], bandTop, bandBottom);

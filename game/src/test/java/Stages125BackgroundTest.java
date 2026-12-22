@@ -82,4 +82,42 @@ public class Stages125BackgroundTest {
          assertEquals(Math.max(0, Math.floorDiv((left + half) * COLS0, COLS1)) - half, at[0]);
       }
    }
+
+   /**
+    * BACKGROUND SCROLL: PARALLAX: down at the rate across (44 / 600) from the jar's place at the stage's start
+    * camera; ORIGINAL (the default) as the jar. Frames between updates the same rule from the drawn camera.
+    */
+   @Test
+   public void parallaxMovesDownAtTheRateAcrossFromTheStartsPlace() {
+      int anchor = 1200; // that build's camera at the start
+      int[] atStart = Entity.stages125BackgroundAt(0, 980, 0, 980, 0, anchor, COLS0, ROWS0, COLS1, ROWS1, false, 0, true, anchor);
+      int[] original = Entity.stages125BackgroundAt(0, 980, 0, 980, 0, anchor, COLS0, ROWS0, COLS1, ROWS1, false, 0);
+      assertEquals("at the start's camera the horizon is where ORIGINAL has it", original[1], atStart[1]);
+      for (int cam = 0; cam < 1500; cam += 50) {
+         int y = (cam + 22) * 4 / 5; // the game's scroll for that camera, so top - camJY stays about the same
+         int top = -Math.floorDiv(-y * 5, 4);
+         int[] p = Entity.stages125BackgroundAt(0, y, 0, y, 0, cam, COLS0, ROWS0, COLS1, ROWS1, false, 0, true, anchor);
+         int layerRow = p[1] - (top - cam); // the layer's row at that build's screen top
+         assertEquals("camera " + cam, Math.max(0, Math.min(anchor * ROWS0 / ROWS1, ROWS0 * 20 - 320)) + Math.floorDiv((cam - anchor) * COLS0, COLS1), layerRow);
+         int[] o = Entity.stages125BackgroundAt(0, y, 0, y, 0, cam, COLS0, ROWS0, COLS1, ROWS1, false, 0, false, anchor);
+         assertEquals("ORIGINAL ignores the anchor", jarRule(0, y, 0, cam)[1], o[1]);
+      }
+      // between two updates: the drawn camera, never back where the update had it
+      int[] u0 = Entity.stages125BackgroundAt(0, 800, 0, 800, 0, 978, COLS0, ROWS0, COLS1, ROWS1, false, 0, true, anchor);
+      int[] u1 = Entity.stages125BackgroundAt(0, 816, 0, 816, 0, 998, COLS0, ROWS0, COLS1, ROWS1, false, 0, true, anchor);
+      for (int sy = 801; sy < 816; sy++) {
+         int[] m = Entity.stages125BackgroundAt(0, sy, 0, 816, 0, 998, COLS0, ROWS0, COLS1, ROWS1, false, 0, true, anchor);
+         assertTrue("between updates at scroll " + sy + ": " + m[1], m[1] >= Math.min(u0[1], u1[1]) - 1 && m[1] <= Math.max(u0[1], u1[1]) + 1);
+      }
+   }
+
+   /** The 176x220 stages with MOBILE JAVA's picture: ORIGINAL's down rule is unchanged (MapObjects.coverScroll). */
+   @Test
+   public void originalCoverRuleUnchanged() {
+      // the picture covers the view, proportional over the stage's height
+      assertEquals(0, unleashed.hdart.MapObjects.coverScroll(0, 560, 208, 272));
+      assertEquals(64, unleashed.hdart.MapObjects.coverScroll(352, 560, 208, 272));
+      assertEquals(64, unleashed.hdart.MapObjects.coverScroll(900, 560, 208, 272));
+      assertEquals("a view taller than the picture: its bottom at the view's bottom", -28, unleashed.hdart.MapObjects.coverScroll(100, 560, 300, 272));
+   }
 }

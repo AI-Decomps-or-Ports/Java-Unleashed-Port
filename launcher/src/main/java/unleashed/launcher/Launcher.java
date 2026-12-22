@@ -1156,10 +1156,24 @@ public final class Launcher {
         heading(x, y, "240x320 STAGES");
         y += 26;
         stageToggles(x, y, w, PAGE_ROW);
-        y += 2 * PAGE_ROW + 4;
+        y += 2 * PAGE_ROW;
+        backgroundScrollChoice(x, y, w);
+        y += PAGE_ROW + 4;
         ui.textWrap(F_REG, 16, x, y, w, 20, rgb(K_INK), platform.hasHdJar()
                 ? "CLASSIC is the 176x220 game (v1.2.9); MOBILE draws it with your 240x320 file's art (v1.2.5). Its stages need MOBILE."
                 : "MOBILE and the 240x320 stages need your own 240x320 game file: add it on the main menu, or choose one of these rows.", 0);
+    }
+
+    /**
+     * BACKGROUND SCROLL: ORIGINAL / PARALLAX (VERSION tab, Android and PC): how the 240x320 art's backgrounds
+     * move up and down (unleashed.port.GameOptions.backgroundParallax). ORIGINAL, the default, is v1.2.5's.
+     */
+    public void backgroundScrollChoice(float x, float y, float w) {
+        boolean parallax = PrefKeys.backgroundParallax(prefs);
+        if (choice(x, y, w, "BACKGROUND SCROLL", parallax ? "PARALLAX" : "ORIGINAL")) {
+            prefs.putInt(PrefKeys.ART, PrefKeys.BG_SCROLL, parallax ? 0 : 1);
+            toast(parallax ? PrefKeys.BG_ORIGINAL_TOAST : PrefKeys.BG_PARALLAX_TOAST);
+        }
     }
 
     /** VERSION: CLASSIC (176x220, v1.2.9) / MOBILE (240x320, v1.2.5; greyed out "NO JAR" without that file). */

@@ -5011,6 +5011,7 @@ public final class Game extends GameLib implements Constants {
          Actor.pathCount = 0;
          return;
       } else if (screenStepOrScrollY == 10) {
+         unleashed.hdart.MapObjects.resetParallaxAnchor(); // PORT (BACKGROUND SCROLL): anchored at this stage's start
          parseLevelActorData(levelActorData = GameLib.readPackEntry(LEVEL_ENTRY_ACTORS));
          buildPathSegments();
          return;
@@ -7017,6 +7018,7 @@ public final class Game extends GameLib implements Constants {
       }
 
       if (mode == RESTART_FULL) {
+         unleashed.hdart.MapObjects.resetParallaxAnchor(); // PORT (BACKGROUND SCROLL): anchored at the stage's start again
          clearActorTables();
          clearActiveCameraRegion();
          Actor.clearStaticActors();
@@ -8508,6 +8510,7 @@ public final class Game extends GameLib implements Constants {
    private static void menusRefreshEnabled() {
       menusPage.setEnabled(unleashed.menus.OptionsPage.HUD, menusSettings.available(unleashed.menus.OptionsPage.HUD));
       menusPage.setEnabled(unleashed.menus.OptionsPage.ART, menusSettings.available(unleashed.menus.OptionsPage.ART));
+      menusPage.setEnabled(unleashed.menus.OptionsPage.BG_SCROLL, menusSettings.available(unleashed.menus.OptionsPage.BG_SCROLL));
       menusPage.setEnabled(unleashed.menus.OptionsPage.RESET, hasSavedLevel());
    }
 
