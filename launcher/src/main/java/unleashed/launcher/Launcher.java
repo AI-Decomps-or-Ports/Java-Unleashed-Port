@@ -657,11 +657,17 @@ public final class Launcher {
         screenOptionsTouch();
     }
 
-    /** OPTIONS' last row: FAST DASH, ART and HUD, launcher MUSIC (the same on every platform). */
+    /** OPTIONS' last rows: FAST DASH and SETTINGS IN GAME, ART and HUD, launcher MUSIC (the same on every platform). */
     private void enhancementArtMusic(float rx, float ry, float col) {
         boolean fastDash = prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false);
         if (choice(rx, ry, col, "FAST DASH", fastDash ? "ON" : "OFF")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
+        }
+        // SETTINGS IN GAME (docs/GAME-CHANGES.md); the column is too narrow for the whole name, the toast says it
+        boolean inGame = PrefKeys.settingsInGame(prefs);
+        if (choice(rx, ry + 44, col, "IN GAME", inGame ? "ON" : "OFF")) {
+            prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
+            toast(!inGame ? "SETTINGS IN GAME: IN THE GAME'S OPTIONS AND PAUSE MENUS" : "SETTINGS IN GAME: OFF (THE ORIGINAL MENUS)");
         }
         boolean hasHd = platform.hasHdJar();
         boolean mobileArt = PrefKeys.mobileArt(prefs, hasHd), mobileHud = PrefKeys.mobileHud(prefs, hasHd);

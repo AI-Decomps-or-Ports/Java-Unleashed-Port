@@ -53,9 +53,10 @@ final class PcGame {
         Extras.ghostRun = prefs.getBoolean(X, PrefKeys.GHOST, false);
         Extras.musicVolume = PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME));
         PcAudio.useOutput(prefs.getString(PrefKeys.LAUNCHER, PcLauncher.OUTPUT, ""));
-        PcSfx.startIfWanted(Extras.soundEffects,
+        PcSfx sfx = PcSfx.startIfWanted(Extras.soundEffects,
                 PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME)));
         Gameplay.advance = PrefKeys.advance(prefs); // Classic (the original) unless Advance was chosen
+        PcInGameSettings.apply(prefs, hasJar, sfx); // SETTINGS IN GAME (off: the game's menus are the original's)
 
         PcHost host = new PcHost(paths.game, paths.saves, width, () -> Extras.musicVolume);
         HeldKeys held = new HeldKeys(Port::keyPressed, Port::keyReleased);

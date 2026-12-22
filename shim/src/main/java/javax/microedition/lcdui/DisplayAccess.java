@@ -124,6 +124,35 @@ public final class DisplayAccess {
         return img;
     }
 
+    /**
+     * PORT (SETTINGS IN GAME): copies the screen's pixels (device pixels: what was drawn last) into
+     * {@code into}, or into a new array when it is null or another size; returns the array. Call
+     * while painting (on the game's thread).
+     */
+    public static int[] copyScreen(int[] into) {
+        synchronized (Display.LOCK) {
+            int[] fb = Display.framebuffer;
+            int[] out = into != null && into.length == fb.length ? into : new int[fb.length];
+            System.arraycopy(fb, 0, out, 0, fb.length);
+            return out;
+        }
+    }
+
+    /**
+     * PORT (SETTINGS IN GAME): puts pixels saved by {@link #copyScreen} back on the screen; false
+     * (nothing drawn) if the screen's size changed since. Call while painting.
+     */
+    public static boolean restoreScreen(int[] pixels) {
+        synchronized (Display.LOCK) {
+            int[] fb = Display.framebuffer;
+            if (pixels == null || pixels.length != fb.length) {
+                return false;
+            }
+            System.arraycopy(pixels, 0, fb, 0, fb.length);
+            return true;
+        }
+    }
+
     public static int renderScaleNum() {
         return Display.renderNum;
     }

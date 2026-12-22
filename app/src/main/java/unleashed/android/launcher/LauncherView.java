@@ -67,6 +67,7 @@ final class LauncherView extends View implements Platform {
     final String version;
     /** The shared launcher: its screens and state. */
     final Launcher launcher;
+    private final SharedPrefs prefs;
     /** Its input and widgets (the activity sets {@code ui.back}). */
     final Ui ui;
     private final AndroidGfx gfx;
@@ -82,11 +83,18 @@ final class LauncherView extends View implements Platform {
         this.gameDir = gameDir;
         this.version = version;
         gfx = new AndroidGfx(ctx.getAssets());
-        launcher = new Launcher(this, new SharedPrefs(ctx));
+        prefs = new SharedPrefs(ctx);
+        launcher = new Launcher(this, prefs);
         ui = launcher.ui;
         setFocusable(true);
         setFocusableInTouchMode(true);
         blit.setFilterBitmap(false);
+    }
+
+    /** The launcher comes back from the game: read again what the game's menus may have changed. */
+    void reloadGameSettings() {
+        prefs.reload(SharedPrefs.GAME_WRITES);
+        invalidate();
     }
 
     void toast(String s) {

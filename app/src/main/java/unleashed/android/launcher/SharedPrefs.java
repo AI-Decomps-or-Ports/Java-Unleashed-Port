@@ -19,6 +19,24 @@ final class SharedPrefs implements Prefs {
         return context.getSharedPreferences(file, Context.MODE_PRIVATE);
     }
 
+    /** The files the game screen can write (SETTINGS IN GAME): read again when the launcher comes back. */
+    static final String[] GAME_WRITES = {
+        unleashed.launcher.PrefKeys.EXTRAS, unleashed.launcher.PrefKeys.ART, unleashed.launcher.PrefKeys.DISPLAY,
+        unleashed.launcher.PrefKeys.GAMEPLAY,
+    };
+
+    /**
+     * Reads {@code files} again if another process (the game screen) changed them since they were
+     * read here: this process keeps each file in memory, so without this the launcher would show,
+     * and later write back, the old values.
+     */
+    @SuppressWarnings("deprecation") // MODE_MULTI_PROCESS: still the platform's way to ask for that check
+    void reload(String... files) {
+        for (String f : files) {
+            context.getSharedPreferences(f, Context.MODE_MULTI_PROCESS);
+        }
+    }
+
     @Override public String getString(String file, String key, String def) { return p(file).getString(key, def); }
     @Override public int getInt(String file, String key, int def) { return p(file).getInt(key, def); }
     @Override public boolean getBoolean(String file, String key, boolean def) { return p(file).getBoolean(key, def); }

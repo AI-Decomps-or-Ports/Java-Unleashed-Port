@@ -34,6 +34,8 @@ public final class PrefKeys {
     // ---- "enhance" ----
     public static final String ENHANCE = "enhance";
     public static final String FAST_SPIN_DASH = "fast_spin_dash";
+    /** boolean [false]: SETTINGS IN GAME, the port's settings in the game's own OPTIONS and pause menus. */
+    public static final String SETTINGS_IN_GAME = "settings_in_game";
 
     // ---- "launcher" ----
     public static final String LAUNCHER = "launcher";
@@ -125,6 +127,11 @@ public final class PrefKeys {
         if (!hasJar) return false;
         String hud = p.getString(ART, KEY_HUD, null);
         return hud == null ? mobileArt(p, true) : MOBILE.equals(hud);
+    }
+
+    /** SETTINGS IN GAME (off by default: the game's menus are the original's). */
+    public static boolean settingsInGame(Prefs p) {
+        return p.getBoolean(ENHANCE, SETTINGS_IN_GAME, false);
     }
 
     /** Gameplay: Advance (else Classic, the original). Default Classic. */

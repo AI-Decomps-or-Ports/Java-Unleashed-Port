@@ -13,7 +13,7 @@ no AWT or Android classes.
 | `javax.microedition.media.control` | `VolumeControl`, `ToneControl` (constants) |
 | `javax.microedition.rms` | `RecordStore`, its exceptions, `RecordEnumeration`, `RecordFilter`, `RecordComparator`, `RecordListener` |
 | `javax.microedition.io` | `ConnectionNotFoundException` (for `MIDlet.platformRequest`) |
-| `unleashed.port` | `Port` (what platforms call), `Host`, `SoundPlayer`, `Shim` (internal); `Extras` (the port's optional extras' switches and sound effect events) and `ChipSfx` (their synthesized sounds), see docs/EXTRAS.md; `StageStatus` (what the game reports for a second screen; not MIDP, filled by game/StatusReport); `TouchHints` (whether the Werehog is being played, for the touch controls' 1 and 3; set by Game.onFrame); `Clock` (the time the game and the shim see: the system clock, or a test runner's virtual clock, see docs/GAME-CHANGES.md "Clock") |
+| `unleashed.port` | `Port` (what platforms call), `Host`, `SoundPlayer`, `Shim` (internal); `Extras` (the port's optional extras' switches and sound effect events) and `ChipSfx` (their synthesized sounds), see docs/EXTRAS.md; `StageStatus` (what the game reports for a second screen; not MIDP, filled by game/StatusReport); `TouchHints` (whether the Werehog is being played, for the touch controls' 1 and 3; set by Game.onFrame); `Clock` (the time the game and the shim see: the system clock, or a test runner's virtual clock, see docs/GAME-CHANGES.md "Clock"); `InGameSettings` (SETTINGS IN GAME: the switch and the platform's settings store for the game's own OPTIONS and pause menus, see docs/GAME-CHANGES.md "Settings in game") |
 
 The `*Access` classes are the shim's own glue (Port reaching package-private parts); platforms
 and the game don't use them.

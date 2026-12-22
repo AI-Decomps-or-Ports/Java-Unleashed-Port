@@ -25,7 +25,7 @@ final class SfxPlayer implements Extras.Sounds {
     private final int[] ids = new int[Extras.SFX_COUNT];
     private final boolean[] loaded = new boolean[Extras.SFX_COUNT];
     private final long[] lastPlayed = new long[Extras.SFX_COUNT];
-    private final float volume;
+    private volatile float volume;
 
     private SfxPlayer(Context c, int volumePercent) {
         // a little under full scale, so the effects sit under the music
@@ -63,6 +63,11 @@ final class SfxPlayer implements Extras.Sounds {
         }
     }
 
+    /** The effects volume changed (SETTINGS IN GAME): what plays next takes it. */
+    void setVolume(int volumePercent) {
+        volume = Math.max(0f, Math.min(1f, volumePercent / 100f)) * 0.8f;
+    }
+
     /**
      * The player for the game screen if sound effects are switched on (and set as
      * {@link Extras#sounds}); null otherwise.
@@ -72,8 +77,13 @@ final class SfxPlayer implements Extras.Sounds {
             Extras.sounds = null;
             return null;
         }
+        return start(c, s.sfxVolume);
+    }
+
+    /** A player at {@code volumePercent}, set as {@link Extras#sounds}; null if none can be made. */
+    static SfxPlayer start(Context c, int volumePercent) {
         try {
-            SfxPlayer p = new SfxPlayer(c, s.sfxVolume);
+            SfxPlayer p = new SfxPlayer(c, volumePercent);
             Extras.sounds = p;
             return p;
         } catch (RuntimeException e) {

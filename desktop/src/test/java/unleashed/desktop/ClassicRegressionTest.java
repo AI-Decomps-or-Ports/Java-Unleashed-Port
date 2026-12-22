@@ -39,6 +39,7 @@ public class ClassicRegressionTest {
         {"lv1-176", "lv1.txt", ""},
         {"lv1-489", "lv1.txt", "--size 489x220"},
         {"menus-176", "menus.txt", ""},
+        {"pause-176", "pause.txt", ""},
     };
 
     private static File jar;
@@ -94,6 +95,43 @@ public class ClassicRegressionTest {
     }
 
     /**
+     * SETTINGS IN GAME switched off (as the launcher stores it by default) keeps the game's menus the
+     * original's: the main menu, OPTIONS, HELP, ABOUT and the pause menu give the expected Classic frames.
+     */
+    @Test
+    public void settingsInGameOffKeepsTheOriginalMenus() throws Exception {
+        Assume.assumeTrue("game jar not available (" + jar + ")", jar.isFile());
+        Assume.assumeFalse("regenerating the Classic hashes", regen);
+        Map<String, Summary> expected = read(expectedFile);
+        List<String> problems = new ArrayList<>();
+        for (String name : new String[] {"menus-176", "pause-176"}) {
+            Summary e = expected.get(name);
+            Summary a = run(name + "-ingame-off", name.substring(0, name.indexOf('-')) + ".txt", "classic", "-Dunleashed.ingame=off");
+            if (e == null || !e.equals(a)) {
+                problems.add(name + " with -Dunleashed.ingame=off: " + (e == null ? "no expected hashes" : e.describeDifference(a)));
+            }
+        }
+        if (!problems.isEmpty()) {
+            fail(String.join("\n  ", problems));
+        }
+    }
+
+    /**
+     * SETTINGS IN GAME switched on changes only the OPTIONS page and the pause menu: a run that opens
+     * neither (boot, main menu, New Game, story, a stage played) gives the expected Classic frames.
+     */
+    @Test
+    public void settingsInGameOnLeavesTheMainMenuAndPlayAsTheOriginal() throws Exception {
+        Assume.assumeTrue("game jar not available (" + jar + ")", jar.isFile());
+        Assume.assumeFalse("regenerating the Classic hashes", regen);
+        Summary e = read(expectedFile).get("lv1-176");
+        Summary a = run("lv1-176-ingame-on", "lv1.txt", "classic", "-Dunleashed.ingame=on");
+        if (e == null || !e.equals(a)) {
+            fail("lv1.txt with -Dunleashed.ingame=on: " + (e == null ? "no expected hashes" : e.describeDifference(a)));
+        }
+    }
+
+    /**
      * Advance mode changes often, so it has no stored hashes; but its runs must be repeatable too
      * (the fixed clock covers the Advance stage's time): the same script twice gives the same frames.
      */
@@ -108,7 +146,10 @@ public class ClassicRegressionTest {
         }
     }
 
-    /** Runs one script in a new JVM and summarizes its --hashes file. */
+    /**
+     * Runs one script in a new JVM and summarizes its --hashes file. {@code extraArgs}: runner
+     * arguments, and JVM options ({@code -D...}, given to the new JVM).
+     */
     static Summary run(String name, String scriptResource, String gameplay, String extraArgs) throws Exception {
         File dir = Files.createTempDirectory("regression-" + name).toFile();
         try {
@@ -120,9 +161,16 @@ public class ClassicRegressionTest {
                 Files.copy(in, script.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             File hashes = new File(dir, "hashes.txt");
+            List<String> jvmOptions = new ArrayList<>();
+            List<String> runnerArgs = new ArrayList<>();
+            for (String a : extraArgs.isEmpty() ? new String[0] : extraArgs.split(" ")) {
+                (a.startsWith("-D") ? jvmOptions : runnerArgs).add(a);
+            }
             List<String> cmd = new ArrayList<>(Arrays.asList(
                     new File(System.getProperty("java.home"), "bin/java").getPath(),
-                    "-Djava.awt.headless=true",
+                    "-Djava.awt.headless=true"));
+            cmd.addAll(jvmOptions);
+            cmd.addAll(Arrays.asList(
                     "-cp", System.getProperty("java.class.path"),
                     DesktopMain.class.getName(),
                     "--jar", jar.getPath(),
@@ -132,9 +180,7 @@ public class ClassicRegressionTest {
                     "--out", new File(dir, "shots").getPath(),
                     "--storage", new File(dir, "rms").getPath(),
                     "--hashes", hashes.getPath()));
-            if (!extraArgs.isEmpty()) {
-                cmd.addAll(Arrays.asList(extraArgs.split(" ")));
-            }
+            cmd.addAll(runnerArgs);
             ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true)
                     .redirectOutput(new File(dir, "log.txt"));
             // Every option off: the new JVM gets none of the switches (-Dunleashed.extras / fps / fastspindash ...).

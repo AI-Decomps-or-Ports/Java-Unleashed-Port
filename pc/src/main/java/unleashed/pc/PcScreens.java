@@ -374,6 +374,12 @@ final class PcScreens implements Screens {
         }
         y += ROW;
         if (l.choice(x, y, w, "EXTRAS", "OPEN")) l.screen = Launcher.S_EXTRAS;
+        y += ROW;
+        boolean inGame = PrefKeys.settingsInGame(prefs);
+        if (l.choice(x, y, w, "SETTINGS IN GAME", inGame ? "ON" : "OFF")) {
+            prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
+            l.toast(!inGame ? "SETTINGS IN GAME: IN THE GAME'S OPTIONS AND PAUSE MENUS" : "SETTINGS IN GAME: OFF (THE ORIGINAL MENUS)");
+        }
     }
 
     private void files(float x, float y, float w) {

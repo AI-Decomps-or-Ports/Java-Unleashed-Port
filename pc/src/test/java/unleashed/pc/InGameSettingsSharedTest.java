@@ -1,0 +1,71 @@
+package unleashed.pc;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.nio.file.Files;
+import org.junit.Test;
+import unleashed.launcher.PrefKeys;
+import unleashed.menus.OptionsPage;
+import unleashed.menus.PortSettings;
+import unleashed.port.InGameSettings;
+
+/** SETTINGS IN GAME: the game's pages and the launcher read and write the same settings. */
+public class InGameSettingsSharedTest {
+    @Test
+    public void theGameUsesTheLaunchersFilesKeysAndDefaults() {
+        assertEquals(PrefKeys.ENHANCE, InGameSettings.FILE_ENHANCE);
+        assertEquals(PrefKeys.SETTINGS_IN_GAME, InGameSettings.KEY_ENABLED);
+        assertEquals(PrefKeys.EXTRAS, InGameSettings.FILE_EXTRAS);
+        assertEquals(PrefKeys.MUSIC_VOLUME, InGameSettings.KEY_MUSIC_VOLUME);
+        assertEquals(PrefKeys.SFX_VOLUME, InGameSettings.KEY_SFX_VOLUME);
+        assertEquals(PrefKeys.DEFAULT_MUSIC_VOLUME, InGameSettings.DEFAULT_MUSIC_VOLUME);
+        assertEquals(PrefKeys.DEFAULT_SFX_VOLUME, InGameSettings.DEFAULT_SFX_VOLUME);
+        assertEquals(PrefKeys.ART, InGameSettings.FILE_ART);
+        assertEquals(PrefKeys.KEY_ART, InGameSettings.KEY_ART);
+        assertEquals(PrefKeys.KEY_HUD, InGameSettings.KEY_HUD);
+        assertEquals(PrefKeys.CLASSIC, InGameSettings.CLASSIC);
+        assertEquals(PrefKeys.MOBILE, InGameSettings.MOBILE);
+        assertEquals(PrefKeys.DISPLAY, InGameSettings.FILE_DISPLAY);
+        assertEquals(PrefKeys.WIDTH, InGameSettings.KEY_WIDTH);
+        assertEquals(PrefKeys.DEFAULT_WIDTH, InGameSettings.ORIGINAL_WIDTH);
+        assertEquals(PrefKeys.GAMEPLAY, InGameSettings.FILE_GAMEPLAY);
+        assertEquals(PrefKeys.MODE, InGameSettings.KEY_MODE);
+        assertEquals(PrefKeys.ADVANCE, InGameSettings.ADVANCE);
+    }
+
+    @Test
+    public void aChangeInTheGameShowsInTheLauncherAndTheOtherWayRound() throws Exception {
+        File dir = Files.createTempDirectory("ingame").toFile();
+        PcPrefs launcher = new PcPrefs(dir);
+        assertFalse("off by default", PrefKeys.settingsInGame(launcher));
+        launcher.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, true);
+        launcher.putInt(PrefKeys.EXTRAS, PrefKeys.MUSIC_VOLUME, 50);
+        launcher.putString(PrefKeys.GAMEPLAY, PrefKeys.MODE, PrefKeys.ADVANCE);
+
+        // the game process: its own PcPrefs over the same folder (PcGame)
+        PcPrefs game = new PcPrefs(dir);
+        PcInGameSettings.apply(game, false, null);
+        try {
+            assertTrue(InGameSettings.enabled);
+            PortSettings s = PortSettings.load(InGameSettings.platform, 176);
+            assertEquals("5", s.value(OptionsPage.MUSIC, true));
+            assertEquals("ADVANCE", s.value(OptionsPage.STYLE, true));
+            s.change(OptionsPage.MUSIC, 1);
+            s.change(OptionsPage.STYLE, 1);
+            s.change(OptionsPage.SCREEN, 1);
+
+            launcher.reload(); // what the launcher does when the game ends
+            assertEquals(60, launcher.getInt(PrefKeys.EXTRAS, PrefKeys.MUSIC_VOLUME, -1));
+            assertFalse(PrefKeys.advance(launcher));
+            assertTrue(launcher.getInt(PrefKeys.DISPLAY, PrefKeys.WIDTH, 0) > PrefKeys.DEFAULT_WIDTH);
+        } finally {
+            InGameSettings.enabled = false;
+            InGameSettings.platform = null;
+            unleashed.port.Extras.musicVolume = 100;
+            unleashed.port.Gameplay.advance = true;
+        }
+    }
+}

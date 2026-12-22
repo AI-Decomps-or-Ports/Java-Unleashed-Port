@@ -1,0 +1,35 @@
+# Classic regression: the pause menu. New Game, Chun-Nan act 1, a few steps, pause: RESTART, SOUND
+# off and on again, HELP and back, the menu wrapping round, RESTART asked and answered NO, resume.
+13 key Down
+14 key q
+18 key Return
+22 key Return
+26 key Return
+30 key Return
+34 key Return
+42 key q
+45 down Right
+47 up Right
+47.5 key w
+48.5 shot pause
+49 key Down
+49.5 key Down
+50 key Return
+50.5 shot sound-off
+51 key Return
+51.5 key Down
+52 key Return
+53 shot help
+53.5 key w
+54.5 shot back
+55 key Down
+55.5 key Down
+56 key Down
+56.5 key Down
+57 key Return
+58 shot ask
+58.5 key Return
+59.5 shot no
+60 key Up
+60.5 key Return
+62 shot resumed

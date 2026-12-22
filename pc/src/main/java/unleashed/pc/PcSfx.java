@@ -18,7 +18,7 @@ final class PcSfx implements Extras.Sounds, Runnable {
 
     private final short[][] samples = new short[Extras.SFX_COUNT][];
     private final long[] lastPlayed = new long[Extras.SFX_COUNT];
-    private final float volume;
+    private volatile float volume;
     private final SourceDataLine line;
     /** Playing effects: {effect, position}. */
     private final List<int[]> voices = new ArrayList<>();
@@ -27,6 +27,11 @@ final class PcSfx implements Extras.Sounds, Runnable {
         this.line = line;
         this.volume = Math.max(0f, Math.min(1f, volumePercent / 100f)) * 0.8f;
         for (int i = 0; i < samples.length; i++) samples[i] = ChipSfx.render(i);
+    }
+
+    /** The effects volume changed (SETTINGS IN GAME): what plays next takes it. */
+    void setVolume(int volumePercent) {
+        volume = Math.max(0f, Math.min(1f, volumePercent / 100f)) * 0.8f;
     }
 
     /** Starts the effects (when the extra is on) and hands them to the game; null without sound. */

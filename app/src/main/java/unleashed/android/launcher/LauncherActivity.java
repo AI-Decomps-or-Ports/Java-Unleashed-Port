@@ -57,6 +57,7 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
     protected void onResume() {
         super.onResume();
         resumed = true;
+        if (view != null) view.reloadGameSettings(); // SETTINGS IN GAME: the game may have changed some
         if (updater != null) updater.resume();
         musicChanged();
     }

@@ -68,6 +68,13 @@ final class AudioEngine {
         return new ArrayList<>(players);
     }
 
+    /** The music volume setting changed (SETTINGS IN GAME): every sound takes it now. */
+    void volumeChanged() {
+        for (MidiSoundPlayer p : snapshot()) {
+            post(p::apply);
+        }
+    }
+
     /** The app went to the background: pause every sound (the game's own state is unchanged). */
     void suspend() {
         suspended = true;

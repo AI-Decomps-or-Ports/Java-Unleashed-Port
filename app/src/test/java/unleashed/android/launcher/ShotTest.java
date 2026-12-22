@@ -59,6 +59,10 @@ public class ShotTest {
         v.launcher.screen = Launcher.S_HOME; shot(v, "5-home", w, h);
         v.launcher.screen = Launcher.S_OPTIONS; shot(v, "6-options", w, h);
         shot(v, "6b-options-800x480", 800, 480);
+        // SETTINGS IN GAME switched on (the row under FAST DASH)
+        ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().putBoolean("settings_in_game", true).commit();
+        shot(v, "6c-options-settings-in-game-on", w, h);
+        ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().remove("settings_in_game").commit();
         v.launcher.screen = Launcher.S_CONTROLS; shot(v, "7-controls", w, h);
         v.launcher.screen = Launcher.S_CREDITS; shot(v, "8-credits", w, h);
         Texts.spritePackLoaded = true; // the row a loaded sprite pack adds (no pack loader yet)

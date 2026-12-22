@@ -33,7 +33,7 @@ public final class AndroidHost implements Host {
     private final AudioEngine audio;
     private ManifestProperties manifest;
     /** The port's own sound effects (extras), or null when they are off. */
-    private final SfxPlayer sfx;
+    private volatile SfxPlayer sfx;
 
     public AndroidHost(Activity activity, GameView view, int width) {
         this.activity = activity;
@@ -54,6 +54,26 @@ public final class AndroidHost implements Host {
     void attach(Activity activity, GameView view) {
         this.activity = activity;
         this.view = view;
+    }
+
+    /** The game screen the game draws to now. */
+    Activity activity() {
+        return activity;
+    }
+
+    /** SETTINGS IN GAME: the music volume changed; the playing music takes it. */
+    void musicVolumeChanged() {
+        audio.volumeChanged();
+    }
+
+    /** SETTINGS IN GAME: the effects volume changed (the effects start if they were on at volume 0). */
+    void effectsVolumeChanged(int percent) {
+        SfxPlayer s = sfx;
+        if (s != null) {
+            s.setVolume(percent);
+        } else if (unleashed.port.Extras.soundEffects && percent > 0 && activity != null) {
+            sfx = SfxPlayer.start(activity, percent);
+        }
     }
 
     boolean isAttachedTo(Activity a) {
