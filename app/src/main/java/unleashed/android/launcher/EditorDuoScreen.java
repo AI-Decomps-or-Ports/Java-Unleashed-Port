@@ -95,6 +95,7 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                 // gone with its display
             }
             shown = null;
+            editor.duoPanel = null;
             editor.mapElsewhere = false;
             editor.invalidate();
         }
@@ -116,7 +117,9 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         @Override
         protected void onCreate(Bundle b) {
             super.onCreate(b);
-            setContentView(new MapView(getContext(), editor));
+            MapView map = new MapView(getContext(), editor);
+            setContentView(map);
+            editor.duoPanel = map; // it sweeps along with STYLE's change-over
         }
 
         @Override
@@ -199,6 +202,8 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         public boolean onTouchEvent(MotionEvent e) {
             float vx = e.getX() / Math.max(0.01f, ui.scale), vy = e.getY() / Math.max(0.01f, ui.scale);
             int a = e.getActionMasked();
+            // a touch here ends STYLE's change-over at once too (both screens)
+            if ((a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) && ed.sweep.finish()) ed.invalidate();
             if (a == MotionEvent.ACTION_DOWN) {
                 onMap = mapS > 0 && vx >= mapX - 8 && vx <= mapX + mapW + 8 && vy >= mapY - 8 && vy <= mapY + mapH + 8;
                 down = true;
@@ -294,17 +299,73 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                 fh = 270; // a screen under 270 px: drawn small, as before
                 fw = Math.max(1, Math.round(270f * w / h));
             }
-            if (frame == null || frame.getWidth() != fw || frame.getHeight() != fh) {
+            boolean fresh = frame == null || frame.getWidth() != fw || frame.getHeight() != fh;
+            if (fresh) {
                 frame = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888);
                 frameCanvas = new Canvas(frame);
+            }
+            // STYLE's change-over: the panel as last drawn (the old style's parts) is the old picture
+            unleashed.editor.StyleSweep sweep = ed.sweep;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (sweep.serial() != sweepSeen) {
+                sweepSeen = sweep.serial();
+                if (!fresh && drawnOnce) {
+                    if (oldFrame == null || oldFrame.getWidth() != fw || oldFrame.getHeight() != fh) oldFrame = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888);
+                    new Canvas(oldFrame).drawBitmap(frame, 0, 0, null);
+                } else {
+                    oldFrame = null;
+                }
             }
             VH = fh * 2f;
             ui.begin(frameCanvas, fw, 270, k >= 1 ? 270 * k : h);
             draw();
             ui.end();
+            drawnOnce = true;
+            boolean sweeping = sweep.active(now) && oldFrame != null && oldFrame.getWidth() == fw && oldFrame.getHeight() == fh;
+            if (sweeping) sweepOver(sweep, now, fw, fh);
             Rect src = new Rect(0, 0, fw, fh);
             canvas.drawBitmap(frame, src, k >= 1 ? new Rect(0, 0, fw * k, fh * k) : new Rect(0, 0, w, h), sharp);
-            postInvalidateDelayed(120);
+            if (sweeping && !sweep.preparing()) postInvalidateOnAnimation();
+            else postInvalidateDelayed(120);
+        }
+
+        /** The sweep's number this panel last saw, and the panel as it was before it (the old style). */
+        private int sweepSeen;
+        private Bitmap oldFrame;
+        private boolean drawnOnce;
+
+        /**
+         * The panel's part of the change-over, in frame pixels: right of the front (8 px columns, with the top
+         * screen's timing) the panel as it was, and the same edge and sparkles as on the stage.
+         */
+        private void sweepOver(unleashed.editor.StyleSweep sweep, long now, int fw, int fh) {
+            int front = sweep.front(now, 0, fw, 8);
+            if (front < fw) {
+                frameCanvas.save();
+                frameCanvas.clipRect(Math.max(0, front), 0, fw, fh);
+                frameCanvas.drawBitmap(oldFrame, 0, 0, null);
+                frameCanvas.restore();
+            }
+            if (sweep.preparing() || front <= 0 || front >= fw) return;
+            Paint p = new Paint();
+            p.setAntiAlias(false);
+            int[] edge = unleashed.editor.StyleSweep.EDGE;
+            for (int i = 0; i < edge.length; i++) {
+                p.setColor(edge[i]);
+                int x = front + i - unleashed.editor.StyleSweep.EDGE_LEFT;
+                frameCanvas.drawRect(x, 0, x + 1, fh, p);
+            }
+            int n = unleashed.editor.StyleSweep.SPARK;
+            for (int[] sp : unleashed.editor.StyleSweep.sparkles(unleashed.editor.StyleSweep.column(front, 8), fh)) {
+                int[] px = unleashed.editor.StyleSweep.spark(sp[2]);
+                for (int y = 0; y < n; y++) {
+                    for (int x = 0; x < n; x++) {
+                        if (px[x + y * n] == 0) continue;
+                        p.setColor(px[x + y * n]);
+                        frameCanvas.drawRect(front + sp[0] + x, sp[1] + y, front + sp[0] + x + 1, sp[1] + y + 1, p);
+                    }
+                }
+            }
         }
 
         private boolean button(float x, float y, float w, float h, String label, boolean on) {

@@ -27,6 +27,8 @@ final class PcEditor {
             System.exit(PcGame.EXIT_NO_DATA);
         }
         Prefs prefs = new PcPrefs(paths.settings);
+        // the editor's own sounds (STYLE's chime) at the launcher's effects volume
+        EditorApp.effectsVolume = () -> PrefKeys.clampPercent(prefs.getInt(PrefKeys.EXTRAS, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME));
         paths.logs.mkdirs();
         File testLog = new File(paths.logs, "editor-test.log");
         EditorApp.openForPc(paths.game, paths.hdJar.isFile() ? paths.hdJar : null, paths.editor, paths.stages, (stage, level) -> {

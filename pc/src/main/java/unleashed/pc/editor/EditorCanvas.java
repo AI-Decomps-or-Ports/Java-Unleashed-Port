@@ -72,6 +72,8 @@ final class EditorCanvas extends JPanel {
         return editor.doc().tile;
     }
     final ChunkRenderer renderer = new ChunkRenderer(640);
+    /** STYLE's change-over (Mario Maker's style change): the old picture swept away tile column by tile column. */
+    final unleashed.editor.StyleSweep sweep = new unleashed.editor.StyleSweep();
     Tool tool = Tool.BRUSH;
     Palettes.ObjectEntry objectBrush;
     /** BUILD view: clicking the selected part again changes it (PartCycle). */
@@ -1069,7 +1071,110 @@ final class EditorCanvas extends JPanel {
     @Override
     protected void paintComponent(Graphics g0) {
         super.paintComponent(g0);
-        Graphics2D g = (Graphics2D) g0;
+        paintView((Graphics2D) g0);
+    }
+
+    // ------------------------------------------------------------------ STYLE's change-over (unleashed.editor.StyleSweep)
+
+    /** The stage's picture (background, tiles, parts) as it was before the switch, canvas-sized; drawn where the front hasn't been. */
+    private BufferedImage sweepOld;
+    /** True while {@link #paintView} draws only the picture, into {@link #sweepOld}. */
+    private boolean sweepKeeping;
+    /** Where the front was in the last paint (canvas x), or MIN_VALUE when no sweep ran (tests). */
+    int lastSweepFront = Integer.MIN_VALUE;
+    /** The change-over's clock (ms; tests set their own). */
+    java.util.function.LongSupplier clock = System::currentTimeMillis;
+
+    /** Keeps the stage's picture as it is now (the old style), before the switch. */
+    void keepOldPicture() {
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) {
+            sweepOld = null;
+            return;
+        }
+        if (sweepOld == null || sweepOld.getWidth() != w || sweepOld.getHeight() != h) sweepOld = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = sweepOld.createGraphics();
+        try {
+            g.setColor(getBackground()); // paintComponent's own ground under a see-through sky
+            g.fillRect(0, 0, w, h);
+            sweepKeeping = true;
+            paintView(g);
+        } finally {
+            sweepKeeping = false;
+            g.dispose();
+        }
+    }
+
+    /**
+     * Makes the new style's pictures of the view (the pieces and the backdrop), then starts sweep {@code n}: the
+     * front never waits on a picture. Returns true if it started (then the host plays the chime); false if input
+     * ended it meanwhile or another switch replaced it.
+     */
+    boolean prepareSweep(int n) {
+        if (!sweep.preparing() || sweep.serial() != n) return false;
+        StageDoc doc = editor.doc();
+        int c = ChunkRenderer.SIZE, w = getWidth(), h = getHeight();
+        double z = zoom();
+        int sw = doc.widthTiles() * T(), sh = doc.heightTiles() * T();
+        int cx0 = (int) Math.floor(viewX / c), cx1 = (int) Math.floor((viewX + w / z) / c);
+        int cy0 = (int) Math.floor(viewY / c), cy1 = (int) Math.floor((viewY + h / z) / c);
+        for (int cy = Math.max(0, cy0); cy <= cy1 && cy * c < sh; cy++) {
+            for (int cx = Math.max(0, cx0); cx <= cx1 && cx * c < sw; cx++) image(ChunkRenderer.PICTURE, cx, cy, null);
+        }
+        Graphics2D g = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics();
+        drawBackdrop(g, sw, sh);
+        g.dispose();
+        boolean started = sweep.ready(n, clock.getAsLong());
+        repaint();
+        return started;
+    }
+
+    /** Any input: the change-over ends at once (the input itself goes on as always). */
+    void endSweep() {
+        if (sweep.finish()) repaint();
+    }
+
+    /** The sweep's front on the canvas (x px, on a tile's edge): the new style left of it, the old one from it on. */
+    private int sweepFront(long now) {
+        return toScreenX(sweep.front(now, toStageX(0), toStageX(getWidth()) + 1, T()));
+    }
+
+    /** The old picture over the part of piece {x, y, x2, y2} (canvas px) right of the front. */
+    private void drawSweepOld(Graphics2D g, int x, int y, int x2, int y2, int front) {
+        if (x2 <= front) return;
+        int l = Math.max(x, front);
+        g.drawImage(sweepOld, l, y, x2, y2, l, y, x2, y2, null);
+    }
+
+    /** The front's edge and sparkles: our own pixel shapes, each art pixel a whole k x k square. */
+    private void drawSweepEdge(Graphics2D g, int front, long now) {
+        StageDoc doc = editor.doc();
+        int sw = doc.widthTiles() * T(), sh = doc.heightTiles() * T();
+        if (front <= toScreenX(0) || front >= toScreenX(sw)) return;
+        int k = Math.max(2, Math.min(4, (int) Math.round(zoom())));
+        int top = Math.max(0, toScreenY(0)), bottom = Math.min(getHeight(), toScreenY(sh));
+        if (bottom <= top) return;
+        int[] edge = unleashed.editor.StyleSweep.EDGE;
+        for (int i = 0; i < edge.length; i++) {
+            g.setColor(new Color(edge[i], true));
+            g.fillRect(front + (i - unleashed.editor.StyleSweep.EDGE_LEFT) * k, top, k, bottom - top);
+        }
+        int col = unleashed.editor.StyleSweep.column(sweep.front(now, toStageX(0), toStageX(getWidth()) + 1, T()), T());
+        int n = unleashed.editor.StyleSweep.SPARK;
+        for (int[] sp : unleashed.editor.StyleSweep.sparkles(col, (bottom - top) / k)) {
+            int[] px = unleashed.editor.StyleSweep.spark(sp[2]);
+            int x0 = front + sp[0] * k, y0 = top + sp[1] * k;
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    if (px[x + y * n] == 0) continue;
+                    g.setColor(new Color(px[x + y * n], true));
+                    g.fillRect(x0 + x * k, y0 + y * k, k, k);
+                }
+            }
+        }
+    }
+
+    private void paintView(Graphics2D g) {
         // whole pixels only: every scaled picture is drawn nearest-neighbour, never smoothed
         g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_SPEED);
@@ -1085,10 +1190,21 @@ final class EditorCanvas extends JPanel {
         Stage b = showLayers || showBehaviour ? built() : null;
         drawBackdrop(g, sw, sh);
         Composite plain = g.getComposite(), faint = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, Math.max(0.1f, Math.min(1, overlayAlpha)));
+        // STYLE's change-over: right of the front the old picture (a piece wholly there isn't even made yet)
+        long now = clock.getAsLong();
+        boolean sweeping = !sweepKeeping && sweep.active(now);
+        if (sweeping && (sweepOld == null || sweepOld.getWidth() != w || sweepOld.getHeight() != h)) {
+            sweeping = false; // the window changed size: the kept picture doesn't fit, the new style at once
+            sweep.finish();
+        }
+        int front = sweeping ? sweepFront(now) : 0;
+        if (!sweepKeeping) lastSweepFront = sweeping && !sweep.preparing() ? front : Integer.MIN_VALUE;
         for (int cy = Math.max(0, cy0); cy <= cy1 && cy * c < sh; cy++) {
             for (int cx = Math.max(0, cx0); cx <= cx1 && cx * c < sw; cx++) {
                 int x = toScreenX(cx * c), y = toScreenY(cy * c), x2 = toScreenX((cx + 1) * c), y2 = toScreenY((cy + 1) * c);
-                g.drawImage(image(ChunkRenderer.PICTURE, cx, cy, null), x, y, x2 - x, y2 - y, null);
+                if (!sweeping || x < front) g.drawImage(image(ChunkRenderer.PICTURE, cx, cy, null), x, y, x2 - x, y2 - y, null);
+                if (sweeping) drawSweepOld(g, x, y, x2, y2, front);
+                if (sweepKeeping) continue;
                 g.setComposite(faint);
                 if (showCollision) g.drawImage(image(ChunkRenderer.COLLISION, cx, cy, null), x, y, x2 - x, y2 - y, null);
                 if (showLayers && b != null) {
@@ -1098,6 +1214,7 @@ final class EditorCanvas extends JPanel {
                 g.setComposite(plain);
             }
         }
+        if (sweepKeeping) return; // the old picture only
         if (showGrid && z >= 2) {
             g.setColor(new Color(255, 255, 255, 28));
             for (Section s : doc.sections) {
@@ -1124,6 +1241,10 @@ final class EditorCanvas extends JPanel {
         drawHandles(g);
         drawBrush(g);
         if (showRuler) drawRulers(g);
+        if (sweeping && !sweep.preparing()) {
+            drawSweepEdge(g, front, now);
+            repaint(12);
+        }
     }
 
     private static final Color[] PATH_COLOURS = {Color.WHITE, new Color(0xFFE040), new Color(0xFF9030), new Color(0x40E0FF), new Color(0xB0B0B0)};

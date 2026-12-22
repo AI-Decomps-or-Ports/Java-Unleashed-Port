@@ -220,6 +220,31 @@ A strip under the map, along the stage's width: where Sonic runs fast (light), r
 right from the start; after one, from the test-play's trail. It helps to mix speed with platforming
 (`unleashed.editor.Flow`).
 
+## Style: CLASSIC / MOBILE
+STYLE (Mario Maker's game-style button; PC: the STYLE button in the tool bar, phone: CLASSIC / MOBILE in the
+top bar) draws the stage with the 176x220 game's art (CLASSIC) or the 240x320 game's (MOBILE); the stage
+itself, its tile size and its file don't change (`unleashed.editor.StyleSwitch`). What the other style lacks
+is greyed.
+
+The switch isn't instant: like Mario Maker's style change, the new style sweeps across the stage in about
+half a second (520 ms), tile column by tile column from the left, the new style left of the front and the old
+one right of it, with a bright edge and a few twinkling sparkles on the front and a short three-note chime.
+The edge, the sparkles and the chime are our own (plain pixel shapes in the launcher's colours, a
+synthesized square-wave chime); the stage pictures are the game's own, read from your jars. Everything moves
+in whole tiles and whole pixels, nothing fades or blurs.
+- The style is set at once: editing goes on in the new style; only the picture is still changing over.
+- Any input ends it at once (a tap or touch, a key, a click, the wheel, a controller button), on either of
+  the Duo's screens too; the input then does what it always does.
+- STYLE again while it runs goes straight to the new target: one sweep from the style as it then is.
+- The new style's pictures of the view are made before the front moves, so it never stutters; while they
+  are being made (the first switch reads the other jar) the old picture stays.
+- The chime plays at the launcher's effects volume (EXTRAS: SFX VOLUME; 0 % is silent). There is no
+  animation setting in the launcher, so the sweep always plays.
+- Same on the phone, on the Duo (the bottom panel's parts sweep along with the top screen) and on the PC.
+
+Code: `unleashed.editor.StyleSweep` (timing, the front, the edge and sparkle shapes, the chime); the hosts keep
+the old picture and draw it right of the front (`EditorView`, `EditorDuoScreen`, `EditorCanvas`).
+
 ## Icons
 The tool buttons carry our own 12x12 pixel icons (brush, eraser, bucket, box, part, ring, line, curve, loop,
 points, stamp, play, check, and a few more), drawn in TOCK's colours and scaled by whole pixels only
@@ -243,7 +268,8 @@ FULL BOOST starts). Deferred with it: F-ED1-4, F-ED6, F-ED7 (docs: EDITOR-PICKUP
 ## Code
 Module `editor` (pure Java): the document (`StageDoc`, `Section`, `DocObject`, `DocPath`), every edit
 (`Editor`, `History`), palettes, stamps, checks and tips (`Validator`, `Tips`), the limits meter (`Budget`),
-starters (`Starters`), the tour (`Tour`), pins (`Pins`), icons (`Icons`), the flow strip (`Flow`), drawing in pieces (`ChunkRenderer`); `JavaStages` and
+starters (`Starters`), the tour (`Tour`), pins (`Pins`), icons (`Icons`), the flow strip (`Flow`), drawing in pieces (`ChunkRenderer`), the
+style switch and its change-over (`StyleSwitch`, `StyleSweep`); `JavaStages` and
 `JavaStageSource` (load an original, save / read your file; `JarStageSource` is the reader / writer),
 `LevelEntries` (a level's entries as the game reads them). The PC window: `pc/unleashed.pc.editor`
 (`EditorApp`, `EditorCanvas`, `EditorPalettes`), started by `unleashed.pc.PcEditor`. The way in: the

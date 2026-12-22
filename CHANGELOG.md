@@ -10,6 +10,16 @@
   the same instruction for instruction. A new test (`SlotLintTest`, the decomp's slot-lint) keeps new code
   from adding numbered slots. See [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md), "Array slot names".
 
+### Stage editor
+
+- **STYLE changes over like Mario Maker's style change**: switching between CLASSIC and MOBILE no longer
+  swaps the stage's art at once. The new style sweeps across the view in about half a second, tile column by
+  tile column, with a bright edge, a few sparkles and a short chime of our own (at the launcher's effects
+  volume). Editing isn't held up: the style is set at once, any tap, key, click or button ends the sweep, and
+  switching again mid-sweep goes straight to the new target. The new pictures are made before the sweep
+  starts, so it doesn't stutter. Phone, Retroid Pocket Duo (both screens) and PC. See
+  [docs/EDITOR.md](docs/EDITOR.md), "Style: CLASSIC / MOBILE".
+
 ## 0.3.0
 
 ### Launcher: the EDITOR drawer and DISCORD
