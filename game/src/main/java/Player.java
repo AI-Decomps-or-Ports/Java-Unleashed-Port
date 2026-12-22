@@ -3606,6 +3606,12 @@ final class Player extends Actor {
                this.stages125ScatterRings(x, y, rewardRings); // PORT (stages125): the 240x320 build's rings
                return true;
            }
+           if (rewardRings <= 0 && unleashed.hdart.HdArt.active()) {
+               // PORT (ART: MOBILE JAVA, docs/GAME-CHANGES.md "Rings lost"): a hit loses the rings as the 240x320
+               // build does, every ring on its own; the 176x220 build (JAVA CLASSIC) throws one ring worth them all
+               this.stages125ScatterRings(x, y, 0);
+               return true;
+           }
            int ringCount;
            if (rewardRings <= 0) {
                ringCount = super.params[P_RINGS];
@@ -4039,6 +4045,10 @@ final class Player extends Actor {
             short[] ringParams = {0, 8, 10};
             int vx = speed * GameLib.sin((angle << 8) / 360);
             int vy = speed * GameLib.cos((angle << 8) / 360);
+            if (!stages125On) { // ART: MOBILE JAVA on a 176x220 stage: the 240x320 build's speeds in this game's pixels
+               vx = unleashed.stages125.Stages125.toGame(vx);
+               vy = unleashed.stages125.Stages125.toGame(vy);
+            }
             allocateCollisionResultsForNextActor = 1;
             Actor ring = Actor.createDynamicActor(TYPE_COLLECTIBLE, 6, x >> 8, (rewardRings > 0 ? y : y - 4096) >> 8, ringParams);
             if (ring == null) {

@@ -465,7 +465,8 @@ our Unleashed moves. Tests: `UnleashedTuningTest`.
   [--shot-every n | --shots a,b] [--sheet] [--size WxH] [--debug] [--log] [--start x,y] --out /tmp/...`:
   plays one stage update by update without the rest of the game (deterministic), writes shots, a
   contact sheet, `trail.png` (the run over the whole stage) and, with `--log`, the launchers, rides,
-  checkpoints and deaths. Scripts use play.sh's commands with times in game seconds.
+  checkpoints and deaths. Scripts use play.sh's commands with times in game seconds. `<t> hurt n`
+  hurts the player holding n rings (as an enemy's touch).
 - `desktop sprite-sheet --jar game.jar --pack /7 --entry 0 --out /tmp/x.png`: every animation of an
   original sprite (for finding animation numbers).
 - In the whole game: `-Dunleashed.advance.test=goal|fail|bot` (desktop only) jumps to the goal after

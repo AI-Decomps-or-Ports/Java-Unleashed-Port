@@ -114,6 +114,7 @@ final class AdvanceRun {
                         case "down": session.keyEvent(Keys.code(s.arg), true); break;
                         case "up": session.keyEvent(Keys.code(s.arg), false); break;
                         case "shot": session.draw(g, w, h, 256); save(img, new File(outDir, s.arg + ".png"), sheetImgs, sheetNames, s.arg, sheet); break;
+                        case "hurt": stage.setRings(Integer.parseInt(s.arg.trim())); stage.hurtForTest(); break; // hurt holding n rings
                         default: break;
                     }
                 }

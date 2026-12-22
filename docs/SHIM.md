@@ -124,7 +124,8 @@ desktop/build/install/desktop/bin/desktop --jar /path/to/game.jar --script s3.tx
 ```
 
 Scripts are play.sh's (`<t> key <name>`, `<t> hold <name> <secs>`, `<t> shot <name>`; plus
-`pause` / `resume` / `stop`). `--frames` saves every presented frame;
+`pause` / `resume` / `stop`; for desktop testing `teleport x,y` (the Classic player) and `hurt n` (the Classic
+player holds n rings and is hurt as by an enemy; prints how many rings were thrown)). `--frames` saves every presented frame;
 `desktop/tools/match_frames.py <play.sh out> <shots> <frames>` then finds, for each FreeJ2ME
 screenshot, the closest frame the shim drew. `--window` opens a window to play with the keyboard
 (FreeJ2ME's keys). Keep screenshots out of the repository (they are game data).

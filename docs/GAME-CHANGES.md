@@ -329,8 +329,8 @@ edited stage is never touched. Appended records keep every original record's ind
 
 The player can draw the game with the art of their own 240x320 jar (Sonic Unleashed v1.2.5). Off by default
 (JAVA CLASSIC) and always off without that jar; then every hook below does nothing and the game is unchanged.
-Only drawing changes: levels, timing, frame counts, bounds and hitboxes stay v1.2.9's (the Classic sprite
-is still loaded and used for all of them).
+Only drawing changes, except the rings lost to a hit (below): levels, timing, frame counts, bounds and hitboxes
+stay v1.2.9's (the Classic sprite is still loaded and used for all of them).
 
 | File | Method | What |
 | --- | --- | --- |
@@ -347,6 +347,7 @@ is still loaded and used for all of them).
 | `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
 | `Sprite.java` | `hdCharFrame`, `hdCharAdvance`, `hdSpaceWidth` (new, at the end) | Read-only font accessors for `HdArtBridge.loadFont` (the 240x320 fonts for the MOBILE HUD). |
 | `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE JAVA's animation clock; nothing changes in JAVA CLASSIC. |
+| `Player.java` | `scatterRingsOrUseProtection`, `stages125ScatterRings` | **Rings lost** (the one change to play, not drawing): with MOBILE JAVA a hit loses the rings as the 240x320 build does, every ring on its own, each worth one back (`stages125ScatterRings`: rings of up to 18, 20 degrees apart, at most three; its speeds x 4/5 in this game's pixels). The 176x220 build throws one ring that gives all of them back, which players of the 240x320 art took for a bug. JAVA CLASSIC keeps that single ring; ring rewards (`rewardRings` > 0) are unchanged in both. Test: `RingLossRunTest` (desktop). |
 
 ## Settings in game
 

@@ -219,6 +219,41 @@ public final class DesktopMain {
         System.exit(0);
     }
 
+    /** The "hurt n" script command: Actor.player holds n rings and is hurt (Player.onActorInteraction, hit kind 0). */
+    private static void hurtClassic(int rings) {
+        try {
+            java.lang.reflect.Field pf = Class.forName("Actor").getDeclaredField("player");
+            pf.setAccessible(true);
+            Object pl = pf.get(null);
+            java.lang.reflect.Field params = Class.forName("Actor").getDeclaredField("params");
+            params.setAccessible(true);
+            ((int[]) params.get(pl))[13] = rings; // Player.P_RINGS
+            java.lang.reflect.Method hit = pl.getClass().getDeclaredMethod("onActorInteraction", Class.forName("Actor"), int.class);
+            hit.setAccessible(true);
+            hit.invoke(pl, pl, 0);
+            // report the rings thrown (collectibles, type 65543, flying: params[2] == 1) and what one gives back
+            Class<?> game = Class.forName("Game");
+            Object[] actors = (Object[]) game.getField("levelActors").get(null);
+            java.lang.reflect.Field count = game.getDeclaredField("levelActorCount");
+            count.setAccessible(true);
+            java.lang.reflect.Field type = Class.forName("Actor").getDeclaredField("type");
+            type.setAccessible(true);
+            java.lang.reflect.Field id = Class.forName("Actor").getDeclaredField("uniqueId");
+            id.setAccessible(true);
+            int thrown = 0, worthAll = 0;
+            for (int i = 0, n = ((Number) count.get(null)).intValue(); i < n; i++) {
+                Object a = actors[i];
+                if (a == null || type.getInt(a) != 65543 || ((int[]) params.get(a))[2] != 1) continue;
+                thrown++;
+                if (((Number) id.get(a)).intValue() == 29999) worthAll++; // the 176x220 build's ring that gives all back
+            }
+            System.out.println("hurt: " + rings + " rings held, " + thrown + " rings thrown, " + worthAll + " worth them all, "
+                    + ((int[]) params.get(pl))[13] + " left");
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("hurt", e);
+        }
+    }
+
     private static void teleportClassic(String arg) {
         try {
             String[] xy = arg.split(",");
@@ -263,6 +298,9 @@ public final class DesktopMain {
                 break;
             case "teleport": // Classic: move the original's player (Actor.player) to x,y (desktop testing)
                 teleportClassic(arg);
+                break;
+            case "hurt": // Classic: give the original's player n rings and hurt it as an enemy's touch does (desktop testing)
+                hurtClassic(Integer.parseInt(arg.trim()));
                 break;
             case "stage125": // the main menu starts this 240x320 stage (needs the stages125 extra and MOBILE JAVA art)
                 unleashed.stages125.Stages125.requestStart(Integer.parseInt(arg.trim()));
