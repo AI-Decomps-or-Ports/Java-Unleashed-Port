@@ -309,7 +309,7 @@ air) agree within 2 px except where the table says.
 | Jet slab | stays 20 updates, then drops (15 frames) | same | same |
 | Flower swing | step 1661, 17 frames, 32-update swing, 9 px links | same (links were 11 of its px: grabbed 70 px away) | fixed |
 | Robot (13) | walk 2 px, wind-up 6 updates, charge 10 px a update | same | same |
-| Turning round on the spot (Right while facing left, still drop) | 1 px forward | 1 px back | open (2 px; its frame offsets) |
+| Turning round on the spot (still drop at 300,990: Left tapped, then Right) | | same places, frames and flips (0.00 px) | fixed (re-checked after the merge) |
 | Shielded robot (119) | the same with a 5 px charge | same | same |
 | Bird (19) | patrol, wind-up, swoop an 1/8 of the way a update, back | same | same |
 | Sonic hurt by a robot or bird | rings lost, 50-update cooldown, knock-back 3072 | same (cooldown was 25) | fixed |
@@ -332,7 +332,9 @@ air) agree within 2 px except where the table says.
 | Checkpoint touched, then a death (still drop at 4006,875) | saved where Sonic was on the update after the touch by the 176x220 box | saved an update earlier (7.75 px back): the checkpoint's box was the 176x220 sprite's | fixed: the checkpoint sprite (7/26) is the 240x320 one on both stages (its box and picture) |
 | Background (layer 0) | its background layer (the picture built from its level's layer 0), x = its camera x the layer's columns / the ground's, y = its camera x rows / rows, at most the layer's height less its 320 (here 20) | the same picture, placed by that rule from its camera and shown as the middle of its screen | fixed (read from the jar's layer table at run time; same picture in the loop and rail stills) |
 | Camera right after the first loop | | same | fixed (paths followed on its own path table, both stages) |
-| Corkscrews | | | not compared (not found by kind; the replay reaches them only after 108.4 s) |
+| Corkscrews | | | not compared (not identified among the path records yet; the same-keys route never reaches them) |
+| Ground layer, big block at 57.7 s (the replay's view) | drawn whole | a 1-px light row across the block (one tile row's edge) | open: a drawing difference in the 240x320 ground tiles, cause not found (still `mz1_seam_5772_x3_v3`) |
+| Idle animation before the first move (35-38.3 s) | its level starts updating 10 updates after its player appears (its loading) | starts at once | harness timing only: with the port's level started on the jar's first update the idle frames are equal (0 mismatches) |
 | Stopped on a near-vertical slope (path speed 0, Left held against the travel) | turns round and stays (no slide back, whatever is pressed); a pull the other way starts at 1024 | turned on the key, then slid back (the 176x220 rule) | fixed (`Player`, label793: the 240x320 rule) |
 | Restart after a death | the restart's actor pass tests against the camera at the restart place: the start region starts its task on the restart's update | one update later (the camera was still at the death place), Sonic ran one boosted update first | fixed (`Game.restartLevelState`, `stages125UpdateRects`) |
 
@@ -478,9 +480,13 @@ Chun-Nan act 3 in step from the stage start through the goal (update 1405) to th
 (anim 41) and the protection item's pose 166 included). Where
 each parts: "Checked against the 240x320 jar" (Mazuri) and "Not matched yet" (Chun-Nan act 3).
 
-**Still different, and why**: Mazuri's corkscrews, rail dash above a spring, checkpoint path ends and the
-turn on the spot were not reached by the replay and not re-checked after the merge; the idle animation's
-phase before the first move; the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once).
+**Still different, and why**: Mazuri's corkscrews (not compared: not identified among the path records);
+a 1-px light row in one block of Mazuri's ground layer (cause not found); the protection's sparkle overlay
+(the 240x320 build's 7/40, not ported); lost rings taken back 1-3 updates apart on Chun-Nan act 3; the idle
+animation's phase before the first move (the 240x320 build's loading takes 10 more updates: a harness
+timing, equal when aligned); the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once).
+Re-checked with still drops after the merge and now the same: the rail dash above a spring, both
+checkpoints (path ends, and the restart place after a death), the turn on the spot.
 
 # Chun-Nan act 3 (level 9) from the player's 240x320 jar
 
