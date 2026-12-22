@@ -10,9 +10,11 @@
 <a href="https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/stargazers"><img src="https://img.shields.io/github/stars/AI-Decomps-or-Ports/Java-Unleashed-Port?style=for-the-badge&logo=github&label=Give%20it%20a%20star&color=1878D8" alt="Give it a star"></a>
 <a href="https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/issues/new/choose"><img src="https://img.shields.io/github/issues/AI-Decomps-or-Ports/Java-Unleashed-Port?style=for-the-badge&logo=github&label=Report%20an%20issue&color=FF7A1A" alt="Report an issue"></a>
 <a href="https://ai-decomps-or-ports.github.io/Java-Unleashed-Port/"><img src="https://img.shields.io/badge/Website-open-301088?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Website"></a>
+<a href="https://discord.gg/H9gEXphVtw"><img src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?style=for-the-badge" alt="Join the Discord server"></a>
 
 **[Download](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest)** ·
 **[Website](https://ai-decomps-or-ports.github.io/Java-Unleashed-Port/)** ·
+**[Discord](https://discord.gg/H9gEXphVtw)** ·
 **[Features](#features)** ·
 **[Install](#install)** ·
 **[Options](#options)** ·
