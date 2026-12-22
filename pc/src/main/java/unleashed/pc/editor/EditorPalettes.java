@@ -293,6 +293,7 @@ final class EditorPalettes {
         public String getToolTipText(MouseEvent e) {
             unleashed.editor.Budget b = budget();
             if (!b.known) return "LIMITS: NOT COUNTED YET";
+            if (!b.hard) return "<html>THIS STAGE'S TABLES: " + b.summary() + "<br>(A 240x320 STAGE: THE 176x220 LIMITS DON'T APPLY, SO COUNTS ONLY)</html>";
             return "<html>THE GAME'S LIMITS: " + b.summary() + (b.worst() == unleashed.editor.Budget.Level.OVER
                     ? (b.hard ? "<br>OVER A LIMIT: THE GAME CAN'T LOAD THIS STAGE" : "<br>OVER A LIMIT") : "") + "</html>";
         }
@@ -311,6 +312,12 @@ final class EditorPalettes {
             unleashed.editor.Budget b = budget();
             g.setFont(pixelFont(8, false));
             java.awt.FontMetrics fm = g.getFontMetrics();
+            if (compact && !b.hard) {
+                // a 240x320 stage: counts only, no bars (its limits aren't the 176x220 game's)
+                g.setColor(Color.WHITE);
+                g.drawString(b.known ? b.summary() : "", 4, 15);
+                return;
+            }
             if (compact) {
                 int x = 4;
                 for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) {
@@ -325,13 +332,18 @@ final class EditorPalettes {
             }
             int y = 4;
             g.setColor(YELLOW);
-            g.drawString(b.known ? "THE GAME'S LIMITS" : "THE GAME'S LIMITS (COUNTING...)", 6, y + 8);
+            g.drawString(!b.known ? "THE GAME'S LIMITS (COUNTING...)" : b.hard ? "THE GAME'S LIMITS" : "THE STAGE'S TABLES (240x320: COUNTS ONLY)", 6, y + 8);
             y += 16;
             int lw = 0;
             for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) lw = Math.max(lw, fm.stringWidth(t.label));
             for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) {
                 g.setColor(Color.WHITE);
                 g.drawString(t.label, 6, y + 8);
+                if (!b.hard) {
+                    g.drawString(String.valueOf(b.used(t)), 6 + lw + 8, y + 8);
+                    y += 16;
+                    continue;
+                }
                 String n = b.used(t) + "/" + t.limit;
                 int nw = fm.stringWidth(n);
                 int bx = 6 + lw + 8, bw = Math.max(20, getWidth() - bx - nw - 14);

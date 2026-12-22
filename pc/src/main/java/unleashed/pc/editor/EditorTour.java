@@ -155,7 +155,10 @@ final class EditorTour extends JComponent {
         for (String l : c.lines) textW = Math.max(textW, tm.stringWidth(l));
         int cw = Math.min(W - 32, pad + ts + pad + textW + pad);
         int lineH = tm.getHeight() + 2;
-        int ch = Math.max(ts + 2 * pad, pad + hm.getHeight() + 6 + c.lines.length * lineH + 12 + 28 + pad);
+        String foot = Tour.footer(Tour.Host.PC);
+        java.awt.Font small = EditorPalettes.pixelFont(8, false);
+        FontMetrics sm = g.getFontMetrics(small);
+        int ch = Math.max(ts + 2 * pad, pad + hm.getHeight() + 6 + c.lines.length * lineH + 12 + 28 + 6 + sm.getHeight() + pad);
         int cx, cy;
         if (tr != null) {
             cx = Math.max(16, Math.min(W - cw - 16, tr.x));
@@ -185,7 +188,10 @@ final class EditorTour extends JComponent {
             g.drawString(l, x, y);
         }
         // step count and buttons along the bottom
-        int by = cy + ch - pad - 28;
+        int by = cy + ch - pad - 28 - 6 - sm.getHeight();
+        g.setFont(small);
+        g.setColor(EditorPalettes.PALE);
+        g.drawString(foot, cx + pad, cy + ch - pad);
         // (the card's title carries its number: "1 / 5  PAINT GROUND")
         int bx = cx + cw - pad;
         bx = button(g, next, bx, by, index == cards.size() - 1 ? "DONE" : "NEXT >", true);

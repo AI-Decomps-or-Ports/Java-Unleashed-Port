@@ -552,7 +552,7 @@ public final class EditorApp {
         {"P / Shift+P / Ctrl+P", "play in the game from the pointer / the next checkpoint / the start"},
         {"Enter (R just after)", "play again from the same place as the last test-play"},
         {"Ctrl+K", "check the stage"},
-        {"F1", "this list (HELP > FIRST STEPS shows TOCK's short tour again)"},
+        {"F1", "this list (HELP > TOUR shows TOCK's short tour again)"},
         {"Esc", "clear the selection (and the last line's handles)"},
         {"controller", "d-pad moves the cursor (the view follows), A uses the tool, B erases, LB / RB tools, X undo, Y play, START check, BACK view"},
     };
@@ -649,7 +649,7 @@ public final class EditorApp {
         item(p, "CHECK THE STAGE", ctrl(KeyEvent.VK_K), this::check);
         bar.add(p);
         JMenu h = menu("HELP");
-        item(h, "FIRST STEPS (TOCK'S SHORT TOUR)", null, this::startTour);
+        item(h, "TOUR (TOCK'S FIRST STEPS)", null, this::startTour);
         item(h, "KEYS AND MOUSE...   (F1)", null, this::shortcutsDialog);
         item(h, "HOW TO MAKE A STAGE LONGER", null, this::longerHelp);
         bar.add(h);
@@ -1140,7 +1140,7 @@ public final class EditorApp {
             canvas.fitHeight();
             canvas.requestFocusInWindow();
         });
-        // the first time: TOCK's short tour (skippable; HELP > FIRST STEPS shows it again)
+        // the first time: TOCK's short tour (skippable; HELP > TOUR shows it again)
         boolean seen = true;
         try {
             seen = unleashed.editor.Tour.seen(home);
@@ -1488,8 +1488,8 @@ public final class EditorApp {
     private final unleashed.editor.UndoFlash flash = new unleashed.editor.UndoFlash();
 
     private void undo() {
-        String l = editor.history.undoLabel();
-        if (flash.undo(editor, System.currentTimeMillis())) showStatus("UNDID " + l.toUpperCase(Locale.ROOT));
+        String l = editor.history.undoText();
+        if (flash.undo(editor, System.currentTimeMillis())) showStatus("UNDID " + l);
         else flash.at = System.currentTimeMillis(); // nothing to undo: the mascot shakes
         canvas.flash = flash;
         fixSelection();
@@ -1497,8 +1497,8 @@ public final class EditorApp {
     }
 
     private void redo() {
-        String l = editor.history.redoLabel();
-        if (flash.redo(editor, System.currentTimeMillis())) showStatus("REDID " + l.toUpperCase(Locale.ROOT));
+        String l = editor.history.redoText();
+        if (flash.redo(editor, System.currentTimeMillis())) showStatus("REDID " + l);
         canvas.flash = flash;
         fixSelection();
         changed();
@@ -1819,6 +1819,10 @@ public final class EditorApp {
     }
 
     private void togglePin(Palettes.ObjectEntry e) {
+        if (!pins.pinned(e) && pins.full()) {
+            showStatus("ALREADY " + unleashed.editor.Pins.MAX + " PINNED: RIGHT-CLICK ONE TO UNPIN IT FIRST");
+            return;
+        }
         boolean on = pins.toggle(e);
         showStatus(on ? "PINNED " + e.name + ": IT COMES FIRST IN THE PARTS (RIGHT-CLICK AGAIN UNPINS)" : "UNPINNED " + e.name);
         refreshParts();
@@ -1831,7 +1835,7 @@ public final class EditorApp {
     /** The ? button: the tour, the keys, making a stage longer. */
     private void helpMenu() {
         javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
-        for (Object[] it : new Object[][] {{"FIRST STEPS (TOCK'S SHORT TOUR)", (Runnable) this::startTour},
+        for (Object[] it : new Object[][] {{"TOUR (TOCK'S FIRST STEPS)", (Runnable) this::startTour},
                 {"KEYS AND MOUSE   (F1)", (Runnable) this::shortcutsDialog}, {"HOW TO MAKE A STAGE LONGER", (Runnable) this::longerHelp}}) {
             JMenuItem i = new JMenuItem((String) it[0]);
             i.setFont(font);
@@ -1846,7 +1850,7 @@ public final class EditorApp {
         tourShown = EditorTour.start(frame, home, this::tourTarget, () -> {
             tourShown = null;
             canvas.requestFocusInWindow();
-            showStatus("TOUR DONE: HELP > FIRST STEPS SHOWS IT AGAIN");
+            showStatus("TOUR DONE: HELP > TOUR SHOWS IT AGAIN");
         });
         if (tourShown == null) showStatus("NO TOUR IN THIS BUILD");
     }
@@ -1915,10 +1919,32 @@ public final class EditorApp {
                 return;
             }
             unleashed.editor.Starters.Kind kind = unleashed.editor.Starters.Kind.values()[k];
-            StageDoc d = unleashed.editor.Starters.make(kind, level);
-            opened(d, null, "NEW " + kind.title + " IN " + names.get(zone.getSelectedIndex()) + ": BUILD ON IT, THEN SAVE IT UNDER A NAME");
-            savedVersion = -1;
-            updateTitle();
+            String zoneName = names.get(zone.getSelectedIndex());
+            showStatus("MAKING THE " + kind.title + "...");
+            frame.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+            // it builds the stage from your game files (under a second): off the window's thread
+            new Thread(() -> {
+                StageDoc d = null;
+                Exception err = null;
+                try {
+                    d = unleashed.editor.Starters.make(kind, level);
+                } catch (Exception | LinkageError ex) {
+                    err = ex instanceof Exception ? (Exception) ex : new Exception(ex);
+                }
+                final StageDoc dd = d;
+                final Exception ee = err;
+                SwingUtilities.invokeLater(() -> {
+                    frame.setCursor(java.awt.Cursor.getDefaultCursor());
+                    if (dd == null) {
+                        StageDoc.use(now);
+                        JOptionPane.showMessageDialog(frame, String.valueOf(ee == null ? "?" : ee.getMessage()), "Couldn't make the stage", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+                    opened(dd, null, "NEW " + kind.title + " IN " + zoneName + ": BUILD ON IT, THEN SAVE IT UNDER A NAME");
+                    savedVersion = -1;
+                    updateTitle();
+                });
+            }, "starter").start();
         } catch (Exception e) {
             StageDoc.use(now);
             JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't make the stage", JOptionPane.ERROR_MESSAGE);
