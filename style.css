@@ -49,7 +49,7 @@ box-shadow:0 0 0 2px var(--navy),6px 6px 0 0 var(--navy)}
 .dl .soon{display:inline-block;font-size:8px;line-height:8px;letter-spacing:1px;margin-top:4px;padding:2px 5px 2px;background:var(--navy);color:#fff}
 .downloads{display:flex;flex-wrap:wrap;gap:20px 24px;margin:0 0 24px}
 .dl{min-width:min(334px,100%)}
-@media (min-width:1101px){.hero .device{align-self:start;margin-top:96px}}
+@media (min-width:1101px){.hero .side{align-self:start;margin-top:96px}}
 
 .btn:active{transform:translate(4px,4px);box-shadow:0 0 0 2px var(--navy),2px 2px 0 0 var(--navy)}
 .btn small{font-size:8px;line-height:8px;display:block;letter-spacing:1px}
@@ -173,7 +173,7 @@ footer p{margin:0 0 10px}
  .hero{background-image:linear-gradient(rgba(1,3,51,.55),rgba(1,3,51,.75) 300px,var(--bg) 444px),url(img/game/hero-loop.png);
  background-size:auto,976px 444px;background-position:0 0,0 0}
  .hero .wrap{grid-template-columns:1fr}
- .hero .device{justify-self:start}
+ .hero .side{justify-self:start}
 }
 @media (max-width:1000px){
  .hero .wrap{grid-template-columns:1fr}
@@ -218,3 +218,5 @@ footer p{margin:0 0 10px}
 
 .btn.dc{display:inline-flex;align-items:center;gap:8px}
 .btn.dc .pi{flex:none}
+.hero .side{display:flex;flex-direction:column;align-items:flex-end;gap:28px}
+@media (max-width:1100px){.hero .side{align-items:flex-start}}
