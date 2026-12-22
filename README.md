@@ -183,7 +183,7 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 | Frame rate | 60 fps (default), 120 fps, Original |
 | Version | CLASSIC (default, the 176x220 v1.2.9 look), MOBILE (the 240x320 v1.2.5 look; needs your 240x320 file) |
 | HUD | CLASSIC, MOBILE (needs your 240x320 file; follows Version until you choose) |
-| 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On (need your 240x320 file and Version MOBILE) |
+| 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On. VERSION MOBILE only (and your 240x320 file): with CLASSIC they show NEEDS MOBILE, and pressing one offers to switch |
 | Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
 | Faster spin dash | Off (default), On |
 | Ring loss | One ring (default, as the 176x220 game), Scatter (every ring flies out, as the 240x320 game) |
@@ -209,7 +209,9 @@ the 240x320 build (v1.2.5). The 176x220 game still lists "LV 9 - Mazuri" in its 
 from the bigger build, but has no Mazuri stage data. From 0.3.0, Mazuri act 1 and Chun-Nan act 3
 can be played as optional extras: add your own 240x320 file, choose VERSION: MOBILE, and turn on
 MAZURI or CHUN-NAN 3 next to it (OPTIONS > VERSION, 240x320 STAGES; PC: SETTINGS > VERSION) (see [docs/STAGES125.md](docs/STAGES125.md)). Mazuri 2 is a
-night stage, which the port doesn't add.
+night stage, which the port doesn't add. They are in CONTINUE's stage selection (Mazuri as ZONE4, Chun-Nan
+act 3 as ZONE1's ACT 3) and in the story, not in TIME ATTACK. If you switch VERSION in the game's own options,
+start the game again for them to appear.
 
 ## Building from source
 

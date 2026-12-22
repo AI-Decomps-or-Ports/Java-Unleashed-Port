@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Options
+
+- **240x320 stages say which version they are for**: OPTIONS > VERSION (PC: SETTINGS > VERSION) heads them
+  "240x320 STAGES (VERSION MOBILE ONLY)". With VERSION: CLASSIC, MAZURI and CHUN-NAN 3 are greyed out and say
+  NEEDS MOBILE (your ON / OFF is kept for MOBILE); pressing one asks "SWITCH VERSION TO MOBILE?" and YES
+  switches VERSION and turns that stage on. Without the 240x320 file they still say NO JAR.
+- **Controller and keys on OPTIONS' tabs**: down from the last tab (VERSION) goes to its page, not to BACK on
+  the bottom bar; after a YES / NO question on a page, the selection goes back to where it was instead of
+  opening the first tab.
+- Checked on the PC: with VERSION: MOBILE the stage selection has every original act plus Chun-Nan act 3
+  (ZONE1, ACT 3) and Mazuri (ZONE4), for either HUD and ALL STAGES on or off; with CLASSIC the original
+  three zones. A greyed ACT 2 there is NIGHT STAGES: SKIP, not a lock. New tests: desktop `StageSelectTest`,
+  PC `PcStagesTest`.
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

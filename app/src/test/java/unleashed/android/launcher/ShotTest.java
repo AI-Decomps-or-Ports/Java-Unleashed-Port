@@ -79,6 +79,30 @@ public class ShotTest {
         hd.getParentFile().mkdirs();
         new FileOutputStream(hd).close();
         shot(v, "6d-options-version-classic", w, h);
+        // CLASSIC with a stage ON: both stage rows greyed NEEDS MOBILE; pressing MAZURI asks, YES switches
+        ctx.getSharedPreferences("extras", android.content.Context.MODE_PRIVATE).edit().putBoolean("chunnan3", true).commit();
+        shot(v, "6d1-options-version-classic-needs-mobile-16x9", 1920, 1080);
+        shot(v, "6d1-options-version-classic-needs-mobile-800x480", 800, 480);
+        shot(v, "6d1-options-version-classic-needs-mobile-4x3", 1440, 1080);
+        shot(v, "6d1-options-version-classic-needs-mobile", w, h);
+        v.ui.focus = Launcher.OT_VERSION; // as when OPTIONS opens with a controller: on the open tab
+        v.ui.nav(unleashed.launcher.Ui.NAV_DOWN); // a controller: the selection shows
+        shot(v, "6d-tmp", w, h);
+        v.ui.focus = Launcher.OPTIONS_TABS.length + 2; // VERSION, HUD, then MAZURI
+        shot(v, "6d-tmp", w, h);
+        v.ui.nav(unleashed.launcher.Ui.NAV_OK);
+        shot(v, "6d-tmp", w, h);
+        shot(v, "6d2-options-version-switch-to-mobile", w, h);
+        shot(v, "6d2-options-version-switch-to-mobile-16x9", 1920, 1080);
+        v.ui.nav(unleashed.launcher.Ui.NAV_RIGHT);
+        shot(v, "6d-tmp", w, h);
+        v.ui.nav(unleashed.launcher.Ui.NAV_OK);
+        shot(v, "6d-tmp", w, h);
+        shot(v, "6d3-options-version-after-yes", w, h);
+        new File(System.getProperty("shots.dir", "build/launcher-shots") + "/6d-tmp.png").delete();
+        v.ui.pointer(unleashed.launcher.Ui.P_MOVE, -100, -100, false); // back to touch
+        ctx.getSharedPreferences("art", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        ctx.getSharedPreferences("extras", android.content.Context.MODE_PRIVATE).edit().clear().commit();
         ctx.getSharedPreferences("art", android.content.Context.MODE_PRIVATE).edit().putString("art", "mobile").commit();
         ctx.getSharedPreferences("extras", android.content.Context.MODE_PRIVATE).edit().putBoolean("stages125", true).commit();
         shot(v, "6e-options-version-mobile", w, h);

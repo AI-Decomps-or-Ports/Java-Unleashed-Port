@@ -62,17 +62,8 @@ final class PcGame {
         boolean hasJar = paths.hdJar.isFile();
         boolean mobileStage = testStage != null && testLevel >= unleashed.stages.pack.StageOverride.FIRST_MOBILE_LEVEL;
         HdJar.apply(paths.hdJar, mobileStage && hasJar || PrefKeys.mobileArt(prefs, hasJar), PrefKeys.mobileHud(prefs, hasJar));
+        applyExtras(prefs);
         String X = PrefKeys.EXTRAS;
-        Extras.skipNightStages = prefs.getBoolean(X, PrefKeys.SKIP_NIGHT, false);
-        Extras.unlockAllStages = prefs.getBoolean(X, PrefKeys.UNLOCK_ALL, false);
-        Extras.soundEffects = prefs.getBoolean(X, PrefKeys.SFX, false);
-        Extras.boostAura = prefs.getBoolean(X, PrefKeys.AURA, false);
-        Extras.quickRestart = prefs.getBoolean(X, PrefKeys.QUICK_RESTART, false);
-        Extras.bestTimeBanner = prefs.getBoolean(X, PrefKeys.BEST_TIME, false);
-        Extras.ghostRun = prefs.getBoolean(X, PrefKeys.GHOST, false);
-        // the 240x320 build's stages (docs/STAGES125.md); the game also needs the jar and MOBILE JAVA art (Stages125.available)
-        Extras.stages125 = prefs.getBoolean(X, PrefKeys.STAGES125, false);
-        Extras.chunnan3 = prefs.getBoolean(X, PrefKeys.CHUNNAN3, false);
         Extras.musicVolume = PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME));
         PcAudio.useOutput(prefs.getString(PrefKeys.LAUNCHER, PcLauncher.OUTPUT, ""));
         PcAudio.usePhoneSound(!PrefKeys.pcMusicSound(prefs)); // MUSIC SOUND: PHONE (default) or PC
@@ -107,6 +98,25 @@ final class PcGame {
             unleashed.stages.pack.StageOverride.testPlay(testLevel, testStage); // the run's trail goes beside it (the editor's test folder)
         }
         Port.start(host);
+    }
+
+    /**
+     * The EXTRAS switches the launcher saved, for the game (game process, before it starts): the same as
+     * the Android game screen's (ExtrasSettings). The 240x320 stages also need the jar and MOBILE art
+     * (HdJar.apply; Stages125.available).
+     */
+    static void applyExtras(Prefs prefs) {
+        String X = PrefKeys.EXTRAS;
+        Extras.skipNightStages = prefs.getBoolean(X, PrefKeys.SKIP_NIGHT, false);
+        Extras.unlockAllStages = prefs.getBoolean(X, PrefKeys.UNLOCK_ALL, false);
+        Extras.soundEffects = prefs.getBoolean(X, PrefKeys.SFX, false);
+        Extras.boostAura = prefs.getBoolean(X, PrefKeys.AURA, false);
+        Extras.quickRestart = prefs.getBoolean(X, PrefKeys.QUICK_RESTART, false);
+        Extras.bestTimeBanner = prefs.getBoolean(X, PrefKeys.BEST_TIME, false);
+        Extras.ghostRun = prefs.getBoolean(X, PrefKeys.GHOST, false);
+        // the 240x320 build's stages (docs/STAGES125.md); the game also needs the jar and MOBILE JAVA art (Stages125.available)
+        Extras.stages125 = prefs.getBoolean(X, PrefKeys.STAGES125, false);
+        Extras.chunnan3 = prefs.getBoolean(X, PrefKeys.CHUNNAN3, false);
     }
 
     /**
