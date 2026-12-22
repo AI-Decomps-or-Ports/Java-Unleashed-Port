@@ -391,18 +391,95 @@ final class EditorPalettes {
         @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 
-    /** Wrapped words in the pixel font (a JTextArea that can't be edited or focused), on navy. */
-    static javax.swing.JTextArea words(Font f, Color c) {
-        javax.swing.JTextArea t = new javax.swing.JTextArea();
-        t.setFont(f);
-        t.setForeground(c);
-        t.setBackground(NAVY);
-        t.setEditable(false);
-        t.setFocusable(false);
-        t.setLineWrap(true);
-        t.setWrapStyleWord(true);
-        t.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 8, 2, 8));
-        return t;
+    /** Wrapped words in the pixel font, on navy. */
+    static Words words(Font f, Color c) {
+        return new Words(f, c);
+    }
+
+    /**
+     * Words wrapped to the width they are given ("\n" starts a new line), in the pixel font with no
+     * smoothing. Its preferred width is small, so a long line never widens the panel it is in.
+     */
+    static final class Words extends JComponent {
+        private String text = "";
+        private int laidW = -1, laidLines = 1;
+
+        Words(Font f, Color c) {
+            setFont(f);
+            setForeground(c);
+            setBackground(NAVY);
+            setOpaque(true);
+            addComponentListener(new java.awt.event.ComponentAdapter() {
+                @Override public void componentResized(java.awt.event.ComponentEvent e) {
+                    if (lines(getWidth()).size() != laidLines) revalidate();
+                    repaint();
+                }
+            });
+        }
+
+        String getText() {
+            return text;
+        }
+
+        void setText(String t) {
+            text = t == null ? "" : t;
+            revalidate();
+            repaint();
+        }
+
+        private java.util.List<String> lines(int width) {
+            java.util.List<String> out = new java.util.ArrayList<String>();
+            java.awt.FontMetrics fm = getFontMetrics(getFont());
+            int room = Math.max(40, width - 16);
+            for (String para : text.split("\n", -1)) {
+                StringBuilder line = new StringBuilder();
+                for (String w : para.split(" ")) {
+                    if (w.isEmpty()) continue;
+                    String next = line.length() == 0 ? w : line + " " + w;
+                    if (line.length() > 0 && fm.stringWidth(next) > room) {
+                        out.add(line.toString());
+                        line.setLength(0);
+                        line.append(w);
+                    } else {
+                        line.setLength(0);
+                        line.append(next);
+                    }
+                }
+                out.add(line.toString());
+            }
+            return out;
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            int w = getWidth() > 0 ? getWidth() : getParent() != null && getParent().getWidth() > 0 ? getParent().getWidth() : 240;
+            java.util.List<String> ls = lines(w);
+            laidW = w;
+            laidLines = ls.size();
+            java.awt.FontMetrics fm = getFontMetrics(getFont());
+            return new Dimension(40, ls.size() * (fm.getHeight() + 2) + 6);
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return new Dimension(40, getPreferredSize().height);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0;
+            g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+            g.setColor(getBackground());
+            g.fillRect(0, 0, getWidth(), getHeight());
+            g.setFont(getFont());
+            g.setColor(getForeground());
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            int y = 3 + fm.getAscent();
+            for (String l : lines(getWidth())) {
+                g.drawString(l, 8, y);
+                y += fm.getHeight() + 2;
+            }
+        }
     }
 
     /** A picture of a collision shape (for the shapes list). */

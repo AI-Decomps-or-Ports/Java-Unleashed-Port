@@ -201,7 +201,7 @@ public final class EditorApp {
     private final JPanel inspector = new JPanel(new BorderLayout());
     private final JLabel inspectorTitle = new JLabel(" ");
     /** The line under the inspector's title (what the part does), wrapped, in the small pixel font. */
-    private final JTextArea inspectorHelp = EditorPalettes.words(EditorPalettes.pixelFont(8, false), EditorPalettes.PALE);
+    private final EditorPalettes.Words inspectorHelp = EditorPalettes.words(EditorPalettes.pixelFont(8, false), EditorPalettes.PALE);
     private final ParamModel params = new ParamModel();
     private final JTable paramTable = new JTable(params);
     private final JCheckBox flipBox = new JCheckBox("FLIP / FACE LEFT");
@@ -233,8 +233,10 @@ public final class EditorApp {
     /** The inspector's two faces: a part's params, or (nothing selected) the stage, its limits and the tool's help. */
     private final CardLayout inspectorCards = new CardLayout();
     private final JPanel inspectorBody = new JPanel(inspectorCards);
+    /** The stage view | the palettes and inspector. */
+    private JSplitPane centreSplit;
     private final JLabel stageName = new JLabel(" ");
-    private final JTextArea stageSummary = EditorPalettes.words(EditorPalettes.pixelFont(16, false), Color.WHITE),
+    private final EditorPalettes.Words stageSummary = EditorPalettes.words(EditorPalettes.pixelFont(16, false), Color.WHITE),
             noneHelp = EditorPalettes.words(EditorPalettes.pixelFont(16, false), EditorPalettes.PALE);
     /** The tile palette's filter chips. */
     private final List<JToggleButton> tileChips = new ArrayList<>();
@@ -991,7 +993,7 @@ public final class EditorApp {
         inspectorBody.add(noneScroll, "none");
         inspector.add(inspectorBody, BorderLayout.CENTER);
         JPanel ib = new JPanel(new BorderLayout());
-        JPanel one = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        JPanel one = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 2));
         flipBox.setFont(font);
         flipBox.setFocusable(false);
         flipBox.addActionListener(e -> { if (editor.selectedObject != null && !refreshing) { editor.toggleFlip(editor.selectedObject); changed(); } });
@@ -1028,7 +1030,11 @@ public final class EditorApp {
 
         JPanel root = new JPanel(new BorderLayout());
         root.add(top, BorderLayout.NORTH);
-        JSplitPane mid = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, centre, right));
+        tabs.setMinimumSize(new Dimension(240, 120));
+        inspector.setMinimumSize(new Dimension(240, 120));
+        right.setMinimumSize(new Dimension(240, 200));
+        centreSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, centre, right);
+        JSplitPane mid = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, centreSplit);
         ((JSplitPane) mid.getRightComponent()).setResizeWeight(1);
         mid.setResizeWeight(0);
         root.add(mid, BorderLayout.CENTER);
@@ -1126,7 +1132,14 @@ public final class EditorApp {
         frame.setLocationRelativeTo(null);
         if (!forShots && (screen.width < 1700 || screen.height < 960)) frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
-        SwingUtilities.invokeLater(() -> { canvas.fitHeight(); canvas.requestFocusInWindow(); });
+        SwingUtilities.invokeLater(() -> {
+            // the palettes take about a third of the room beside the sections (the stage view the rest),
+            // so a 1366 px screen still has a wide stage view
+            int w = centreSplit.getWidth();
+            if (w > 0) centreSplit.setDividerLocation(w - Math.max(300, Math.min(560, w * 36 / 100)));
+            canvas.fitHeight();
+            canvas.requestFocusInWindow();
+        });
         // the first time: TOCK's short tour (skippable; HELP > FIRST STEPS shows it again)
         boolean seen = true;
         try {
@@ -1233,7 +1246,7 @@ public final class EditorApp {
             if (s == null || many.size() >= 2 && !sameKind) {
                 int[] r = editor.selection();
                 inspectorTitle.setText(many.size() >= 2 ? many.size() + " OBJECTS: ALIGN, SPREAD, DELETE"
-                        : r != null ? String.format(Locale.ROOT, "SELECTION %dx%d TILES (H MIRRORS IT)", r[2] - r[0] + 1, r[3] - r[1] + 1) : "NOTHING SELECTED: THE STAGE");
+                        : r != null ? String.format(Locale.ROOT, "SELECTION %dx%d TILES (H MIRRORS IT)", r[2] - r[0] + 1, r[3] - r[1] + 1) : "THE STAGE");
                 params.set(null, null);
                 flipBox.setEnabled(false);
                 setHelp(null);

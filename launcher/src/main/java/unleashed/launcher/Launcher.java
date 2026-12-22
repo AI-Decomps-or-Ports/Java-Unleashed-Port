@@ -1197,7 +1197,8 @@ public final class Launcher {
             if (desk) openExtrasTab((t + 1) % EXTRAS_TABS.length);
             else platform.playTrack(TRACK_SILENCE);
         }
-        if (desk && t == ET_SOUND_TEST && footerButton("STOP")) platform.playTrack(TRACK_SILENCE);
+        // (a narrow window has no room for STOP beside the key hints: the playing track's own button stops it)
+        if (desk && t == ET_SOUND_TEST && footerFits("STOP") && footerButton("STOP")) platform.playTrack(TRACK_SILENCE);
         if (sk == 2) extrasBack();
     }
 
