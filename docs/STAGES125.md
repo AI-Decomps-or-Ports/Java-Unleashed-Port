@@ -559,7 +559,9 @@ mask from its task code (`Stages125.taskSprites`).
 - **Leaping fish**: waits until the player is in its region, leaps at 25 of its pixels per update, 2 less
   each update, lands when its speed reaches -6912 (moved 4/5 in game pixels: 20 px up, 1.6 less each
   update, about 135 px high).
-- **Rings**: pulled within 30 of its pixels (24 game pixels).
+- **Rings**: pulled within 30 of its pixels (24 game pixels). A ring is taken when the frame the player is
+  drawn with (where it is drawn) meets the ring's box, not his collision box (`Actor.stages125RingTouched`):
+  rings were taken an update late (updates 30 and 170) or missed until later (from update 685).
 - **Level clock**: stops while a cutscene's bars are up (task events 4: 1, 2, 4, 5), so it starts after the
   opening flyover and dialogs as in the walkthrough.
 - **Item met on a side**: an item box (like a breakable) met on a side opens when the player is running
@@ -605,11 +607,12 @@ repository); keys are pressed by update count after the first move in both games
 | item met on a side at 6656 (update 1136) | opens; pose 166, 20 updates, rising 1 px a update, then falls | same updates, places and frames |
 | same keys, stage start to the goal (update 1405) and on to 1444 | | in step on every update (within 0.5 px), the same sprite, frame and flips |
 | rings, drum pit to goal | +12 | +12 (with the 24 px pull) |
+| ring counter, same keys, every update | | equal on all but 9 of 1445 (lost rings taken back 1-3 updates apart); Mazuri's replay: equal on all 1542 |
 
 ## Not matched yet
 
-- **Ring counter**: picked up 1 update late twice (updates 30 and 170) and the lost rings 1-3 updates
-  apart while they are taken back; the same totals.
+- **Ring counter**: the same on every update but 9 (of 1445): lost rings taken back 1-3 updates apart after
+  the hits at updates 267 and 983 (scattered rings); the same totals.
 - **Level clock**: the headless jar closes its dialogs at once (no text in the harness), so its clock
   starts about 1.1 s earlier than the port's after the opening.
 - **Visual**: the 240x320

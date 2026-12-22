@@ -2200,6 +2200,18 @@ public class Actor extends Entity {
       }
    }
 
+   /**
+    * PORT (stages125, docs/STAGES125.md): the 240x320 build takes a ring when the frame the player is drawn with
+    * (where it is drawn, not his collision box) meets the ring's box.
+    */
+   private boolean stages125RingTouched() {
+      int[] drawn = new int[4];
+      ((Actor) player).stages125DrawnBounds(drawn);
+      // edges that meet there may be a few 1/256 apart here (4/5 of its 8.8 values, rounded), as in movingActorsOverlap
+      return rectsOverlap(drawn[0] - S125_TOUCH, drawn[1] - S125_TOUCH, drawn[2] + S125_TOUCH, drawn[3] + S125_TOUCH, this.xFixed + this.bbox[0], this.yFixed + this.bbox[1],
+         this.xFixed + this.bbox[2], this.yFixed + this.bbox[3]); // its box is kept from its position
+   }
+
    /** PORT (stages125): the world bounds (8.8) of the frame drawn, exact for a 240x320 own sprite. */
    private void stages125DrawnBounds(int[] out) {
       if (super.sprite != null && super.sprite.getAFrameBoundsFixed125(out, GameLib.atLeastZero(this.getAnim(), 0), GameLib.atLeastZero(this.getClampedAFrame(), 0), super.drawFlags)) {
@@ -6773,7 +6785,8 @@ public class Actor extends Entity {
                   }
               }
               // PORT (stages125): there a touch takes only rings; an item (a solid box) opens to a ball or a fast player
-              if (movingActorsOverlap(player, this) && (this.params[1] == REWARD_RING || !unleashed.stages125.Stages125.scalesPlayer()
+              if ((this.params[1] == REWARD_RING && unleashed.stages125.Stages125.scalesPlayer() ? this.stages125RingTouched() : movingActorsOverlap(player, this))
+                    && (this.params[1] == REWARD_RING || !unleashed.stages125.Stages125.scalesPlayer()
                     || player.getAnim() == 6 || isPlayerAboveSpeedThreshold())) {
                   this.onActorInteraction(player, HIT_CONTACT);
                   return;
