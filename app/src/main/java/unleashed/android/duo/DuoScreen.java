@@ -91,16 +91,43 @@ public final class DuoScreen implements DisplayManager.DisplayListener {
         update();
     }
 
-    /** The window on the second display. */
-    private static final class Screen extends Presentation {
-        Screen(Context outer, Display display) {
-            super(outer, display);
+    /**
+     * The window on the second display. It only shows: it never takes the keys (not focusable), so a
+     * tap on that screen leaves the controller, Back included, with the game; Back never closes it
+     * (not cancelable); and any key or stick event that still reaches it goes on to the game's screen
+     * (0.2.4 to 0.3.0: once the bottom screen had been touched, the keys went to it, the game got none
+     * and Back closed the map until the game was started again).
+     */
+    static final class Screen extends Presentation {
+        private final Activity game;
+
+        Screen(Activity game, Display display) {
+            super(game, display);
+            this.game = game;
+            setCancelable(false);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
         }
 
         @Override
         protected void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
             setContentView(new unleashed.android.launcher.DuoView(getContext()));
+        }
+
+        @Override
+        public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+            return game.dispatchKeyEvent(event);
+        }
+
+        @Override
+        public boolean dispatchGenericMotionEvent(android.view.MotionEvent event) {
+            return game.dispatchGenericMotionEvent(event);
+        }
+
+        @Override
+        public void onBackPressed() {
+            // never closes the map (the game's own Back handling has the key, see dispatchKeyEvent)
         }
     }
 }
