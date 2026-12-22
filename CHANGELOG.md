@@ -11,6 +11,12 @@
   NEW, the game's own OPTIONS page has PIXELS too (DISPLAY, on Android and PC), and a change there shows
   at once. The README explains FILL and WHOLE and has an FAQ entry on uneven pixels.
 
+- **SCALING on PC**: SETTINGS > DISPLAY has Android's SCALING row, right above PIXELS, with the same
+  choices: SHARP PIXELS (the default, unchanged), SMOOTH (the pixel-art upscaler, then smoothed to the
+  window) and SOFT (smoothed). The settings files are shared with Android's names, so nothing changes for
+  anyone who doesn't pick it. With SMOOTH or SOFT, PIXELS is greyed out (SHARP ONLY), as on Android, and
+  the MOBILE art and HUD always stay sharp. The bug report lists the scaling.
+
 ### Fixes
 
 - **HUD MOBILE: the floor reached the bottom edge short**: at the bottom of a stage (Spagonia act 1's

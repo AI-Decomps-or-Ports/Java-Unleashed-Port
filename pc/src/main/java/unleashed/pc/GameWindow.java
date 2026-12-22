@@ -28,15 +28,18 @@ import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import unleashed.launcher.PixelScaler;
 import unleashed.launcher.PrefKeys;
 import unleashed.launcher.Prefs;
 import unleashed.port.Port;
 
 /**
- * The game's window: the game's frames scaled up with sharp pixels (nearest neighbour, never
+ * The game's window: the game's frames scaled up, black around them, drawn by a render thread on a
+ * {@link BufferStrategy}. SCALING as Android's: SHARP PIXELS (the default: nearest neighbour, never
  * smoothed; by default as big as fits, so fullscreen fills the screen's height, and with WIDESCREEN
- * on its width too; PIXELS: WHOLE keeps a whole-number scale), black around them, drawn by a render
- * thread on a {@link BufferStrategy}.
+ * on its width too; PIXELS: WHOLE keeps a whole-number scale), SMOOTH (the pixel-art upscaler
+ * {@link PixelScaler} 2x or 3x, then bilinear) or SOFT (bilinear); the MOBILE art and HUD are always
+ * sharp ({@link PrefKeys#pictureScaling}).
  * <ul>
  *   <li>Screen: a resizable window (its size, place and monitor remembered), borderless fullscreen, or
  *       exclusive fullscreen; F11 or Alt+Enter switches between the window and fullscreen.</li>
@@ -60,6 +63,11 @@ final class GameWindow implements PcHost.Screen {
     private final HeldKeys held;
     /** PIXELS: WHOLE; the game's OPTIONS page can change it while the game runs. */
     private volatile boolean whole;
+    /** SCALING as drawn: PrefKeys.SCALING_SHARP, SCALING_UPSCALE (SMOOTH) or SCALING_SOFT. */
+    private final String scaling;
+    /** SMOOTH: the newest frame upscaled (render thread, under frameLock). */
+    private final Upscaler upscaler = new Upscaler();
+    private long frameSerial;
     private final boolean vsync;
     private final Object frameLock = new Object();
     private final Object renderLock = new Object();
@@ -84,6 +92,7 @@ final class GameWindow implements PcHost.Screen {
         this.held = held;
         this.keys = PcKeyMap.parse(prefs.getString(PrefKeys.INPUT, PrefKeys.KEYMAP, null));
         this.whole = wholePixels(prefs);
+        this.scaling = PrefKeys.pictureScaling(prefs, paths.hdJar.isFile());
         this.vsync = prefs.getBoolean(PrefKeys.DISPLAY, PcWindows.VSYNC, true);
     }
 
@@ -308,6 +317,7 @@ final class GameWindow implements PcHost.Screen {
         synchronized (frameLock) {
             back = front;
             front = b;
+            frameSerial++;
             newFrame = true;
             frameLock.notifyAll();
         }
@@ -407,12 +417,7 @@ final class GameWindow implements PcHost.Screen {
                     g.fillRect(0, 0, cw, ch);
                     synchronized (frameLock) {
                         BufferedImage img = front;
-                        if (img != null) {
-                            int[] r = PixelFit.fit(cw, ch, img.getWidth(), img.getHeight(), whole);
-                            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
-                            g.drawImage(img, r[0], r[1], r[2], r[3], null);
-                        }
+                        if (img != null) drawFrame(g, img, frameSerial, cw, ch, scaling, whole, upscaler);
                     }
                     drawNotice(g, ch);
                 } finally {
@@ -422,6 +427,54 @@ final class GameWindow implements PcHost.Screen {
             bs.show();
         } while (bs.contentsLost());
         Toolkit.getDefaultToolkit().sync();
+    }
+
+    /**
+     * Draws {@code frame} centred in a {@code cw} x {@code ch} picture as SCALING says: SHARP PIXELS
+     * nearest neighbour (PIXELS: {@code whole} or FILL); SOFT bilinear, as big as fits; SMOOTH the
+     * frame upscaled 2x or 3x ({@link PixelScaler#factorFor}, as Android) and then bilinear.
+     * {@code serial} names the frame, so SMOOTH upscales each frame once however often it is drawn.
+     */
+    static void drawFrame(Graphics2D g, BufferedImage frame, long serial, int cw, int ch, String scaling,
+            boolean whole, Upscaler upscaler) {
+        boolean sharp = !PrefKeys.SCALING_UPSCALE.equals(scaling) && !PrefKeys.SCALING_SOFT.equals(scaling);
+        int[] r = PixelFit.fit(cw, ch, frame.getWidth(), frame.getHeight(), sharp && whole);
+        BufferedImage img = frame;
+        if (sharp) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
+        } else {
+            if (PrefKeys.SCALING_UPSCALE.equals(scaling)) {
+                img = upscaler.of(frame, serial, PixelScaler.factorFor(r[3] / (float) frame.getHeight()));
+            }
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        }
+        g.drawImage(img, r[0], r[1], r[2], r[3], null);
+    }
+
+    /** SMOOTH's first step, as Android's GameView: the frame through {@link PixelScaler}, kept per frame. */
+    static final class Upscaler {
+        private int[] in;
+        private BufferedImage out;
+        private long serial = Long.MIN_VALUE;
+        private int factor;
+
+        /** {@code frame} upscaled {@code f} times (2 or 3); the same picture again for the same serial and factor. */
+        BufferedImage of(BufferedImage frame, long serial, int f) {
+            int w = frame.getWidth(), h = frame.getHeight();
+            if (out != null && serial == this.serial && f == factor && out.getWidth() == w * f && out.getHeight() == h * f) return out;
+            if (in == null || in.length != w * h) in = new int[w * h];
+            int[] px = ((DataBufferInt) frame.getRaster().getDataBuffer()).getData();
+            for (int i = 0; i < in.length; i++) in[i] = px[i] | 0xFF000000; // the shim may leave alpha 0: equal colours compare equal
+            if (out == null || out.getWidth() != w * f || out.getHeight() != h * f) {
+                out = new BufferedImage(w * f, h * f, BufferedImage.TYPE_INT_RGB);
+            }
+            PixelScaler.scale(in, w, h, ((DataBufferInt) out.getRaster().getDataBuffer()).getData(), f);
+            this.serial = serial;
+            factor = f;
+            return out;
+        }
     }
 
     /** A short notice (screenshot saved) in the corner, in the launcher's pixel font, whole pixels. */

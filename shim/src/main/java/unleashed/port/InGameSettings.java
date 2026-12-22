@@ -36,7 +36,7 @@ public final class InGameSettings {
     public static final String FILE_DISPLAY = "display", KEY_WIDTH = "width";
     /**
      * PIXELS (a boolean in {@link #FILE_DISPLAY}: true WHOLE, false FILL, the default) and SCALING
-     * (Android: "sharp", the default, "upscale" or "smooth"; PIXELS is for a sharp picture only).
+     * (Android and PC: "sharp", the default, "upscale" or "smooth"; PIXELS is for a sharp picture only).
      */
     public static final String KEY_INTEGER_SCALE = "integer_scale", KEY_SCALING = "scaling",
             SCALING_UPSCALE = "upscale", SCALING_SOFT = "smooth";

@@ -129,9 +129,9 @@ the buffer is marked out of date for CLASSIC), `LoadedStage.drawLayer` (Advance)
   The jar is checked (Sonic Unleashed, not 1.2.9, its sprite packs unpack and decode) and kept unchanged in
   the app's private files (`files/hdart/game_240x320.jar`); prefs file `art`, key `art`. The game screen
   applies it before drawing (`ArtSettings.apply`). The check also wants the 240x320 build
-  (Sonic with 170+ animations, a 240 px wide title, level packs up to 22). In MOBILE the game screen
-  is always scaled sharp (nearest), whatever DISPLAY > SCALING says (no blur), so DISPLAY > PIXELS
-  (FILL / WHOLE) applies then too.
+  (Sonic with 170+ animations, a 240 px wide title, level packs up to 22). In MOBILE (VERSION or HUD) the
+  game screen is always scaled sharp (nearest), whatever DISPLAY > SCALING says (no blur), so DISPLAY >
+  PIXELS (FILL / WHOLE) applies then too. The PC's game window does the same (`PrefKeys.pictureScaling`).
 - Desktop: `--hd-jar FILE [--art mobile|classic]` on every command (or `UNLEASHED_HD_JAR`).
 
 ## UI area (MapUi: packs 5 and 2, trick buttons 7/22)

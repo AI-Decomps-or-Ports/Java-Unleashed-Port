@@ -89,7 +89,7 @@ checked one by one yet; if something doesn't work on yours, please report it.
   option.
 - **Sharp pixels.** No blur by default. PIXELS: FILL (the default: fills the screen, so pixel
   sizes can vary slightly) or WHOLE (every pixel the same size, black borders), on Android and PC.
-  Android also has smooth and soft scaling.
+  Smooth and soft scaling are options too (the MOBILE art always stays sharp).
 - **A launcher styled after the game's own menus**, which plays the game's title music (from your
   game file) and works with touch or a controller.
 - **PC version (Windows).** The same launcher in a desktop style, keyboard and mouse first, with
@@ -179,7 +179,7 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 
 | Option | Choices |
 | --- | --- |
-| Scaling | Sharp pixels (default), Smooth, Soft (Android) |
+| Scaling | Sharp pixels (default), Smooth, Soft (the MOBILE art and HUD always stay sharp) |
 | Pixels | Fill (default: fills the screen), Whole (sharpest: every pixel the same size, black borders; with sharp pixels) |
 | Widescreen | Off (default, the original 176 wide), On |
 | Frame rate | 60 fps (default), 120 fps, Original |

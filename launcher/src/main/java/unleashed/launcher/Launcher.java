@@ -1032,12 +1032,7 @@ public final class Launcher {
 
     private void optionsDisplay(float x, float y, float w) {
         String D = PrefKeys.DISPLAY;
-        // Sharp (nearest) -> Smooth (pixel-art upscaler) -> Soft (bilinear) -> Sharp.
-        String scaling = prefs.getString(D, PrefKeys.SCALING, "sharp");
-        boolean up = "upscale".equals(scaling), soft = "smooth".equals(scaling);
-        if (choice(x, y, w, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
-            prefs.putString(D, PrefKeys.SCALING, up ? "smooth" : soft ? "sharp" : "upscale");
-        }
+        scalingChoice(x, y, w);
         y += PAGE_ROW;
         pixelsChoice(x, y, w);
         y += PAGE_ROW;
@@ -1053,12 +1048,26 @@ public final class Launcher {
     }
 
     /**
-     * PIXELS (as the PC's DISPLAY): FILL (the default: the picture as tall as the screen) or WHOLE
+     * SCALING (Android's OPTIONS > DISPLAY and the PC's SETTINGS > DISPLAY): SHARP PIXELS (nearest
+     * neighbour, the default) -> SMOOTH (the pixel-art upscaler, then bilinear) -> SOFT (bilinear) ->
+     * SHARP PIXELS. The MOBILE art and HUD stay sharp whatever it says.
+     */
+    public void scalingChoice(float x, float y, float w) {
+        String scaling = prefs.getString(PrefKeys.DISPLAY, PrefKeys.SCALING, PrefKeys.SCALING_SHARP);
+        boolean up = PrefKeys.SCALING_UPSCALE.equals(scaling), soft = PrefKeys.SCALING_SOFT.equals(scaling);
+        if (choice(x, y, w, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
+            prefs.putString(PrefKeys.DISPLAY, PrefKeys.SCALING,
+                    up ? PrefKeys.SCALING_SOFT : soft ? PrefKeys.SCALING_SHARP : PrefKeys.SCALING_UPSCALE);
+        }
+    }
+
+    /**
+     * PIXELS (Android's OPTIONS > DISPLAY and the PC's SETTINGS > DISPLAY): FILL (the default: the picture as tall as the screen) or WHOLE
      * (SHARPEST): the largest whole-number scale that fits, so every game pixel is the same size, with
      * black around it. Only for a sharp picture: with SCALING SMOOTH or SOFT (and the 176x220 art) it is
      * greyed out ("SHARP ONLY") and pressing it says so.
      */
-    private void pixelsChoice(float x, float y, float w) {
+    public void pixelsChoice(float x, float y, float w) {
         boolean whole = PrefKeys.wholePixels(prefs);
         if (PrefKeys.sharpPicture(prefs, platform.hasHdJar())) {
             if (choice(x, y, w, "PIXELS", whole ? "WHOLE (SHARPEST)" : "FILL")) {

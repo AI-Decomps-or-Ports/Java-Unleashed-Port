@@ -98,8 +98,8 @@ public final class PortSettings {
     }
 
     /**
-     * True if the picture is drawn sharp, so PIXELS applies: SCALING not SMOOTH or SOFT (the PC has no
-     * SCALING: always sharp), or the MOBILE art or HUD, which are never blurred (as the launcher's
+     * True if the picture is drawn sharp, so PIXELS applies: SCALING (Android and PC) not SMOOTH or
+     * SOFT, or the MOBILE art or HUD, which are never blurred (as the launcher's
      * unleashed.launcher.PrefKeys.sharpPicture).
      */
     public boolean sharpPicture() {

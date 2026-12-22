@@ -434,7 +434,7 @@ NEW (on):
   `<value>`, Left and Right change it, SELECT flips an on/off row). SOUND: SOUND (the game's own sound
   choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), VERSION (CLASSIC /
   MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE),
-  PIXELS (FILL / WHOLE, the launcher's DISPLAY > PIXELS; greyed on Android when SCALING is SMOOTH or SOFT and
+  PIXELS (FILL / WHOLE, the launcher's DISPLAY > PIXELS; greyed when SCALING is SMOOTH or SOFT and
   the art and HUD are CLASSIC, as the launcher's row). PLAY: STYLE (CLASSIC /
   ADVANCE), RINGS (ONE / SCATTER) and DROWN (OFF / WARN), the GAME tab's RING LOSS and DROWN WARNING, TOUCH
   (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset

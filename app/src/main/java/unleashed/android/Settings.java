@@ -11,7 +11,7 @@ import unleashed.android.input.KeyMap;
  * <ul>
  *   <li>"display" "width" int [176]: screen width the game gets (height stays 220).</li>
  *   <li>"display" "scaling" "sharp" | "upscale" | "smooth" ["sharp"]: nearest neighbour; "Smooth" (a
- *       pixel-art upscaler, {@link PixelScaler}, then bilinear); or "Soft" (bilinear only).</li>
+ *       pixel-art upscaler, {@link unleashed.launcher.PixelScaler}, then bilinear); or "Soft" (bilinear only).</li>
  *   <li>"display" "integer_scale" boolean [false]: sharp mode only, whole-number scale.</li>
  *   <li>"input" "touch" "auto" | "on" | "off" ["auto": only without a controller/keyboard].</li>
  *   <li>"input" "touch_opacity" int 0..100 [70]; "input" "vibrate" boolean [true].</li>

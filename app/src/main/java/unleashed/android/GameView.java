@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.view.Choreographer;
 import android.view.View;
+import unleashed.launcher.PixelScaler;
 
 /**
  * Shows the game's frames. The game thread hands each finished frame to {@link #present}, which
