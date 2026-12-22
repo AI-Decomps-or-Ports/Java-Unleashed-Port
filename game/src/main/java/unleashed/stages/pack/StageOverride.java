@@ -32,6 +32,7 @@ public final class StageOverride {
     private static volatile boolean any;
     private static volatile int startRequest = -1;
     private static volatile boolean testing;
+    private static volatile int testLevel = -1;
 
     /** The jar's level pack of a game level: "12".."19" (176x220 jar), "20" and "14" (240x320 jar). */
     public static String jarPack(int level) {
@@ -65,8 +66,35 @@ public final class StageOverride {
     public static void testPlay(int level, byte[] stageFile) throws IOException {
         set(level, stageFile);
         testing = true;
+        testLevel = level;
         javax.microedition.rms.RecordStore.keepChangesInMemory();
         startWhenReady(level);
+    }
+
+    /**
+     * {@link #testPlay(int, byte[])} from the stage file in the test-play folder, with the run's trail
+     * ({@link TestPlayTrail}) written beside it ({@link #trailTo}): the PC editor's {@code test/test.level},
+     * the phone's {@code files/editor/testplay/testplay.level}. Never into the player's saves.
+     */
+    public static void testPlay(int level, File stageFile) throws IOException {
+        testPlay(level, PackFile.readFile(stageFile));
+        File dir = stageFile.getAbsoluteFile().getParentFile();
+        if (dir != null) {
+            trailTo(new File(dir, TestPlayTrail.FILE));
+        }
+    }
+
+    /**
+     * Test-play only: the run's trail (where Sonic went, where he died, the goal) goes to this file,
+     * written afresh (an old one is deleted now); null, no trail. For a host that passes the stage as bytes.
+     */
+    public static void trailTo(File trailFile) {
+        TestPlayTrail.to(trailFile);
+    }
+
+    /** The game level {@link #testPlay} started, or -1. */
+    public static int testLevel() {
+        return testLevel;
     }
 
     /**

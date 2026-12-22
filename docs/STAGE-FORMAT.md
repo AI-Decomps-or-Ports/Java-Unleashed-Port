@@ -293,6 +293,25 @@ How each host uses it:
 - **PC**: `PcMain --test-stage <file> --test-level n` calls `testPlay` (editor).
 - **Phone**: the test-play activity reads the intent extras and calls `testPlay` (editor).
 
+### The test-play trail
+`testPlay(level, File)` also has the run's trail written beside the stage file, as `trail.txt` in the
+test-play folder (PC: the editor folder's `test`; phone: `files/editor/testplay`). It never goes into the
+player's saves. `Game.runLevelPhase` calls `unleashed.stages.pack.TestPlayTrail.frame` after each level
+update, but only while `StageOverride.testing()`. Without a test-play that call never runs, so the
+Classic regression hashes don't change. The file is plain text, one item a line:
+
+| Line | Meaning |
+| --- | --- |
+| `L level tile` | the game level (0-9) and the tile size of the stage's build (16 or 20) |
+| `P x y` | Sonic's feet, every 4th update (skipped while he stands still), at most 20 000 |
+| `B` | a break: he went on from somewhere else (after a death) |
+| `D x y` | he died here |
+| `G` | he reached the goal |
+
+Positions are the stage's own pixels, the same ones as the editor's document. A 240x320 stage plays at 4/5
+size in 176x220 pixels, so the game writes its positions back at 5/4 (`Stages125.jarPosition`). The
+editor reads the file with `unleashed.editor.TestPlayTrailFile`.
+
 ## Round trips
 
 `StageJarRoundTripTest` (game) checks every level pack of both jars: 176x220 packs 12-19, and 240x320
