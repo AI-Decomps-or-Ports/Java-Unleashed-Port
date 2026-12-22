@@ -164,31 +164,34 @@ public final class Stamps {
     }
 
     /**
-     * The first hill of an original path: a run of sloped segments between two flat ones that rises at
-     * least 24 px and comes back down to within 4 px of where it began, 64 to 480 px wide (the starter
+     * The first hill or dip of an original path: sloped segments between two flat ones that go at least
+     * 16 px up or down and come back to within 4 px of where they began, 64 to 480 px wide (the starter
      * course's slope; not one of the built-in stamps).
      */
     static Stamp hill(Section s, DocPath p, String name) {
         int n = p.points();
-        if ((p.flags & 0x8000) != 0) return null; // loop paths
         for (int a = 1; a + 1 < n; a++) {
-            if (!flat(p, a - 1) || flat(p, a)) continue;
-            int e = a;
-            boolean ok = true;
-            while (e + 1 < n && !flat(p, e)) {
-                if (p.xs[e + 1] <= p.xs[e] || e < p.segFlags.length && (p.segFlags[e] & (TileShapes.SEG_RAIL | TileShapes.SEG_CORKSCREW)) != 0) ok = false;
-                e++;
-            }
-            if (!ok || e + 1 >= n) continue; // needs a flat segment after it
-            int top = Integer.MAX_VALUE;
-            for (int i = a; i <= e; i++) top = Math.min(top, p.ys[i]);
-            int span = p.xs[e] - p.xs[a];
-            if (Math.abs(p.ys[e] - p.ys[a]) <= 4 && p.ys[a] - top >= 24 && span >= 64 && span <= 480) {
-                Stamp st = cut(s, p, a, e, name, 16);
-                if (st != null) return st;
+            // flat ground, then up (a hill) or down (a dip)
+            if (!level(p, a - 1) || level(p, a) || inverted(p, a)) continue;
+            int far = 0;
+            for (int e = a + 1; e < n && p.xs[e] - p.xs[a] <= 480; e++) {
+                int g = e - 1;
+                if (p.xs[e] <= p.xs[g] || inverted(p, g) || g < p.segFlags.length && (p.segFlags[g] & (TileShapes.SEG_RAIL | TileShapes.SEG_CORKSCREW)) != 0) break;
+                far = Math.max(far, Math.abs(p.ys[e] - p.ys[a]));
+                // back near where it began, with flat ground after it
+                if (Math.abs(p.ys[e] - p.ys[a]) <= 4 && far >= 16 && p.xs[e] - p.xs[a] >= 64 && e + 1 < n && level(p, e)) {
+                    Stamp st = cut(s, p, a, e, name, 16);
+                    if (st != null) return st;
+                    break;
+                }
             }
         }
         return null;
+    }
+
+    /** A segment that is level within 2 px and runs left to right. */
+    static boolean level(DocPath p, int seg) {
+        return Math.abs(p.ys[seg] - p.ys[seg + 1]) <= 2 && p.xs[seg + 1] > p.xs[seg];
     }
 
     /** An objects-only stamp of {@code objs} (section px) with a margin. */

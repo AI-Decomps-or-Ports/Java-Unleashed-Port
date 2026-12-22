@@ -14,7 +14,7 @@ import unleashed.advance.stage.StageObject.Kind;
 /**
  * Soft advice under CHECK's TIPS heading (docs/EDITOR.md, "Tips"): level-design hints such as rings
  * that lead into a pit, a spring chain that carries Sonic a long way with no input, spikes or a
- * spring not on the ground, an enemy inside solid ground, a long run of pits with no floor, many
+ * ground spring hanging in the air, an enemy inside solid ground, a long run of pits with no floor, many
  * 1-ups, a loop with no flat run-up. Each is a {@link Validator.Issue} with {@code error} false, a
  * place and a FIX hint; a tip never blocks READY TO PLAY.
  */
@@ -107,7 +107,8 @@ public final class Tips {
                     samples++;
                     int x = ax + dir * k;
                     boolean found = false;
-                    for (int y = ay - 12; y <= ay + 12 && !found; y++) found = ground(m, x, y + 1) && !ground(m, x, y - 4);
+                    // flat or running downhill into the loop (that only adds speed); a wall or a pit is no run-up
+                    for (int y = ay - 12 - k; y <= ay + 12 && !found; y++) found = ground(m, x, y + 1) && !ground(m, x, y - 4);
                     if (!found) missing++;
                 }
                 if (missing * 4 > samples && reported++ < 5) {
@@ -118,21 +119,20 @@ public final class Tips {
         }
     }
 
-    /** Ground springs and touch hazards with nothing solid next to them. */
+    /** Ground springs with nothing solid next to them. */
     static void floating(Stage stage, CollisionMap m, List<Validator.Issue> out) {
         int reported = 0;
         for (StageObject o : stage.objects()) {
+            // ground springs only: touch hazards hang in the air in the originals too (on purpose)
             boolean groundSpring = o.kind == Kind.SPRING && o.originalKind == 1 && (o.originalAnim == 16 || o.originalAnim == 20);
-            boolean hazard = o.kind == Kind.HAZARD && o.originalKind == 28;
-            if (!groundSpring && !hazard) continue;
+            if (!groundSpring) continue;
             boolean near = false;
             for (int dy = -24; dy <= 6 && !near; dy += 2) {
                 for (int dx = -10; dx <= 10 && !near; dx += 2) near = ground(m, o.x + dx, o.y + dy);
             }
             if (near || reported++ >= 8) continue;
-            String what = groundSpring ? "A ground spring" : "A hazard";
-            out.add(tip(what + " at " + o.x + "," + o.y + " is in the air, not on the ground.", o.x, o.y,
-                    groundSpring ? "Move it down onto the floor, or use an air spring." : "Set it on the ground or against a wall."));
+            out.add(tip("A ground spring at " + o.x + "," + o.y + " is in the air, not on the ground.", o.x, o.y,
+                    "Move it down onto the floor, or use an air spring."));
         }
     }
 
