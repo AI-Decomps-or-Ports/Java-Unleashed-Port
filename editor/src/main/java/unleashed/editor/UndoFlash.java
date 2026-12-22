@@ -50,10 +50,36 @@ public final class UndoFlash {
         return true;
     }
 
+    /** Steps the last change moved: 1 for an undo or redo, more after {@link #jumpTo}. */
+    public int count;
+
+    /**
+     * Goes back (or forward) to step {@code index} of {@link History#labels()} as one flash: TOCK winds
+     * the way it went and the caption says how many steps. Returns false if nothing moved.
+     */
+    public boolean jumpTo(Editor ed, int index, long nowMs) {
+        if (index == ed.history.current() || ed.history.inStep()) {
+            nothing(nowMs);
+            return false;
+        }
+        Snapshot before = new Snapshot(ed.doc());
+        java.util.List<String> labels = ed.history.labels();
+        int moved = ed.history.undoTo(index);
+        if (moved == 0) {
+            nothing(nowMs);
+            return false;
+        }
+        String l = moved < 0 ? labels.get(index + 1) : labels.get(index);
+        done(ed, before, l, moved < 0 ? -1 : 1, nowMs);
+        count = Math.abs(moved);
+        return true;
+    }
+
     private void nothing(long nowMs) {
         rects.clear();
         label = null;
         direction = 0;
+        count = 0;
         at = nowMs;
     }
 
@@ -62,6 +88,7 @@ public final class UndoFlash {
         rects.addAll(before.diff(new Snapshot(ed.doc())));
         label = l;
         direction = dir;
+        count = 1;
         at = nowMs;
         if (ed.selectedObject != null && ed.sectionOf(ed.selectedObject) == null) ed.selectedObject = null;
     }
