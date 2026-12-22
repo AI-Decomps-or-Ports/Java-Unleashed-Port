@@ -103,8 +103,9 @@ Touch buttons: with YOUR CONTROLS JUMP, BOOST and the Werehog's diagonal jumps s
 1, 3 (`app/.../touch/TouchFaces`), the Werehog's own while he is played.
 
 The pictures are the port's own pixel art (`shim/src/main/resources/unleashed/port/prompts/`: PNG sheets with a
-manifest of `id size x y w h`, size S for the 176x220 screen and L for VERSION: MOBILE's bigger screen, and the
-touch faces' C1-C3 and R9), drawn at whole pixels. A glyph the sheets lack is drawn in code (`PromptArt.Placeholder`).
+manifest of `id size x y w h`: L (11 px tall) on VERSION: CLASSIC's 176x220 screen, XL (14 px) on VERSION: MOBILE's
+1.25x screen at its own pixels, S (9 px) where neither is there; and the touch faces' C1-C3 and R9), drawn at whole
+pixels. Every size fits the game's line pitch, so lines with prompts keep the game's spacing. A glyph the sheets lack is drawn in code (`PromptArt.Placeholder`).
 Keyboard keys without a cap of their own are built from the sheet's cap pieces and small letters.
 
 Live changes: the PC game watches its `input` settings file, so new bindings, BUTTON PROMPTS and BUTTON STYLE

@@ -188,13 +188,45 @@ public class KeyPromptsTest {
             assertTrue(n, ((PromptArt.Sheets) g).has(n));
             assertTrue(n, g.width(n) > 0);
         }
+        // the 176x220 screen (no render scale here) uses the L size: 11 px, the S size read small
+        assertEquals(PromptArt.picture("pad:A", "L")[0], g.width("pad:A"));
         // a cap built from pieces: cap-left, the letter, cap-right (the sheet's own widths)
-        assertEquals(PromptArt.picture("key:cap-left", "S")[0] + PromptArt.picture("key:font-Q", "S")[0]
-                + PromptArt.picture("key:cap-right", "S")[0], g.width("key:Q"));
+        assertEquals(PromptArt.picture("key:cap-left", "L")[0] + PromptArt.picture("key:font-Q", "L")[0]
+                + PromptArt.picture("key:cap-right", "L")[0], g.width("key:Q"));
         KeyPrompts.playstation = true;
-        assertEquals("the PlayStation set: the same places, its own pictures", PromptArt.picture("pad-ps:CROSS", "S")[0], g.width("pad:A"));
+        assertEquals("the PlayStation set: the same places, its own pictures", PromptArt.picture("pad-ps:CROSS", "L")[0], g.width("pad:A"));
         assertNotNull(PromptArt.picture("touchface:round:day-jump", "R9"));
         assertNull(PromptArt.picture("touchface:round:nothing", "R9"));
+    }
+
+    @Test
+    public void theMobileScreenUsesTheXlSize() {
+        PromptArt.Glyphs g = PromptArt.glyphs;
+        try {
+            javax.microedition.lcdui.DisplayAccess.setRenderScale(5, 4); // VERSION: MOBILE's screen
+            int xl = PromptArt.picture("pad:A", "XL")[0];
+            assertEquals("XL at its own pixels, in game pixels", (xl * 4 + 4) / 5, g.width("pad:A"));
+            int capXl = PromptArt.picture("key:cap-left", "XL")[0] + PromptArt.picture("key:font-Q", "XL")[0]
+                    + PromptArt.picture("key:cap-right", "XL")[0];
+            assertEquals((capXl * 4 + 4) / 5, g.width("key:Q"));
+        } finally {
+            javax.microedition.lcdui.DisplayAccess.setRenderScale(1, 1);
+        }
+        assertEquals(PromptArt.picture("pad:A", "L")[0], g.width("pad:A"));
+    }
+
+    @Test
+    public void signsDrawOnlyWithAGraphics() {
+        on(KeyPrompts.KEYBOARD);
+        // the game measures a frame's bounds with no Graphics (the 240x320 art): the number's module then counts as itself
+        assertFalse(KeyPrompts.drawSignKey(null, '6', 0, 0, 7, 8));
+        javax.microedition.lcdui.Image img = javax.microedition.lcdui.Image.createImage(20, 20);
+        assertTrue(KeyPrompts.drawSignKey(img.getGraphics(), '6', 0, 0, 7, 8));
+        // a sign is small: the narrowest fitting binding (the UP arrow, not the long SPACE cap)
+        assertEquals("[key:UP]", shown(KeyPrompts.signPrompt(DefaultControls.SOURCE, KeyPrompts.KEYBOARD, 2, false, PromptArt.glyphs)));
+        assertEquals("[pad:B]", shown(KeyPrompts.signPrompt(DefaultControls.SOURCE, KeyPrompts.CONTROLLER, 2, false, PromptArt.glyphs)));
+        KeyPrompts.enabled = false;
+        assertFalse("ORIGINAL: the sign's own number", KeyPrompts.drawSignKey(img.getGraphics(), '6', 0, 0, 7, 8));
     }
 
     @Test

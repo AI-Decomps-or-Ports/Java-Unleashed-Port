@@ -129,7 +129,8 @@ public final class PromptArt {
             }
         }
 
-        private final Map<String, Piece> small = new HashMap<String, Piece>(), big = new HashMap<String, Piece>();
+        /** The glyphs by size (S, L, XL), then id. */
+        private final Map<String, Map<String, Piece>> sized = new HashMap<String, Map<String, Piece>>();
         /** Every picture by "SIZE id" (other sizes too: the touch buttons' faces C1 C2 C3 R9). */
         private final Map<String, Piece> all = new HashMap<String, Piece>();
         private final Map<String, Built> built = new HashMap<String, Built>();
@@ -149,7 +150,7 @@ public final class PromptArt {
                     System.err.println("button prompts: no " + f + " sheet (" + e + ")");
                 }
             }
-            return s.small.isEmpty() && s.big.isEmpty() ? fallback : s;
+            return s.sized.isEmpty() ? fallback : s;
         }
 
         /** Adds a sheet and its manifest (both closed here). */
@@ -175,8 +176,11 @@ public final class PromptArt {
                     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > pic.width || y + h > pic.height) continue;
                     Piece piece = new Piece(pic, x, y, w, h);
                     all.put(f[1] + " " + f[0], piece);
-                    if (f[1].equals("S")) small.put(f[0], piece);
-                    else if (f[1].equals("L")) big.put(f[0], piece);
+                    if (f[1].equals("S") || f[1].equals("L") || f[1].equals("XL")) {
+                        Map<String, Piece> m = sized.get(f[1]);
+                        if (m == null) sized.put(f[1], m = new HashMap<String, Piece>());
+                        m.put(f[0], piece);
+                    }
                 }
             } finally {
                 r.close();
@@ -194,11 +198,12 @@ public final class PromptArt {
             return r;
         }
 
-        /** The glyph {@code name} in size L ({@code large}) or S, or null. */
-        private synchronized Built build(String name, boolean large) {
-            String key = (large ? "L " : "S ") + name + (KeyPrompts.playstation ? " ps" : "");
+        /** The glyph {@code name} in size {@code size} (S, L or XL), or null. */
+        private synchronized Built build(String name, String size) {
+            String key = size + " " + name + (KeyPrompts.playstation ? " ps" : "");
             if (built.containsKey(key)) return built.get(key);
-            Built b = make(name, large ? big : small);
+            Map<String, Piece> m = sized.get(size);
+            Built b = m == null ? null : make(name, m);
             built.put(key, b);
             return b;
         }
@@ -260,22 +265,25 @@ public final class PromptArt {
             return b;
         }
 
-        /** The glyph for the current screen: L when the screen is bigger and there is an L, else S. */
-        private Built current(String name, boolean[] isLarge) {
-            if (large()) {
-                Built b = build(name, true);
-                if (b != null) {
-                    isLarge[0] = true;
-                    return b;
-                }
+        /**
+         * The glyph for the current screen, the biggest that fits the text lines, drawn at its own pixels
+         * ({@code atOwnPixels[0]}): VERSION: CLASSIC's screen L (11 px, the S size's 9 px read small next to
+         * the game's font), then S; VERSION: MOBILE's bigger screen XL (when the sheets have it), then L,
+         * else S at game pixels.
+         */
+        private Built current(String name, boolean[] atOwnPixels) {
+            atOwnPixels[0] = true;
+            for (String size : large() ? new String[] {"XL", "L"} : new String[] {"L", "S"}) {
+                Built b = build(name, size);
+                if (b != null) return b;
             }
-            isLarge[0] = false;
-            return build(name, false);
+            atOwnPixels[0] = false;
+            return build(name, "S");
         }
 
         @Override
         public boolean has(String name) {
-            return build(name, false) != null || build(name, true) != null;
+            return build(name, "S") != null || build(name, "L") != null || build(name, "XL") != null;
         }
 
         @Override

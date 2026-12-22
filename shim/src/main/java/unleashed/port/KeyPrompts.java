@@ -135,10 +135,10 @@ public final class KeyPrompts {
      */
     public static boolean drawSignKey(javax.microedition.lcdui.Graphics g, char key, int x, int y, int w, int h) {
         Source s = source;
-        if (!enabled || s == null || key < '1' || key > '9') return false;
-        String p = prompt(s, device, key - '0', TouchHints.werehogInPlay);
-        if (p == null) return false;
+        if (!enabled || s == null || g == null || key < '1' || key > '9') return false;
         PromptArt.Glyphs gl = PromptArt.glyphs;
+        String p = signPrompt(s, device, key - '0', TouchHints.werehogInPlay, gl);
+        if (p == null) return false;
         int total = -1;
         for (int i = 0; i < p.length(); i++) {
             String n = glyphName(p.charAt(i));
@@ -152,6 +152,37 @@ public final class KeyPrompts {
             pen += gl.width(n) + 1;
         }
         return true;
+    }
+
+    /** The widest glyph a trick sign takes (game pixels): a long key cap (SPACE) would cover the sign. */
+    static final int SIGN_MAX_W = 13;
+
+    /**
+     * As {@link #prompt}, for a sign's small number: the first binding whose glyph fits ({@link #SIGN_MAX_W}),
+     * else the narrowest ("Press SPACE" in a text, the UP arrow on a sign).
+     */
+    static String signPrompt(Source s, int dev, int key, boolean werehog, PromptArt.Glyphs gl) {
+        String best = null;
+        int bestW = Integer.MAX_VALUE;
+        for (int code : codes(key)) {
+            String[] names = s.bound(dev, code, werehog);
+            if (names == null) continue;
+            for (String n : names) {
+                if (n == null) continue;
+                int w = gl.width(n);
+                if (w <= SIGN_MAX_W) return String.valueOf(glyph(n));
+                if (w < bestW) {
+                    bestW = w;
+                    best = n;
+                }
+            }
+        }
+        if (best != null) return String.valueOf(glyph(best));
+        int h = key == 1 || key == 7 ? 4 : key == 3 || key == 9 ? 6 : 0;
+        int v = key == 1 || key == 3 ? 2 : key == 7 || key == 9 ? 8 : 0;
+        if (h == 0) return null;
+        String a = signPrompt(s, dev, h, werehog, gl), b = signPrompt(s, dev, v, werehog, gl);
+        return a != null && b != null ? a + "+" + b : null;
     }
 
     /** {@link #text} for a given source and device (tests). */

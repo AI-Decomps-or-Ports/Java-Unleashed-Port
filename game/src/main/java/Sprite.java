@@ -1076,7 +1076,7 @@ public final class Sprite {
 
       if ((moduleFlags & FMODULE_IS_FRAME) != 0) {
          this.paintFrameAt(g, module, x, y, flipFlags ^ moduleFlags & FLIP_BITS, offsetX, offsetY);
-      } else if (this.keyHintDigits && module < KEY_HINT_DIGITS.length()
+      } else if (this.keyHintDigits && g != null && module < KEY_HINT_DIGITS.length() // (g null: only measuring bounds)
             && unleashed.port.KeyPrompts.drawSignKey(g, KEY_HINT_DIGITS.charAt(module), x, y, this.getModuleWidth(module), this.getModuleHeight(module))) {
          // PORT (BUTTON PROMPTS): a trick sign's key number shows the player's own control instead
       } else {
