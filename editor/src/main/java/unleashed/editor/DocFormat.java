@@ -177,6 +177,7 @@ public final class DocFormat {
         if (mobile) root.put("game", doc.variant.descriptionName());
         root.put("name", doc.name == null ? "" : doc.name);
         if (doc.music >= 0) root.put("music", (long) doc.music);
+        if (doc.javaLevel >= 0) root.put("javaLevel", (long) doc.javaLevel); // the editor's own field: the Java port's level it plays as
         root.put("tileset", (long) doc.tileset);
         boolean anyImport = false;
         for (Section s : doc.sections) anyImport |= s.imported != null;
@@ -428,6 +429,7 @@ public final class DocFormat {
         Object name = root.get("name");
         doc.name = name instanceof String ? (String) name : "Stage";
         doc.music = root.get("music") instanceof Number ? ((Number) root.get("music")).intValue() : -1;
+        doc.javaLevel = root.get("javaLevel") instanceof Number ? ((Number) root.get("javaLevel")).intValue() : -1;
         int firstImport = -1;
         for (StageDescription.Sec s : resolved) if (s.imported != null && firstImport < 0) firstImport = s.imported.levelIndex;
         if (root.get("tileset") instanceof Number) doc.tileset = ((Number) root.get("tileset")).intValue();
