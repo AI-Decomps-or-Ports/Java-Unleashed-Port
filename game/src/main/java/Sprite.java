@@ -2005,6 +2005,42 @@ public final class Sprite {
     */
    boolean hdGameScale;
    private byte[] hdAFrameX125, hdAFrameY125;
+   /** The 240x320 collision rectangles (its pixels), for {@link #getAFrameBox125}. */
+   private byte[] hdFrameRects125;
+
+   /**
+    * PORT (stages125): for a game-scale 240x320 sprite ({@link #hdGameScale}), stores in {@code out}
+    * the box (left, top, right, bottom) of rectangle {@code rect} of the frame that {@code aframe} of
+    * {@code anim} shows, in game 8.8 fixed point and exactly 4/5 of its own pixels (the rounded
+    * rectangles of getAFrameRect are up to half a game pixel off), and returns true. Returns false,
+    * leaving {@code out} alone, for any other sprite or a frame without that rectangle.
+    */
+   final boolean getAFrameBox125(int anim, int aframe, int rect, int[] out, int flipFlags) {
+      if (!this.hdGameScale || this.hdFrameRects125 == null || this.frameFirstRect == null) {
+         return false;
+      }
+      int index = this.animFirstAFrame[anim] + aframe;
+      int frame = this.aframeFrame[index] & 255 | (this.aframeFlags[index] & AFRAME_FRAME_HIGH_BITS) << 2;
+      int flips = flipFlags ^ this.aframeFlags[index] & FLIP_BITS;
+      int first = this.frameFirstRect[frame];
+      if (rect < 0 || rect >= this.frameFirstRect[frame + 1] - first) {
+         return false;
+      }
+      int offset = first + rect << 2;
+      int x = this.hdFrameRects125[offset], y = this.hdFrameRects125[offset + 1];
+      int w = this.hdFrameRects125[offset + 2] & 255, h = this.hdFrameRects125[offset + 3] & 255;
+      if ((flips & FLIP_X) != 0) {
+         x = -x - w;
+      }
+      if ((flips & FLIP_Y) != 0) {
+         y = -y - h;
+      }
+      out[0] = unleashed.stages125.Stages125.toGame(x << 8);
+      out[1] = unleashed.stages125.Stages125.toGame(y << 8);
+      out[2] = unleashed.stages125.Stages125.toGame(x + w << 8);
+      out[3] = unleashed.stages125.Stages125.toGame(y + h << 8);
+      return true;
+   }
    /** The 240x320 frame times (its units: one per 62 ms update), for {@link #getAFrameDurationMs}. */
    private byte[] hdAFrameTime125;
 
@@ -2021,6 +2057,7 @@ public final class Sprite {
          }
       }
       if (this.frameRects != null) {
+         this.hdFrameRects125 = this.frameRects.clone();
          for (int r = 0; r + 3 < this.frameRects.length; r += 4) {
             int x0 = this.frameRects[r], y0 = this.frameRects[r + 1];
             int x1 = x0 + (this.frameRects[r + 2] & 255), y1 = y0 + (this.frameRects[r + 3] & 255);

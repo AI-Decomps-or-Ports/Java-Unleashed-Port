@@ -397,7 +397,7 @@ public final class Stages125 {
      * flame jets' timing and boxes; 7/4: the 240x320 enemy sheet, every robot and the bird). The game's actor code for these kinds is the same in both builds;
      * the sprite is scaled to game pixels and drawn at its own pixels (Sprite.hdUseAsGameSprite).
      */
-    static final int[] OWN_SPRITES = {1, 4, 12, 18, 23, 28};
+    static final int[] OWN_SPRITES = {0, 1, 4, 6, 12, 18, 23, 28};
     /** The 240x320 payloads handed out for OWN_SPRITES while the stage is played -> their slot. */
     private static final Map<byte[], Integer> served = new java.util.IdentityHashMap<byte[], Integer>();
     private static final Map<Integer, unleashed.hdart.Binding> ownBindings = new HashMap<Integer, unleashed.hdart.Binding>();

@@ -587,6 +587,10 @@ public final class Game extends GameLib implements Constants {
     * by updateWideCamera. The same as cameraX on the original screen.
     */
    static int logicCameraX;
+   /** PORT (stages125): the camera look-ahead in the 240x320 build's pixels (updateFollowCamera). */
+   static int stages125LeadX;
+   /** PORT (stages125): the 240x320 build's camera (its screen's top left, game px), see updateFollowCamera. */
+   static int stages125CameraX, stages125CameraY;
    /**
     * Widescreen: the original's 176-pixel view (logicCameraX, cameraY, 176 x viewHeight, 8.8
     * fixed point), for the boss and arena logic that keeps things on screen; updateRect is the
@@ -2015,6 +2019,22 @@ public final class Game extends GameLib implements Constants {
       nearRect[1] = cameraY - BASE_WIDTH * 70 / 100 << 8;
       nearRect[2] = cameraX + viewWidth + BASE_WIDTH * 70 / 100 << 8;
       nearRect[3] = cameraY + viewHeight + BASE_WIDTH * 70 / 100 << 8;
+      if (unleashed.stages125.Stages125.playing(levelIndex)) {
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build's rectangles: its camera (stages125CameraX,
+         // Y) and its whole 240x320 screen, 192 x 256 game pixels, with its margin of 70% of its width
+         if (cameraMode != CAMERA_FOLLOW) {
+            stages125CameraX = logicCameraX - (S125_VIEW_W - BASE_WIDTH >> 1);
+            stages125CameraY = cameraY - (S125_VIEW_H - viewHeight >> 1);
+         }
+         updateRect[0] = stages125CameraX << 8;
+         updateRect[1] = stages125CameraY << 8;
+         updateRect[2] = stages125CameraX + S125_VIEW_W << 8;
+         updateRect[3] = stages125CameraY + S125_VIEW_H << 8;
+         nearRect[0] = stages125CameraX - S125_NEAR << 8;
+         nearRect[1] = stages125CameraY - S125_NEAR << 8;
+         nearRect[2] = stages125CameraX + S125_VIEW_W + S125_NEAR << 8;
+         nearRect[3] = stages125CameraY + S125_VIEW_H + S125_NEAR << 8;
+      }
       updateActorListsAndActors();
       int scanPhase;
       if ((scanPhase = GameLib.frameCount % actorScanFrameInterval) == 0) {
@@ -4141,9 +4161,9 @@ public final class Game extends GameLib implements Constants {
       // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
       if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
          unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim());
-         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " rings=" + Actor.player.params[13] + " cam=" + cameraX + "," + cameraY);
-         for (int ti = 0; ti < activeActorCount && unleashed.stages125.Stages125.TRACE_TYPES != null; ti++) {
-            Actor ta = activeActors[ti];
+         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " bb=" + Actor.player.bbox[0] + ":" + Actor.player.bbox[1] + ":" + Actor.player.bbox[2] + ":" + Actor.player.bbox[3] + " rings=" + Actor.player.params[13] + " en=" + Actor.player.params[15] + " cam=" + cameraX + "," + cameraY + " jcam=" + stages125CameraX + "," + stages125CameraY);
+         for (int ti = 0; ti < levelActorCount && unleashed.stages125.Stages125.TRACE_TYPES != null; ti++) {
+            Actor ta = levelActors[ti];
             if (ta != null && ta != Actor.player && unleashed.stages125.Stages125.tracesType(ta.type)
                && Math.abs(ta.xFixed - Actor.player.xFixed) < (320 << 8) && Math.abs(ta.yFixed - Actor.player.yFixed) < (240 << 8)) {
                unleashed.stages125.Stages125.traceActor(System.identityHashCode(ta), ta.type, ta.xFixed, ta.yFixed, ta.state, ta.getAnim(), ta.getClampedAFrame(), ta.drawFlags, ta.params);
@@ -4978,7 +4998,9 @@ public final class Game extends GameLib implements Constants {
                }
 
                int actorX = actor.xFixed;
-               if (Actor.player.xFixed - actorX > viewWidth + 16 << 8 || Actor.player.xFixed - actorX < -(viewWidth + 16 << 8)) {
+               int reach = spawnReachX();
+               if (Actor.player.xFixed - actorX > reach + 16 << 8 || Actor.player.xFixed - actorX < -(reach + 16 << 8)) {
+                  stages125KeepActor(actor); // PORT (stages125)
                   removeLevelActor(actor);
                }
             }
@@ -4995,13 +5017,16 @@ public final class Game extends GameLib implements Constants {
     * camera regions go to regionActorParams, and repeated items (kind 6) are expanded into copies.
     */
    private static void parseLevelActorData(byte[] data) {
+      stages125ForgetActors(); // PORT (stages125)
+      stages125LeadX = 0;
       try {
          // Widescreen: the actor lists grow with the view (more actors are in it at once).
-         levelActors = new Actor[scaleToWidth(50)];
-         actorPool = new Actor[scaleToWidth(40)];
-         usedActorSlot = new byte[scaleToWidth(40)];
-         activeActors = new Actor[scaleToWidth(30)];
-         actorDrawList = new Actor[scaleToWidth(25)];
+         // PORT (stages125): a 240x320 stage keeps more actors about (its build updates up to 399 at once)
+         levelActors = new Actor[stages125Capacity(scaleToWidth(50))];
+         actorPool = new Actor[stages125Capacity(scaleToWidth(40))];
+         usedActorSlot = new byte[stages125Capacity(scaleToWidth(40))];
+         activeActors = new Actor[stages125Capacity(scaleToWidth(30))];
+         actorDrawList = new Actor[stages125Capacity(scaleToWidth(25))];
          regionActorParams = new short[10][];
 
          for (int i = 0; i < actorPool.length; i++) {
@@ -5388,6 +5413,7 @@ public final class Game extends GameLib implements Constants {
          actor.setActivationFlags(activationFlags);
          actor.actorId = (short)actorId;
          assignActorSprite(kind, actor);
+         stages125RestoreActor(record, actor); // PORT (stages125)
          return actor;
       }
    }
@@ -5560,9 +5586,9 @@ public final class Game extends GameLib implements Constants {
          if ((record = params[index]) != null) {
             if (foundIndex == -1) {
                int recordX = record[4] << 8;
-               if (Actor.player.xFixed - recordX > viewWidth << 8) {
+               if (Actor.player.xFixed - recordX > spawnReachX() << 8) {
                   index = ((low = index) + high) / 2;
-               } else if (Actor.player.xFixed - recordX < -(viewWidth << 8)) {
+               } else if (Actor.player.xFixed - recordX < -(spawnReachX() << 8)) {
                   high = index;
                   index = (low + high) / 2;
                } else {
@@ -5571,16 +5597,16 @@ public final class Game extends GameLib implements Constants {
             } else {
                int recordX2 = record[4] << 8;
                int recordY = record[5] << 8;
-               boolean inRangeLeft = recordX2 - Actor.player.xFixed > -(viewWidth << 8);
+               boolean inRangeLeft = recordX2 - Actor.player.xFixed > -(spawnReachX() << 8);
                if (Actor.encounterZoneActor != null) {
-                  int leftLimit = Actor.player.xFixed - (viewWidth << 8);
+                  int leftLimit = Actor.player.xFixed - (spawnReachX() << 8);
                   inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit ? Actor.encounterZoneActor.params[0] : leftLimit);
                }
 
                while (inRangeLeft) {
                   if (record[2] != RECORD_KIND_CAMERA_REGION
-                     && recordY - Actor.player.yFixed > -(viewHeight << 8)
-                     && recordY - Actor.player.yFixed < viewHeight << 8
+                     && recordY - Actor.player.yFixed > -(spawnReachY() << 8)
+                     && recordY - Actor.player.yFixed < spawnReachY() << 8
                      && (record[0] & RECORD_REMOVED) == 0
                      && (record[0] & RECORD_SPAWNED) == 0) {
                      Actor spawned = instantiateLevelActor(index, record);
@@ -5596,9 +5622,9 @@ public final class Game extends GameLib implements Constants {
                      recordY = record[5] << 8;
                   }
 
-                  inRangeLeft = recordX2 - Actor.player.xFixed > -(viewWidth << 8);
+                  inRangeLeft = recordX2 - Actor.player.xFixed > -(spawnReachX() << 8);
                   if (Actor.encounterZoneActor != null) {
-                     int leftLimit2 = Actor.player.xFixed - (viewWidth << 8);
+                     int leftLimit2 = Actor.player.xFixed - (spawnReachX() << 8);
                      inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit2 ? Actor.encounterZoneActor.params[0] : leftLimit2);
                   }
                }
@@ -5607,16 +5633,16 @@ public final class Game extends GameLib implements Constants {
                short[] record2;
                int recordX3 = (record2 = params[index2])[4] << 8;
                int recordY2 = record2[5] << 8;
-               boolean inRangeRight = recordX3 - Actor.player.xFixed < viewWidth << 8;
+               boolean inRangeRight = recordX3 - Actor.player.xFixed < spawnReachX() << 8;
                if (Actor.encounterZoneActor != null) {
-                  int rightLimit = Actor.player.xFixed + (viewWidth << 8);
+                  int rightLimit = Actor.player.xFixed + (spawnReachX() << 8);
                   inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit ? Actor.encounterZoneActor.params[2] : rightLimit);
                }
 
                while (inRangeRight) {
                   if (record2[2] != RECORD_KIND_CAMERA_REGION
-                     && recordY2 - Actor.player.yFixed > -(viewHeight << 8)
-                     && recordY2 - Actor.player.yFixed < viewHeight << 8
+                     && recordY2 - Actor.player.yFixed > -(spawnReachY() << 8)
+                     && recordY2 - Actor.player.yFixed < spawnReachY() << 8
                      && (record2[0] & RECORD_REMOVED) == 0
                      && (record2[0] & RECORD_SPAWNED) == 0) {
                      Actor spawned = instantiateLevelActor(index2, record2);
@@ -5632,9 +5658,9 @@ public final class Game extends GameLib implements Constants {
                      recordY2 = record2[5] << 8;
                   }
 
-                  inRangeRight = recordX3 - Actor.player.xFixed < viewWidth << 8;
+                  inRangeRight = recordX3 - Actor.player.xFixed < spawnReachX() << 8;
                   if (Actor.encounterZoneActor != null) {
-                     int rightLimit2 = Actor.player.xFixed + (viewWidth << 8);
+                     int rightLimit2 = Actor.player.xFixed + (spawnReachX() << 8);
                      inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit2 ? Actor.encounterZoneActor.params[2] : rightLimit2);
                   }
                }
@@ -5706,9 +5732,9 @@ public final class Game extends GameLib implements Constants {
                   if ((record = dynamicActorParams[slot2]) != null) {
                      int recordX = record[4] << 8;
                      int recordY = record[5] << 8;
-                     if (recordX - Actor.player.xFixed < viewWidth << 8
-                        && recordY - Actor.player.yFixed > -(viewHeight << 8)
-                        && recordY - Actor.player.yFixed < viewHeight << 8
+                     if (recordX - Actor.player.xFixed < spawnReachX() << 8
+                        && recordY - Actor.player.yFixed > -(spawnReachY() << 8)
+                        && recordY - Actor.player.yFixed < spawnReachY() << 8
                         && (record[0] & RECORD_REMOVED) == 0
                         && (record[0] & RECORD_SPAWNED) == 0) {
                         instantiateLevelActor(slot2, record);
@@ -5889,7 +5915,12 @@ public final class Game extends GameLib implements Constants {
       ignoreInt(0);
       int targetYFixed = Actor.player.yFixed;
       int targetXFixed;
-      if (cameraCatchupXFixed8 == 0) {
+      boolean s125 = unleashed.stages125.Stages125.playing(levelIndex);
+      // PORT (stages125, docs/STAGES125.md): there the catch-up runs only while latched, the camera follows
+      // the catch-up point (which gains its 6656 a tick on the player) and the speeds are its pixels
+      int catchupStep = s125 ? unleashed.stages125.Stages125.toGame(6656) : 6656;
+      int catchupVelX = s125 ? unleashed.stages125.Stages125.toGame(Actor.player.velX) : Actor.player.velX;
+      if (cameraCatchupXFixed8 == 0 || s125 && !cameraCatchupLatched) {
          cameraCatchupXFixed8 = 0;
          if (Actor.playerLinkActor != null
             && Actor.playerLinkActor.state != 0
@@ -5903,16 +5934,16 @@ public final class Game extends GameLib implements Constants {
          startCameraShake(0, 3, 4);
          if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
             if (cameraCatchupXFixed8 - Actor.player.xFixed < 0) {
-               cameraCatchupXFixed8 = cameraCatchupXFixed8 + Actor.player.velX + 6656;
+               cameraCatchupXFixed8 = cameraCatchupXFixed8 + catchupVelX + catchupStep;
             }
 
             if (cameraCatchupXFixed8 - Actor.player.xFixed > 0) {
-               cameraCatchupXFixed8 = cameraCatchupXFixed8 + Actor.player.velX - 6656;
+               cameraCatchupXFixed8 = cameraCatchupXFixed8 + catchupVelX - catchupStep;
             }
          }
 
-         targetXFixed = Actor.player.xFixed;
-         if (Math.abs(cameraCatchupXFixed8 - Actor.player.xFixed) <= 6656 && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
+         targetXFixed = s125 ? cameraCatchupXFixed8 : Actor.player.xFixed;
+         if (Math.abs(cameraCatchupXFixed8 - Actor.player.xFixed) <= catchupStep && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
             cameraCatchupXFixed8 = 0;
          }
       }
@@ -5936,7 +5967,24 @@ public final class Game extends GameLib implements Constants {
          leadTarget = leadDistance * Math.abs(Actor.player.velX) / 5120;
       }
 
-      if (cameraLeadX != leadTarget) {
+      if (s125) {
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build's look-ahead, 46 of its px at its 5120 speed
+         // (its screen width / 8 + 16), kept in its px, moving 4 of them an update
+         int sign = leadDistance < 0 ? -1 : 1;
+         leadTarget = sign * 46 * (Actor.player.state == 2 ? Actor.player.pathSpeedFixed : Math.abs(Actor.player.velX)) / 5120;
+         if (stages125LeadX != leadTarget) {
+            if (stages125LeadX < leadTarget) {
+               stages125LeadX += 4;
+            }
+            if (stages125LeadX > leadTarget) {
+               stages125LeadX -= 4;
+            }
+            if (Math.abs(stages125LeadX - leadTarget) <= 4) {
+               stages125LeadX = leadTarget;
+            }
+         }
+         cameraLeadX = unleashed.stages125.Stages125.toGame(stages125LeadX);
+      } else if (cameraLeadX != leadTarget) {
          if (cameraLeadX < leadTarget) {
             cameraLeadX += 4;
          }
@@ -5952,6 +6000,36 @@ public final class Game extends GameLib implements Constants {
 
       int wantedX = (targetXFixed >> 8) - (BASE_WIDTH >> 1) + cameraLeadX + cameraShakeOffsetX;
       int wantedY = (targetYFixed >> 8) - (viewHeight << 1) / 3 + cameraShakeOffsetY;
+      if (s125) {
+         // PORT (stages125, docs/STAGES125.md): its camera centres its 240x320 screen (192 x 256 game px) on
+         // the player and keeps that screen within the camera bounds. That camera (stages125CameraX, Y)
+         // decides which actors move; the picture is the middle of its screen, kept within the bounds
+         // of the game's smaller one
+         int jarX = (targetXFixed >> 8) - (S125_VIEW_W >> 1) + cameraLeadX + cameraShakeOffsetX;
+         int jarY = (targetYFixed >> 8) - (S125_VIEW_H >> 1) + cameraShakeOffsetY;
+         boolean smooth = Actor.cameraSmoothingCountdown > 0 && !snap;
+         int maxX = cameraMaxX + wideExtra() + BASE_WIDTH - S125_VIEW_W, maxY = cameraMaxY + viewHeight - S125_VIEW_H;
+         if (smooth) {
+            jarX = stages125CameraX + getSmoothedCameraDelta(clampInt(jarX, cameraMinX, maxX) - stages125CameraX);
+            jarY = stages125CameraY + getSmoothedCameraDelta(clampInt(jarY, cameraMinY, maxY) - stages125CameraY);
+         }
+         if (jarX > maxX) {
+            jarX = maxX;
+         }
+         if (jarY > maxY) {
+            jarY = maxY;
+         }
+         if (jarX < cameraMinX) {
+            jarX = cameraMinX;
+         }
+         if (jarY < cameraMinY) {
+            jarY = cameraMinY;
+         }
+         stages125CameraX = jarX;
+         stages125CameraY = jarY;
+         wantedX = jarX + (S125_VIEW_W - BASE_WIDTH >> 1);
+         wantedY = jarY + (S125_VIEW_H - viewHeight >> 1);
+      }
       if (isWerehogStage(levelIndex) && (Actor.player.getAnim() == 239 || Actor.player.getAnim() == 240)) {
          wantedY += Actor.player.bbox[3] - Actor.player.bbox[1] >> 8;
       }
@@ -7302,6 +7380,62 @@ public final class Game extends GameLib implements Constants {
     * Widescreen: {@code base} scaled by the screen width over 176 (rounded down), for sizes that
     * should grow with the view (actor list sizes); {@code base} on the original screen.
     */
+   /** PORT (stages125): the 240x320 build's screen in game pixels (its 240 x 320) and its near margin (70% of its 240). */
+   static final int S125_VIEW_W = 192, S125_VIEW_H = 256, S125_NEAR = 134;
+   /**
+    * PORT (stages125): how far from the player level actors are made (and, plus 16, dropped): the view
+    * as in the game; on a 240x320 stage far enough that every actor its build would move (its near
+    * rectangle around its camera) is there.
+    */
+   static int spawnReachX() {
+      return unleashed.stages125.Stages125.playing(levelIndex) ? S125_VIEW_W + S125_NEAR + 64 : viewWidth;
+   }
+
+   static int spawnReachY() {
+      return unleashed.stages125.Stages125.playing(levelIndex) ? S125_VIEW_H + S125_NEAR + 64 : viewHeight;
+   }
+
+   /** PORT (stages125): dropped actors of a 240x320 stage, by their record (see Actor.stages125CopyState). */
+   private static final java.util.Map<short[], Actor> stages125Kept = new java.util.IdentityHashMap<short[], Actor>();
+
+   /** PORT (stages125): on a 240x320 stage keeps a copy of a level actor that is about to be dropped. */
+   private static void stages125KeepActor(Actor actor) {
+      if (!unleashed.stages125.Stages125.playing(levelIndex) || actor == Actor.player) {
+         return;
+      }
+      short[][] records = actor.uniqueId > DYNAMIC_ID_BASE ? dynamicActorParams : levelActorParams;
+      if (actor.dynamicSlot < 0 || records == null || actor.dynamicSlot >= records.length || records[actor.dynamicSlot] == null) {
+         return;
+      }
+      Actor copy = new Actor();
+      copy.stages125CopyState(actor);
+      stages125Kept.put(records[actor.dynamicSlot], copy);
+   }
+
+   /** PORT (stages125): puts back the state of a dropped actor of a 240x320 stage made again from its record. */
+   private static void stages125RestoreActor(short[] record, Actor actor) {
+      if (actor == null || stages125Kept.isEmpty()) {
+         return;
+      }
+      Actor kept = stages125Kept.remove(record);
+      if (kept != null && unleashed.stages125.Stages125.playing(levelIndex)) {
+         actor.stages125CopyState(kept);
+      }
+   }
+
+   /** PORT (stages125): forgets the kept actors (a new level or a restart makes every record new). */
+   static void stages125ForgetActors() {
+      stages125Kept.clear();
+   }
+
+   /**
+    * PORT (stages125): an actor list size: on a 240x320 stage 127 (the most a byte pool index holds), as
+    * its actors are made farther out (spawnReachX); the given size otherwise.
+    */
+   static int stages125Capacity(int size) {
+      return unleashed.stages125.Stages125.current() >= 0 ? Math.max(size, 127) : size;
+   }
+
    static int scaleToWidth(int base) {
       return base * GameLib.getScreenWidth() / BASE_WIDTH;
    }

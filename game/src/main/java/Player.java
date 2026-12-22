@@ -366,7 +366,12 @@ final class Player extends Actor {
    /** Ground deceleration while braking with ABILITY_BOOST. */
    private static int BRAKE_DECEL_BOOST = 588; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration above MAX_SPEED_BOOST. */
-   private static final int OVERSPEED_DECEL = 112;
+   private static int OVERSPEED_DECEL = 112; // PORT (stages125): not final, see stages125Physics
+   private static int TARGET_ROW_TOLERANCE = 512; // PORT (stages125): not final (that build: 1280)
+   private static int SPIN_UNCURL_SPEED = 392; // PORT (stages125): not final, see stages125Physics
+   // PORT (stages125): the path speed steps written as numbers in the code (here named), set by stages125Physics
+   private static int PATH_ACCEL_FLAG512 = 290, PATH_ACCEL_FLAG2048 = 448, PATH_SLOW_SPIN = 784, PATH_SLOW_FLAG256 = 1008,
+      PATH_SLOW_FLAG2048 = 672, PATH_SLIDE_BACK_DECEL = 224, PATH_FRICTION_FLAG256 = 672, PATH_FRICTION_FLAG2048 = 224, PATH_FRICTION = 448;
    /** Ground deceleration while walking or running with no key pressed. */
    private static int RUN_FRICTION = 294; // PORT (stages125): not final, see stages125Physics
    /** Path acceleration while pressing toward the facing direction. */
@@ -437,7 +442,7 @@ final class Player extends Actor {
    /** Horizontal and vertical speed of the hurt knockback. */
    private static int KNOCKBACK_SPEED = 2688; // PORT (stages125): not final, see stages125Physics
    /** Frames of damage protection after a hit. */
-   private static final int HURT_COOLDOWN_FRAMES = 25;
+   private static int HURT_COOLDOWN_FRAMES = 25; // PORT (stages125): not final, see stages125Physics (that build: 50)
    /** Full air meter (params[P_AIR_LEFT]). */
    private static final int AIR_FULL = 20000;
    /** Energy used by a ground pound. */
@@ -794,7 +799,8 @@ final class Player extends Actor {
                      this.velY = 0;
                   }
 
-                  this.yFixed = ((this.yFixed + this.bbox[3] + 256) / 4096 << 12) - 256 - this.bbox[3];
+                  int px = stages125On ? 205 : 256; // PORT (stages125): one of the 240x320 build's pixels
+                  this.yFixed = ((this.yFixed + this.bbox[3] + px) / 4096 << 12) - px - this.bbox[3];
                   if (Game.isKeyMaskActive(KEYS_DOWN, true)) {
                      this.setAnim(ANIM_CROUCH, ANIM_PLAY_ONCE);
                   }
@@ -896,7 +902,8 @@ final class Player extends Actor {
       this.handleGroundControls();
       if (this.velY == 0 && (this.tileCollisionResults[2][0] & 16) != 0) {
          this.yFixed += this.bbox[3];
-         this.yFixed = ((this.yFixed + this.bbox[3] + 256 >> 8) / 16 << 8 << 4) - 256 - this.bbox[3];
+         int px = stages125On ? 205 : 256; // PORT (stages125): one of the 240x320 build's pixels
+         this.yFixed = ((this.yFixed + this.bbox[3] + px >> 8) / 16 << 8 << 4) - px - this.bbox[3];
          this.setPlayerState(STATE_GROUND, 0);
          this.setAnim(ANIM_IDLE, 0);
          if (this.checkDestroyed()) {
@@ -1261,12 +1268,12 @@ final class Player extends Actor {
             if (speedUp) {
                if ((Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 2048) == 0 || this.hasCurrentSegmentFlag256()) {
                   if ((Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 512) != 0) {
-                     this.pathSpeedFixed += 290;
+                     this.pathSpeedFixed += PATH_ACCEL_FLAG512;
                   } else {
                      this.pathSpeedFixed += PATH_ACCEL;
                   }
                } else {
-                  this.pathSpeedFixed += 448;
+                  this.pathSpeedFixed += PATH_ACCEL_FLAG2048;
                }
             } else if (this.isFollowingPath() && (Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 512) == 0) {
                if (this.getAnim() == ANIM_BRAKE_FAST || this.getAnim() == ANIM_BRAKE || this.getAnim() == ANIM_CHAIN_START || this.getAnim() == ANIM_TURN_STRIKE) {
@@ -1278,11 +1285,11 @@ final class Player extends Actor {
                } else {
                   if (slowDown) {
                      if (this.getAnim() == ANIM_SPIN) {
-                        this.pathSpeedFixed -= 784;
+                        this.pathSpeedFixed -= PATH_SLOW_SPIN;
                      } else if (this.hasCurrentSegmentFlag256()) {
-                        this.pathSpeedFixed -= 1008;
+                        this.pathSpeedFixed -= PATH_SLOW_FLAG256;
                      } else if (this.isOnPathFlag2048()) {
-                        this.pathSpeedFixed -= 672;
+                        this.pathSpeedFixed -= PATH_SLOW_FLAG2048;
                      } else {
                         if (isActionChainAnimation(this.getAnim())) {
                            // ORIGINAL BEHAVIOR: leftover debug print.
@@ -1297,20 +1304,22 @@ final class Player extends Actor {
                         }
                      }
                   } else if (this.pathSpeedFixed > MAX_SPEED_BOOST) {
-                     this.pathSpeedFixed -= OVERSPEED_DECEL;
+                     if (!stages125On || stages125SpinDashTimer <= 0) { // PORT (stages125): none just after a spin dash there
+                        this.pathSpeedFixed -= OVERSPEED_DECEL;
+                     }
                   } else if (this.stateArg == PATH_SLIDING_BACK) {
                      if (!this.requiresSlopeMotion()) {
-                        this.pathSpeedFixed -= 224;
+                        this.pathSpeedFixed -= PATH_SLIDE_BACK_DECEL;
                      }
                   } else if (!this.requiresSlopeMotion()) {
                      if (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_RUN) {
                         this.pathSpeedFixed -= RUN_FRICTION;
                      } else if (this.hasCurrentSegmentFlag256()) {
-                        this.pathSpeedFixed -= 672;
+                        this.pathSpeedFixed -= PATH_FRICTION_FLAG256;
                      } else if (this.isOnPathFlag2048()) {
-                        this.pathSpeedFixed -= 224;
+                        this.pathSpeedFixed -= PATH_FRICTION_FLAG2048;
                      } else {
-                        this.pathSpeedFixed -= 448;
+                        this.pathSpeedFixed -= PATH_FRICTION;
                      }
                   }
                }
@@ -1729,7 +1738,7 @@ final class Player extends Actor {
               }
               break;
           case ANIM_SPIN:
-              if (speed < 392 && !pressingAhead) {
+              if (speed < SPIN_UNCURL_SPEED && !pressingAhead) { // PORT (stages125): 392, that build 512
                   this.setAnim(ANIM_WALK, ANIM_KEEP_MOTION);
               } else {
                   allowsControl = true;
@@ -2625,7 +2634,7 @@ final class Player extends Actor {
     */
    public final boolean resolveMovementStep() {
       int tileX = super.xFixed / TILE_SIZE_FIXED;
-      int tileY = (super.yFixed + 512) / TILE_SIZE_FIXED;
+      int tileY = (super.yFixed + (stages125On ? 410 : 512)) / TILE_SIZE_FIXED; // PORT (stages125): its 2 px
       if (this.isFollowingPath()) {
          // Passed the end of the segment: carry the speed over to the next one
          if (Actor.tryAdvancePathSegment(super.pathXFixed, super.pathYFixed, super.pathIndex, super.pathSegmentIndex, super.pathForward, false)) {
@@ -2680,7 +2689,7 @@ final class Player extends Actor {
 
                if (Actor.isSolidCollisionCode(Game.getCollisionTileCode(tileX, tileY))) {
                   this.setPlayerState(STATE_GROUND, 0);
-                  super.yFixed = (tileY << 12) - 256;
+                  super.yFixed = (tileY << 12) - (stages125On ? 205 : 256);
                   super.velY = 0;
                }
 
@@ -2703,7 +2712,8 @@ final class Player extends Actor {
          boolean collided = this.resolveTileCollisions();
          if (super.state == STATE_GROUND) {
             byte[] groundProbe;
-            if ((groundProbe = super.tileCollisionResults[2])[0] == 0) {
+            // PORT (stages125): in the 240x320 build a player standing on an actor does not fall here
+            if ((groundProbe = super.tileCollisionResults[2])[0] == 0 && !(stages125On && super.attachedActor != null)) {
                if (Game.isWerehogStage(Game.levelIndex) && getBaseAnimationId(this.getAnim()) == ANIM_GROUND_POUND_LAND) {
                   return false;
                }
@@ -2722,7 +2732,9 @@ final class Player extends Actor {
                snapReach = 1024;
             }
 
-            super.yFixed = ((super.yFixed + super.bbox[3] + snapReach >> 8) / 16 << 8 << 4) - 256 - super.bbox[3];
+            if (!stages125On) { // PORT (stages125): the 240x320 build does not hold the player on the tile top here
+               super.yFixed = ((super.yFixed + super.bbox[3] + snapReach >> 8) / 16 << 8 << 4) - 256 - super.bbox[3];
+            }
             if (hasAbilityFlag(ABILITY_BOOST) && (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_IDLE)) {
                this.tryLedgeBalance();
             }
@@ -3707,10 +3719,10 @@ final class Player extends Actor {
          }
 
          if (below) {
-            if (actor.yFixed - super.yFixed < 512) {
+            if (actor.yFixed - super.yFixed < TARGET_ROW_TOLERANCE) {
                continue;
             }
-         } else if (actor.yFixed - super.yFixed > 512) {
+         } else if (actor.yFixed - super.yFixed > TARGET_ROW_TOLERANCE) {
             continue;
          }
 
@@ -3944,6 +3956,21 @@ final class Player extends Actor {
     */
    static void stages125Physics(boolean on) {
       stages125On = on;
+      Actor.setStages125Tiles(on);
+      stages125SpinDashTimer = 0;
+      OVERSPEED_DECEL = on ? 25 : 112;
+      HURT_COOLDOWN_FRAMES = on ? 50 : 25;
+      TARGET_ROW_TOLERANCE = on ? 1024 : 512; // that build 1280 = 5 of its px: 4 game px
+      SPIN_UNCURL_SPEED = on ? 512 : 392;
+      PATH_ACCEL_FLAG512 = on ? 332 : 290;
+      PATH_ACCEL_FLAG2048 = on ? 512 : 448;
+      PATH_SLOW_SPIN = on ? 691 : 784;
+      PATH_SLOW_FLAG256 = on ? 1152 : 1008;
+      PATH_SLOW_FLAG2048 = on ? 768 : 672;
+      PATH_SLIDE_BACK_DECEL = on ? 256 : 224;
+      PATH_FRICTION_FLAG256 = on ? 768 : 672;
+      PATH_FRICTION_FLAG2048 = on ? 256 : 224;
+      PATH_FRICTION = on ? 307 : 448;
       JUMP_SPEED = (on ? 6400 : 5152);
       JUMP_SPEED_ALT_STAGE = (on ? 6400 : 5600);
       HANG_JUMP_SPEED = (on ? 7680 : 6720);

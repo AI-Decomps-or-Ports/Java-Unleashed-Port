@@ -101,6 +101,18 @@ class Entity implements Runnable {
    private int aframe;
    public int aframeTimer;
    private boolean animDirty;
+
+   /** PORT (stages125): copies this entity's drawing and animation state from another (Actor.stages125CopyState). */
+   final void stages125CopyEntity(Entity from) {
+      this.posX = from.posX;
+      this.posY = from.posY;
+      this.drawFlags = from.drawFlags;
+      this.sprite = from.sprite;
+      this.anim = from.anim;
+      this.aframe = from.aframe;
+      this.aframeTimer = from.aframeTimer;
+      this.animDirty = from.animDirty;
+   }
    private static int frameTimeUnitMs = 40;
    // ORIGINAL BEHAVIOR: set in the static initializer, not a compile-time constant, so reads stay field reads.
    private static final int SOUND_CHANNELS;

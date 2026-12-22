@@ -221,13 +221,20 @@ public final class DesktopMain {
             java.lang.reflect.Field pf = Class.forName("Actor").getDeclaredField("player");
             pf.setAccessible(true);
             Object pl = pf.get(null);
-            for (String[] fv : new String[][] {{"xFixed", xy[0]}, {"yFixed", xy[1]}}) {
+            // the player lands there in the air, still (state 16 airborne, off any path), like a drop
+            for (String[] fv : new String[][] {{"xFixed", String.valueOf(Integer.parseInt(xy[0].trim()) << 8)},
+                    {"yFixed", String.valueOf(Integer.parseInt(xy[1].trim()) << 8)}, {"velX", "0"}, {"velY", "0"},
+                    {"pathIndex", "-1"}, {"pathSpeedFixed", "0"}, {"state", "16"}, {"stateArg", "0"}}) {
                 java.lang.reflect.Field f = null;
                 for (Class<?> c = pl.getClass(); c != null && f == null; c = c.getSuperclass()) {
                     try { f = c.getDeclaredField(fv[0]); } catch (NoSuchFieldException e) { f = null; }
                 }
                 f.setAccessible(true);
-                f.setInt(pl, Integer.parseInt(fv[1].trim()) << 8);
+                if (f.getType() == short.class) {
+                    f.setShort(pl, Short.parseShort(fv[1]));
+                } else {
+                    f.setInt(pl, Integer.parseInt(fv[1]));
+                }
             }
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("teleport", e);
