@@ -2331,8 +2331,8 @@ final class EditorView extends View {
         String hint = heldTile != null && SystemClock.uptimeMillis() < heldUntil ? Palettes.groundLine(editor.doc().tileset, heldTile)
                 : trayCollapsed() ? brushText() + "  (PARTS ON THE BOTTOM SCREEN)" : brushText();
         float hx = 8 + TAB_NAMES.length * (tw + 8) + 8;
-        String fit = ui.fitWords(F_REG, 16, hint, 0, W - hx - 16);
-        if (fit.isEmpty() || trayCollapsed() && !fit.equals(hint)) fit = ui.fitWords(F_REG, 16, brushText(), 0, W - hx - 16);
+        String fit = ui.fitPhrase(F_REG, 16, hint, 0, W - hx - 16);
+        if (fit.isEmpty() || trayCollapsed() && !fit.equals(hint)) fit = ui.fitPhrase(F_REG, 16, brushText(), 0, W - hx - 16);
         float hw = ui.textW(F_REG, 16, fit, 0);
         ui.text(F_REG, 16, Math.max(hx, W - hw - 12), y + 12, rgb(K_PALE), fit, 0);
         if (heldTile != null && SystemClock.uptimeMillis() < heldUntil) postInvalidateDelayed(300);
@@ -2699,7 +2699,8 @@ final class EditorView extends View {
         for (int k = 0; k < perPage; k++) {
             int i = listPage * perPage + k;
             if (i >= items.size()) break;
-            if (button(x, y + k * 48, w, 40, items.get(i), false)) hit = i;
+            // a long line (a tip, a step) in the whole words that fit the button
+            if (button(x, y + k * 48, w, 40, ui.fitPhrase(F_BOLD, 16, items.get(i), 1, w - 24), false)) hit = i;
         }
         if (pages > 1) {
             float py = y + perPage * 48;

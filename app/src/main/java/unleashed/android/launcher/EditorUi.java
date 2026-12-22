@@ -376,6 +376,20 @@ final class EditorUi {
     }
 
     /**
+     * Like {@link #fitWords}, but a phrase cut short ends where a clause ends (before its last comma,
+     * colon or bracket) so it never trails off mid-thought: "PICK AN OBJECT, TAP THE STAGE" becomes
+     * "PICK AN OBJECT" rather than "PICK AN OBJECT, TAP THE".
+     */
+    String fitPhrase(int f, float size, String s, float spacing, float maxW) {
+        String w = fitWords(f, size, s, spacing, maxW);
+        if (w.equals(s) || w.isEmpty()) return w;
+        // a clause break is a mark followed by a space ("2917,47" is a number, not a break)
+        String t = w + " ";
+        int cut = Math.max(Math.max(t.lastIndexOf(", "), t.lastIndexOf(": ")), Math.max(t.lastIndexOf(" ("), t.lastIndexOf(". ")));
+        return cut > 0 ? w.substring(0, cut).trim() : w;
+    }
+
+    /**
      * A small ARGB picture ({@code w} x {@code h}, 0 = clear) drawn as whole squares of {@code k}
      * virtual units each (k 2 = one bitmap pixel): sharp at any size, never smoothed.
      */

@@ -217,6 +217,10 @@ public class EditorPolishPhoneTest {
         shot(v, "duo-top-1920x1080");
         String name = v.ui.fitWords(EditorUi.F_BOLD, 16, "MAZURI ACT 1", 1, v.ui.textW(EditorUi.F_BOLD, 16, "MAZURI AC", 1));
         assertEquals("whole words only", "MAZURI", name);
+        float room = v.ui.textW(EditorUi.F_REG, 16, "PICK AN OBJECT, TAP TH", 0);
+        assertEquals("a caption cut short ends at a clause", "PICK AN OBJECT", v.ui.fitPhrase(EditorUi.F_REG, 16, "PICK AN OBJECT, TAP THE STAGE", 0, room));
+        assertEquals("a number's comma is no break", "FROM 2917,47 CARRY",
+                v.ui.fitPhrase(EditorUi.F_REG, 16, "FROM 2917,47 CARRY SONIC", 0, v.ui.textW(EditorUi.F_REG, 16, "FROM 2917,47 CARRY SO", 0)));
         v.chooseTab(EditorView.TAB_OBJECTS);
         shot(v, "duo-top-1920x1080-objects");
         v.chooseTab(EditorView.TAB_SECTIONS);
