@@ -388,10 +388,12 @@ public final class Launcher {
         ui.rect(x - 2, y - 2, w + 4, 44, rgb(K_NAVY));
         ui.rect(x, y, w, 40, rgb(K_AZURE));
         ui.rect(x, y + 28, w, 12, rgb(K_AZURE_DK));
+        // a value that would touch the label (a narrow column) takes the arrow's place
+        float lw = ui.textW(F_BOLD, 16, label, 1), vw = ui.textW(F_BOLD, 16, value, 1);
+        boolean tight = 16 + lw + 12 + vw + 44 > w;
         ui.outlined(F_BOLD, 16, x + 16, y + 10, rgb(0xFFFFFF), label, 1, 2, K_NAVY);
-        float vw = ui.textW(F_BOLD, 16, value, 1);
-        ui.outlined(F_BOLD, 16, x + w - 44 - vw, y + 10, rgb(K_TEXT_Y), value, 1, 2, K_NAVY);
-        ui.quad(x + w - 30, y + 10, x + w - 14, y + 20, x + w - 14, y + 20, x + w - 30, y + 30, rgb(sel ? K_TEXT_Y : 0xFFFFFF));
+        ui.outlined(F_BOLD, 16, x + w - (tight ? 16 : 44) - vw, y + 10, rgb(K_TEXT_Y), value, 1, 2, K_NAVY);
+        if (!tight) ui.quad(x + w - 30, y + 10, x + w - 14, y + 20, x + w - 14, y + 20, x + w - 30, y + 30, rgb(sel ? K_TEXT_Y : 0xFFFFFF));
         return (s & 2) != 0;
     }
 
@@ -663,11 +665,11 @@ public final class Launcher {
         if (choice(rx, ry, col, "FAST DASH", fastDash ? "ON" : "OFF")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
         }
-        // SETTINGS IN GAME (docs/GAME-CHANGES.md); the column is too narrow for the whole name, the toast says it
+        // MENUS: ORIGINAL / NEW, the port's settings in the game's own menus (docs/GAME-CHANGES.md)
         boolean inGame = PrefKeys.settingsInGame(prefs);
-        if (choice(rx, ry + 44, col, "IN GAME", inGame ? "ON" : "OFF")) {
+        if (choice(rx, ry + 44, col, "MENUS", inGame ? "NEW" : "ORIGINAL")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
-            toast(!inGame ? "SETTINGS IN GAME: IN THE GAME'S OPTIONS AND PAUSE MENUS" : "SETTINGS IN GAME: OFF (THE ORIGINAL MENUS)");
+            toast(!inGame ? PrefKeys.MENUS_NEW_TOAST : PrefKeys.MENUS_ORIGINAL_TOAST);
         }
         boolean hasHd = platform.hasHdJar();
         boolean mobileArt = PrefKeys.mobileArt(prefs, hasHd), mobileHud = PrefKeys.mobileHud(prefs, hasHd);

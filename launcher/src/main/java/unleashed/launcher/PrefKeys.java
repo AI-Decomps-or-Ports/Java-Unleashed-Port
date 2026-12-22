@@ -34,8 +34,14 @@ public final class PrefKeys {
     // ---- "enhance" ----
     public static final String ENHANCE = "enhance";
     public static final String FAST_SPIN_DASH = "fast_spin_dash";
-    /** boolean [false]: SETTINGS IN GAME, the port's settings in the game's own OPTIONS and pause menus. */
+    /**
+     * boolean [false]: the launcher's MENUS row (ORIGINAL / NEW): NEW puts the port's settings in the
+     * game's own OPTIONS and pause menus, in their new style ("settings in game").
+     */
     public static final String SETTINGS_IN_GAME = "settings_in_game";
+    /** What MENUS says when it changes (Android and PC). */
+    public static final String MENUS_NEW_TOAST = "MENUS: NEW - OPTIONS AND PAUSE IN THE NEW STYLE",
+            MENUS_ORIGINAL_TOAST = "MENUS: ORIGINAL - AS THE JAVA GAME";
 
     // ---- "launcher" ----
     public static final String LAUNCHER = "launcher";
@@ -129,7 +135,7 @@ public final class PrefKeys {
         return hud == null ? mobileArt(p, true) : MOBILE.equals(hud);
     }
 
-    /** SETTINGS IN GAME (off by default: the game's menus are the original's). */
+    /** MENUS: NEW (settings in game); off by default: the game's menus are the original's. */
     public static boolean settingsInGame(Prefs p) {
         return p.getBoolean(ENHANCE, SETTINGS_IN_GAME, false);
     }

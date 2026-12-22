@@ -6,8 +6,8 @@ package unleashed.port;
  * OPTIONS), and what the platform gives those menus. Off by default; off, the game's menus are the
  * original's.
  *
- * <p>The platform sets {@link #enabled} and {@link #platform} before {@link Port#start} (Android:
- * the launcher's OPTIONS, PC: SETTINGS, GAME; both store the switch as {@link #FILE_ENHANCE} /
+ * <p>The platform sets {@link #enabled} and {@link #platform} before {@link Port#start} (the
+ * launcher's row MENUS: ORIGINAL / NEW, NEW = on; Android: OPTIONS, PC: SETTINGS, GAME; both store it as {@link #FILE_ENHANCE} /
  * {@link #KEY_ENABLED}). The desktop runner and other tests use the system property
  * {@code unleashed.ingame} ({@code on} / {@code off}).
  *

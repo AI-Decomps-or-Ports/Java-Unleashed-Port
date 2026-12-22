@@ -349,16 +349,16 @@ is still loaded and used for all of them).
 
 ## Settings in game
 
-The launcher switch **SETTINGS IN GAME** (Android: OPTIONS, the row IN GAME under FAST DASH, as the column has
-no room for the whole name; PC: SETTINGS, GAME; off by default, stored as `enhance` / `settings_in_game`) puts the port's settings in the game's own menus. Off,
-every hook below does nothing (or returns false, so the original code runs) and the menus are the
+The launcher row **MENUS: ORIGINAL / NEW** ("settings in game"; Android: OPTIONS, under FAST DASH; PC: SETTINGS,
+GAME; ORIGINAL by default, stored as `enhance` / `settings_in_game`) puts the port's settings in the game's own menus (NEW). With
+ORIGINAL (off) every hook below does nothing (or returns false, so the original code runs) and the menus are the
 original's: the Classic regression runs `menus-176` and `pause-176` (the pause menu: every row, SOUND
 off and on, HELP, a question, resume) give the same frames with the switch off, and `lv1-176` (main menu,
 New Game, a stage) gives the same frames with it on (`ClassicRegressionTest`). The switch is
 `unleashed.port.InGameSettings.enabled` (shim), set by the platform before the game starts; desktop runs
 use `-Dunleashed.ingame=on` (and `-Dunleashed.ingame.touch=on` to show Android's TOUCH row).
 
-On:
+NEW (on):
 
 - **OPTIONS** (main menu) is a new page over the dimmed title art: the menu bar titled OPTIONS, yellow
   section headers (font palette 4) and two-part rows drawn with the game's Time Attack row frames
