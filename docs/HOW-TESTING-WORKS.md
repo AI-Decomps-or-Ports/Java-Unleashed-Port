@@ -29,10 +29,12 @@ reports.
 4. **The lead checks the proof** and sends back anything that doesn't meet the rules.
 5. **The owner confirms each fix.**
 6. **The fixes are merged,** all tests run again, and a test build is made.
-7. **The owner plays it as a player would,** on Android and PC, with touch and a controller.
-   Anything still wrong goes back to step 3. Only then is it released.
+7. **Final check:** the owner plays it as a player would, on Android and PC, with touch and a
+   controller, and either approves it or points out bugs. Anything pointed out goes back to step 3,
+   and the final check repeats until it's right. Only then is it approved for release.
 
-Player reports from the launcher's **REPORT BUG** button or Discord go through the same loop.
+Even a careful final check can miss things, which is why bug reports matter. Player reports from the
+launcher's **REPORT BUG** button or Discord go through the same loop.
 
 ## Automatic checks
 
