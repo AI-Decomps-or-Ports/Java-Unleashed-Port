@@ -29,8 +29,8 @@ Where they go:
 
 ## Test-play
 PLAY (P from the pointer, Shift+P from the next checkpoint, Ctrl+P from the start) starts the Java port
-itself with your stage as that level, in a window of its own: your gameplay and art settings, the stage
-started from the main menu, and no save written (`unleashed.stages.pack.StageOverride.testPlay`). A
+itself with your stage as that level, in a window of its own: Classic gameplay (the Advance runner reads
+the jar's levels, not your stage), your art settings, the stage started from the main menu, and no save written (`unleashed.stages.pack.StageOverride.testPlay`). A
 240x320 stage plays with MOBILE JAVA art. Close the game window to come back; the editor stays open.
 
 ## The PC editor

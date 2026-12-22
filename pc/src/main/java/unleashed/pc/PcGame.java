@@ -74,6 +74,9 @@ final class PcGame {
         PcSfx sfx = PcSfx.startIfWanted(Extras.soundEffects,
                 PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME)));
         Gameplay.advance = PrefKeys.advance(prefs); // Classic (the original) unless Advance was chosen
+        // the editor's test-play is Classic: the Advance runner reads levels through GameData, not the stage hook
+        // (with ADVANCE it would play the original stage, not the player's)
+        if (testStage != null) Gameplay.advance = false;
         PcInGameSettings.apply(prefs, hasJar, sfx); // SETTINGS IN GAME (off: the game's menus are the original's)
 
         PcHost host = new PcHost(paths.game, paths.saves, width, () -> Extras.musicVolume);

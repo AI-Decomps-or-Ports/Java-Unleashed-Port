@@ -1836,8 +1836,8 @@ public final class EditorApp {
 
     /**
      * Test-play in the Java port: the stage (its start moved to (x, y) when x >= 0) is written to a test
-     * file in the editor's folder and the game starts it as its level, in its own window (Classic or
-     * Advance gameplay as the player chose; its saves are kept in memory only). The editor stays open.
+     * file in the editor's folder and the game starts it as its level, in its own window (Classic gameplay:
+     * the Advance runner doesn't read the player's stage; its saves are kept in memory only). The editor stays open.
      */
     private void playInGame(int x, int y) {
         int level = unleashed.editor.JavaStages.levelOf(editor.doc());
