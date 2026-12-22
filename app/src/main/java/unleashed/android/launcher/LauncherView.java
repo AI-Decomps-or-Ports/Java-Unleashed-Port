@@ -35,6 +35,9 @@ final class LauncherView extends View implements Platform {
         /** Opens the touch controls' layout editor. */
         void editTouchLayout();
 
+        /** Opens the stage editor (EXTRAS > STAGES > EDITOR: ON, then STAGE EDITOR). */
+        default void openEditor() {}
+
         /** Opens the file picker for the 240x320 jar (ART: MOBILE JAVA). */
         default void chooseHdArtJar() {}
 
@@ -200,6 +203,9 @@ final class LauncherView extends View implements Platform {
     @Override public boolean touchScreen() { return true; }
     @Override public void displayChanged() {}
     @Override public void editTouchLayout() { actions.editTouchLayout(); }
+    /** The stage editor (EXTRAS > STAGES > EDITOR, off by default): it needs the game file installed. */
+    @Override public boolean hasEditor() { return unleashed.launcher.GameFile.installed(gameDir); }
+    @Override public void openEditor() { actions.openEditor(); }
     @Override public BugReport bugReport() { return AndroidBugReport.collect(getContext()); }
     @Override public boolean copyText(String text) { return actions.copyBugReport(text); }
     @Override public boolean openUrl(String url) { return actions.openBugReport(url); }

@@ -134,6 +134,13 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     }
 
     private void startGame() {
+        boolean test = AndroidHost.editorTest(this);
+        if (test && host != null) {
+            // a game is still running in this process: a test-play needs a fresh one
+            Toast.makeText(this, "LEAVE THE GAME FIRST, THEN PLAY THE STAGE AGAIN", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         try {
             if (host == null) {
                 host = new AndroidHost(this, gameView, settings.width);
@@ -141,6 +148,18 @@ public final class GameActivity extends Activity implements InputManager.InputDe
                 applyEnhancements();
                 ArtSettings.load(this).apply(this); // ART: JAVA CLASSIC / MOBILE JAVA
                 InGameSettingsStore.apply(this, host); // SETTINGS IN GAME (off: the game's menus are the original's)
+                if (test) {
+                    try {
+                        startTestPlay();
+                    } catch (java.io.IOException | RuntimeException e) {
+                        Log.w(TAG, "test-play: the stage can't be played", e);
+                        Toast.makeText(this, "COULDN'T PLAY THE STAGE: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        host.onDestroy();
+                        host = null;
+                        finish();
+                        return;
+                    }
+                }
                 Port.start(host);
             } else {
                 // The system recreated this screen while the game kept running in this process.
@@ -161,6 +180,22 @@ public final class GameActivity extends Activity implements InputManager.InputDe
                     Toast.LENGTH_LONG).show();
             backToLauncher();
         }
+    }
+
+    /**
+     * Test-play from the stage editor: the game plays the player's edited stage (the intent's STAGE file)
+     * as level LEVEL, starting straight into it from the main menu, with the original gameplay (the
+     * editor's stages are the Java port's), and keeps its save writes in memory (StageOverride.testPlay;
+     * AndroidHost also points the saves at a throwaway folder).
+     */
+    private void startTestPlay() throws java.io.IOException {
+        Intent i = getIntent();
+        int level = i.getIntExtra(unleashed.android.launcher.EditorActivity.EXTRA_LEVEL, -1);
+        String path = i.getStringExtra(unleashed.android.launcher.EditorActivity.EXTRA_STAGE);
+        if (level < 0 || path == null) throw new java.io.IOException("no stage to test-play");
+        byte[] stage = java.nio.file.Files.readAllBytes(new java.io.File(path).toPath());
+        unleashed.port.Gameplay.advance = false;
+        unleashed.stages.pack.StageOverride.testPlay(level, stage);
     }
 
     /**
@@ -312,6 +347,10 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     }
 
     private void backToLauncher() {
+        if (AndroidHost.editorTest(this)) {
+            finish(); // a test-play goes back to the stage editor under it
+            return;
+        }
         Intent i = new Intent(this, LauncherActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(i);
