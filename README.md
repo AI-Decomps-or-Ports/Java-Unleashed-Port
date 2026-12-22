@@ -264,6 +264,19 @@ public too, so anyone can port the game themselves.
 
 Commits containing AI-made changes end with an `AI-assisted:` line naming the model.
 
+### How the game code is checked
+
+The port's game code comes from the decompilation, which checks every method against the
+original game: 447 of 451 match, and the 4 that don't are listed with the reason. The numbered
+slots Gameloft used for the game's state (for example `params[20]`, the player's air) have names
+in the decompilation (`params[P_AIR_LEFT]`), and a check proves the names leave the compiled code
+unchanged. Answers to common questions about AI-made decompilations (matching, faked matches,
+where names come from, magic numbers, openness) are in the decompilation's
+[README](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp#common-questions-about-ai-made-decompilations).
+Every place the port changes the game code is listed in [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md),
+and the original game's behaviour is guarded by regression tests that replay fixed inputs and
+compare the result.
+
 ### Showing this port in a video or stream?
 
 You're welcome to. **Please mention that it was made with AI**, and link back to this page and to
