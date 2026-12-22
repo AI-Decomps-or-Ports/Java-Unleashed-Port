@@ -14,7 +14,8 @@ public class OptionsPageTest {
         for (int i = 0; i < p.count(); i++) {
             sb.append(p.kind(i) == OptionsPage.HEADER ? "[" + p.label(i) + "]" : p.label(i)).append(' ');
         }
-        assertEquals("[SOUND] SOUND MUSIC EFFECTS [DISPLAY] HUD VERSION SCREEN [PLAY] STYLE RINGS DROWN TOUCH [SAVE] RESET GAME ",
+        assertEquals("[SOUND] SOUND MUSIC EFFECTS [DISPLAY] HUD VERSION SCREEN [PLAY] STYLE RINGS DROWN TOUCH "
+                + "[MENUS] MENU BG BG STAGE BG TIME BG LINE MENU FX [SAVE] RESET GAME ",
                 sb.toString());
         assertEquals(OptionsPage.SOUND, p.selectedId());
         assertEquals(0, p.top());
@@ -41,13 +42,14 @@ public class OptionsPageTest {
         p.setEnabled(OptionsPage.ART, false);
         p.setEnabled(OptionsPage.RESET, false);
         int[] down = {OptionsPage.MUSIC, OptionsPage.EFFECTS, OptionsPage.SCREEN, OptionsPage.STYLE, OptionsPage.RINGS,
-            OptionsPage.DROWN, OptionsPage.TOUCH, OptionsPage.SOUND};
+            OptionsPage.DROWN, OptionsPage.TOUCH, OptionsPage.MENU_BG, OptionsPage.MENU_STAGE, OptionsPage.MENU_TIME,
+            OptionsPage.MENU_LINE, OptionsPage.MENU_FX, OptionsPage.SOUND};
         for (int id : down) {
             assertTrue(p.move(1));
             assertEquals(id, p.selectedId());
         }
         assertTrue(p.move(-1));
-        assertEquals(OptionsPage.TOUCH, p.selectedId());
+        assertEquals(OptionsPage.MENU_FX, p.selectedId());
     }
 
     @Test

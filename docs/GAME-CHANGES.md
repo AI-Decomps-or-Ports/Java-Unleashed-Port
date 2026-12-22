@@ -415,8 +415,8 @@ nothing, on draws 5 with about 11 s of air left, then 4, 2, 1, 0 as it runs out)
 
 ## Settings in game
 
-The launcher row **MENUS: ORIGINAL / NEW** ("settings in game"; Android: OPTIONS, GAME; PC: SETTINGS,
-GAME; ORIGINAL by default, stored as `enhance` / `settings_in_game`) puts the port's settings in the game's own menus (NEW). With
+The launcher row **MENUS: ORIGINAL / NEW** ("settings in game"; Android: OPTIONS, MENUS; PC: SETTINGS,
+MENUS; ORIGINAL by default, stored as `enhance` / `settings_in_game`) puts the port's settings in the game's own menus (NEW). With
 ORIGINAL (off) every hook below does nothing (or returns false, so the original code runs) and the menus are the
 original's: the Classic regression runs `menus-176` and `pause-176` (the pause menu: every row, SOUND
 off and on, HELP, a question, resume) give the same frames with the switch off, and `lv1-176` (main menu,
@@ -435,7 +435,9 @@ NEW (on):
   choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), VERSION (CLASSIC /
   MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE). PLAY: STYLE (CLASSIC /
   ADVANCE), RINGS (ONE / SCATTER) and DROWN (OFF / WARN), the GAME tab's RING LOSS and DROWN WARNING, TOUCH
-  (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset
+  (Android: opens the touch controls' layout editor). MENUS: MENU BG, BG STAGE, BG TIME, BG LINE and MENU FX,
+  the MENUS tab's MENU BACKGROUND, MENU STAGE, STYLE, SPLIT LINE and MENU EFFECTS (see "Menu backgrounds";
+  greyed where they don't apply; they change the menus at once). SAVE: RESET GAME (the original reset
   and its question; greyed when nothing is saved). The list scrolls with the game's arrows (hudSprites).
 - **Pause menu**: the stage as it was when the game paused stays behind, dimmed; a dark panel in the
   middle with the stage name (yellow), TIME and RINGS, and the original list with OPTIONS in place of SOUND:
@@ -477,6 +479,56 @@ after a game). The PC has no TOUCH row and no KEYS row: the launcher's KEYS & BU
 launcher's process and can't be opened from the game. Advance day stages use this pause menu too (they
 freeze and hand over to it, docs/ADVANCE.md "Pause with MENUS: NEW"); with ORIGINAL they keep their own
 overlay.
+
+## Menu backgrounds
+
+Launcher tab **MENUS** (Android OPTIONS, PC SETTINGS; the game's OPTIONS page with MENUS: NEW has the same
+rows, see "Settings in game"): **MENU BACKGROUND** ORIGINAL / NIGHT CITY / DAY & NIGHT / STAGE, with **MENU
+STAGE** (CYCLE / CHUN-NAN / APOTOS / SPAGONIA / MAZURI) and **STYLE** (DAY / NIGHT / SPLIT) for STAGE, **SPLIT
+LINE** (DIAGONAL / STRAIGHT) for DAY & NIGHT and a split stage, and **MENU EFFECTS** OFF / DARKENED ART / PIXEL
+PATTERN / PIXEL MOSAIC / BLUE MOSAIC (widescreen, with ORIGINAL). Stored as strings in `display`
+(`menu_background`, `menu_stage`, `menu_stage_style`, `menu_split_line`, `menu_effects`); the switches are
+`unleashed.port.MenuLook` (shim), set by the platform each time it starts the game (MENU STAGE CYCLE picks its
+stage then, `MenuLook.cyclePick`, so it stays the same for one play session); desktop runs use
+`-Dunleashed.menulook=background=stage,stage=apotos,style=split,split=straight,effects=mosaic`.
+
+With **ORIGINAL and OFF (the defaults) nothing changes**: `MenuBackgrounds.drawBackdrop` returns false before
+drawing anything, `sideEffect` is OFF so `drawTitleArt` runs its old code, and `changed` is false so no state
+is drawn more often than before (the Classic regression hashes are the same).
+
+- Every menu screen draws its background through `Game.drawMenuBackground` / `drawTitleArt(1)` (main menu,
+  OPTIONS, HELP, ABOUT, stage select, Time Attack lists and records, results, rewards, the stage intro, the
+  loading screen, the ending's story and the title screen's sound question), so all of them show the chosen
+  background; the title screen itself (anim 0, the logo) stays the game's. The game's bars, header, buttons,
+  arrows and texts are drawn over it exactly as before.
+- **NIGHT CITY** and **DAY & NIGHT** are the port's own pixel art, made in code (`unleashed.menus.MenuScenes`:
+  sky bands, stepped moon and striped sun, ridges, skyline with lit windows, the seam's four lines), in game
+  pixels for the screen's width (176 to 528) and drawn as one picture, then the stars (1 pixel, a small cross
+  at their brightest), which twinkle in 250 ms steps.
+- **STAGE** reads, from the player's own game file and only into memory (`unleashed.menus.MenuPack`, which
+  never touches the pack GameLib has open), the day level's background layer (level packs 12, 14, 17: entries
+  0-2) and its tileset (packs 8-10, entry 0), and draws the layer's tiles as `Entity.drawLayerTiles` does,
+  repeating both ways, moving 1:1 with a camera that pretends to move right at 20 px a second (the background
+  layer scrolls with the camera in the game) and showing the layer's bottom (Chun-Nan: its sea horizon). With
+  VERSION MOBILE it draws the 240x320 build's painted background instead (`MapObjects.drawBackground`, its own
+  rate: camera x times the picture's width over the stage's). NIGHT and SPLIT recolour the drawn screen pixels
+  (`DisplayAccess.copyScreen` / `restoreScreen`) one colour to one colour (`MenuScenes.night`; SPLIT: from the
+  seam on), and SPLIT draws the seam over it. Mazuri needs the 240x320 art (CYCLE skips it without).
+- **MENU EFFECTS**: PIXEL PATTERN tiles an 8x8 picture over the sides; the others draw the mirrored art as
+  OFF does (without the black layer) and rework the drawn side pixels (`MenuScenes.darkenSides`,
+  `mosaicSides`) on the game's pixel grid: DARKENED ART dims them and dithers (4x4 ordered) to dark over the
+  outer 60%, the mosaics make 8 (6 for BLUE) game-pixel blocks of their average. A 1-pixel dark line edges
+  the art. Only when the whole screen is drawn (the clip covers it); otherwise OFF.
+
+| File | Method | What |
+| --- | --- | --- |
+| `Game.java` | `drawTitleArt` | Anim 1: `MenuBackgrounds.drawBackdrop` first (false: the art as before). Widescreen: `MenuBackgrounds.sideEffect`; PIXEL PATTERN in place of the mirrored sides, the other effects after them in place of `dimWideSides`. |
+| `Game.java` | `runFrame` (no dialog) | `if (MenuBackgrounds.changed(gameState)) screenDirty = true;` before the state draws: an animated background (stars, a scrolling stage) shown in this state looks different now. |
+| `Game.java` | `menusRefreshEnabled` | Greys the MENUS rows that don't apply. |
+| `MenuBackgrounds.java` (new) | whole class | Puts the backgrounds and effects on screen. |
+| `unleashed/menus/MenuScenes.java`, `MenuPack.java` (new) | whole classes | The pictures and pixel work; reading packs from the game file. |
+| `unleashed/menus/OptionsPage.java`, `PortSettings.java` | MENUS section | The game's OPTIONS page rows. |
+| shim `unleashed/port/MenuLook.java` (new) | whole class | The switches and their stored names. |
 
 ## 240x320 stages (stages125, docs/STAGES125.md)
 

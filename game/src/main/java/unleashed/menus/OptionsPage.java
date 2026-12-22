@@ -16,7 +16,8 @@ public final class OptionsPage {
     public static final int HEADER = 0, ROW = 1, BUTTON = 2;
     /** The rows and buttons. */
     public static final int NONE = -1, SOUND = 0, MUSIC = 1, EFFECTS = 2, HUD = 3, ART = 4, SCREEN = 5, STYLE = 6,
-            TOUCH = 7, RESET = 8, RINGS = 9, DROWN = 10;
+            TOUCH = 7, RESET = 8, RINGS = 9, DROWN = 10,
+            MENU_BG = 11, MENU_STAGE = 12, MENU_TIME = 13, MENU_LINE = 14, MENU_FX = 15;
 
     private final List<int[]> entries = new ArrayList<int[]>(); // {kind, id}
     private final List<String> labels = new ArrayList<String>();
@@ -31,8 +32,9 @@ public final class OptionsPage {
 
     /**
      * The main menu's OPTIONS: SOUND (sound, music, effects), DISPLAY (HUD, art, screen), PLAY (style,
-     * ring loss, drown warning, touch or not), SAVE (reset). {@code touchLabel}: the touch row's label, or
-     * null for none.
+     * ring loss, drown warning, touch or not), MENUS (menu background, its stage, time of day and split
+     * line, menu effects: unleashed.port.MenuLook), SAVE (reset). {@code touchLabel}: the touch row's
+     * label, or null for none.
      */
     public static OptionsPage main(String touchLabel) {
         OptionsPage p = new OptionsPage(MenuStyle.OPTIONS_BOTTOM - MenuStyle.OPTIONS_TOP);
@@ -51,6 +53,12 @@ public final class OptionsPage {
         if (touchLabel != null) {
             p.add(ROW, TOUCH, touchLabel);
         }
+        p.add(HEADER, NONE, "MENUS");
+        p.add(ROW, MENU_BG, "MENU BG"); // MENU BACKGROUND: ORIGINAL / NIGHT CITY / DAY & NIGHT / STAGE
+        p.add(ROW, MENU_STAGE, "BG STAGE"); // MENU STAGE (STAGE only)
+        p.add(ROW, MENU_TIME, "BG TIME"); // its STYLE: DAY / NIGHT / SPLIT (STAGE only)
+        p.add(ROW, MENU_LINE, "BG LINE"); // SPLIT LINE (DAY & NIGHT, a split STAGE)
+        p.add(ROW, MENU_FX, "MENU FX"); // MENU EFFECTS (widescreen, MENU BACKGROUND ORIGINAL)
         p.add(HEADER, NONE, "SAVE");
         p.add(BUTTON, RESET, "RESET GAME");
         p.selectFirst();

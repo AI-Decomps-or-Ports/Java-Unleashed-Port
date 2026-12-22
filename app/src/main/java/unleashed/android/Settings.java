@@ -22,6 +22,9 @@ import unleashed.android.input.KeyMap;
  *       goes faster (game/Enhancements).</li>
  *   <li>"enhance" "ring_scatter" int 0 | 1 [0]: RING LOSS: SCATTER (unleashed.port.GameOptions).</li>
  *   <li>"enhance" "drown_warning" int 0 | 1 [0]: DROWN WARNING: ON (unleashed.port.GameOptions).</li>
+ *   <li>"display" "menu_background", "menu_stage", "menu_stage_style", "menu_split_line", "menu_effects"
+ *       strings [none: the original menus]: MENU BACKGROUND and MENU EFFECTS (tab MENUS,
+ *       unleashed.port.MenuLook).</li>
  * </ul>
  */
 public final class Settings {
@@ -79,6 +82,8 @@ public final class Settings {
     public final boolean ringScatter;
     /** DROWN WARNING: ON. */
     public final boolean drownWarning;
+    /** MENU BACKGROUND, MENU STAGE, its style, SPLIT LINE, MENU EFFECTS as stored (null: the default). */
+    public final String menuBackground, menuStage, menuStageStyle, menuSplitLine, menuEffects;
 
     private Settings(Context c) {
         SharedPreferences d = c.getSharedPreferences(DISPLAY, Context.MODE_PRIVATE);
@@ -100,6 +105,11 @@ public final class Settings {
         fastSpinDash = e.getBoolean(KEY_FAST_SPIN_DASH, false);
         ringScatter = e.getInt(KEY_RING_SCATTER, 0) != 0;
         drownWarning = e.getInt(KEY_DROWN_WARNING, 0) != 0;
+        menuBackground = d.getString(unleashed.port.MenuLook.KEY_BACKGROUND, null);
+        menuStage = d.getString(unleashed.port.MenuLook.KEY_STAGE, null);
+        menuStageStyle = d.getString(unleashed.port.MenuLook.KEY_STAGE_STYLE, null);
+        menuSplitLine = d.getString(unleashed.port.MenuLook.KEY_SPLIT_LINE, null);
+        menuEffects = d.getString(unleashed.port.MenuLook.KEY_EFFECTS, null);
     }
 
     public static Settings load(Context c) {

@@ -32,8 +32,8 @@ public final class Launcher {
      * OPTIONS' categories on a touch screen, one roomy page each (the PC's SETTINGS has the same tabs,
      * down its side, with FILES after them).
      */
-    public static final String[] OPTIONS_TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "VERSION"};
-    public static final int OT_DISPLAY = 0, OT_SOUND = 1, OT_CONTROLS = 2, OT_GAME = 3, OT_VERSION = 4;
+    public static final String[] OPTIONS_TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "MENUS", "VERSION"};
+    public static final int OT_DISPLAY = 0, OT_SOUND = 1, OT_CONTROLS = 2, OT_GAME = 3, OT_MENUS = 4, OT_VERSION = 5;
     /** EXTRAS' categories; SOUND TEST is the {@link #S_SOUND_TEST} screen (it stops the launcher's music). */
     public static final String[] EXTRAS_TABS = {"STAGES", "PLAY", "SOUND TEST"};
     public static final int ET_STAGES = 0, ET_PLAY = 1, ET_SOUND_TEST = 2;
@@ -1017,6 +1017,7 @@ public final class Launcher {
             case OT_SOUND: soundRows(rx, PAGE_TOP, rw, PAGE_ROW); break;
             case OT_CONTROLS: optionsTouch(rx, PAGE_TOP, rw); break;
             case OT_GAME: optionsGame(rx, PAGE_TOP, rw); break;
+            case OT_MENUS: menuRows(rx, PAGE_TOP, rw, PAGE_ROW); break;
             default: optionsVersion(rx, PAGE_TOP, rw); break;
         }
         if (softKeys(null, "BACK") == 2) screen = S_HOME;
@@ -1104,8 +1105,8 @@ public final class Launcher {
     }
 
     /**
-     * GAME: GAMEPLAY (Classic / Advance, docs/ADVANCE.md), FAST SPIN DASH, RING LOSS, DROWN WARNING, MENUS
-     * (as the PC's GAME tab).
+     * GAME: GAMEPLAY (Classic / Advance, docs/ADVANCE.md), FAST SPIN DASH, RING LOSS, DROWN WARNING (as the
+     * PC's GAME tab; how the menus look is on MENUS).
      */
     private void optionsGame(float x, float y, float w) {
         boolean advance = PrefKeys.advance(prefs);
@@ -1117,13 +1118,87 @@ public final class Launcher {
         }
         y += PAGE_ROW;
         gameOptionRows(x, y, w, PAGE_ROW);
-        y += 2 * PAGE_ROW;
-        // MENUS: ORIGINAL / NEW, the port's settings in the game's own menus (docs/GAME-CHANGES.md)
+    }
+
+    /**
+     * MENUS (Android OPTIONS and PC SETTINGS): how the game's menus look, one row each {@code pitch}
+     * apart. MENUS: ORIGINAL / NEW (the port's settings in the game's own menus, docs/GAME-CHANGES.md);
+     * MENU BACKGROUND (unleashed.port.MenuLook) with, for STAGE, MENU STAGE and STYLE, and SPLIT LINE where
+     * day meets night (DAY &amp; NIGHT, a SPLIT stage); MENU EFFECTS with the ORIGINAL background (greyed
+     * out without widescreen). Then a line on what they do. Returns where the next row would go.
+     */
+    public float menuRows(float x, float y, float w, float pitch) {
         boolean inGame = PrefKeys.settingsInGame(prefs);
         if (choice(x, y, w, "MENUS", inGame ? "NEW" : "ORIGINAL")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
             toast(!inGame ? PrefKeys.MENUS_NEW_TOAST : PrefKeys.MENUS_ORIGINAL_TOAST);
         }
+        y += pitch;
+        String D = PrefKeys.DISPLAY;
+        int bg = PrefKeys.choiceIndex(prefs, D, PrefKeys.MENU_BACKGROUND, PrefKeys.MENU_BACKGROUND_NAMES, PrefKeys.MB_ORIGINAL);
+        if (choice(x, y, w, "MENU BACKGROUND", PrefKeys.MENU_BACKGROUND_LABELS[bg])) {
+            bg = (bg + 1) % PrefKeys.MENU_BACKGROUND_NAMES.length;
+            prefs.putString(D, PrefKeys.MENU_BACKGROUND, PrefKeys.MENU_BACKGROUND_NAMES[bg]);
+            if (bg == PrefKeys.MB_STAGE && prefs.getString(D, PrefKeys.MENU_STAGE_STYLE, null) == null) {
+                prefs.putString(D, PrefKeys.MENU_STAGE_STYLE, PrefKeys.MENU_STYLE_NAMES[0]); // DAY when STAGE is first picked
+            }
+        }
+        y += pitch;
+        boolean split = false;
+        if (bg == PrefKeys.MB_STAGE) {
+            boolean mazuri = platform.hasHdJar() && PrefKeys.mobileArt(prefs, true);
+            int n = mazuri ? PrefKeys.MENU_STAGE_NAMES.length : PrefKeys.MENU_STAGE_NAMES.length - 1;
+            int st = PrefKeys.choiceIndex(prefs, D, PrefKeys.MENU_STAGE, PrefKeys.MENU_STAGE_NAMES, 0);
+            if (st >= n) st = 0; // MAZURI without its art: CYCLE
+            if (choice(x, y, w, "MENU STAGE", PrefKeys.MENU_STAGE_LABELS[st])) {
+                prefs.putString(D, PrefKeys.MENU_STAGE, PrefKeys.MENU_STAGE_NAMES[(st + 1) % n]);
+            }
+            y += pitch;
+            int style = PrefKeys.choiceIndex(prefs, D, PrefKeys.MENU_STAGE_STYLE, PrefKeys.MENU_STYLE_NAMES, 0);
+            if (choice(x, y, w, "STYLE", PrefKeys.MENU_STYLE_LABELS[style])) {
+                style = (style + 1) % PrefKeys.MENU_STYLE_NAMES.length;
+                prefs.putString(D, PrefKeys.MENU_STAGE_STYLE, PrefKeys.MENU_STYLE_NAMES[style]);
+            }
+            y += pitch;
+            split = style == PrefKeys.MS_SPLIT;
+        }
+        if (split || bg == PrefKeys.MB_DAY_NIGHT) {
+            int line = PrefKeys.choiceIndex(prefs, D, PrefKeys.MENU_SPLIT_LINE, PrefKeys.MENU_SPLIT_LINE_NAMES, PrefKeys.DEFAULT_SPLIT_LINE);
+            if (choice(x, y, w, "SPLIT LINE", PrefKeys.MENU_SPLIT_LINE_LABELS[line])) {
+                prefs.putString(D, PrefKeys.MENU_SPLIT_LINE, PrefKeys.MENU_SPLIT_LINE_NAMES[1 - line]);
+            }
+            y += pitch;
+        }
+        if (bg == PrefKeys.MB_ORIGINAL) {
+            int fx = PrefKeys.choiceIndex(prefs, D, PrefKeys.MENU_EFFECTS, PrefKeys.MENU_EFFECT_NAMES, 0);
+            boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
+            if (!wide) {
+                if (disabledChoice(x, y, w, "MENU EFFECTS", "WIDESCREEN ONLY")) toast("MENU EFFECTS: TURN ON WIDESCREEN (DISPLAY)");
+            } else if (choice(x, y, w, "MENU EFFECTS", PrefKeys.MENU_EFFECT_LABELS[fx])) {
+                prefs.putString(D, PrefKeys.MENU_EFFECTS, PrefKeys.MENU_EFFECT_NAMES[(fx + 1) % PrefKeys.MENU_EFFECT_NAMES.length]);
+            }
+            y += pitch;
+        }
+        ui.textWrap(F_REG, 16, x, y + 4, w, 20, rgb(K_INK), bg == PrefKeys.MB_ORIGINAL
+                ? "MENU BACKGROUND shows behind the game's menus. MENU EFFECTS fill the sides of the menu art on a wide screen."
+                : bg == PrefKeys.MB_STAGE
+                ? "A stage's own background from your game file, slowly scrolling. CYCLE picks a new stage each time the game starts."
+                : "The port's own pixel art behind the game's menus, with twinkling stars.", 0);
+        return y + pitch;
+    }
+
+    /** A greyed-out settings row showing {@code value}; pressing it returns true (to say why it is greyed). */
+    public boolean disabledChoice(float x, float y, float w, String label, String value) {
+        int s = ui.widget(x, y, w, 40);
+        boolean sel = (s & 1) != 0;
+        if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));
+        ui.rect(x - 2, y - 2, w + 4, 44, rgb(K_NAVY));
+        ui.rect(x, y, w, 40, rgb(0x8FA6C4));
+        ui.rect(x, y + 28, w, 12, rgb(0x5C7FA8));
+        ui.outlined(F_BOLD, 16, x + 16, y + 10, rgb(0xC8D4E4), label, 1, 2, K_NAVY);
+        float vw = ui.textW(F_BOLD, 16, value, 1);
+        ui.outlined(F_BOLD, 16, x + w - 16 - vw, y + 10, rgb(0xC8D4E4), value, 1, 2, K_NAVY);
+        return (s & 2) != 0;
     }
 
     /**

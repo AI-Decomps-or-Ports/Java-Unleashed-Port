@@ -123,10 +123,12 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         }
     }
 
-    /** The Enhancements options (game/Enhancements, default package, hence reflection), RING LOSS and DROWN WARNING. */
+    /** The Enhancements options (game/Enhancements, default package, hence reflection), RING LOSS, DROWN WARNING, the menus' look. */
     private void applyEnhancements() {
         unleashed.port.GameOptions.ringScatter = settings.ringScatter;
         unleashed.port.GameOptions.drownWarning = settings.drownWarning;
+        // MENU BACKGROUND, MENU EFFECTS (tab MENUS; defaults: the original menus); CYCLE picks its stage now
+        unleashed.port.MenuLook.set(settings.menuBackground, settings.menuStage, settings.menuStageStyle, settings.menuSplitLine, settings.menuEffects);
         try {
             Class.forName("Enhancements").getMethod("setFasterSpinDash", boolean.class)
                     .invoke(null, settings.fastSpinDash);

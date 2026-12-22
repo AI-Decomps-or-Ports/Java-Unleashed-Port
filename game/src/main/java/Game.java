@@ -4714,6 +4714,9 @@ public final class Game extends GameLib implements Constants {
       } else {
          this.runStatePhase(PHASE_UPDATE);
          if (!dialogVisible) {
+            if (MenuBackgrounds.changed(gameState)) { // PORT (MENU BACKGROUND): stars twinkle, a stage scrolls; never with ORIGINAL
+               screenDirty = true;
+            }
             this.runStatePhase(PHASE_DRAW);
             drawSoftKeyLabels(GameLib.graphics);
          }
@@ -8262,6 +8265,11 @@ public final class Game extends GameLib implements Constants {
     */
    static void drawTitleArt(int anim) {
       Graphics g = GameLib.graphics;
+      // PORT (MENU BACKGROUND, docs/GAME-CHANGES.md "Menu backgrounds"): NIGHT CITY, DAY & NIGHT or a STAGE
+      // in place of the menu art (animation 1); false with ORIGINAL, the default: the art as below
+      if (anim == 1 && MenuBackgrounds.drawBackdrop(g, gameState)) {
+         return;
+      }
       int center = wideCenter();
       if (wideExtra() == 0) {
          titleBackgroundSprite.paintAFrame(g, anim, 0, 88, 110, 0, 0, 0);
@@ -8269,11 +8277,23 @@ public final class Game extends GameLib implements Constants {
       }
       int width = GameLib.getScreenWidth();
       int height = GameLib.getScreenHeight();
+      // PORT (MENU EFFECTS): what fills the sides; OFF (the default): the dimmed mirrored art, as before
+      int effect = MenuBackgrounds.sideEffect(g, width, height);
       int[] clip = saveClip(g, wideTitleClip);
       paintClippedPiece(g, titleBackgroundSprite, anim, center + 88, 110, center, center + BASE_WIDTH, 0, height, clip);
+      if (effect == unleashed.port.MenuLook.PATTERN) {
+         MenuBackgrounds.drawPattern(g, center, center + BASE_WIDTH, width, height);
+         g.setClip(clip[0], clip[1], clip[2], clip[3]);
+         return;
+      }
       // Mirrored copies (flip X) end at the picture's left edge and start at its right edge.
       paintFlippedPiece(g, center - 88, 0, center, clip);
       paintFlippedPiece(g, center + BASE_WIDTH + 88, center + BASE_WIDTH, width, clip);
+      if (effect != unleashed.port.MenuLook.OFF) {
+         MenuBackgrounds.reworkSides(g, effect, center, center + BASE_WIDTH, width, height);
+         g.setClip(clip[0], clip[1], clip[2], clip[3]);
+         return;
+      }
       dimWideSides(g, 0, center, clip, true);
       dimWideSides(g, center + BASE_WIDTH, width, clip, false);
       g.setClip(clip[0], clip[1], clip[2], clip[3]);
@@ -8509,6 +8529,10 @@ public final class Game extends GameLib implements Constants {
       menusPage.setEnabled(unleashed.menus.OptionsPage.HUD, menusSettings.available(unleashed.menus.OptionsPage.HUD));
       menusPage.setEnabled(unleashed.menus.OptionsPage.ART, menusSettings.available(unleashed.menus.OptionsPage.ART));
       menusPage.setEnabled(unleashed.menus.OptionsPage.RESET, hasSavedLevel());
+      // PORT (MENU BACKGROUND, MENU EFFECTS): the rows that only apply to some backgrounds (quick options: none)
+      for (int id = unleashed.menus.OptionsPage.MENU_STAGE; id <= unleashed.menus.OptionsPage.MENU_FX; id++) {
+         menusPage.setEnabled(id, menusSettings.available(id));
+      }
    }
 
    /** STATE_OPTIONS opens: the new OPTIONS page. */

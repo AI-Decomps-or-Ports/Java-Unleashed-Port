@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Menus
+
+- **MENU BACKGROUND** (new MENUS tab on Android OPTIONS and PC SETTINGS, and a MENUS section on the game's
+  own OPTIONS page with MENUS: NEW): what the game's menus show behind their buttons. ORIGINAL (the default)
+  is the game's own art, as before. **NIGHT CITY**: our own pixel art across the whole screen, a banded night
+  sky with twinkling stars, a stepped moon and a city skyline. **DAY & NIGHT**: a sunset on the left and the
+  night city on the right, joined by a glowing seam, straight down the middle or diagonal (**SPLIT LINE**).
+  **STAGE**: a stage's own background read from your game file (never stored), slowly scrolling: **MENU
+  STAGE** CYCLE (a new one each time the game starts) or Chun-Nan, Apotos, Spagonia (Mazuri with VERSION
+  MOBILE and your 240x320 file), and **STYLE** DAY, NIGHT (a recolour, colour by colour, hard pixels) or
+  SPLIT. VERSION CLASSIC shows the 176x220 game's backgrounds, MOBILE the 240x320 build's painted ones.
+- **MENU EFFECTS** (widescreen, with MENU BACKGROUND ORIGINAL): what fills the screen at the sides of the
+  menu art. OFF (the default) is the dimmed mirrored art as before; DARKENED ART (the art carried out,
+  darker, dithering to dark at the screen's edges), PIXEL PATTERN (navy diagonal stripes), PIXEL MOSAIC
+  and BLUE MOSAIC (the art as big square blocks). The art in the middle and the buttons are untouched.
+- **MENUS: ORIGINAL / NEW** moved from GAME to the new MENUS tab (GAME holds only what changes how the game
+  plays). See [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md), "Menu backgrounds".
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

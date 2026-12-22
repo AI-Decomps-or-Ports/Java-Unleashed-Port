@@ -91,7 +91,7 @@ public class LauncherTest {
         nav(l, Ui.NAV_PREV_TAB);
         assertEquals("round from the first to the last", Launcher.OT_VERSION, l.optionsTab);
         nav(l, Ui.NAV_LEFT);
-        assertEquals("left along the tab row opens that tab", Launcher.OT_GAME, l.optionsTab);
+        assertEquals("left along the tab row opens that tab", Launcher.OT_MENUS, l.optionsTab);
         tap(l, Launcher.OT_CONTROLS);
         assertEquals(Launcher.OT_CONTROLS, l.optionsTab);
         nav(l, Ui.NAV_BACK);
@@ -175,6 +175,68 @@ public class LauncherTest {
         frames(l, 1);
         tap(l, Launcher.OPTIONS_TABS.length);
         assertTrue(PrefKeys.advance(prefs));
+    }
+
+    @Test
+    public void menusTabHoldsMenusAndTheMenuBackgroundRows() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+        l.optionsTab = Launcher.OT_MENUS;
+        frames(l, 1);
+        int first = Launcher.OPTIONS_TABS.length;
+        // MENUS (moved here from GAME), MENU BACKGROUND, MENU EFFECTS (greyed: no widescreen); the rest of the
+        // screen's widgets (soft keys) come after the rows, so the rows are counted from NIGHT CITY's two
+        int original = l.ui.widgetCount();
+        tap(l, first);
+        assertTrue(PrefKeys.settingsInGame(prefs));
+        tap(l, first + 2);
+        assertEquals("greyed without widescreen: nothing stored", null, prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_EFFECTS));
+        prefs.putInt(PrefKeys.DISPLAY, PrefKeys.WIDTH, 391);
+        frames(l, 1);
+        tap(l, first + 2);
+        assertEquals("darkened", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_EFFECTS));
+        // MENU BACKGROUND: NIGHT CITY (no more rows: no effects), DAY & NIGHT (SPLIT LINE), STAGE (MENU STAGE, STYLE)
+        tap(l, first + 1);
+        assertEquals("night_city", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_BACKGROUND));
+        int two = l.ui.widgetCount();
+        assertEquals("MENU EFFECTS only with ORIGINAL", original - 1, two);
+        tap(l, first + 1);
+        assertEquals("day_night", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_BACKGROUND));
+        assertEquals("SPLIT LINE", two + 1, l.ui.widgetCount());
+        tap(l, first + 2);
+        assertEquals("straight", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_SPLIT_LINE));
+        tap(l, first + 1);
+        assertEquals("stage", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_BACKGROUND));
+        assertEquals("DAY when STAGE is first picked", "day", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_STAGE_STYLE));
+        assertEquals("MENU STAGE, STYLE", two + 2, l.ui.widgetCount());
+        tap(l, first + 2);
+        tap(l, first + 2);
+        tap(l, first + 2);
+        assertEquals("spagonia", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_STAGE));
+        tap(l, first + 2);
+        assertEquals("no MAZURI without the 240x320 art: back to CYCLE", "cycle", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_STAGE));
+        tap(l, first + 3);
+        tap(l, first + 3);
+        assertEquals("split", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_STAGE_STYLE));
+        assertEquals("SPLIT LINE for a split stage", two + 3, l.ui.widgetCount());
+        tap(l, first + 1);
+        assertEquals("original", prefs.m.get(PrefKeys.DISPLAY + "/" + PrefKeys.MENU_BACKGROUND));
+    }
+
+    @Test
+    public void gameHoldsOnlyGameplayRows() {
+        FakePlatform p = new FakePlatform();
+        MemPrefs prefs = new MemPrefs();
+        prefs.putString(PrefKeys.DISPLAY, PrefKeys.MENU_BACKGROUND, "night_city");
+        Launcher l = phoneOn(Launcher.S_OPTIONS, p, prefs);
+        l.optionsTab = Launcher.OT_MENUS;
+        frames(l, 1);
+        int menus = l.ui.widgetCount(); // MENUS, MENU BACKGROUND
+        l.optionsTab = Launcher.OT_GAME;
+        frames(l, 1);
+        // GAMEPLAY, FAST SPIN DASH, RING LOSS, DROWN WARNING (MENUS moved to its own tab)
+        assertEquals(menus + 2, l.ui.widgetCount());
     }
 
     @Test

@@ -66,13 +66,23 @@ public class ShotTest {
             shot(v, n + "-16x9", 1920, 1080);
             shot(v, n + "-800x480", 800, 480);
         }
-        // MENUS: NEW (settings in game) and GAMEPLAY: ADVANCE on GAME
+        // GAMEPLAY: ADVANCE on GAME
         v.launcher.optionsTab = Launcher.OT_GAME;
-        ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().putBoolean("settings_in_game", true).commit();
         ctx.getSharedPreferences("gameplay", android.content.Context.MODE_PRIVATE).edit().putString("mode", "advance").commit();
-        shot(v, "6c-options-game-menus-new-advance-800x480", 800, 480);
-        ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().remove("settings_in_game").commit();
+        shot(v, "6c-options-game-advance-800x480", 800, 480);
         ctx.getSharedPreferences("gameplay", android.content.Context.MODE_PRIVATE).edit().clear().commit();
+        // MENUS: NEW, MENU BACKGROUND STAGE (MENU STAGE, STYLE SPLIT, SPLIT LINE), then ORIGINAL with widescreen (MENU EFFECTS)
+        v.launcher.optionsTab = Launcher.OT_MENUS;
+        android.content.SharedPreferences.Editor disp = ctx.getSharedPreferences("display", android.content.Context.MODE_PRIVATE).edit();
+        ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().putBoolean("settings_in_game", true).commit();
+        disp.putString("menu_background", "stage").putString("menu_stage", "apotos").putString("menu_stage_style", "split").commit();
+        shot(v, "6m-options-menus-stage-split", w, h);
+        shot(v, "6m-options-menus-stage-split-800x480", 800, 480);
+        shot(v, "6m-options-menus-stage-split-4x3", 1024, 768);
+        disp.putString("menu_background", "original").putString("menu_effects", "mosaic").putInt("width", 391).commit();
+        shot(v, "6n-options-menus-effects-wide", w, h);
+        disp.clear().commit();
+        ctx.getSharedPreferences("enhance", android.content.Context.MODE_PRIVATE).edit().remove("settings_in_game").commit();
         // VERSION with a 240x320 file (an empty stand-in: only its presence is read here): CLASSIC, then MOBILE
         v.launcher.optionsTab = Launcher.OT_VERSION;
         File hd = unleashed.android.ArtSettings.jar(ctx);

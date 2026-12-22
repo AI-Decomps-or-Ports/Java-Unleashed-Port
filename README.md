@@ -98,6 +98,11 @@ checked one by one yet; if something doesn't work on yours, please report it.
 - **MENUS: ORIGINAL / NEW.** With NEW, the game's own OPTIONS and pause menus hold the port's
   settings (volume, HUD, VERSION, widescreen, touch layout and more), with QUICK OPTIONS in the pause
   menu. ORIGINAL (the default) keeps the original menus.
+- **MENU BACKGROUND and MENU EFFECTS** (OPTIONS > MENUS; off by default). Behind the game's menus: the
+  original art (default), our own pixel-art NIGHT CITY or DAY & NIGHT (sunset and night city, with a
+  straight or diagonal seam), or a STAGE: a stage's own background from your game file, slowly scrolling,
+  by day, by night or split. With the original art on a wide screen, MENU EFFECTS fill the sides: darkened
+  art, a pixel pattern, or pixel mosaics.
 - **VERSION: CLASSIC or MOBILE** (called ART before 0.3.0). Play with the 176x220 game's art (v1.2.9), or switch to the
   bigger, more detailed art of the 240x320 build (v1.2.5), taken from **your own** 240x320 game
   file. Only the pictures change; the game itself stays version 1.2.9. A HUD setting picks the
@@ -173,7 +178,7 @@ More in `README-PC.txt` inside the zip and in [docs/PC.md](docs/PC.md).
 
 ## Options
 
-On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, GAME and VERSION (tap a
+On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, GAME, MENUS and VERSION (tap a
 tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 
 | Option | Choices |
@@ -190,6 +195,11 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 | Drown warning | Off (default), On (a 5..0 countdown above Sonic in the last seconds of air) |
 | Gameplay | Classic (default), Advance (experimental) |
 | Menus | ORIGINAL (default), NEW (the port's settings in the game's own menus) |
+| Menu background | ORIGINAL (default, the game's menu art), NIGHT CITY, DAY & NIGHT, STAGE (our own pixel art, or a stage's background from your game file) |
+| Menu stage | CYCLE (default: a new stage each time the game starts), CHUN-NAN, APOTOS, SPAGONIA, MAZURI (with Version MOBILE and your 240x320 file); STAGE only |
+| Style | DAY (default), NIGHT (recoloured), SPLIT (day on the left, night on the right); STAGE only |
+| Split line | DIAGONAL (default), STRAIGHT; DAY & NIGHT and a SPLIT stage |
+| Menu effects | OFF (default), DARKENED ART, PIXEL PATTERN, PIXEL MOSAIC, BLUE MOSAIC: the sides of the original menu art (widescreen, Menu background ORIGINAL) |
 
 SOUND holds music volume, MUSIC SOUND, LAUNCHER MUSIC and MENU MUSIC, and the extra sound effects and
 their volume. **MUSIC SOUND** picks the synthesizer that plays the game's MIDI music: PHONE (the
