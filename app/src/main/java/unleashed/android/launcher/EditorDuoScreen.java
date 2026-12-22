@@ -130,14 +130,21 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
     @Override public void onDisplayRemoved(int id) { update(); }
     @Override public void onDisplayChanged(int id) { update(); }
 
-    /** The map, drawn in the launcher's style. */
+    /**
+     * The bottom screen's panel, drawn in the launcher's style: the stage map (tap or drag it to go there)
+     * and the parts of the tray's tab in big buttons (tap one to take it; TILES / BG / OBJECTS / STAMPS
+     * switch the tab, < > page through them), so the top screen keeps the stage.
+     */
     static final class MapView extends View {
         private final EditorUi ui;
         private final EditorView ed;
         private Bitmap frame;
         private Canvas frameCanvas;
         private final Paint sharp = new Paint();
-        private float mapX, mapY, mapS = 1;
+        private float mapX, mapY, mapS = 1, mapW, mapH;
+        private boolean onMap;
+        private int page;
+        static final int[] TABS = {EditorView.TAB_TILES, EditorView.TAB_BG, EditorView.TAB_OBJECTS, EditorView.TAB_STAMPS};
 
         MapView(Context ctx, EditorView ed) {
             super(ctx);
@@ -149,11 +156,16 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         @Override
         public boolean onTouchEvent(MotionEvent e) {
             float vx = e.getX() / Math.max(0.01f, ui.scale), vy = e.getY() / Math.max(0.01f, ui.scale);
-            if (mapS > 0 && vy > mapY - 10) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) onMap = mapS > 0 && vx >= mapX - 8 && vx <= mapX + mapW + 8 && vy >= mapY - 8 && vy <= mapY + mapH + 8;
+            if (onMap) {
+                // the map: go there (drag along it)
                 ed.centreOn((vx - mapX) / mapS * ed.T(), (vy - mapY) / mapS * ed.T());
                 ed.invalidate();
-                invalidate();
+            } else {
+                ui.touch(a == MotionEvent.ACTION_POINTER_DOWN || a == MotionEvent.ACTION_POINTER_UP ? MotionEvent.ACTION_MOVE : a, e.getX(), e.getY());
             }
+            invalidate();
             return true;
         }
 
@@ -173,14 +185,30 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             postInvalidateDelayed(120);
         }
 
+        private boolean button(float x, float y, float w, float h, String label, boolean on) {
+            int st = ui.widget(x, y, w, h);
+            if ((st & 1) != 0 || on) ui.rect(x - 4, y - 4, w + 8, h + 8, rgb(K_YELLOW));
+            ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
+            ui.rect(x, y, w, h, rgb(K_BEVEL));
+            ui.rect(x + 2, y + 2, w - 4, h - 4, rgb(on ? K_AZURE_DK2 : K_AZURE));
+            ui.rect(x + 2, y + h - 8, w - 4, 6, rgb(on ? K_NAVY : K_AZURE_DK));
+            float tw = ui.textW(F_BOLD, 16, label, 1);
+            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 17.6f) / 2, rgb(on ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+            return (st & 2) != 0;
+        }
+
         private void draw() {
             float W = ui.vw;
             ui.rect(0, 0, W, 540, rgb(K_NIGHT));
-            ui.outlined(F_BOLD, 16, 16, 12, rgb(K_TEXT_Y), "STAGE MAP  " + String.valueOf(ed.editor.doc().name).toUpperCase(Locale.ROOT), 1, 2, K_NAVY);
+            String name = String.valueOf(ed.editor.doc().name).toUpperCase(Locale.ROOT) + (ed.editor.version() != ed.savedVersion ? " *" : "");
+            ui.clip(0, 0, W, 60);
+            ui.outlined(F_BOLD, 16, 16, 12, rgb(K_TEXT_Y), name, 1, 2, K_NAVY);
             ui.text(F_REG, 16, 16, 36, rgb(K_PALE), "TOOL " + EditorView.TOOL_NAMES[ed.tool] + "   " + ed.brushText(), 0);
+            ui.noclip();
+            // the map, at most a third of the screen
             Minimap m = ed.minimap();
             float T = ed.T();
-            float top = 64, s = Math.min((W - 32) / m.width, (540 - top - 40) / (float) m.height);
+            float top = 64, s = Math.min((W - 32) / m.width, 150f / m.height);
             float mw = m.width * s, mh = m.height * s, mx = (W - mw) / 2, my = top;
             Bitmap b = ed.minimapBitmap();
             ui.c.drawBitmap(b, new Rect(0, 0, m.width, m.height), new RectF(mx, my, mx + mw, my + mh), sharp);
@@ -193,19 +221,101 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                     ui.rect(px - r, py - r, 2 * r, 2 * r, c);
                 }
             }
-            float vx = ed.viewX / T * s, vy = ed.viewY / T * s, vw = ed.getWidth() / ed.zoom / T * s, vh = ed.getHeight() / ed.zoom / T * s;
-            ui.rect(mx + vx, my + vy, vw, 2, rgb(K_YELLOW));
-            ui.rect(mx + vx, my + vy + vh - 2, vw, 2, rgb(K_YELLOW));
-            ui.rect(mx + vx, my + vy, 2, vh, rgb(K_YELLOW));
-            ui.rect(mx + vx + vw - 2, my + vy, 2, vh, rgb(K_YELLOW));
+            // the editor's view: its box, kept on the map
+            float vx0 = Math.max(0, ed.viewX / T * s), vy0 = Math.max(0, ed.viewY / T * s);
+            float vx1 = Math.min(mw, (ed.viewX + ed.getWidth() / ed.zoom) / T * s), vy1 = Math.min(mh, (ed.viewY + ed.getHeight() / ed.zoom) / T * s);
+            if (vx1 > vx0 && vy1 > vy0) {
+                ui.rect(mx + vx0, my + vy0, vx1 - vx0, 2, rgb(K_YELLOW));
+                ui.rect(mx + vx0, my + vy1 - 2, vx1 - vx0, 2, rgb(K_YELLOW));
+                ui.rect(mx + vx0, my + vy0, 2, vy1 - vy0, rgb(K_YELLOW));
+                ui.rect(mx + vx1 - 2, my + vy0, 2, vy1 - vy0, rgb(K_YELLOW));
+            }
             if (ed.session != null) {
                 int px = ed.session.stage().player().x(), py = ed.session.stage().player().y();
                 ui.rect(mx + px / T * s - 3, my + py / T * s - 5, 6, 6, rgb(0x30FFFF));
             }
-            ui.text(F_REG, 16, 16, 540 - 30, rgb(K_PALE), "TAP THE MAP TO GO THERE", 0);
             mapX = mx;
             mapY = my;
             mapS = s;
+            mapW = mw;
+            mapH = mh;
+            parts(my + mh + 16);
+        }
+
+        /** The tray's parts in big buttons, under the map. */
+        private void parts(float y) {
+            float W = ui.vw;
+            float tw = (W - 32 - 3 * 8) / 4;
+            for (int i = 0; i < TABS.length; i++) {
+                if (button(16 + i * (tw + 8), y, tw, 30, EditorView.TAB_NAMES[TABS[i]], ed.tab == TABS[i])) {
+                    ed.chooseTab(TABS[i]);
+                    page = 0;
+                }
+            }
+            float top = y + 44, bottom = 540 - 60;
+            int tab = ed.tab;
+            boolean tiles = tab == EditorView.TAB_TILES || tab == EditorView.TAB_BG;
+            if (!tiles && tab != EditorView.TAB_OBJECTS && tab != EditorView.TAB_STAMPS) {
+                ui.textWrap(F_REG, 16, 16, top, W - 32, 20, rgb(K_PALE), "THIS TAB IS ON THE TOP SCREEN'S TRAY", 0);
+                return;
+            }
+            float cw = tiles ? 56 : (W - 32 - 8) / 2, ch = tiles ? 56 : 84;
+            int cols = Math.max(1, (int) ((W - 32 + 8) / (cw + 8))), rows = Math.max(1, (int) ((bottom - top + 8) / (ch + 8)));
+            int per = cols * rows, n = ed.itemCount(), pages = Math.max(1, (n + per - 1) / per);
+            page = Math.max(0, Math.min(page, pages - 1));
+            java.util.List<unleashed.editor.Palettes.ObjectEntry> objs = tab == EditorView.TAB_OBJECTS ? ed.shownObjects() : null;
+            for (int k = 0; k < per; k++) {
+                int i = page * per + k;
+                if (i >= n) break;
+                float x = 16 + (k % cols) * (cw + 8), yy = top + (k / cols) * (ch + 8);
+                int st = ui.widget(x, yy, cw, ch);
+                boolean sel = ed.itemSelected(i);
+                ui.rect(x, yy, cw, ch, rgb(0x0E1A40));
+                if (tiles) {
+                    int layer = tab == EditorView.TAB_TILES ? 1 : 0;
+                    int id = unleashed.editor.Palettes.tiles(ed.editor.doc().tileset, layer).get(i).tile;
+                    Bitmap t = ed.tileThumb(layer, id);
+                    float ds = t.getWidth() * 2 <= cw - 8 ? t.getWidth() * 2 : t.getWidth();
+                    ui.c.drawBitmap(t, new Rect(0, 0, t.getWidth(), t.getHeight()), new RectF(x + (cw - ds) / 2, yy + (ch - ds) / 2, x + (cw + ds) / 2, yy + (ch + ds) / 2), sharp);
+                } else if (objs != null) {
+                    unleashed.editor.Palettes.ObjectEntry e = objs.get(i);
+                    Bitmap t = ed.objectThumb(e);
+                    float fit = Math.min((cw - 8) / t.getWidth(), (ch - 30) / (float) t.getHeight());
+                    float k2 = fit >= 1 ? Math.min(2, (float) Math.floor(fit)) : fit; // whole-number scale where it fits
+                    float dw = t.getWidth() * k2, dh = t.getHeight() * k2;
+                    ui.c.drawBitmap(t, new Rect(0, 0, t.getWidth(), t.getHeight()), new RectF(x + (cw - dw) / 2, yy + 4 + (ch - 30 - dh) / 2, x + (cw + dw) / 2, yy + 4 + (ch - 30 + dh) / 2), sharp);
+                    ui.clip(x, yy, cw, ch);
+                    float nw = ui.textW(F_REG, 16, e.name, 0);
+                    ui.text(F_REG, 16, x + Math.max(4, (cw - nw) / 2), yy + ch - 22, rgb(0xFFFFFF), e.name, 0);
+                    ui.noclip();
+                } else {
+                    unleashed.editor.Stamp stp = ed.stamps.get(i);
+                    ui.clip(x, yy, cw, ch);
+                    ui.outlined(F_BOLD, 16, x + 8, yy + 10, rgb(stp.builtIn ? K_TEXT_Y : 0x50FFA0), stp.name, 1, 2, K_NAVY);
+                    ui.text(F_REG, 16, x + 8, yy + 36, rgb(K_PALE), stp.cols() + "x" + stp.rows(), 0);
+                    ui.noclip();
+                }
+                if (sel || (st & 1) != 0) {
+                    int c = rgb(K_YELLOW);
+                    ui.rect(x, yy, cw, 3, c);
+                    ui.rect(x, yy + ch - 3, cw, 3, c);
+                    ui.rect(x, yy, 3, ch, c);
+                    ui.rect(x + cw - 3, yy, 3, ch, c);
+                }
+                if ((st & 2) != 0) {
+                    ed.pickItem(i);
+                    ed.invalidate();
+                }
+            }
+            if (n == 0) ui.text(F_REG, 16, 16, top + 10, rgb(K_PALE), "NOTHING HERE YET", 0);
+            float py = 540 - 48;
+            if (pages > 1) {
+                if (button(16, py, 70, 36, "<", false)) page = Math.max(0, page - 1);
+                String pg = (page + 1) + " / " + pages;
+                ui.outlined(F_BOLD, 16, 100, py + 10, rgb(K_TEXT_Y), pg, 1, 2, K_NAVY);
+                if (button(100 + ui.textW(F_BOLD, 16, pg, 1) + 16, py, 70, 36, ">", false)) page = Math.min(pages - 1, page + 1);
+            }
+            else ui.text(F_REG, 16, 16, py + 10, rgb(K_PALE), "TAP THE MAP TO GO THERE", 0);
         }
     }
 }

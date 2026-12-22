@@ -61,7 +61,7 @@ public final class AndroidHost implements Host {
      * writes in memory while testing (StageOverride.testing), and anything still written lands here,
      * never in the player's own saves.
      */
-    static File testSaves(Activity a) {
+    public static File testSaves(Activity a) {
         File d = new File(new File(new File(a.getFilesDir(), "editor"), "testplay"), "saves");
         File[] old = d.listFiles();
         if (old != null) for (File f : old) f.delete();

@@ -2,7 +2,8 @@
 
 An editor for the Java port's own stages: open a day stage of the game, change it, save it as your own
 stage file and play it in the Java port. It is optional and hidden: nothing of it shows until it is
-turned on (PC: EXTRAS > STAGES > EDITOR: ON, then STAGE EDITOR in the bottom bar).
+turned on (EXTRAS > STAGES > EDITOR: ON, then STAGE EDITOR in the bottom bar; on a phone it sits in the
+middle of the bottom bar, between SOUND TEST and BACK).
 
 Nothing of the game is in the editor or in this repository: tiles, sprites and stages are read at run
 time from your own game file (and your 240x320 jar for its stages). The editor never writes into a jar.
@@ -25,7 +26,8 @@ Where they go:
   `~/Library/Application Support/SonicUnleashedJava/stages`, Linux `~/.local/share/sonic-unleashed-java/stages`,
   portable `UNLEASHED_PC_HOME/stages`). The editor's versions (autosaves), stamps and recent files are in
   the `editor` folder of the program's data.
-- Android: the app's own files, `files/stages` (phone editor, separate branch).
+- Android: the app's own files, `files/stages` (a `.level` copied there alone opens too); versions and stamps
+  in `files/editor`.
 
 ## Test-play
 PLAY (P from the pointer, Shift+P from the next checkpoint, Ctrl+P from the start) starts the Java port
@@ -55,6 +57,21 @@ started from the main menu, and no save written (`unleashed.stages.pack.StageOve
 The mouse and main keys are always shown under the stage. The window fits the screen and can be
 resized; tool bars wrap and the tile palette takes as many columns as fit. Text is the launcher's
 Silkscreen at whole-pixel sizes; nothing is ever smoothed.
+
+## The phone editor
+Touch: one finger uses the tool (tap or drag: paint, erase, fill, select, place), two fingers pan and pinch
+zoom (nearest only), a long press on a part opens it (drag to move it; it then takes the OBJECT tool, so the
+next tap opens it and never paints over it), on empty space it starts a box. BUILD / PRO in VIEW; the tray
+holds tiles, background tiles, shapes, parts by group, stamps and sections; shaking the phone (BUILD) tidies
+the parts in view. PLAY starts the game screen on the stage (its own process, Classic gameplay, the stage
+started from the main menu, saves kept in memory and a throwaway saves folder in `files/editor/testplay`):
+from the start, the middle of the view, a checkpoint or the controller's cursor; leave the game to come
+back. Controller: d-pad cursor (a tile a press), A tool, B cancel, L1 / R1 tools, L2 / R2 the tray's items,
+X undo, Y play from the cursor, SELECT between the cursor and the buttons.
+Retroid Pocket Duo: the bottom screen is a map and parts panel (tap the map to go there, tap a part to take
+it); it never takes the keys and Back never closes it.
+The background is drawn once behind the view as the game scrolls it (`unleashed.editor.Backdrop`), not
+repeated per piece (F-ED5).
 
 ## Checks (Ctrl+K)
 A start and a goal, overlapping sections, parts outside the stage, the walker from the start, spring and

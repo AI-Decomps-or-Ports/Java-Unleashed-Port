@@ -8,9 +8,10 @@ import unleashed.advance.stage.GameVariant;
  * The stage's background drawn once behind the whole editor view, the way the game scrolls it (F-ED5:
  * drawn into each 128 px piece it repeated in slabs). The host draws the layer's picture at
  * {@link #place} for its view and, where the layer doesn't reach, repeats it ({@link #wrapX} /
- * {@link #wrapY}: the 176x220 build repeats its background layer and scrolls it 1:1) or carries its
- * edge rows and columns on (the 240x320 build's layer is clamped, never repeated). Whole pixels,
- * nearest neighbour only. Use it with {@link ChunkRenderer#backdrop} on.
+ * {@link #wrapY}: the 176x220 build repeats its background layer and scrolls it 1:1) or fills the rest
+ * with the colour its edge mostly has ({@link #fillLeft} ...: the 240x320 build's layer is clamped,
+ * never repeated, so the game never shows past it; streaks of a carried edge row looked broken). Whole
+ * pixels, nearest neighbour only. Use it with {@link ChunkRenderer#backdrop} on.
  */
 public final class Backdrop {
     /** The layer's picture (opaque ARGB), width x height pixels. */
@@ -18,6 +19,8 @@ public final class Backdrop {
     public final int[] px;
     /** Repeated across / down (1:1 with the stage); false: not repeated, its edges carried on. */
     public final boolean wrapX, wrapY;
+    /** Where the layer doesn't reach (not repeated): the colour its first / last column, first / last row mostly has. */
+    public final int fillLeft, fillRight, fillAbove, fillBelow;
     private final boolean clamped;
     private final int stageW, stageH;
 
@@ -30,6 +33,27 @@ public final class Backdrop {
         this.clamped = clamped;
         this.stageW = stageW;
         this.stageH = stageH;
+        fillLeft = common(px, width, 0, 0, 0, 1, height);
+        fillRight = common(px, width, width - 1, 0, 0, 1, height);
+        fillAbove = common(px, width, 0, 0, 1, 0, width);
+        fillBelow = common(px, width, 0, height - 1, 1, 0, width);
+    }
+
+    /** The colour most of n pixels from (x, y) in steps (dx, dy) have. */
+    private static int common(int[] px, int w, int x, int y, int dx, int dy, int n) {
+        java.util.HashMap<Integer, Integer> count = new java.util.HashMap<Integer, Integer>();
+        int best = 0xFF0E1A40, most = 0;
+        for (int i = 0; i < n; i++) {
+            int c = px[(x + dx * i) + (y + dy * i) * w];
+            Integer k = count.get(c);
+            int v = k == null ? 1 : k + 1;
+            count.put(c, v);
+            if (v > most) {
+                most = v;
+                best = c;
+            }
+        }
+        return best;
     }
 
     /** A key that changes when the backdrop would (the background cells, the art switch, the stage's size). */
@@ -91,8 +115,12 @@ public final class Backdrop {
      */
     public int[] place(int camX, int camY, int viewW, int viewH) {
         if (!clamped) return new int[] {0, 0};
-        int ox = ChunkRenderer.clampedOffset(camX, width, stageW, Math.min(viewW, width));
-        int oy = ChunkRenderer.clampedOffset(camY, height, stageH, Math.min(viewH, height));
-        return new int[] {camX - ox, camY - oy};
+        // the part of the view on the stage is the game's screen (a view past the stage's edges would
+        // put the picture off the stage)
+        int x0 = Math.max(0, camX), y0 = Math.max(0, camY);
+        int w = Math.max(1, Math.min(camX + viewW, stageW) - x0), h = Math.max(1, Math.min(camY + viewH, stageH) - y0);
+        int ox = ChunkRenderer.clampedOffset(x0, width, stageW, Math.min(w, width));
+        int oy = ChunkRenderer.clampedOffset(y0, height, stageH, Math.min(h, height));
+        return new int[] {x0 - ox, y0 - oy};
     }
 }

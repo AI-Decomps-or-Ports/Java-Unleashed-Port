@@ -265,6 +265,16 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         return null;
     }
 
+    /** A whole file (java.nio.file.Files needs Android 8; the app runs from Android 7). */
+    public static byte[] readFile(File f) throws IOException {
+        try (InputStream in = new FileInputStream(f)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream((int) Math.max(0, Math.min(f.length(), 1 << 26)));
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+
     /** Writes via a temporary file, so a stopped write never leaves half a file. */
     static void writeAtomically(File f, byte[] data) throws IOException {
         File tmp = new File(f.getPath() + ".tmp");
@@ -297,7 +307,7 @@ public final class EditorActivity extends Activity implements EditorView.Host {
             StageDoc d;
             if (name.endsWith(STAGE_EXT)) {
                 // a stage file alone: read as the game reads it; it is saved with a document from now on
-                d = JavaStages.read(java.nio.file.Files.readAllBytes(f.toPath()));
+                d = JavaStages.read(readFile(f));
                 name = base(name) + DOC_EXT;
             } else {
                 d = DocFormat.read(in);

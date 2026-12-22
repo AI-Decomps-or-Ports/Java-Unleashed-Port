@@ -1301,47 +1301,15 @@ final class EditorView extends View {
                 c.drawBitmap(backdropBitmap, src, dst, stagePaint);
             }
         }
-        // where a layer that isn't repeated ends: its last column / row carried on (whole pixels, never smoothed)
-        if (!backdrop.wrapX && screenX(at[0] + bw) < r) {
-            src.set(bw - 1, 0, bw, bh);
-            dst.set(screenX(at[0] + bw), screenY(at[1]), r, screenY(at[1] + bh));
-            c.drawBitmap(backdropBitmap, src, dst, stagePaint);
+        // past a layer that isn't repeated: the colour its edge mostly has (the game never shows past it)
+        float lx = screenX(at[0]), rx = screenX(at[0] + bw), ty = screenY(at[1]), by = screenY(at[1] + bh);
+        if (!backdrop.wrapX) {
+            if (lx > l) { fillPaint.setColor(backdrop.fillLeft); c.drawRect(l, backdrop.wrapY ? t : Math.max(t, ty), lx, backdrop.wrapY ? b : Math.min(b, by), fillPaint); }
+            if (rx < r) { fillPaint.setColor(backdrop.fillRight); c.drawRect(rx, backdrop.wrapY ? t : Math.max(t, ty), r, backdrop.wrapY ? b : Math.min(b, by), fillPaint); }
         }
-        if (!backdrop.wrapY && screenY(at[1] + bh) < b) {
-            src.set(0, bh - 1, bw, bh);
-            if (backdrop.wrapX) {
-                for (int x = x0; x <= xEnd; x += bw) {
-                    dst.set(screenX(x), screenY(at[1] + bh), screenX(x + bw), b);
-                    c.drawBitmap(backdropBitmap, src, dst, stagePaint);
-                }
-            } else {
-                float right = screenX(at[0] + bw);
-                dst.set(screenX(at[0]), screenY(at[1] + bh), right, b);
-                c.drawBitmap(backdropBitmap, src, dst, stagePaint);
-                if (right < r) {
-                    src.set(bw - 1, bh - 1, bw, bh);
-                    dst.set(right, screenY(at[1] + bh), r, b);
-                    c.drawBitmap(backdropBitmap, src, dst, stagePaint);
-                }
-            }
-        }
-        // left of / above a layer that isn't repeated: its first column / row
-        if (!backdrop.wrapX && screenX(at[0]) > l) {
-            src.set(0, 0, 1, bh);
-            dst.set(l, screenY(at[1]), screenX(at[0]), screenY(at[1] + bh));
-            c.drawBitmap(backdropBitmap, src, dst, stagePaint);
-        }
-        if (!backdrop.wrapY && screenY(at[1]) > t) {
-            src.set(0, 0, bw, 1);
-            if (backdrop.wrapX) {
-                for (int x = x0; x <= xEnd; x += bw) {
-                    dst.set(screenX(x), t, screenX(x + bw), screenY(at[1]));
-                    c.drawBitmap(backdropBitmap, src, dst, stagePaint);
-                }
-            } else {
-                dst.set(screenX(at[0]), t, screenX(at[0] + bw), screenY(at[1]));
-                c.drawBitmap(backdropBitmap, src, dst, stagePaint);
-            }
+        if (!backdrop.wrapY) {
+            if (ty > t) { fillPaint.setColor(backdrop.fillAbove); c.drawRect(l, t, r, ty, fillPaint); }
+            if (by < b) { fillPaint.setColor(backdrop.fillBelow); c.drawRect(l, by, r, b, fillPaint); }
         }
         c.restore();
     }
@@ -1527,9 +1495,12 @@ final class EditorView extends View {
         }
         float bx = W - total - 4;
         String title = editor.doc().name.toUpperCase(Locale.ROOT) + (editor.version() != savedVersion ? " *" : "");
-        ui.clip(150, 0, Math.max(10, bx - 156), TOP);
-        ui.outlined(F_BOLD, 16, 152, 14, rgb(K_TEXT_Y), title, 1, 2, K_NAVY);
-        ui.noclip();
+        if (bx - 156 >= 90) {
+            // the stage's name where the bar has room for it (a narrow screen: the DUO map and FILE show it)
+            ui.clip(150, 0, bx - 156, TOP);
+            ui.outlined(F_BOLD, 16, 152, 14, rgb(K_TEXT_Y), title, 1, 2, K_NAVY);
+            ui.noclip();
+        }
         float at = bx;
         for (int i = 0; i < names.length; i++) {
             float x0 = at;
@@ -1779,13 +1750,7 @@ final class EditorView extends View {
         ui.rect(0, y, W, 2, rgb(K_AZURE));
         float tw = Math.min(104, (W - 260) / TAB_NAMES.length - 6);
         for (int i = 0; i < TAB_NAMES.length; i++) {
-            if (button(8 + i * (tw + 8), y + 6, tw, 26, TAB_NAMES[i], tab == i)) {
-                tab = i;
-                trayScroll = 0;
-                if (i == TAB_OBJECTS) setTool(T_OBJECT);
-                else if (i == TAB_STAMPS) setTool(T_STAMP);
-                else if (i != TAB_SECTIONS && (tool == T_OBJECT || tool == T_STAMP)) setTool(T_PAINT);
-            }
+            if (button(8 + i * (tw + 8), y + 6, tw, 26, TAB_NAMES[i], tab == i)) chooseTab(i);
         }
         String hint = brushText();
         float hx = 8 + TAB_NAMES.length * (tw + 8) + 8;
@@ -1843,6 +1808,16 @@ final class EditorView extends View {
             float bw2 = (W - 16) * (W - 16) / (cols * cw);
             ui.rect(8 + (W - 16 - bw2) * trayScroll / maxScroll, 538, bw2, 2, rgb(K_TEXT_Y));
         }
+    }
+
+    /** The tray shows tab i (the tool follows: OBJECTS places, STAMPS stamps, the tile tabs paint). */
+    void chooseTab(int i) {
+        tab = i;
+        trayScroll = 0;
+        if (i == TAB_OBJECTS) setTool(T_OBJECT);
+        else if (i == TAB_STAMPS) setTool(T_STAMP);
+        else if (i != TAB_SECTIONS && (tool == T_OBJECT || tool == T_STAMP)) setTool(T_PAINT);
+        invalidate();
     }
 
     String brushText() {
@@ -2091,7 +2066,7 @@ final class EditorView extends View {
         float bx = x + 30, by = y + 66, bw = (w - 80) / 2;
         switch (modal) {
             case M_FILE: {
-                heading(x + 30, y + 30, "FILE");
+                heading(x + 30, y + 30, "FILE   " + String.valueOf(editor.doc().name).toUpperCase(Locale.ROOT) + (editor.version() != savedVersion ? " *" : ""));
                 if (button(bx, by, bw, 44, "SAVE", false)) { save(fileName); modal = M_NONE; }
                 if (button(bx + bw + 20, by, bw, 44, "SAVE AS NEW", false)) { save(null); modal = M_NONE; }
                 if (button(bx, by + 56, bw, 44, "OPEN (NEWEST FIRST)", false)) { fileList = host.files(); listPage = 0; modal = M_OPEN; }
@@ -2573,7 +2548,7 @@ final class EditorView extends View {
         return bm;
     }
 
-    private Bitmap tileThumb(int layer, int tile) {
+    Bitmap tileThumb(int layer, int tile) {
         int key = editor.doc().variant.ordinal() << 24 | (unleashed.editor.StyleSwitch.other() ? 1 << 28 : 0) | layer << 16 | tile;
         Bitmap b = tileThumbs.get(key);
         if (b == null) {
@@ -2584,7 +2559,7 @@ final class EditorView extends View {
         return b;
     }
 
-    private Bitmap objectThumb(Palettes.ObjectEntry e) {
+    Bitmap objectThumb(Palettes.ObjectEntry e) {
         Bitmap b = objectThumbs.get(e.name);
         if (b == null) {
             DocObject o = e.template;
