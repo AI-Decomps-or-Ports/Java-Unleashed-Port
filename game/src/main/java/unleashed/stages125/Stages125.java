@@ -60,10 +60,10 @@ public final class Stages125 {
     /** With {@link #TRACE}: also the enemies (type, id, position, state) each update (-Dunleashed.stages125.traceEnemies). */
     public static final boolean TRACE_ENEMIES = Boolean.getBoolean("unleashed.stages125.traceEnemies");
 
-    /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim, path, segment, path speed, slope, position in 8.8, rings). */
-    public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim, int path, int segment, int pathSpeed, int slope, int rings) {
+    /** Game.onFrame, only with {@link #TRACE}: one line per update (level ms, position in game px, speeds, state, anim, path, segment, path speed, slope, position in 8.8, rings, draw flags). */
+    public static void trace(long levelMs, int xFixed, int yFixed, int velX, int velY, int state, int anim, int path, int segment, int pathSpeed, int slope, int rings, int drawFlags) {
         System.out.println("s125trace t=" + levelMs + " c=" + (unleashed.port.Clock.millis() - 1230768000000L) + " x=" + (xFixed >> 8) + " y=" + (yFixed >> 8) + " vx=" + velX + " vy=" + velY + " st=" + state + " anim=" + anim
-                + " path=" + path + "/" + segment + " ps=" + pathSpeed + " sl=" + slope + " fx=" + xFixed + " fy=" + yFixed + " r=" + rings);
+                + " path=" + path + "/" + segment + " ps=" + pathSpeed + " sl=" + slope + " fx=" + xFixed + " fy=" + yFixed + " r=" + rings + " df=" + drawFlags);
     }
 
     /**
@@ -74,7 +74,12 @@ public final class Stages125 {
     public static final String TEST_KEYS = System.getProperty("unleashed.stages125.keys");
     private static java.util.List<int[]> testKeys;
     private static int testKeyIndex, testLastX = Integer.MIN_VALUE, testStart = -1, testUpdates;
-    private static boolean testRight;
+    private static boolean testRight, testRightHeld;
+
+    /** Desktop testing: the script holds Right now (Game presses it again if the game forgot it). */
+    public static boolean testHoldsRight() {
+        return TEST_KEYS != null && testRightHeld;
+    }
 
     /** Game.onFrame, only with {@link #TEST_KEYS}: the key events due now, as (key code, 1 down / 0 up) pairs. */
     public static int[] testKeys(int playerX) {
@@ -95,6 +100,7 @@ public final class Stages125 {
         testUpdates++;
         if (!testRight && unleashed.port.Clock.millis() - 1230768000000L >= Long.getLong("unleashed.stages125.keysFrom", 0L)) {
             testRight = true;
+            testRightHeld = true;
             out.add(54);
             out.add(1);
         }
@@ -109,6 +115,9 @@ public final class Stages125 {
                 int[] e = testKeys.get(testKeyIndex++);
                 out.add(e[1]);
                 out.add(e[2]);
+                if (e[1] == 54) {
+                    testRightHeld = e[2] == 1;
+                }
             }
         }
         int[] r = new int[out.size()];

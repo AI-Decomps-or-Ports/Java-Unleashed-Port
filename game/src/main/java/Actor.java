@@ -40,6 +40,107 @@ public class Actor extends Entity {
    public byte[][] tileCollisionResults;
    public int tileCollisionFlags;
    public static int[][] pathData = new int[100][];
+   /**
+    * PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar, every path as that
+    * build has it (the same layout as pathData, in its own pixels, 8.8; null for a path whose vertices it
+    * lacks). The player follows paths in that build's units (Player.advanceAlongPath): slopes, steps and
+    * segment ends are integer maths that depend on the scale.
+    */
+   static int[][] stages125JarPaths;
+   /** PORT (stages125): true while pathData is stages125JarPaths and the player's position is in that build's pixels. */
+   static boolean stages125InJarSpace;
+   /** PORT (stages125): the last path move ran in the 240x320 units (its velX, velY are that build's). */
+   static boolean stages125MovedInJarSpace;
+   /** PORT (stages125): during the player's scaled move, its speeds in the 240x320 units; a latch that used them. */
+   static int stages125MoveSpeedX, stages125MoveSpeedY;
+   static boolean stages125ScaledMove, stages125LatchedInJarUnits;
+   /**
+    * PORT (stages125): the player's position in the 240x320 build's pixels (8.8), with the game position it
+    * was last written to: while the game position is unchanged the exact value is kept (the game position
+    * is the 4/5, truncated), so the player moves as that build's numbers do; changed elsewhere, it is worked
+    * out again from the game position.
+    */
+   int s125JarX, s125JarY, s125JarPathX, s125JarPathY;
+   int s125SeenX = Integer.MIN_VALUE, s125SeenY = Integer.MIN_VALUE, s125SeenPathX = Integer.MIN_VALUE, s125SeenPathY = Integer.MIN_VALUE;
+
+   final int s125JarX() {
+      if (this.xFixed != this.s125SeenX) {
+         this.s125JarX = unleashed.stages125.Stages125.fromGame(this.xFixed);
+         this.s125SeenX = this.xFixed;
+      }
+      return this.s125JarX;
+   }
+
+   final int s125JarY() {
+      if (this.yFixed != this.s125SeenY) {
+         this.s125JarY = unleashed.stages125.Stages125.fromGame(this.yFixed);
+         this.s125SeenY = this.yFixed;
+      }
+      return this.s125JarY;
+   }
+
+   final int s125JarPathX() {
+      if (this.pathXFixed != this.s125SeenPathX) {
+         // on the player's own position (an attach): its exact value
+         this.s125JarPathX = this.pathXFixed == this.s125SeenX ? this.s125JarX : unleashed.stages125.Stages125.fromGame(this.pathXFixed);
+         this.s125SeenPathX = this.pathXFixed;
+      }
+      return this.s125JarPathX;
+   }
+
+   final int s125JarPathY() {
+      if (this.pathYFixed != this.s125SeenPathY) {
+         // on the player's own position (an attach): its exact value
+         this.s125JarPathY = this.pathYFixed == this.s125SeenY ? this.s125JarY : unleashed.stages125.Stages125.fromGame(this.pathYFixed);
+         this.s125SeenPathY = this.pathYFixed;
+      }
+      return this.s125JarPathY;
+   }
+
+   /** PORT (stages125): sets the position from 240x320 values (8.8): exact there, 4/5 in game pixels. */
+   final void s125SetJarPosition(int x, int y) {
+      this.s125JarX = x;
+      this.s125JarY = y;
+      this.xFixed = this.s125SeenX = unleashed.stages125.Stages125.toGame(x);
+      this.yFixed = this.s125SeenY = unleashed.stages125.Stages125.toGame(y);
+   }
+
+   final void s125SetJarPathPosition(int x, int y) {
+      this.s125JarPathX = x;
+      this.s125JarPathY = y;
+      this.pathXFixed = this.s125SeenPathX = unleashed.stages125.Stages125.toGame(x);
+      this.pathYFixed = this.s125SeenPathY = unleashed.stages125.Stages125.toGame(y);
+   }
+
+   /** PORT (stages125): the 240x320 path table may be used for path {@code path}. */
+   static boolean stages125HasJarPath(int path) {
+      return stages125JarPaths != null && path >= 0 && path < stages125JarPaths.length && stages125JarPaths[path] != null
+         && unleashed.stages125.Stages125.jarVerified();
+   }
+
+   /**
+    * PORT (stages125): inside the 240x320 units (stages125InJarSpace), runs a tile test in game pixels: the
+    * position goes to game pixels for it, and comes back exact unless the tile test moved the actor.
+    * Returns {x, y} in that build's pixels.
+    */
+   final void s125TilesFromJarSpace(int which) {
+      int jx = this.xFixed, jy = this.yFixed;
+      int gx = unleashed.stages125.Stages125.toGame(jx), gy = unleashed.stages125.Stages125.toGame(jy);
+      this.xFixed = gx;
+      this.yFixed = gy;
+      try {
+         if (which == 0) {
+            this.bbox[3] -= 409; // 2 of its pixels
+            this.sampleTileCollisions();
+            this.bbox[3] += 409;
+         } else {
+            player.resolveGroundContact();
+         }
+      } finally {
+         this.xFixed = this.xFixed == gx ? jx : unleashed.stages125.Stages125.fromGame(this.xFixed);
+         this.yFixed = this.yFixed == gy ? jy : unleashed.stages125.Stages125.fromGame(this.yFixed);
+      }
+   }
    public static int pathCount;
    public static int segmentStartXFixed;
    public static int segmentEndXFixed;
@@ -1600,9 +1701,10 @@ public class Actor extends Entity {
       int index = s.animFirstAFrame[anim] + aframe;
       int[] rect = new int[4];
       s.getAFrameRect(anim, aframe, 0, rect, super.drawFlags);
-      if (rect[2] == 0 && rect[3] == 0) {
+      if (rect[2] == 0 && rect[3] == 0 && slot != 0) {
          return false;
       }
+      // (the player's frames without a rectangle, as the swing's: an empty box at the frame's offset, as there)
       int ox = (super.drawFlags & DRAW_FLIP_X) != 0 ? -s.aframeX[index] : s.aframeX[index];
       int oy = (super.drawFlags & DRAW_FLIP_Y) != 0 ? -s.aframeY[index] : s.aframeY[index];
       this.bbox[0] = unleashed.stages125.Stages125.toGame(rect[0] + ox << 8);
@@ -4177,16 +4279,41 @@ public class Actor extends Entity {
          int moveX = unleashed.stages125.Stages125.toGame(speedX), moveY = unleashed.stages125.Stages125.toGame(speedY);
          boolean onPath = player.isFollowingPath();
          int pathSpeed = this.pathSpeedFixed;
+         // PORT (stages125): off paths on a stage checked against the jar, the exact position in its pixels
+         boolean exact = !onPath && unleashed.stages125.Stages125.jarVerified();
+         int jx = exact ? this.s125JarX() : 0, jy = exact ? this.s125JarY() : 0;
+         int startX = this.xFixed, startY = this.yFixed;
          this.velX = moveX;
          this.velY = moveY;
+         stages125MoveSpeedX = speedX;
+         stages125MoveSpeedY = speedY;
+         stages125ScaledMove = true;
          try {
             this.moveWithCollisionChecksAsOriginal();
+            if (exact && !player.isFollowingPath()) {
+               // a move the tiles didn't change is the 240x320 build's move: its position plus its speed
+               if (this.xFixed == startX + moveX) {
+                  this.s125JarX = jx + speedX;
+                  this.xFixed = this.s125SeenX = unleashed.stages125.Stages125.toGame(this.s125JarX);
+               }
+               if (this.yFixed == startY + moveY) {
+                  this.s125JarY = jy + speedY;
+                  this.yFixed = this.s125SeenY = unleashed.stages125.Stages125.toGame(this.s125JarY);
+               }
+            }
          } finally {
+            if (stages125MovedInJarSpace) {
+               stages125MovedInJarSpace = false; // the path move left its speeds in the 240x320 units already
+            } else {
             this.velX = this.velX == moveX ? speedX : unleashed.stages125.Stages125.fromGame(this.velX);
             this.velY = this.velY == moveY ? speedY : unleashed.stages125.Stages125.fromGame(this.velY);
+            }
             // a path latched during the move took its speed from the scaled velocity: back to the build's
             // (measured against the 240x320 jar on Chun-Nan act 3; Mazuri keeps its tested behaviour for now)
-            if (!onPath && player.isFollowingPath() && this.pathSpeedFixed != pathSpeed && unleashed.stages125.Stages125.scalesPathLatch()) {
+            stages125ScaledMove = false;
+            if (stages125LatchedInJarUnits) {
+               stages125LatchedInJarUnits = false; // the latch took the 240x320 speeds already
+            } else if (!onPath && player.isFollowingPath() && this.pathSpeedFixed != pathSpeed && unleashed.stages125.Stages125.scalesPathLatch()) {
                this.pathSpeedFixed = unleashed.stages125.Stages125.fromGame(this.pathSpeedFixed);
             }
          }
@@ -4367,7 +4494,13 @@ public class Actor extends Entity {
          byte stepDivisor = 2;
          int maxPixels;
          // ORIGINAL BEHAVIOR: the > 32 and > 64 branches can never run (> 16 is tested first).
-         if ((maxPixels = Math.max(Math.abs(remainingX), Math.abs(remainingY)) >> 8) > 16) {
+         if (stages125InJarSpace) {
+            // PORT (stages125): the 240x320 build's steps (read in its path move): more than 20 of its pixels
+            // in 10 steps (its 40 and 80 branches can never run either)
+            if (Math.max(Math.abs(remainingX), Math.abs(remainingY)) >> 8 > 20) {
+               stepDivisor = 10;
+            }
+         } else if ((maxPixels = Math.max(Math.abs(remainingX), Math.abs(remainingY)) >> 8) > 16) {
             stepDivisor = 8;
          } else if (maxPixels > 32) {
             stepDivisor = 16;
@@ -4447,7 +4580,7 @@ public class Actor extends Entity {
                   this.xFixed = this.pathXFixed;
                   this.yFixed = this.pathYFixed;
                   int leftover = distance - approxDistance(startPathX - this.pathXFixed, startPathY - this.pathYFixed)
-                     + (this.type == TYPE_PLAYER && unleashed.stages125.Stages125.jarVerified() ? s125(this.pathSlopeAccelerationFixed) : this.pathSlopeAccelerationFixed); // PORT (stages125): in game units
+                     + (this.type == TYPE_PLAYER && unleashed.stages125.Stages125.jarVerified() && !stages125InJarSpace ? s125(this.pathSlopeAccelerationFixed) : this.pathSlopeAccelerationFixed); // PORT (stages125): in game units (in its own units in jar space)
                   if ((this.flags & FLAG_CARRIES_PLAYER) != 0 && player.attachedActor == this) {
                      player.xFixed += (this.xFixed - startX);
                      player.yFixed += (this.yFixed - startY);
@@ -4459,11 +4592,17 @@ public class Actor extends Entity {
                }
 
                if ((this.tileCollisionFlags & (TILE_TEST_WALLS | TILE_TEST_VERTICAL)) != 0) {
+                  if (stages125InJarSpace && this == player) {
+                     // PORT (stages125): the tiles are tested in game pixels (see s125TilesFromJarSpace)
+                     this.s125TilesFromJarSpace(0);
+                     this.s125TilesFromJarSpace(1);
+                  } else {
                   this.bbox[3] -= 512;
                   this.sampleTileCollisions();
                   this.bbox[3] += 512;
                   if (this.type == TYPE_PLAYER) {
                      player.resolveGroundContact();
+                  }
                   }
                }
 
@@ -4552,6 +4691,20 @@ public class Actor extends Entity {
     * segment 0, inverted when forward is false.
     */
    public final boolean projectVelocityOntoPath(int path, int segment, int vx, int vy, boolean forward) {
+      if (this == player && stages125HasJarPath(path) && !stages125InJarSpace) {
+         // PORT (stages125): on the 240x320 path table (its speeds are the player's on such a stage)
+         int[][] gamePaths = pathData;
+         pathData = stages125JarPaths;
+         try {
+            return this.projectVelocityOntoPathAsOriginal(path, segment, vx, vy, forward);
+         } finally {
+            pathData = gamePaths;
+         }
+      }
+      return this.projectVelocityOntoPathAsOriginal(path, segment, vx, vy, forward);
+   }
+
+   private boolean projectVelocityOntoPathAsOriginal(int path, int segment, int vx, int vy, boolean forward) {
       if (vx == 0 && vy == 0) {
          loadSegmentEndpoints(path, 0);
          boolean firstSegmentGoesRight = segmentStartXFixed < segmentEndXFixed;
@@ -4877,19 +5030,29 @@ public class Actor extends Entity {
       // PORT (stages125): on a stage checked against the 240x320 jar, found in that build's whole pixels
       // (x 5/4), as it does, and the crossing brought back to game pixels
       if (unleashed.stages125.Stages125.jarVerified()) {
+         int[] jar = stages125HasJarPath(path) ? stages125JarPaths[path] : null;
          loadSegmentEndpoints(path, segment);
          int sx = segmentStartXFixed, sy = segmentStartYFixed, ex = segmentEndXFixed, ey = segmentEndYFixed;
-         boolean hit = findMovementSegmentIntersection(fromGame125(x), fromGame125(y), fromGame125(sx), fromGame125(sy), fromGame125(ex), fromGame125(ey),
-            fromGame125(vx), fromGame125(vy));
+         int pointIndex = segment + (segment + 6);
+         // the player's exact position and the 240x320 path where known
+         int jx = player != null && x == player.xFixed ? player.s125JarX() : fromGame125(x);
+         int jy = player != null && y == player.yFixed ? player.s125JarY() : fromGame125(y);
+         boolean hit = findMovementSegmentIntersection(jx, jy, jar != null ? jar[pointIndex] : fromGame125(sx), jar != null ? jar[pointIndex + 1] : fromGame125(sy),
+            jar != null ? jar[pointIndex + 2] : fromGame125(ex), jar != null ? jar[pointIndex + 3] : fromGame125(ey), fromGame125(vx), fromGame125(vy));
          if (hit) {
-            scratchInts[0] = unleashed.stages125.Stages125.toGame(scratchInts[0]);
-            scratchInts[1] = unleashed.stages125.Stages125.toGame(scratchInts[1]);
+            stages125CrossJarX = scratchInts[0];
+            stages125CrossJarY = scratchInts[1];
+            scratchInts[0] = stages125CrossGameX = unleashed.stages125.Stages125.toGame(scratchInts[0]);
+            scratchInts[1] = stages125CrossGameY = unleashed.stages125.Stages125.toGame(scratchInts[1]);
          }
          return hit;
       }
       loadSegmentEndpoints(path, segment);
       return findMovementSegmentIntersection(x, y, segmentStartXFixed, segmentStartYFixed, segmentEndXFixed, segmentEndYFixed, vx, vy);
    }
+
+   /** PORT (stages125): the last path crossing found in the 240x320 build's pixels and in game pixels. */
+   static int stages125CrossJarX, stages125CrossJarY, stages125CrossGameX = Integer.MIN_VALUE, stages125CrossGameY = Integer.MIN_VALUE;
 
    private static int fromGame125(int v) {
       return unleashed.stages125.Stages125.fromGame(v);
@@ -7034,6 +7197,9 @@ public class Actor extends Entity {
 
       player.setAnim(81, 0);
       player.setAFrame(frame);
+      if (unleashed.stages125.Stages125.jarVerified()) {
+         player.updateBoundingBox(); // PORT (stages125): the 240x320 build's box follows the frame (the release jump starts from it)
+      }
    }
 
    /**

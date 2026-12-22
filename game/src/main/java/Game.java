@@ -4144,17 +4144,25 @@ public final class Game extends GameLib implements Constants {
          FrameRate.capture(gameState == STATE_LEVEL && !stateEntryPending && !dialogVisible ? actorDrawList : null, actorDrawCount, cameraX, cameraY);
       }
 
+      // PORT (stages125): desktop testing: a key the test script holds stays held (as in the other build's
+      // harness), even if the game forgot it, before the update
+      if (unleashed.stages125.Stages125.testHoldsRight() && gameState == STATE_LEVEL && (rawKeyMask & KEYS_RIGHT) == 0) {
+         this.keyPressed(54);
+      }
       this.runFrame();
       // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
       if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
          unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim(),
-            Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed, Actor.player.pathSlopeAccelerationFixed, Actor.player.params[13]);
+            Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed, Actor.player.pathSlopeAccelerationFixed, Actor.player.params[13], Actor.player.drawFlags);
          if (unleashed.stages125.Stages125.TRACE_ENEMIES) {
             StringBuilder enemies = new StringBuilder("s125enemies");
             for (int i = 0; i < levelActorCount; i++) {
                Actor a = levelActors[i];
-               if (a != null && (a.type == 65542 || a.type == 65545)) {
+               if (a != null && (a.type == 65542 || a.type == 65545 || a.type == 42)) {
                   enemies.append(' ').append(a.type).append(':').append(a.uniqueId).append(':').append(a.xFixed >> 8).append(',').append(a.yFixed >> 8).append(',').append(a.state);
+                  if (a.type == 42 && a.params != null && a.params.length > 9) {
+                     enemies.append(',').append(a.params[6]).append(',').append(a.params[9]);
+                  }
                }
             }
             System.out.println(enemies);
@@ -4986,7 +4994,8 @@ public final class Game extends GameLib implements Constants {
                && (actor.type != 37 || actor.params[2] != 3)
                && (actor.type != 65543 || actor.params[2] != 1)
                && (actor.type != 45 || actor.stateFrameCounter <= 0)
-               && !(actor.type == 43 && unleashed.stages125.Stages125.current() >= 0)) { // PORT (stages125): a dragon pillar stays
+               && !(actor.type == 43 && unleashed.stages125.Stages125.current() >= 0) // PORT (stages125): a dragon pillar stays
+               && !(actor.type == 42 && unleashed.stages125.Stages125.jarVerified())) { // PORT (stages125): and a swing (see parseLevelActorData)
                if (Actor.bossSpawnedHazards != null) {
                   boolean isSpawnedType58 = false;
 
@@ -5085,6 +5094,10 @@ public final class Game extends GameLib implements Constants {
                spawnLevelActor(record);
             } else if (kind == 107 && unleashed.stages125.Stages125.playing(levelIndex)) {
                // PORT (stages125): the 3D dragon pillar is there from the start (its box is far taller than the view)
+               spawnLevelActor(record);
+            } else if (kind == 10 && unleashed.stages125.Stages125.jarVerified()) {
+               // PORT (stages125): the 240x320 build makes its swings at load and swings them every update from
+               // the end of the opening task (measured on its jar: all of Chun-Nan act 3's swings in step)
                spawnLevelActor(record);
             } else if (kind == 17) {
                spawnLevelActor(record);
@@ -5548,6 +5561,8 @@ public final class Game extends GameLib implements Constants {
    public static boolean shouldUpdateActor(Actor actor) {
       if ((actor.drawFlags & DRAW_FLAG_REMOVED) != 0) {
          return false;
+      } else if (actor.type == 42 && unleashed.stages125.Stages125.jarVerified()) {
+         return true; // PORT (stages125): the 240x320 build swings its swings every update (see parseLevelActorData)
       } else if (actor.visibilityFlags == 0) {
          return false;
       } else {
@@ -6253,6 +6268,63 @@ public final class Game extends GameLib implements Constants {
     * the vertices from the header's next record on (the header's own x, y are not used), the
     * segment lengths and each segment's flags word (from its first vertex).
     */
+   /**
+    * PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar, path {@code path} (its
+    * header record at rawPathSegmentRecords[{@code start}]) as that build has it, in its pixels:
+    * Actor.stages125JarPaths, the game's layout (flags, count, points, lengths, segment flags; the box
+    * 60 of its pixels around the points). Null when a vertex isn't one of its records.
+    */
+   private static void stages125BuildJarPath(int path, int start) {
+      if (path == 0) {
+         Actor.stages125JarPaths = null;
+      }
+      if (!unleashed.stages125.Stages125.jarVerified()) {
+         return;
+      }
+      if (Actor.stages125JarPaths == null || Actor.stages125JarPaths.length < Actor.pathData.length) {
+         Actor.stages125JarPaths = Actor.stages125JarPaths == null ? new int[Actor.pathData.length][]
+            : java.util.Arrays.copyOf(Actor.stages125JarPaths, Actor.pathData.length);
+      }
+      int[] game = Actor.pathData[path];
+      int[] jar = game.clone();
+      int pointCount = game[1] + 1;
+      int pos = 6;
+      int[][] points = new int[pointCount][];
+      int k = 0;
+      for (int point = rawPathSegmentRecords[start][5]; point != -1 && k < pointCount; point = rawPathSegmentRecords[point][5]) {
+         int[] p = unleashed.stages125.Stages125.jarPathPoint(rawPathSegmentRecords[point][0]);
+         if (p == null) {
+            Actor.stages125JarPaths[path] = null;
+            return;
+         }
+         points[k++] = p;
+         jar[pos++] = p[0] << 8;
+         jar[pos++] = p[1] << 8;
+      }
+      if (k != pointCount) {
+         Actor.stages125JarPaths[path] = null;
+         return;
+      }
+      for (int i = 0; i + 1 < pointCount; i++) {
+         jar[pos++] = Actor.approxDistance(points[i][0] - points[i + 1][0], points[i][1] - points[i + 1][1]) << 8;
+      }
+      jar[2] = Integer.MAX_VALUE;
+      jar[3] = Integer.MAX_VALUE;
+      jar[4] = Integer.MIN_VALUE;
+      jar[5] = Integer.MIN_VALUE;
+      for (int[] p : points) {
+         jar[2] = Math.min(jar[2], p[0] << 8);
+         jar[4] = Math.max(jar[4], p[0] << 8);
+         jar[3] = Math.min(jar[3], p[1] << 8);
+         jar[5] = Math.max(jar[5], p[1] << 8);
+      }
+      jar[2] -= 15360;
+      jar[4] += 15360;
+      jar[3] -= 15360;
+      jar[5] += 15360;
+      Actor.stages125JarPaths[path] = jar;
+   }
+
    private static void buildPathSegments() {
       for (int i = 0; i < rawPathSegmentCount; i++) {
          if (rawPathSegmentRecords[i][5] != -1) {
@@ -6357,6 +6429,7 @@ public final class Game extends GameLib implements Constants {
                path2[4] += 12288;
                path2[3] -= 12288;
                path2[5] += 12288;
+               stages125BuildJarPath(pathIndex, start); // PORT (stages125)
                Actor.pathCount++;
             }
          }
@@ -8093,7 +8166,7 @@ public final class Game extends GameLib implements Constants {
       }
       for (int i = 0; i < levelActorParamCount; i++) {
          short[] record = levelActorParams[i];
-         if (record != null && record[2] == 107) {
+         if (record != null && (record[2] == 107 || record[2] == 10 && unleashed.stages125.Stages125.jarVerified())) {
             record[0] &= ~RECORD_SPAWNED;
             spawnLevelActor(record);
          }
