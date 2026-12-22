@@ -150,7 +150,13 @@ with the corner marks' legend, and the stamps. Tap a cell to take it; hold a par
 tray shares the pins). The top screen's tray folds down to its tab row while the panel is up, so the stage
 gets the room.
 The background is drawn once behind the view as the game scrolls it (`unleashed.editor.Backdrop`), not
-repeated per piece (F-ED5).
+repeated per piece (F-ED5), with the part of the view over the stage as the game's picture: a 176x220 stage's
+layer 1:1 and repeated; with MOBILE JAVA art its painted picture at its share of the stage; a 240x320 stage's
+layer (Mazuri and Chun-Nan act 3 too) at its rate from that build's camera centred on the view, going on past
+its end in a view wider than that build's screen, as the game draws widescreen. The style switch's
+background is a backdrop as well, with the other build's rule (it was drawn one 240 x 320 screen at a time,
+so the picture started again every screen). In either style a part is drawn whole: in every piece its picture
+reaches as drawn (the 240x320 sprites are bigger than the 176x220 ones).
 
 ## Checks (Ctrl+K)
 Errors and warnings, then the TIPS (below). A start and a goal, overlapping sections, parts outside the stage, the walker from the start, spring and

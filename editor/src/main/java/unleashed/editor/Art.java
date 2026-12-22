@@ -139,4 +139,16 @@ public final class Art {
         }
         return b;
     }
+
+    /**
+     * The box an object's picture covers as the editor draws it, in the chosen style ({@link StyleSwitch}):
+     * the other build's sprite where it is drawn with one, else {@link #bounds}. For drawing only (which
+     * pieces show it, thumbnails, ghosts, the selection box); files, checks and tidying use {@link #bounds},
+     * which never depends on the style.
+     */
+    public static int[] drawnBounds(DocObject o) {
+        if (o.region() != null) return bounds(o);
+        int[] b = StyleSwitch.objectBounds(o);
+        return b != null ? b : bounds(o);
+    }
 }

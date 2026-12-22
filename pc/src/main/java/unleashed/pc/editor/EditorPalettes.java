@@ -544,7 +544,7 @@ final class EditorPalettes {
 
     /** A 40 x 40 icon of an object's sprite, scaled down to fit. */
     static ImageIcon icon(DocObject o) {
-        int[] b = Art.bounds(o);
+        int[] b = Art.drawnBounds(o); // the picture's box in the chosen style (the 240x320 sprites are bigger)
         int w = Math.max(1, b[2] - b[0] + 1), h = Math.max(1, b[3] - b[1] + 1);
         BufferedImage pic;
         if (Art.look(o) != null && w <= 300 && h <= 300) {

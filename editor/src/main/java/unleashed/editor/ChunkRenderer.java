@@ -54,9 +54,13 @@ public final class ChunkRenderer {
      */
     public boolean backdrop;
 
-    /** True when this piece's picture leaves the background to the host's backdrop. */
+    /**
+     * True when this piece's picture leaves the background to the host's backdrop, in either style: the
+     * other style's background is a backdrop too (it was drawn into the pieces one 240 x 320 screen at a
+     * time, which repeated the picture every screen).
+     */
     public boolean backdropShown(StageDoc doc) {
-        return backdrop && showBackground && !StyleSwitch.other();
+        return backdrop && showBackground;
     }
 
     public void clear() {
@@ -91,6 +95,10 @@ public final class ChunkRenderer {
                 | (backdrop ? 128 : 0));
         final int T = doc.tile;
         h = mix(h, T);
+        if (view == PICTURE && showBackground && !backdropShown(doc)) {
+            long k = Backdrop.key(doc); // the pieces' own background is placed for the whole stage
+            h = mix(h, (int) (k ^ (k >>> 32)));
+        }
         int t0x = Math.floorDiv(cx * SIZE, T), t0y = Math.floorDiv(cy * SIZE, T);
         int t1x = Math.floorDiv(cx * SIZE + SIZE - 1, T), t1y = Math.floorDiv(cy * SIZE + SIZE - 1, T);
         for (int ty = t0y; ty <= t1y; ty++) {
@@ -117,7 +125,8 @@ public final class ChunkRenderer {
             int l = cx * SIZE, t = cy * SIZE;
             for (Section s : doc.sections) {
                 for (DocObject o : s.objects) {
-                    int[] b = Art.bounds(o);
+                    // the box of the picture as drawn (the other style's sprite can be bigger than its own)
+                    int[] b = Art.drawnBounds(o);
                     int x = s.px() + o.x, y = s.py() + o.y;
                     if (x + b[2] < l || x + b[0] >= l + SIZE || y + b[3] < t || y + b[1] >= t + SIZE) continue;
                     h = mix(h, x);
@@ -151,34 +160,10 @@ public final class ChunkRenderer {
             g.setClip(x0 - l, y0 - t, x1 - x0, y1 - y0);
             g.setColor(SKY & 0xFFFFFF);
             g.fillRect(0, 0, SIZE, SIZE);
-            // ART: MOBILE JAVA on a 176x220 stage: v1.2.5's painted background (the art switch); a 240x320
-            // stage draws its own background layer below
-            if (backdropShown(doc)) {
-                // the host's backdrop shows through the sky (the stage tiles below)
-            } else {
-                javax.microedition.lcdui.Image hdBg = showBackground && doc.variant == unleashed.advance.stage.GameVariant.CLASSIC
-                        && !StyleSwitch.other() ? unleashed.hdart.MapObjects.backgroundImage(doc.sourceLevel()) : null;
-                if (showBackground && StyleSwitch.other() && StyleSwitch.paintBackground(g, doc, x0, y0, x1, y1, l, t)) {
-                    // STYLE: the other build's background of the same zone, with its own scroll rule
-                } else if (hdBg != null) {
-                    // repeated across, its top at the stage's top and its bottom row carried down (in play it scrolls with the camera)
-                    int bw = hdBg.getWidth(), bh = hdBg.getHeight();
-                    for (int x = Math.floorDiv(x0, bw) * bw; x < x1; x += bw) {
-                        g.drawImage(hdBg, x - l, -t, 0);
-                        if (y1 > bh) {
-                            for (int y = Math.max(bh, y0); y < y1; y++) g.drawRegion(hdBg, 0, bh - 1, bw, 1, 0, x - l, y - t, 0);
-                        }
-                    }
-                } else if (showBackground && doc.bgCols > 0 && doc.variant == unleashed.advance.stage.GameVariant.MOBILE) {
-                    paintClampedBackground(g, doc, x0, y0, x1, y1, l, t);
-                } else if (showBackground && doc.bgCols > 0) {
-                    for (int ty = Math.floorDiv(y0, T); ty <= Math.floorDiv(y1 - 1, T); ty++) {
-                        for (int tx = Math.floorDiv(x0, T); tx <= Math.floorDiv(x1 - 1, T); tx++) {
-                            int b = Math.floorMod(tx, doc.bgCols) + Math.floorMod(ty, doc.bgRows) * doc.bgCols;
-                            if (doc.bgTiles[b] >= 0) Art.paintTileStyled(g, doc.tileset, 0, doc.bgTiles[b], doc.bgFlips[b], tx * T - l, ty * T - t);
-                        }
-                    }
-                }
+            if (showBackground && !backdropShown(doc)) {
+                // no host backdrop: the same backdrop, placed for a view of the whole stage (the pieces don't
+                // know the host's view), so the pieces join up and never start the picture again
+                paintPieceBackdrop(g, doc, x0, y0, x1, y1, l, t);
             }
             if (showStage) {
                 for (int ty = Math.floorDiv(y0, T); ty <= Math.floorDiv(y1 - 1, T); ty++) {
@@ -196,7 +181,10 @@ public final class ChunkRenderer {
                 for (Section s : doc.sections) {
                     for (DocObject o : s.objects) {
                         if ((o.type() == Kind.DECORATION) != (pass == 0)) continue;
-                        int[] b = Art.bounds(o);
+                        // every piece its picture reaches as drawn in the chosen style: the 240x320 sprites are
+                        // bigger than the 176x220 ones, and with the stage's own box the part of the picture in
+                        // the piece above was left out (Sonic's head cut off in MOBILE style)
+                        int[] b = Art.drawnBounds(o);
                         int x = s.px() + o.x, y = s.py() + o.y;
                         if (x + b[2] < l || x + b[0] >= l + SIZE || y + b[3] < t || y + b[1] >= t + SIZE) continue;
                         Art.paintObjectStyled(g, o, x - l, y - t);
@@ -228,32 +216,28 @@ public final class ChunkRenderer {
         return (int) Math.max(0, Math.min(o, layerPx - viewPx));
     }
 
-    /**
-     * The background of a 240x320 stage as the game shows it, one 240 x 320 screen at a time (the camera at
-     * each screen's top-left): unscaled pixels, the layer clamped, never repeated.
-     */
-    private static void paintClampedBackground(Graphics g, StageDoc doc, int x0, int y0, int x1, int y1, int l, int t) {
-        final int T = doc.tile, lw = doc.bgCols * T, lh = doc.bgRows * T;
-        int W = doc.widthTiles() * T, H = doc.heightTiles() * T;
-        for (int wy = Math.floorDiv(y0, MOBILE_VIEW_H) * MOBILE_VIEW_H; wy < y1; wy += MOBILE_VIEW_H) {
-            int oy = clampedOffset(wy, lh, H, MOBILE_VIEW_H);
-            for (int wx = Math.floorDiv(x0, MOBILE_VIEW_W) * MOBILE_VIEW_W; wx < x1; wx += MOBILE_VIEW_W) {
-                int ox = clampedOffset(wx, lw, W, MOBILE_VIEW_W);
-                int cx0 = Math.max(x0, wx), cy0 = Math.max(y0, wy), cx1 = Math.min(x1, wx + MOBILE_VIEW_W), cy1 = Math.min(y1, wy + MOBILE_VIEW_H);
-                if (cx0 >= cx1 || cy0 >= cy1) continue;
-                int[] keep = {g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight()};
-                g.clipRect(cx0 - l, cy0 - t, cx1 - cx0, cy1 - cy0);
-                // stage px (sx, sy) shows layer px (ox + sx - wx, oy + sy - wy)
-                int dx = wx - ox, dy = wy - oy;
-                for (int ty = Math.max(0, Math.floorDiv(cy0 - dy, T)); ty <= Math.min(doc.bgRows - 1, Math.floorDiv(cy1 - 1 - dy, T)); ty++) {
-                    for (int tx = Math.max(0, Math.floorDiv(cx0 - dx, T)); tx <= Math.min(doc.bgCols - 1, Math.floorDiv(cx1 - 1 - dx, T)); tx++) {
-                        int b = tx + ty * doc.bgCols;
-                        if (doc.bgTiles[b] >= 0) Art.paintTile(g, doc.tileset, 0, doc.bgTiles[b], doc.bgFlips[b], tx * T + dx - l, ty * T + dy - t);
-                    }
-                }
-                g.setClip(keep[0], keep[1], keep[2], keep[3]);
-            }
+    private Backdrop pieceBackdrop;
+    private long pieceBackdropKey;
+    private StageDoc pieceBackdropDoc;
+
+    /** The backdrop over stage pixels [x0, x1) x [y0, y1) of the piece at (l, t), placed for the whole stage. */
+    private void paintPieceBackdrop(Graphics g, StageDoc doc, int x0, int y0, int x1, int y1, int l, int t) {
+        long key = Backdrop.key(doc);
+        if (pieceBackdropDoc != doc || pieceBackdropKey != key) {
+            pieceBackdrop = Backdrop.of(doc);
+            pieceBackdropKey = key;
+            pieceBackdropDoc = doc;
         }
+        Backdrop b = pieceBackdrop;
+        if (b == null) return;
+        int W = doc.widthTiles() * doc.tile, H = doc.heightTiles() * doc.tile;
+        int[] at = b.place(0, 0, W, H);
+        int w = x1 - x0, h = y1 - y0;
+        int[] row = new int[w * h];
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) row[(x - x0) + (y - y0) * w] = b.colourAt(at, x, y);
+        }
+        g.drawRGB(row, 0, w, x0 - l, y0 - t, w, h, false);
     }
 
     /** Overlay colours: solid, one-way, deadly, layer 0 only, layer 1 only. */

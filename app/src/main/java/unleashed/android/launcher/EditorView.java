@@ -1469,7 +1469,7 @@ final class EditorView extends View {
         b.getPixels(px, 0, w, 0, 0, w, h);
         int[] out = unleashed.editor.PlaceFeel.squashed(px, w, h, sq, size);
         Bitmap q = Bitmap.createBitmap(out, size[0], size[1], Bitmap.Config.ARGB_8888);
-        int[] bd = Art.bounds(popObj);
+        int[] bd = Art.drawnBounds(popObj);
         float cx = screenX(s.px() + popObj.x + (bd[0] + bd[2]) / 2f), by = screenY(s.py() + popObj.y + bd[3] + 1);
         float sw = size[0] * zoom, sh = size[1] * zoom;
         c.drawBitmap(q, new Rect(0, 0, size[0], size[1]), new RectF(cx - sw / 2, by - sh, cx + sw / 2, by), blit);
@@ -1483,7 +1483,9 @@ final class EditorView extends View {
      * dithered checker, whole pixels, no see-through blending) where it would land at stage px (x, y).
      */
     private void drawGhost(Canvas c, Palettes.ObjectEntry e, int x, int y) {
-        Bitmap g = ghosts.get(e.name);
+        // keyed by the style too: the picture (and its box) is the style's
+        String gk = unleashed.editor.StyleSwitch.style() + "/" + e.name;
+        Bitmap g = ghosts.get(gk);
         if (g == null) {
             Bitmap b = objectThumb(e);
             int w = b.getWidth(), h = b.getHeight();
@@ -1492,9 +1494,9 @@ final class EditorView extends View {
             for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) if (((xx + yy) & 1) != 0) px[xx + yy * w] = 0;
             g = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
             if (ghosts.size() > 64) ghosts.clear();
-            ghosts.put(e.name, g);
+            ghosts.put(gk, g);
         }
-        int[] bd = Art.bounds(e.template);
+        int[] bd = Art.drawnBounds(e.template);
         int ox = snapped(x), oy = snapped(y);
         float l = screenX(ox + bd[0]), t = screenY(oy + bd[1]);
         c.drawBitmap(g, new Rect(0, 0, g.getWidth(), g.getHeight()), new RectF(l, t, l + g.getWidth() * zoom, t + g.getHeight() * zoom), blit);
@@ -1605,7 +1607,7 @@ final class EditorView extends View {
         for (DocObject sel : sels) {
             Section ss = editor.sectionOf(sel);
             if (ss == null) continue;
-            int[] b = Art.bounds(sel);
+            int[] b = Art.drawnBounds(sel);
             line.setColor(editor.picked.contains(sel) ? 0xFF50FFA0 : 0xFFF8EA04);
             line.setStrokeWidth(Math.max(3, u * 2));
             c.drawRect(screenX(ss.px() + sel.x + b[0]) - 3, screenY(ss.py() + sel.y + b[1]) - 3, screenX(ss.px() + sel.x + b[2] + 1) + 3,
@@ -3494,7 +3496,7 @@ final class EditorView extends View {
         Bitmap b = objectThumbs.get(e.name);
         if (b == null) {
             DocObject o = e.template;
-            int[] bd = Art.bounds(o);
+            int[] bd = Art.drawnBounds(o); // the picture's box in the chosen style (the 240x320 sprites are bigger)
             int w = Math.max(1, Math.min(200, bd[2] - bd[0] + 1)), h = Math.max(1, Math.min(200, bd[3] - bd[1] + 1));
             if (Art.look(o) != null) {
                 b = shimBitmap(w, h, g -> Art.paintObjectStyled(g, o, -bd[0], -bd[1]));

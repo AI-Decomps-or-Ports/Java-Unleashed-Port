@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Stage editor
+
+- **Sonic whole in the MOBILE style**: switching the style to MOBILE cut off the top of Sonic (and of other
+  parts) where it crossed into the 128 px piece above: which pieces show a part was worked out from the
+  stage's own, smaller 176x220 sprite. Now from the picture as drawn in the chosen style, on the PC and the
+  phone, and in the parts' icons, the ghost before placing and the selection box too.
+- **No duplicated background**: in the MOBILE style the background started again every 240 x 320 screen.
+  The editor now draws it once behind the view by the game's own rules (as fixed in the game for
+  widescreen): a 240x320 layer at its rate from that build's camera, going on past its end; a 176x220
+  layer 1:1 and repeated; MOBILE JAVA's painted picture at its share of the stage. The same in either
+  style, on Mazuri and Chun-Nan act 3 too. See [docs/EDITOR.md](docs/EDITOR.md).
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

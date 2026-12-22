@@ -204,7 +204,10 @@ public class EditorPhoneTest {
             assertTrue(v.renderer.backdrop);
             Backdrop b = Backdrop.of(d);
             assertNotNull("a backdrop for " + slug(level), b);
-            assertEquals("the 176x220 layer repeats as the game repeats it, the 240x320 one never", !JavaStages.isMobile(level), b.wrapX);
+            // the game's rules: the 176x220 layer 1:1 and repeated; the 240x320 layer at its rate from that
+            // build's camera, repeating on across a picture wider than its screen (the game's widescreen)
+            assertEquals(JavaStages.isMobile(level) ? Backdrop.MOBILE : Backdrop.TILED, b.rule == Backdrop.PAINTED ? Backdrop.TILED : b.rule);
+            assertTrue("repeated across as the game's widescreen repeats it", b.wrapX);
             // a piece in the open sky: clear where no tile is
             int[] px = v.renderer.piece(d, ChunkRenderer.PICTURE, 0, 0, null);
             int clear = 0;
