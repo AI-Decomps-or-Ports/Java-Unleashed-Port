@@ -184,6 +184,8 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 | 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On (need your 240x320 file and Version MOBILE) |
 | Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
 | Faster spin dash | Off (default), On |
+| Ring loss | One ring (default, as the 176x220 game), Scatter (every ring flies out, as the 240x320 game) |
+| Drown warning | Off (default), On (a 5..0 countdown above Sonic in the last seconds of air) |
 | Gameplay | Classic (default), Advance (experimental) |
 | Menus | ORIGINAL (default), NEW (the port's settings in the game's own menus) |
 

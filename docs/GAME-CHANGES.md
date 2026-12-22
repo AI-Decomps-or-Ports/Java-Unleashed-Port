@@ -349,7 +349,51 @@ stay v1.2.9's (the Classic sprite is still loaded and used for all of them).
 | `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
 | `Sprite.java` | `hdCharFrame`, `hdCharAdvance`, `hdSpaceWidth` (new, at the end) | Read-only font accessors for `HdArtBridge.loadFont` (the 240x320 fonts for the MOBILE HUD). |
 | `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE's animation clock; nothing changes in CLASSIC. |
-| `Player.java` | `scatterRingsOrUseProtection`, `stages125ScatterRings` | **Rings lost** (the one change to play, not drawing): with MOBILE a hit loses the rings as the 240x320 build does, every ring on its own, each worth one back (`stages125ScatterRings`: rings of up to 18, 20 degrees apart, at most three; its speeds x 4/5 in this game's pixels). The 176x220 build throws one ring that gives all of them back, which players of the 240x320 art took for a bug. CLASSIC keeps that single ring; ring rewards (`rewardRings` > 0) are unchanged in both. Test: `RingLossRunTest` (desktop). |
+| `Player.java` | `scatterRingsOrUseProtection`, `stages125ScatterRings` | **Rings lost** (the one change to play, not drawing): with MOBILE a hit loses the rings as the 240x320 build does, every ring on its own, each worth one back (`stages125ScatterRings`: rings of up to 18, 20 degrees apart, at most three; its speeds x 4/5 in this game's pixels). The 176x220 build throws one ring that gives all of them back, which players of the 240x320 art took for a bug (it is not: see "Ring loss and drown warning"). CLASSIC keeps that single ring unless RING LOSS: SCATTER is chosen, which uses the same 240x320 pattern; ring rewards (`rewardRings` > 0) are unchanged in all cases. Test: `RingLossRunTest` (desktop). |
+
+## Ring loss and drown warning (GAME tab options)
+
+Two rows in the launcher's GAME tab (Android OPTIONS, PC SETTINGS), under FAST SPIN DASH, and in the game's
+own OPTIONS page with MENUS: NEW (PLAY: RINGS, DROWN). Both are off by default, so the game is the original's;
+they live in shim `unleashed.port.GameOptions` (set by the platform before the game starts, stored as ints
+0 / 1 in `enhance` / `ring_scatter` and `drown_warning`; desktop runs: `-Dunleashed.options=ringScatter,drownWarning`
+or the script command `options`).
+
+**RING LOSS: ONE RING / SCATTER.** The 176x220 original (v1.2.9) really does lose the rings of a hit as one
+ring: checked on the player's own jar (its own classes run on the shim, a hit holding 20 rings on Chun-Nan
+act 1) and in its bytecode. The jar's ring-loss method (our `Player.scatterRingsOrUseProtection`) works out
+`rings / 5` ring actors (one to three) and then sets the count to 1 whenever it is called for a hit
+(`rewardRings == 0`), throws that one ring (unique id 29999) and keeps the ring count in a static
+(`scatteredRingRecoveryCount`); collecting it adds that whole count back (`Actor`'s collectible update, id 29999).
+The run showed one thrown ring, no other ring actor, and 20 rings back when it was collected. Every hit goes
+through that method (its only other caller is the ring-reward object, which throws up to three rings worth 5
+each), so it is not an emulator error. The 240x320 build (v1.2.5) throws every ring on its own instead.
+SCATTER (Classic gameplay, VERSION: CLASSIC) uses the 240x320 build's pattern, as MOBILE always does
+(`stages125ScatterRings`: up to 18 rings a circle, 20 degrees apart, each worth one; with 20 rings: 18 thrown).
+Advance gameplay scatters its own way (up to 32, SA2-style) whatever this row says.
+
+**DROWN WARNING: OFF / ON.** The original shows only the small cyan air bar under TIME (`params[20]`, 20000 =
+30 s, drained by two thirds of the frame time in `Player.updateTimedRegionCountdown`) and drowns Sonic with no
+other warning. ON: in the last 12 s of air a countdown 5, 4, 3, 2, 1, 0 (a number every 2 s, as the classic
+games count down) above Sonic, in the game's own font (fontSprites[0], palette 0) inside a small dark bubble
+(menu colours; the border turns yellow on 0), whole pixels. No sound: the 176x220 game has no sound effects
+(its effect calls all pass "no sound"), and its only short sound (the menu confirm) plays on the music
+channel and would stop the stage music; the port's own chip effects have nothing that reads as a warning.
+
+| File, method | What |
+| --- | --- |
+| shim `unleashed/port/GameOptions.java` (new) | The two switches, `drownDigit(air, full)` (the number for an air level, or -1), the bubble. |
+| `Player.java`, `scatterRingsOrUseProtection` | `HdArt.active() || GameOptions.ringScatter` -> `stages125ScatterRings` (a hit only). |
+| `ExtrasHooks.java`, new `drawDrownWarning` (from `drawLevelOverlay`, end of the level drawing) | The Classic warning (the 240x320 stages too); `lastDrownDigit` for desktop tests. |
+| advance `AdvanceStage.java`, new `drawDrownWarning` (from `draw`) | The Advance warning, from the engine's own air (same 20000 scale). |
+| `unleashed/menus/OptionsPage.java`, `PortSettings.java` | PLAY rows RINGS (ONE / SCATTER), DROWN (OFF / WARN), applied at once. |
+| launcher `Launcher.gameOptionRows`, `PrefKeys`; PC `PcScreens.game`, `PcGame`; Android `Settings`, `GameActivity` | The launcher rows and applying them at start; the bug reports list them. |
+
+Tests: `GameOptionsTest` (shim: the numbers for each air level), `RingLossRunTest` (desktop, Apotos 1: SCATTER
+throws 18 rings, ONE RING the original's one), `DrownWarningRunTest` (desktop, Apotos 1's water: off draws
+nothing, on draws 5 with about 11 s of air left, then 4, 2, 1, 0 as it runs out), advance
+`AdvanceStageTest` (the warning under water on the Advance engine), `OptionsPageTest` / `PortSettingsTest`
+(the rows). With both off the Classic regression hashes are unchanged (`ClassicRegressionTest`).
 
 ## Settings in game
 
@@ -372,7 +416,8 @@ NEW (on):
   `<value>`, Left and Right change it, SELECT flips an on/off row). SOUND: SOUND (the game's own sound
   choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), VERSION (CLASSIC /
   MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE). PLAY: STYLE (CLASSIC /
-  ADVANCE), TOUCH (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset
+  ADVANCE), RINGS (ONE / SCATTER) and DROWN (OFF / WARN), the GAME tab's RING LOSS and DROWN WARNING, TOUCH
+  (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset
   and its question; greyed when nothing is saved). The list scrolls with the game's arrows (hudSprites).
 - **Pause menu**: the stage as it was when the game paused stays behind, dimmed; a dark panel in the
   middle with the stage name (yellow), TIME and RINGS, and the original list with OPTIONS in place of SOUND:

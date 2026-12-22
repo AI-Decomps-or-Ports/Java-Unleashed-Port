@@ -5,6 +5,7 @@ import java.util.Map;
 import unleashed.hdart.HdArt;
 import unleashed.hdart.MobileHud;
 import unleashed.port.Extras;
+import unleashed.port.GameOptions;
 import unleashed.port.Gameplay;
 import unleashed.port.InGameSettings;
 
@@ -23,6 +24,7 @@ import unleashed.port.InGameSettings;
  *   <li>SCREEN: the width is fixed when the game starts: {@link #NEXT_START} (unless it goes back to
  *       the width the game runs at).</li>
  *   <li>STYLE: Classic or Advance from the next stage on.</li>
+ *   <li>RINGS (RING LOSS), DROWN (DROWN WARNING): at once (unleashed.port.GameOptions).</li>
  * </ul>
  * SOUND (the game's own sound choice, kept in its save), TOUCH and RESET GAME are the game's to do.
  */
@@ -92,6 +94,16 @@ public final class PortSettings {
         return InGameSettings.ADVANCE.equals(store.getString(InGameSettings.FILE_GAMEPLAY, InGameSettings.KEY_MODE, InGameSettings.CLASSIC));
     }
 
+    /** RINGS: SCATTER (RING LOSS; else ONE, the original's one ring). */
+    public boolean ringScatter() {
+        return store.getInt(InGameSettings.FILE_ENHANCE, InGameSettings.KEY_RING_SCATTER, 0) != 0;
+    }
+
+    /** DROWN: WARN (DROWN WARNING on; else OFF, the original). */
+    public boolean drownWarning() {
+        return store.getInt(InGameSettings.FILE_ENHANCE, InGameSettings.KEY_DROWN_WARNING, 0) != 0;
+    }
+
     /** True if row {@code id} can be changed here (HUD and ART need the 240x320 jar, TOUCH the platform). */
     public boolean available(int id) {
         switch (id) {
@@ -127,6 +139,10 @@ public final class PortSettings {
                 return wide() ? "WIDE" : "ORIGINAL";
             case OptionsPage.STYLE:
                 return advance() ? "ADVANCE" : "CLASSIC";
+            case OptionsPage.RINGS:
+                return ringScatter() ? "SCATTER" : "ONE";
+            case OptionsPage.DROWN:
+                return drownWarning() ? "WARN" : "OFF";
             case OptionsPage.TOUCH:
                 return "EDIT";
             default:
@@ -192,6 +208,18 @@ public final class PortSettings {
                 Gameplay.advance = advance;
                 return LIVE;
             }
+            case OptionsPage.RINGS: {
+                boolean scatter = !ringScatter();
+                store.putInt(InGameSettings.FILE_ENHANCE, InGameSettings.KEY_RING_SCATTER, scatter ? 1 : 0);
+                GameOptions.ringScatter = scatter;
+                return LIVE;
+            }
+            case OptionsPage.DROWN: {
+                boolean warn = !drownWarning();
+                store.putInt(InGameSettings.FILE_ENHANCE, InGameSettings.KEY_DROWN_WARNING, warn ? 1 : 0);
+                GameOptions.drownWarning = warn;
+                return LIVE;
+            }
             default:
                 return NOTHING;
         }
@@ -232,6 +260,8 @@ public final class PortSettings {
         values.put(InGameSettings.FILE_ART + "/" + InGameSettings.KEY_HUD, MobileHud.mobileChosen() ? InGameSettings.MOBILE : InGameSettings.CLASSIC);
         values.put(InGameSettings.FILE_DISPLAY + "/" + InGameSettings.KEY_WIDTH, runningWidth);
         values.put(InGameSettings.FILE_GAMEPLAY + "/" + InGameSettings.KEY_MODE, Gameplay.advance ? InGameSettings.ADVANCE : InGameSettings.CLASSIC);
+        values.put(InGameSettings.FILE_ENHANCE + "/" + InGameSettings.KEY_RING_SCATTER, GameOptions.ringScatter ? 1 : 0);
+        values.put(InGameSettings.FILE_ENHANCE + "/" + InGameSettings.KEY_DROWN_WARNING, GameOptions.drownWarning ? 1 : 0);
         return new InGameSettings.Platform() {
             @Override
             public String getString(String file, String key, String def) {

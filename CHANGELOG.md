@@ -60,6 +60,12 @@ on the PC, the phone and the Retroid Pocket Duo:
   panel with its name, time and rings, with QUICK OPTIONS (in Advance gameplay's day stages too).
   ORIGINAL (the default) keeps the original menus. Changes made in the game show in the launcher,
   and the other way round.
+- **RING LOSS and DROWN WARNING** (Android: OPTIONS > GAME; PC: SETTINGS, GAME; and the game's own
+  OPTIONS with MENUS: NEW), both off by default. RING LOSS: ONE RING is the 176x220 game's own (a hit
+  throws one ring that gives all of them back; checked on the original, it is not an emulator bug);
+  SCATTER throws every ring on its own, as the 240x320 game (VERSION: MOBILE always does). DROWN
+  WARNING: ON counts 5 to 0 above Sonic in the last 12 seconds of air under water, in Classic and
+  Advance gameplay.
 - **ART is now VERSION: CLASSIC / MOBILE** (CLASSIC: the 176x220 v1.2.9 look, the default; MOBILE:
   the 240x320 v1.2.5 look from your own 240x320 file). Your choice carries over. Android: OPTIONS >
   VERSION (VERSION, HUD, and the 240x320 STAGES under them). PC: SETTINGS has a VERSION tab (VERSION, HUD,

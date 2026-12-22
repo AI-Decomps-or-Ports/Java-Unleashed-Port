@@ -79,6 +79,8 @@ final class AndroidBugReport {
                 + "\nTouch opacity: " + percent(in, Settings.KEY_TOUCH_OPACITY, 70)
                 + "\nVibrate: " + bool(in, Settings.KEY_VIBRATE, true)
                 + "\nFast spin dash: " + bool(enhance, Settings.KEY_FAST_SPIN_DASH, false)
+                + "\nRing loss: " + (number(enhance, Settings.KEY_RING_SCATTER, 0) != 0 ? "scatter" : "one ring")
+                + "\nDrown warning: " + (number(enhance, Settings.KEY_DROWN_WARNING, 0) != 0)
                 + "\nGameplay: " + choice(gameplay, GameplaySettings.KEY_MODE, modeDefault,
                 GameplaySettings.ADVANCE, GameplaySettings.CLASSIC)
                 + "\nVersion: " + (art.mobile ? "mobile" : "classic") + " (240x320 file: " + (unleashed.android.ArtSettings.hasJar(c) ? "yes" : "no") + ")"

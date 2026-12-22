@@ -28,6 +28,8 @@ public final class InGameSettings {
     // ---- the settings' files and keys (the same as unleashed.launcher.PrefKeys) ----
 
     public static final String FILE_ENHANCE = "enhance", KEY_ENABLED = "settings_in_game";
+    /** RING LOSS and DROWN WARNING ({@link GameOptions}): ints 0 / 1 in {@link #FILE_ENHANCE}. */
+    public static final String KEY_RING_SCATTER = "ring_scatter", KEY_DROWN_WARNING = "drown_warning";
     public static final String FILE_EXTRAS = "extras", KEY_MUSIC_VOLUME = "music_volume", KEY_SFX_VOLUME = "sfx_volume";
     public static final int DEFAULT_MUSIC_VOLUME = 100, DEFAULT_SFX_VOLUME = 70;
     public static final String FILE_ART = "art", KEY_ART = "art", KEY_HUD = "hud", CLASSIC = "classic", MOBILE = "mobile";

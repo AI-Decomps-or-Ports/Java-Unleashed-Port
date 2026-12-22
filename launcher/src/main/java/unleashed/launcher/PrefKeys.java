@@ -35,6 +35,28 @@ public final class PrefKeys {
     public static final String ENHANCE = "enhance";
     public static final String FAST_SPIN_DASH = "fast_spin_dash";
     /**
+     * int [0]: RING LOSS (unleashed.port.GameOptions.ringScatter): 0 ONE RING, the 176x220 original's one
+     * ring worth them all; 1 SCATTER, every ring on its own as the 240x320 build (Classic, VERSION: CLASSIC).
+     * An int, not a boolean, so the game's OPTIONS page (InGameSettings.Platform: strings and ints) reads it too.
+     */
+    public static final String RING_SCATTER = "ring_scatter";
+    /** int [0]: DROWN WARNING (unleashed.port.GameOptions.drownWarning): 1 = the air countdown above Sonic. */
+    public static final String DROWN_WARNING = "drown_warning";
+    /** What RING LOSS and DROWN WARNING say when they change (Android and PC). */
+    public static final String RING_SCATTER_TOAST = "RING LOSS: EVERY RING FLIES OUT (CLASSIC VERSION)",
+            RING_ONE_TOAST = "RING LOSS: ONE RING WORTH THEM ALL, AS THE 176x220 GAME",
+            DROWN_WARNING_ON_TOAST = "DROWN WARNING: A COUNTDOWN ABOVE SONIC UNDER WATER";
+
+    /** RING LOSS: SCATTER is chosen. */
+    public static boolean ringScatter(Prefs p) {
+        return p.getInt(ENHANCE, RING_SCATTER, 0) != 0;
+    }
+
+    /** DROWN WARNING: ON is chosen. */
+    public static boolean drownWarning(Prefs p) {
+        return p.getInt(ENHANCE, DROWN_WARNING, 0) != 0;
+    }
+    /**
      * boolean [false]: the launcher's MENUS row (ORIGINAL / NEW): NEW puts the port's settings in the
      * game's own OPTIONS and pause menus, in their new style ("settings in game").
      */

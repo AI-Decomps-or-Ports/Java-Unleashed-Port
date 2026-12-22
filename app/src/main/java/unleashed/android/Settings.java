@@ -20,6 +20,8 @@ import unleashed.android.input.KeyMap;
  *   <li>"input" "keymap" string [defaults]: {@link KeyMap#serialize()}.</li>
  *   <li>"enhance" "fast_spin_dash" boolean [false]: the spin dash released after a longer charge
  *       goes faster (game/Enhancements).</li>
+ *   <li>"enhance" "ring_scatter" int 0 | 1 [0]: RING LOSS: SCATTER (unleashed.port.GameOptions).</li>
+ *   <li>"enhance" "drown_warning" int 0 | 1 [0]: DROWN WARNING: ON (unleashed.port.GameOptions).</li>
  * </ul>
  */
 public final class Settings {
@@ -33,6 +35,8 @@ public final class Settings {
     public static final String KEY_SCALING = "scaling";
     public static final String KEY_INTEGER_SCALE = "integer_scale";
     public static final String KEY_FAST_SPIN_DASH = "fast_spin_dash";
+    /** The launcher's RING LOSS and DROWN WARNING rows (unleashed.launcher.PrefKeys), ints 0 / 1. */
+    public static final String KEY_RING_SCATTER = "ring_scatter", KEY_DROWN_WARNING = "drown_warning";
     public static final String KEY_TOUCH = "touch";
     public static final String KEY_TOUCH_OPACITY = "touch_opacity";
     public static final String KEY_VIBRATE = "vibrate";
@@ -71,6 +75,10 @@ public final class Settings {
     public final KeyMap keyMap;
     /** Enhancement: faster spin dash (off = the original). */
     public final boolean fastSpinDash;
+    /** RING LOSS: SCATTER (off = the original's one ring). */
+    public final boolean ringScatter;
+    /** DROWN WARNING: ON. */
+    public final boolean drownWarning;
 
     private Settings(Context c) {
         SharedPreferences d = c.getSharedPreferences(DISPLAY, Context.MODE_PRIVATE);
@@ -88,7 +96,10 @@ public final class Settings {
         vibrate = in.getBoolean(KEY_VIBRATE, true);
         touchRound = TOUCH_STYLE_ROUND.equals(in.getString(KEY_TOUCH_STYLE, TOUCH_STYLE_CLASSIC));
         keyMap = KeyMap.parse(in.getString(KeyMap.PREF_KEY, null));
-        fastSpinDash = c.getSharedPreferences(ENHANCE, Context.MODE_PRIVATE).getBoolean(KEY_FAST_SPIN_DASH, false);
+        SharedPreferences e = c.getSharedPreferences(ENHANCE, Context.MODE_PRIVATE);
+        fastSpinDash = e.getBoolean(KEY_FAST_SPIN_DASH, false);
+        ringScatter = e.getInt(KEY_RING_SCATTER, 0) != 0;
+        drownWarning = e.getInt(KEY_DROWN_WARNING, 0) != 0;
     }
 
     public static Settings load(Context c) {

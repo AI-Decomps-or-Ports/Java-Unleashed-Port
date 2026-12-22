@@ -16,7 +16,7 @@ public final class OptionsPage {
     public static final int HEADER = 0, ROW = 1, BUTTON = 2;
     /** The rows and buttons. */
     public static final int NONE = -1, SOUND = 0, MUSIC = 1, EFFECTS = 2, HUD = 3, ART = 4, SCREEN = 5, STYLE = 6,
-            TOUCH = 7, RESET = 8;
+            TOUCH = 7, RESET = 8, RINGS = 9, DROWN = 10;
 
     private final List<int[]> entries = new ArrayList<int[]>(); // {kind, id}
     private final List<String> labels = new ArrayList<String>();
@@ -31,7 +31,8 @@ public final class OptionsPage {
 
     /**
      * The main menu's OPTIONS: SOUND (sound, music, effects), DISPLAY (HUD, art, screen), PLAY (style,
-     * touch or not), SAVE (reset). {@code touchLabel}: the touch row's label, or null for none.
+     * ring loss, drown warning, touch or not), SAVE (reset). {@code touchLabel}: the touch row's label, or
+     * null for none.
      */
     public static OptionsPage main(String touchLabel) {
         OptionsPage p = new OptionsPage(MenuStyle.OPTIONS_BOTTOM - MenuStyle.OPTIONS_TOP);
@@ -45,6 +46,8 @@ public final class OptionsPage {
         p.add(ROW, SCREEN, "SCREEN");
         p.add(HEADER, NONE, "PLAY");
         p.add(ROW, STYLE, "STYLE");
+        p.add(ROW, RINGS, "RINGS"); // RING LOSS: ONE / SCATTER (unleashed.port.GameOptions)
+        p.add(ROW, DROWN, "DROWN"); // DROWN WARNING: OFF / WARN
         if (touchLabel != null) {
             p.add(ROW, TOUCH, touchLabel);
         }

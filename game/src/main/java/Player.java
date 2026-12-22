@@ -3606,9 +3606,10 @@ final class Player extends Actor {
                this.stages125ScatterRings(x, y, rewardRings); // PORT (stages125): the 240x320 build's rings
                return true;
            }
-           if (rewardRings <= 0 && unleashed.hdart.HdArt.active()) {
-               // PORT (ART: MOBILE JAVA, docs/GAME-CHANGES.md "Rings lost"): a hit loses the rings as the 240x320
-               // build does, every ring on its own; the 176x220 build (JAVA CLASSIC) throws one ring worth them all
+           if (rewardRings <= 0 && (unleashed.hdart.HdArt.active() || unleashed.port.GameOptions.ringScatter)) {
+               // PORT (VERSION: MOBILE, or RING LOSS: SCATTER; docs/GAME-CHANGES.md "Rings lost"): a hit loses the
+               // rings as the 240x320 build does, every ring on its own; the 176x220 build (VERSION: CLASSIC, RING
+               // LOSS: ONE RING, the default) throws one ring worth them all, as below
                this.stages125ScatterRings(x, y, 0);
                return true;
            }

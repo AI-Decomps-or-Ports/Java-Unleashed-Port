@@ -17,6 +17,7 @@ import unleashed.advance.stage.StageObject;
 import unleashed.advance.stage.StageObject.Kind;
 import unleashed.advance.stage.StagePath;
 import unleashed.port.Extras;
+import unleashed.port.GameOptions;
 import unleashed.port.Gameplay;
 
 /**
@@ -1559,6 +1560,7 @@ public final class AdvanceStage {
         for (int[] e : effects) {
             art.sprite(e[0]).paintAFrame(g, e[1], e[5], e[2] - camX, e[3] - camY, 0);
         }
+        drawDrownWarning(g, fx - camX, fy - camY);
         g.translate(0, -top);
         // HUD
         hudValues.lives = lives;
@@ -1585,6 +1587,26 @@ public final class AdvanceStage {
         drawBestTime(g, w);
         if (goalFrames < 0 && status == RUNNING) dialog.draw(g, w); // not over the results
         if (Gameplay.debugOverlay) drawDebug(g, w, camX, camY);
+    }
+
+    /** The number the drown warning drew last, -1 for none (tests). */
+    int lastDrownDigit = -1;
+
+    /**
+     * DROWN WARNING (unleashed.port.GameOptions), as ExtrasHooks.drawDrownWarning draws it for Classic: in the
+     * last 12 s of air, 5..0 in the original's font in a bubble above Sonic ({@code x}, {@code feetY}: his
+     * feet on screen, in the view's coordinates). Nothing with the option off.
+     */
+    private void drawDrownWarning(Graphics g, int x, int feetY) {
+        lastDrownDigit = -1;
+        if (!GameOptions.drownWarning || player.isDead() || art.font == null) return;
+        int digit = GameOptions.drownDigit(air, AIR_FULL);
+        if (digit < 0) return;
+        int y = Math.max(GameOptions.BUBBLE_H / 2 + 1, feetY - GameOptions.RISE);
+        GameOptions.drawBubble(g, x, y, digit);
+        art.font.setPalette(0);
+        art.font.drawString(g, String.valueOf(digit), x, y, 3);
+        lastDrownDigit = digit;
     }
 
     /** The Extras best-time banner, as ExtrasHooks.drawLevelOverlay draws it for Classic: the first 4 s of a Time Attack run. */

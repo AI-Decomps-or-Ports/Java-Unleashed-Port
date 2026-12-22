@@ -386,8 +386,49 @@ final class ExtrasHooks {
    /** How long the best time shows at the start of a Time Attack run. */
    private static final int BEST_TIME_SHOW_MS = 4000;
 
+   /** The original's full air meter (Player.AIR_FULL, player params[20]). */
+   private static final int AIR_FULL = 20000;
+   private static final int P_AIR_LEFT = 20;
+   /** The number the drown warning drew last frame, -1 for none (desktop tests read it). */
+   static int lastDrownDigit = -1;
+
+   /**
+    * PORT (DROWN WARNING, unleashed.port.GameOptions): with the option on, in the last 12 s of air a
+    * countdown 5..0 in the game's font, in a small bubble above Sonic. Nothing with it off.
+    */
+   private static void drawDrownWarning() {
+      lastDrownDigit = -1;
+      if (!unleashed.port.GameOptions.drownWarning) {
+         return;
+      }
+      Player p = Actor.player;
+      Sprite font = Game.fontSprites == null ? null : Game.fontSprites[0];
+      if (p == null || p.params == null || p.params.length <= P_AIR_LEFT || p.state == STATE_DEAD || font == null) {
+         return;
+      }
+      int digit = unleashed.port.GameOptions.drownDigit(p.params[P_AIR_LEFT], AIR_FULL);
+      if (digit < 0) {
+         return;
+      }
+      Graphics g = GameLib.graphics;
+      int x = (p.xFixed >> 8) - Entity.getScrollX(1);
+      int y = (p.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY) - unleashed.port.GameOptions.RISE;
+      int top = Game.viewOffsetY + unleashed.port.GameOptions.BUBBLE_H / 2 + 1;
+      if (y < top) {
+         y = top; // Sonic near the top of the view: the bubble stays in it
+      }
+      int cx = g.getClipX(), cy = g.getClipY(), cw = g.getClipWidth(), ch = g.getClipHeight();
+      g.setClip(0, Game.viewOffsetY, GameLib.getScreenWidth(), Game.viewHeight);
+      unleashed.port.GameOptions.drawBubble(g, x, y, digit);
+      font.setPalette(0);
+      font.drawString(g, String.valueOf(digit), x, y, 3);
+      g.setClip(cx, cy, cw, ch);
+      lastDrownDigit = digit;
+   }
+
    /** Hook: at the end of the level drawing (Game.drawLevelAndHud), in level play. */
    static void drawLevelOverlay() {
+      drawDrownWarning();
       if (!Extras.bestTimeBanner || !Game.extrasTimeAttack()) {
          return;
       }

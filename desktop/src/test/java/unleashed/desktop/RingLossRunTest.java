@@ -18,7 +18,8 @@ import org.junit.Test;
  * Rings lost to a hit in Classic gameplay (desktop runner, fixed clock, Apotos act 1, the "hurt 20" script
  * command): with ART: MOBILE JAVA they fly out one by one as the 240x320 build loses them (a ring of 18, each
  * worth one; docs/GAME-CHANGES.md "Rings lost"), not as one ring that gives all of them back; with JAVA
- * CLASSIC the 176x220 original's single ring is kept. Advance gameplay scatters its own way (AdvanceStageTest).
+ * CLASSIC the 176x220 original's single ring is kept, unless RING LOSS: SCATTER (GameOptions.ringScatter) asks
+ * for the 240x320 pattern. Advance gameplay scatters its own way (AdvanceStageTest).
  * Needs the player's jars (game-files/ or -Dunleashed.gameJar / -Dunleashed.hdJar); skipped without them.
  */
 public class RingLossRunTest {
@@ -38,12 +39,17 @@ public class RingLossRunTest {
             + "28 key Return\n32 key Return\n36 key Return\n44 key q\n47 key q\n49 hurt 20\n50 shot after\n";
 
     private static String run(String name, boolean mobile) throws Exception {
+        return run(name, mobile, null);
+    }
+
+    private static String run(String name, boolean mobile, String jvmOption) throws Exception {
         File dir = Files.createTempDirectory("ringloss-" + name).toFile();
         File s = new File(dir, "script.txt");
         Files.write(s.toPath(), SCRIPT.getBytes(StandardCharsets.UTF_8));
         List<String> cmd = new ArrayList<>(Arrays.asList(
                 new File(System.getProperty("java.home"), "bin/java").getPath(),
                 "-Djava.awt.headless=true",
+                jvmOption != null ? jvmOption : "-Dunleashed.options=",
                 "-cp", System.getProperty("java.class.path"),
                 DesktopMain.class.getName(),
                 "--jar", jar.getPath()));
@@ -72,5 +78,12 @@ public class RingLossRunTest {
         Assume.assumeTrue("game jar not available", jar.isFile());
         String log = run("classic", false);
         assertTrue(log, log.contains("hurt: 20 rings held, 1 rings thrown, 1 worth them all, 0 left"));
+    }
+
+    @Test
+    public void ringLossScatterThrowsEveryRingWithClassicArtToo() throws Exception {
+        Assume.assumeTrue("game jar not available", jar.isFile());
+        String log = run("classic-scatter", false, "-Dunleashed.options=ringScatter");
+        assertTrue(log, log.contains("hurt: 20 rings held, 18 rings thrown, 0 worth them all, 0 left"));
     }
 }

@@ -107,6 +107,42 @@ public class AdvanceStageTest {
         assertTrue(StageObject.originalCreatesActor(5));
     }
 
+    /**
+     * DROWN WARNING (unleashed.port.GameOptions) on the Advance engine: standing in water, nothing until 12 s of
+     * air are left (11 a 60 Hz update of 20000), then 5 down to 0 above Sonic; nothing with the option off.
+     */
+    @Test
+    public void drownWarningCountsDownUnderWaterOnlyWhenOn() throws Exception {
+        TestStage s = new TestStage();
+        s.add(new StageObject(Kind.OTHER, 300, FLOOR, 105, new int[] {StageObject.BEHAVIOR_WATER, 600, 200}));
+        Image img = Image.createImage(300, 220);
+        AdvanceStage off = run(s);
+        steps(off, 1100, 0);
+        off.draw(img.getGraphics(), 300, 220, 256);
+        assertEquals(-1, off.lastDrownDigit);
+        try {
+            unleashed.port.GameOptions.drownWarning = true;
+            AdvanceStage a = run(s);
+            steps(a, 1000, 0); // 20000 - 11000 = 9000 left: 13.5 s
+            a.draw(img.getGraphics(), 300, 220, 256);
+            assertEquals(-1, a.lastDrownDigit);
+            steps(a, 100, 0); // 7900: 11.85 s
+            a.draw(img.getGraphics(), 300, 220, 256);
+            assertEquals(5, a.lastDrownDigit);
+            steps(a, 400, 0); // 3500: 5.25 s
+            a.draw(img.getGraphics(), 300, 220, 256);
+            assertEquals(2, a.lastDrownDigit);
+            steps(a, 300, 0); // 200: 0.3 s
+            a.draw(img.getGraphics(), 300, 220, 256);
+            assertEquals(0, a.lastDrownDigit);
+            steps(a, 30, 0); // drowned
+            a.draw(img.getGraphics(), 300, 220, 256);
+            assertEquals(-1, a.lastDrownDigit);
+        } finally {
+            unleashed.port.GameOptions.drownWarning = false;
+        }
+    }
+
     @Test
     public void hurtScattersAtMost32RingsAndTheyCanBeCollectedAgain() throws Exception {
         AdvanceStage a = run(new TestStage());
