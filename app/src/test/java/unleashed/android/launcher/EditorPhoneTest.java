@@ -412,10 +412,8 @@ public class EditorPhoneTest {
         shot(map, "duo-bottom-1080x1240-map-tiles");
         // a tap on the third tile of the parts panel takes it
         int want = Palettes.tiles(doc.tileset, 1).get(2).tile;
-        float k = 1240 / 540f;
-        float tx = (16 + 2 * (56 + 8) + 28) * k;
-        float mapBottom = 64 + Math.min((map.getWidth() / k - 32) / ed.minimap().width, 150f / ed.minimap().height) * ed.minimap().height;
-        float ty = (mapBottom + 16 + 44 + 28) * k;
+        float[] at = map.cellCentre(2); // the panel's cells as drawn (EditorDuoScreen.MapView)
+        float tx = at[0], ty = at[1];
         long t = android.os.SystemClock.uptimeMillis();
         MotionEvent dn = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, tx, ty, 0), up = MotionEvent.obtain(t, t, MotionEvent.ACTION_UP, tx, ty, 0);
         map.onTouchEvent(dn);

@@ -49,6 +49,8 @@ public final class EditorActivity extends Activity implements EditorView.Host {
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable autosaver;
     private EditorDuoScreen duo;
+    /** When the last test-play was started (ms), 0 if none is out: coming back reads its trail. */
+    private long playLaunched;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -82,19 +84,47 @@ public final class EditorActivity extends Activity implements EditorView.Host {
             finish();
             return;
         }
-        // the last stage worked on, or Chun-Nan act 1
+        // the screen made again (the system let it go during a test-play): the stage as it was, unsaved changes too
         StageDoc doc = null;
-        String name = getSharedPreferences(PREFS, MODE_PRIVATE).getString("last", null);
-        if (name != null) doc = open(name);
+        String name = null;
+        boolean restored = false, dirty = false;
+        if (state != null) {
+            String docFile = state.getString("ed.docFile");
+            android.content.SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+            String keepLast = p.getString("last", null);
+            if (docFile != null) {
+                doc = open(docFile);
+                // reading it isn't choosing it: the last stage stays the one the player opened
+                if (keepLast != null) p.edit().putString("last", keepLast).apply();
+                else p.edit().remove("last").apply();
+                name = state.getString("ed.fileName");
+            } else if (state.getInt("ed.level", -1) >= 0) {
+                try {
+                    doc = JavaStages.open(state.getInt("ed.level", -1));
+                } catch (RuntimeException e) {
+                    doc = null;
+                }
+            }
+            restored = doc != null;
+            dirty = restored && state.getBoolean("ed.dirty");
+            playLaunched = state.getLong("ed.playLaunched", 0);
+        }
+        // the last stage worked on, or Chun-Nan act 1
+        if (doc == null) {
+            name = getSharedPreferences(PREFS, MODE_PRIVATE).getString("last", null);
+            if (name != null) doc = open(name);
+        }
         if (doc == null) {
             name = null;
             doc = JavaStages.open(JavaStages.LEVELS[0]);
         }
         view = new EditorView(this, this, doc);
         view.fileName = name;
+        if (dirty) view.savedVersion = -1;
         setContentView(view);
         view.requestFocus();
-        view.post(view::fit);
+        if (restored) view.post(() -> view.restoreState(state));
+        else view.post(view::fit);
         // a version every three minutes while something changed
         autosaver = new Runnable() {
             int last = -1;
@@ -118,6 +148,20 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         super.onDestroy();
         if (autosaver != null) handler.removeCallbacks(autosaver);
         if (duo != null) duo.stop();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (view == null) return;
+        boolean dirty = view.editor.version() != view.savedVersion;
+        // onPause has written unsaved work to the open file (or autosave.stage.json)
+        if (view.fileName != null || dirty) out.putString("ed.docFile", view.fileName != null ? view.fileName : "autosave" + DOC_EXT);
+        else out.putInt("ed.level", JavaStages.levelOf(view.editor.doc()));
+        out.putString("ed.fileName", view.fileName);
+        out.putBoolean("ed.dirty", dirty);
+        out.putLong("ed.playLaunched", playLaunched);
+        view.saveState(out);
     }
 
     static File editorDir(Context c) {
@@ -201,6 +245,17 @@ public final class EditorActivity extends Activity implements EditorView.Host {
     @Override
     protected void onResume() {
         super.onResume();
+        if (playLaunched != 0 && view != null) {
+            // back from a test-play: where Sonic went, died and whether he reached the goal (only this run's)
+            unleashed.editor.TestPlayTrailFile.Trail t = null;
+            try {
+                t = unleashed.editor.TestPlayTrailFile.read(testPlayDir(this), JavaStages.levelOf(view.editor.doc()), playLaunched);
+            } catch (RuntimeException e) {
+                // no trail
+            }
+            playLaunched = 0;
+            view.backFromPlay(t);
+        }
         sensors = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
         android.hardware.Sensor a = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
         if (a != null) sensors.registerListener(shake, a, android.hardware.SensorManager.SENSOR_DELAY_UI);
@@ -370,11 +425,30 @@ public final class EditorActivity extends Activity implements EditorView.Host {
                 .putExtra(EXTRA_STAGE, f.getAbsolutePath())
                 .putExtra(EXTRA_TEST, true);
         try {
+            // the last run's trail goes first: what comes back is this run's
+            unleashed.editor.TestPlayTrailFile.clear(testPlayDir(this));
+            playLaunched = System.currentTimeMillis();
             startActivity(i);
         } catch (RuntimeException e) {
+            playLaunched = 0;
             return "COULDN'T START THE GAME";
         }
         return null;
+    }
+
+    @Override
+    public void clearTrail() {
+        unleashed.editor.TestPlayTrailFile.clear(testPlayDir(this));
+    }
+
+    @Override
+    public String pref(String key, String otherwise) {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("pref." + key, otherwise);
+    }
+
+    @Override
+    public void setPref(String key, String value) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("pref." + key, value).apply();
     }
 
     @Override
@@ -400,8 +474,9 @@ public final class EditorActivity extends Activity implements EditorView.Host {
     @Override
     public boolean firstRun() {
         android.content.SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        boolean first = !p.getBoolean("helpSeen", false);
-        if (first) p.edit().putBoolean("helpSeen", true).apply();
+        // "tourOffered" (not the old "helpSeen"): a player who had the editor before gets the new tour once too
+        boolean first = !p.getBoolean("tourOffered", false);
+        if (first) p.edit().putBoolean("tourOffered", true).putBoolean("helpSeen", true).apply();
         return first;
     }
 
