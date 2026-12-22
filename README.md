@@ -282,6 +282,8 @@ where names come from, magic numbers, openness) are in the decompilation's
 Every place the port changes the game code is listed in [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md),
 and the original game's behaviour is guarded by regression tests that replay fixed inputs and
 compare the result.
+How every change is tested and approved before a release, and why updates can come out quickly,
+is explained in [docs/HOW-TESTING-WORKS.md](docs/HOW-TESTING-WORKS.md).
 
 ### Showing this port in a video or stream?
 
