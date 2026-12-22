@@ -14,8 +14,11 @@ public final class PcMain {
     private PcMain() {}
 
     public static void main(String[] args) throws Exception {
-        // whole device pixels on high-DPI screens: no fractional scaling (it would make uneven or soft pixels)
+        // whole device pixels on high-DPI screens: no fractional scaling (it would make uneven or soft pixels).
+        // dpiaware: AWT tells Windows (per monitor) that the program draws at the screen's own pixels, so
+        // Windows never stretches (blurs) the window at 125 % / 150 %; the launcher's manifest says so too.
         System.setProperty("sun.java2d.uiScale", "1");
+        System.setProperty("sun.java2d.dpiaware", "true");
         System.setProperty("sun.java2d.uiScale.enabled", "false");
         if (args.length == 1 && args[0].equals("--play")) {
             PcGame.main();

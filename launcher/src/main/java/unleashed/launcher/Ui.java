@@ -32,7 +32,16 @@ public final class Ui {
     public static final int P_DOWN = 0, P_UP = 1, P_MOVE = 2, P_CANCEL = 3;
 
     Gfx g;
+    /** The platform's drawing; {@link #g} is this, or this moved by {@link #shift}. */
+    private Gfx raw;
+    private float dy;
     public float vw = 960, vh = 540;
+    /**
+     * A window taller than the launcher's shape: the 540-unit field is drawn {@code top} units below
+     * the top of the window ({@code vh} = 540 + 2 * top). The header is drawn at the window's top and
+     * the bottom bar at its bottom ({@link #shift}); the rest stays in the middle. 0 on a phone.
+     */
+    public float top;
     private float pointerScale = 1;
 
     // pointer: where it is, and a tap waiting to be handled this frame
@@ -61,8 +70,19 @@ public final class Ui {
      * {@code pointerScale} turns pointer coordinates (window pixels) into virtual units (pixels / 540-high unit).
      */
     public void begin(Gfx gfx, float virtualWidth, float pointerScale) {
+        begin(gfx, virtualWidth, 540, pointerScale);
+    }
+
+    /**
+     * As above, for a window {@code virtualHeight} units high (at least 540): the platform draws the
+     * 540-unit field {@link #top} units down, and gives pointer positions in that field's units.
+     */
+    public void begin(Gfx gfx, float virtualWidth, float virtualHeight, float pointerScale) {
+        raw = gfx;
         g = gfx;
-        vh = 540;
+        dy = 0;
+        vh = Math.max(540, virtualHeight);
+        top = (vh - 540) / 2;
         vw = virtualWidth;
         this.pointerScale = pointerScale <= 0 ? 1 : pointerScale;
         lastFocusables.clear();
@@ -196,10 +216,63 @@ public final class Ui {
 
     // ---- widgets' building blocks ----
 
+    /**
+     * Moves what is drawn next (and the widgets registered next) {@code by} units down, until
+     * {@code shift(0)}: the header goes up by {@link #top} to the window's top edge, the bottom bar down
+     * by it to the bottom edge.
+     */
+    public void shift(float by) {
+        dy = by;
+        g = by == 0 || raw == null ? raw : new Moved(raw, by);
+    }
+
+    /** The current {@link #shift}. */
+    public float shifted() {
+        return dy;
+    }
+
+    /** The platform's drawing, every y moved by {@code dy}. */
+    private static final class Moved implements Gfx {
+        private final Gfx g;
+        private final float dy;
+
+        Moved(Gfx g, float dy) {
+            this.g = g;
+            this.dy = dy;
+        }
+
+        private float[] ys(float[] xy) {
+            float[] m = xy.clone();
+            for (int i = 1; i < m.length; i += 2) m[i] += dy;
+            return m;
+        }
+
+        @Override public void fillRect(float x, float y, float w, float h, int argb) { g.fillRect(x, y + dy, w, h, argb); }
+        @Override public void fillPolygon(float[] xy, int argb) { g.fillPolygon(ys(xy), argb); }
+        @Override public float textWidth(int font, float size, String s, float spacing) { return g.textWidth(font, size, s, spacing); }
+        @Override public void text(int font, float size, float x, float baseline, int argb, String s, float spacing) {
+            g.text(font, size, x, baseline + dy, argb, s, spacing);
+        }
+        @Override public void pushClip(float x, float y, float w, float h) { g.pushClip(x, y + dy, w, h); }
+        @Override public void popClip() { g.popClip(); }
+        @Override public void strokePolyline(float[] xy, boolean closed, float width, int argb) { g.strokePolyline(ys(xy), closed, width, argb); }
+        @Override public void strokeCircle(float cx, float cy, float r, float width, int argb) { g.strokeCircle(cx, cy + dy, r, width, argb); }
+        @Override public void fillCircle(float cx, float cy, float r, int argb) { g.fillCircle(cx, cy + dy, r, argb); }
+        @Override public void strokeArc(float l, float t, float r, float b, float start, float sweep, float width, int argb) {
+            g.strokeArc(l, t + dy, r, b + dy, start, sweep, width, argb);
+        }
+        @Override public void strokeRoundRect(float l, float t, float r, float b, float radius, float width, int argb) {
+            g.strokeRoundRect(l, t + dy, r, b + dy, radius, width, argb);
+        }
+        @Override public void strokeRect(float l, float t, float r, float b, float width, int argb) {
+            g.strokeRect(l, t + dy, r, b + dy, width, argb);
+        }
+    }
+
     /** Registers a widget for focus; returns its state: bit 1 hovered/pressed or focused, bit 2 clicked. */
     public int widget(float x, float y, float w, float h) {
         if (inert) return 0;
-        float[] r = {x, y, x + w, y + h};
+        float[] r = {x, y + dy, x + w, y + h + dy};
         int idx = focusables.size();
         focusables.add(r);
         boolean focused = usingPad && idx == focus;

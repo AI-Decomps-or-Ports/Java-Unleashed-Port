@@ -48,7 +48,9 @@ import unleashed.launcher.Ui;
 /**
  * The PC launcher: the shared launcher ({@link Launcher}) in the desktop style, with the PC's own main
  * menu, settings and key bindings ({@link PcScreens}), drawn 270 pixels high with
- * {@link Java2dGfx} and scaled up by a whole number with nearest neighbour (sharp, never blurred).
+ * {@link Java2dGfx} and scaled up by a whole number with nearest neighbour (sharp, never blurred);
+ * the picture is as wide and as tall as the window (a window taller than 16:9 gets more sky, with
+ * the header at its top and the bottom bar at its bottom), so nothing is cut off and there are no bars.
  * Mouse first (hover, click), the keyboard (arrows / WASD move, Enter / Space choose, Esc back, Tab the
  * screen's second action, F11 fullscreen) and controllers (hints then show the buttons).
  * The window: resizable, its size, place and monitor remembered, the screen mode and size presets from
@@ -78,11 +80,12 @@ final class PcLauncher extends JPanel implements Platform {
     private JFrame frame;
     private BufferedImage picture;
     private float unit = 0.5f;
-    /** Window pixels above the picture (bars when the window is between two whole scales). */
+    /** Window pixels above the launcher's 540-unit field (pointer positions are taken from here). */
     private volatile int top;
     private final FineText fine = new FineText();
     private String mode;
     private Rectangle windowed;
+    private boolean maximized;
     private volatile Process game;
     private volatile boolean padInUse;
     private volatile boolean checkingNews;
@@ -193,12 +196,12 @@ final class PcLauncher extends JPanel implements Platform {
             f.addComponentListener(new ComponentAdapter() {
                 @Override
                 public void componentMoved(ComponentEvent e) {
-                    if (PcWindows.WINDOW.equals(p.mode)) PcWindows.remember(f, p.prefs, BOUNDS);
+                    p.windowChanged();
                 }
 
                 @Override
                 public void componentResized(ComponentEvent e) {
-                    if (PcWindows.WINDOW.equals(p.mode)) PcWindows.remember(f, p.prefs, BOUNDS);
+                    p.windowChanged();
                 }
             });
             PcIcon.apply(f);
@@ -206,6 +209,7 @@ final class PcLauncher extends JPanel implements Platform {
             p.frame = f;
             PcWindows.place(f, p, p.prefs, BOUNDS, p.autoSize());
             p.windowed = f.getBounds();
+            p.maximized = PcWindows.maximized(f);
             p.mode = PcWindows.WINDOW;
             String m = PcWindows.mode(p.prefs);
             if (PcWindows.WINDOW.equals(m)) f.setVisible(true);
@@ -256,37 +260,50 @@ final class PcLauncher extends JPanel implements Platform {
 
     /**
      * The whole-number scale for a window {@code h} pixels high: the largest that fits the 270-pixel
-     * picture (a window between two sizes gets dark bars above and below, never blurred or uneven
-     * letters).
+     * picture (never blurred or uneven letters); the picture then gets extra rows to fill the rest.
      */
     static int scaleFor(int h) {
         return Math.max(1, h / PICTURE_H);
+    }
+
+    /**
+     * How the launcher fills a {@code w} x {@code h} window (unit-tested): {k, fw, fh, extra, y}: k window
+     * pixels per launcher pixel, a picture fw x fh launcher pixels (at least the window, at most one
+     * launcher pixel more each way), {@code extra} launcher pixels above the 270-pixel field (as many
+     * below), and the picture drawn {@code y} window pixels down (0 or a little less: the part past
+     * the window, under one launcher pixel at each edge, is cut).
+     */
+    static int[] layout(int w, int h) {
+        int k = scaleFor(h);
+        int fw = (w + k - 1) / k;
+        int rows = (h + k - 1) / k; // whole launcher pixels covering the window
+        int extra = Math.max(0, (rows - PICTURE_H + 1) / 2); // the same above and below
+        int fh = PICTURE_H + 2 * extra;
+        int y = (h - fh * k) / 2;
+        return new int[] {k, fw, fh, extra, y};
     }
 
     @Override
     protected void paintComponent(Graphics g) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
-        int k = scaleFor(h);
-        int fw = (w + k - 1) / k, fh = PICTURE_H;
+        int[] lay = layout(w, h);
+        int k = lay[0], fw = lay[1], fh = lay[2], extra = lay[3], y = lay[4];
         if (picture == null || picture.getWidth() != fw || picture.getHeight() != fh) {
             picture = new BufferedImage(fw, fh, BufferedImage.TYPE_INT_RGB);
         }
-        top = (h - fh * k) / 2;
+        top = y + extra * k;
         Graphics2D pg = picture.createGraphics();
-        unit = fh / 540f; // launcher pixels per virtual unit (0.5)
+        unit = PICTURE_H / 540f; // launcher pixels per virtual unit (0.5)
+        pg.translate(0, extra); // the 540-unit field, in the middle
         pg.scale(unit, unit);
         gfx.begin(pg);
         fine.begin(unit * k);
-        launcher.frame(gfx, fw / unit, unit * k);
+        launcher.frame(gfx, fw / unit, fh / unit, unit * k);
         pg.dispose();
         Graphics2D g2 = (Graphics2D) g;
-        if (top > 0) {
-            g2.setColor(new java.awt.Color(unleashed.launcher.Ui.K_NIGHT));
-            g2.fillRect(0, 0, w, h);
-        }
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g2.drawImage(picture, 0, top, fw * k, fh * k, null);
+        g2.drawImage(picture, 0, y, fw * k, fh * k, null);
         g2.translate(0, top);
         fine.draw(g2, unleashed.launcher.Ui.K_NIGHT);
         g2.translate(0, -top);
@@ -406,6 +423,7 @@ final class PcLauncher extends JPanel implements Platform {
         } else if (java.isFile()) {
             cmd.add(java.getPath());
             cmd.add("-Dsun.java2d.uiScale=1");
+            cmd.add("-Dsun.java2d.dpiaware=true");
             cmd.add(VSYNC_EXPORTS);
             cmd.add("-cp");
             cmd.add(System.getProperty("java.class.path"));
@@ -433,6 +451,9 @@ final class PcLauncher extends JPanel implements Platform {
         testTrack = -1;
         paths.logs.mkdirs();
         File log = new File(paths.logs, "game.log");
+        // a game window with no remembered place opens on the launcher's monitor
+        java.awt.GraphicsConfiguration gc = frame.getGraphicsConfiguration();
+        if (gc != null) prefs.putString(PrefKeys.DISPLAY, PcWindows.LAUNCHER_SCREEN, PcWindows.formatBounds(gc.getBounds()));
         ProcessBuilder pb = new ProcessBuilder(gameCommand()).redirectErrorStream(true).redirectOutput(log);
         final Process p;
         try {
@@ -558,18 +579,32 @@ final class PcLauncher extends JPanel implements Platform {
     private void applyDisplay() {
         String m = PcWindows.mode(prefs);
         if (m.equals(mode) && frame.isVisible()) return;
-        if (PcWindows.WINDOW.equals(mode) && frame.isVisible()) windowed = frame.getBounds();
+        if (PcWindows.WINDOW.equals(mode) && frame.isVisible()) {
+            maximized = PcWindows.maximized(frame);
+            if (!maximized) windowed = frame.getBounds();
+        }
         mode = m;
         if (game != null) return;
-        PcWindows.show(frame, m, windowed);
+        PcWindows.show(frame, m, windowed, maximized);
         requestFocusInWindow();
+    }
+
+    /** The window moved or changed size: remembered (a plain window), and its size kept for coming back from fullscreen. */
+    private void windowChanged() {
+        if (!PcWindows.WINDOW.equals(mode) || frame == null || !frame.isShowing() || frame.isUndecorated()) return;
+        PcWindows.remember(frame, prefs, BOUNDS);
+        maximized = PcWindows.maximized(frame);
+        if (!maximized) windowed = frame.getBounds();
     }
 
     /** SETTINGS > WINDOW SIZE changed: the window takes the preset (in window mode). */
     void windowSizeChanged() {
         prefs.remove(PrefKeys.DISPLAY, GameWindow.BOUNDS); // the game window takes the new size next time
+        prefs.remove(PrefKeys.DISPLAY, GameWindow.BOUNDS + PcWindows.MAXIMIZED);
         SwingUtilities.invokeLater(() -> {
             if (!PcWindows.WINDOW.equals(mode)) return;
+            if (PcWindows.maximized(frame)) frame.setExtendedState(JFrame.NORMAL);
+            maximized = false;
             PcWindows.applySize(frame, this, prefs, autoSize());
             windowed = frame.getBounds();
             PcWindows.remember(frame, prefs, BOUNDS);

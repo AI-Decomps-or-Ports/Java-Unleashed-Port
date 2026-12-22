@@ -20,7 +20,7 @@ import unleashed.launcher.Prefs;
 final class PcWindows {
     static final String MODE = "screen_mode", SIZE = "window_size", VSYNC = "vsync";
     static final String WINDOW = "window", BORDERLESS = "borderless", FULLSCREEN = "fullscreen";
-    /** Window size presets (the window's inside); "auto" is the largest whole-number size that fits. */
+    /** Window size presets (the window's inside); "auto" is the largest whole-number size that fits the screen. */
     static final String[] SIZES = {"auto", "1280x720", "1600x900", "1920x1080", "2560x1440"};
 
     private PcWindows() {}
@@ -105,6 +105,65 @@ final class PcWindows {
         return r;
     }
 
+    /**
+     * The launcher's screen when it started the game ("x,y,w,h" in the display settings): a game
+     * window with no remembered place opens there, not always on the main monitor.
+     */
+    static final String LAUNCHER_SCREEN = "launcher_screen";
+
+    /**
+     * The screen a window opens on: the one its remembered place ({@code key}) is on, else the one
+     * whose bounds are saved under {@code fallbackKey} (if that monitor is still there), else the main one.
+     */
+    static GraphicsConfiguration openingScreen(Prefs p, String key, String fallbackKey) {
+        GraphicsDevice[] ds;
+        try {
+            ds = GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        Rectangle[] r = new Rectangle[ds.length];
+        for (int i = 0; i < ds.length; i++) r[i] = ds[i].getDefaultConfiguration().getBounds();
+        int i = openingScreen(parseBounds(p.getString(PrefKeys.DISPLAY, key, null)),
+                fallbackKey == null ? null : parseBounds(p.getString(PrefKeys.DISPLAY, fallbackKey, null)), r);
+        return i >= 0 ? ds[i].getDefaultConfiguration() : null;
+    }
+
+    /** Which of {@code screens} a window opens on (see above), or -1 for the main one (unit-tested). */
+    static int openingScreen(Rectangle saved, Rectangle fallback, Rectangle[] screens) {
+        if (saved != null && onAScreen(saved, screens)) {
+            int cx = saved.x + saved.width / 2, cy = saved.y + Math.min(saved.height / 2, 40);
+            for (int i = 0; i < screens.length; i++) if (screens[i].contains(cx, cy)) return i;
+        }
+        if (fallback != null) for (int i = 0; i < screens.length; i++) if (screens[i].equals(fallback)) return i;
+        return -1;
+    }
+
+    /**
+     * The window's inside size for "auto": the picture times the largest whole number that fits the
+     * usable part of the screen (without the taskbar, the title bar and the borders). Sharp at either
+     * PIXELS choice, and as big as the screen allows (a 1366x768 laptop gets 3x, not 2x).
+     */
+    static Dimension autoInside(JFrame f, int w, int h) {
+        Rectangle u = usable(f);
+        Insets in = frameInsets(f);
+        int s = PixelFit.wholeScale(u.width - in.left - in.right, u.height - in.top - in.bottom, w, h);
+        return new Dimension(w * s, h * s);
+    }
+
+    /** A decorated window's borders; before it is shown some systems don't know them yet, so Windows' usual ones. */
+    static Insets frameInsets(JFrame f) {
+        if (!f.isDisplayable()) f.addNotify();
+        Insets in = f.getInsets();
+        if (in == null || in.top <= 0) return new Insets(31, 8, 8, 8);
+        return in;
+    }
+
+    /** True if the window is maximized (both ways). */
+    static boolean maximized(JFrame f) {
+        return (f.getExtendedState() & JFrame.MAXIMIZED_BOTH) == JFrame.MAXIMIZED_BOTH;
+    }
+
     /** The device the window is (mostly) on. */
     static GraphicsDevice device(JFrame f) {
         GraphicsConfiguration gc = f.getGraphicsConfiguration();
@@ -127,46 +186,64 @@ final class PcWindows {
         Rectangle saved = parseBounds(p.getString(PrefKeys.DISPLAY, key, null));
         if (saved != null && onAScreen(saved, screens())) {
             f.setBounds(saved);
-            return;
+        } else {
+            applySize(f, content, p, auto);
         }
-        Dimension preset = presetSize(size(p));
-        Dimension want = preset != null ? preset : auto;
-        Rectangle u = usable(f);
-        content.setPreferredSize(new Dimension(Math.min(want.width, u.width), Math.min(want.height, u.height - 40)));
-        f.pack();
-        f.setLocationRelativeTo(null);
+        if (p.getBoolean(PrefKeys.DISPLAY, key + MAXIMIZED, false)) f.setExtendedState(JFrame.MAXIMIZED_BOTH);
     }
 
-    /** A preset was chosen: the window's inside becomes that size (auto: {@code auto}), centred. */
+    /** A preset was chosen: the window's inside becomes that size (auto: {@code auto}), centred on its screen. */
     static void applySize(JFrame f, java.awt.Component content, Prefs p, Dimension auto) {
         Dimension preset = presetSize(size(p));
         Dimension want = preset != null ? preset : auto;
         Rectangle u = usable(f);
-        content.setPreferredSize(new Dimension(Math.min(want.width, u.width), Math.min(want.height, u.height - 40)));
+        Insets in = frameInsets(f);
+        content.setPreferredSize(new Dimension(Math.min(want.width, u.width - in.left - in.right),
+                Math.min(want.height, u.height - in.top - in.bottom)));
         f.pack();
-        f.setLocationRelativeTo(null);
+        // centred on the window's own screen (setLocationRelativeTo(null) would use the main monitor)
+        Rectangle b = f.getBounds();
+        f.setLocation(u.x + Math.max(0, (u.width - b.width) / 2), u.y + Math.max(0, (u.height - b.height) / 2));
     }
 
-    /** Remembers a window's place (only for a plain window, not fullscreen or minimized). */
+    /** Settings key suffix: the window was maximized (its place is then the size it had before). */
+    static final String MAXIMIZED = "_maximized";
+
+    /**
+     * Remembers a window's place (only for a plain window, not fullscreen or minimized); a maximized
+     * window keeps the place it had before and remembers that it was maximized.
+     */
     static void remember(JFrame f, Prefs p, String key) {
         if (f.isUndecorated() || (f.getExtendedState() & JFrame.ICONIFIED) != 0 || !f.isShowing()) return;
+        boolean max = maximized(f);
+        if (max != p.getBoolean(PrefKeys.DISPLAY, key + MAXIMIZED, false)) p.putBoolean(PrefKeys.DISPLAY, key + MAXIMIZED, max);
+        if (max) return;
         String v = formatBounds(f.getBounds());
         if (!v.equals(p.getString(PrefKeys.DISPLAY, key, null))) p.putString(PrefKeys.DISPLAY, key, v);
     }
 
     /**
-     * Shows the window in {@code mode} on its current screen: a decorated window at {@code windowed},
-     * a borderless window covering the screen, or exclusive fullscreen on that screen's device.
+     * Shows the window in {@code mode} on its current screen: a decorated window at {@code windowed}
+     * (maximized again if it was), a borderless window covering the whole screen (no title bar, over
+     * the taskbar), or exclusive fullscreen on that screen's device.
+     *
+     * <p>A maximized window is made normal first: a frame shown again keeps its maximized state, and
+     * on Windows it would then come back maximized to the screen's work area (or keep the title bar's
+     * place) instead of covering the screen. Windows hides the taskbar while the active window covers
+     * the whole monitor.
      */
-    static void show(JFrame f, String mode, Rectangle windowed) {
+    static void show(JFrame f, String mode, Rectangle windowed, boolean maximized) {
         GraphicsDevice dev = device(f);
         if (dev.getFullScreenWindow() == f) dev.setFullScreenWindow(null);
         Rectangle screen = dev.getDefaultConfiguration().getBounds();
         boolean bare = !WINDOW.equals(mode);
         f.dispose(); // decorations can only change while the window is not shown
+        f.setExtendedState(JFrame.NORMAL);
         f.setUndecorated(bare);
         f.setBounds(bare ? screen : windowed);
+        if (!bare && maximized) f.setExtendedState(JFrame.MAXIMIZED_BOTH);
         f.setVisible(true);
         if (FULLSCREEN.equals(mode) && dev.isFullScreenSupported()) dev.setFullScreenWindow(f);
+        if (bare) f.toFront();
     }
 }

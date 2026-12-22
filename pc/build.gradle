@@ -24,7 +24,7 @@ application {
     applicationName = 'SonicUnleashed'
     // whole device pixels on high-DPI screens (no fractional scaling, so no uneven or blurred pixels)
     // V-Sync in the game window uses Java2D's buffer capabilities (an internal package; GameWindow)
-    applicationDefaultJvmArgs = ['-Dsun.java2d.uiScale=1', '--add-exports=java.desktop/sun.java2d.pipe.hw=ALL-UNNAMED']
+    applicationDefaultJvmArgs = ['-Dsun.java2d.uiScale=1', '-Dsun.java2d.dpiaware=true', '--add-exports=java.desktop/sun.java2d.pipe.hw=ALL-UNNAMED']
 }
 
 // The launcher's font (Silkscreen, OFL) from the Android app's assets: one copy in the repository.

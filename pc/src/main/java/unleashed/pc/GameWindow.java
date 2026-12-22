@@ -3,7 +3,6 @@ package unleashed.pc;
 import java.awt.BufferCapabilities;
 import java.awt.Canvas;
 import java.awt.Color;
-import java.awt.Dimension;
 import java.awt.DisplayMode;
 import java.awt.Font;
 import java.awt.Graphics2D;
@@ -34,9 +33,10 @@ import unleashed.launcher.Prefs;
 import unleashed.port.Port;
 
 /**
- * The game's window: the game's frames scaled up with sharp pixels (nearest neighbour, whole-number
- * scale by default; never smoothed), black around them, drawn by a render thread on a
- * {@link BufferStrategy}.
+ * The game's window: the game's frames scaled up with sharp pixels (nearest neighbour, never
+ * smoothed; by default as big as fits, so fullscreen fills the screen's height, and with WIDESCREEN
+ * on its width too; PIXELS: WHOLE keeps a whole-number scale), black around them, drawn by a render
+ * thread on a {@link BufferStrategy}.
  * <ul>
  *   <li>Screen: a resizable window (its size, place and monitor remembered), borderless fullscreen, or
  *       exclusive fullscreen; F11 or Alt+Enter switches between the window and fullscreen.</li>
@@ -70,6 +70,7 @@ final class GameWindow implements PcHost.Screen {
     private boolean trueVsync;
     private String mode;
     private Rectangle windowed;
+    private boolean maximized;
     private volatile boolean switching;
     private boolean pausedByFocus, mutedByFocus;
     private volatile String notice;
@@ -81,8 +82,29 @@ final class GameWindow implements PcHost.Screen {
         this.paths = paths;
         this.held = held;
         this.keys = PcKeyMap.parse(prefs.getString(PrefKeys.INPUT, PrefKeys.KEYMAP, null));
-        this.whole = prefs.getBoolean(PrefKeys.DISPLAY, PrefKeys.INTEGER_SCALE, true);
+        this.whole = wholePixels(prefs);
         this.vsync = prefs.getBoolean(PrefKeys.DISPLAY, PcWindows.VSYNC, true);
+    }
+
+    /**
+     * PIXELS: WHOLE (true) or FILL. FILL is the default: a player who never chose gets a picture as
+     * big as the screen; one who chose (either) keeps it.
+     */
+    static boolean wholePixels(Prefs prefs) {
+        return prefs.getBoolean(PrefKeys.DISPLAY, PrefKeys.INTEGER_SCALE, false);
+    }
+
+    /** The screen the game window opens on: its remembered place's, else the launcher's, else the main one. */
+    static java.awt.GraphicsConfiguration openingScreen(Prefs prefs) {
+        return PcWindows.openingScreen(prefs, BOUNDS, PcWindows.LAUNCHER_SCREEN);
+    }
+
+    /** The bounds of the screen the window is on now (null before it is open). */
+    Rectangle screenBounds() {
+        JFrame f = frame;
+        if (f == null) return null;
+        java.awt.GraphicsConfiguration gc = f.getGraphicsConfiguration();
+        return gc != null ? gc.getBounds() : null;
     }
 
     /** Opens the window (on the Swing thread) for frames of about {@code w} x {@code h}. */
@@ -96,7 +118,8 @@ final class GameWindow implements PcHost.Screen {
     }
 
     private void build(int w, int h) {
-        frame = new JFrame(PcLauncher.TITLE);
+        java.awt.GraphicsConfiguration gc = openingScreen(prefs);
+        frame = gc != null ? new JFrame(PcLauncher.TITLE, gc) : new JFrame(PcLauncher.TITLE);
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.setBackground(Color.BLACK);
         PcIcon.apply(frame);
@@ -126,12 +149,12 @@ final class GameWindow implements PcHost.Screen {
         frame.addComponentListener(new ComponentAdapter() {
             @Override
             public void componentMoved(ComponentEvent e) {
-                if (PcWindows.WINDOW.equals(mode)) PcWindows.remember(frame, prefs, BOUNDS);
+                windowChanged();
             }
 
             @Override
             public void componentResized(ComponentEvent e) {
-                if (PcWindows.WINDOW.equals(mode)) PcWindows.remember(frame, prefs, BOUNDS);
+                windowChanged();
             }
         });
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
@@ -142,15 +165,17 @@ final class GameWindow implements PcHost.Screen {
             else if (e.getID() == KeyEvent.KEY_RELEASED) keyReleased(e);
             return e.getID() != KeyEvent.KEY_TYPED;
         });
-        // auto size: the largest whole multiple of the game picture that fits 90% of the screen
-        Rectangle u = PcWindows.usable(frame);
-        int s = PixelFit.wholeScale(u.width * 9 / 10, u.height * 9 / 10 - 40, w, h);
-        PcWindows.place(frame, canvas, prefs, BOUNDS, new Dimension(w * s, h * s));
+        // auto size: the largest whole multiple of the game picture that fits the screen
+        PcWindows.place(frame, canvas, prefs, BOUNDS, PcWindows.autoInside(frame, w, h));
+        maximized = PcWindows.maximized(frame);
         windowed = frame.getBounds();
         mode = PcWindows.mode(prefs);
         switching = true;
         if (PcWindows.WINDOW.equals(mode)) frame.setVisible(true);
-        else PcWindows.show(frame, mode, windowed);
+        else {
+            PcWindows.show(frame, mode, windowed, maximized);
+            canvas.setCursor(blankCursor());
+        }
         switching = false;
         canvas.requestFocusInWindow();
     }
@@ -194,15 +219,26 @@ final class GameWindow implements PcHost.Screen {
         return PcWindows.fullscreenKind(prefs);
     }
 
+    /** The window moved or changed size: remembered (a plain window), and its size kept for coming back from fullscreen. */
+    private void windowChanged() {
+        if (!PcWindows.WINDOW.equals(mode) || switching) return;
+        PcWindows.remember(frame, prefs, BOUNDS);
+        maximized = PcWindows.maximized(frame);
+        if (!maximized && frame.isShowing()) windowed = frame.getBounds();
+    }
+
     /** Window / borderless / exclusive fullscreen; the choice is saved. Swing thread. */
     void setMode(String m) {
         if (m.equals(mode)) return;
-        if (PcWindows.WINDOW.equals(mode)) windowed = frame.getBounds();
+        if (PcWindows.WINDOW.equals(mode)) {
+            maximized = PcWindows.maximized(frame);
+            if (!maximized) windowed = frame.getBounds();
+        }
         switching = true;
         synchronized (renderLock) {
             strategy = null;
             mode = m;
-            PcWindows.show(frame, m, windowed);
+            PcWindows.show(frame, m, windowed, maximized);
         }
         canvas.setCursor(PcWindows.WINDOW.equals(m) ? java.awt.Cursor.getDefaultCursor() : blankCursor());
         canvas.requestFocusInWindow();

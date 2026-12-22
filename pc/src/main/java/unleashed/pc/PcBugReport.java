@@ -37,7 +37,7 @@ final class PcBugReport {
                 + "\nFrame rate: " + (fps <= 0 ? "original" : fps >= 100 ? "120" : "60")
                 + "\nScreen: " + PcWindows.mode(p)
                 + "\nV-Sync: " + p.getBoolean(D, PcWindows.VSYNC, true)
-                + "\nPixels: " + (p.getBoolean(D, PrefKeys.INTEGER_SCALE, true) ? "whole" : "fill")
+                + "\nPixels: " + (GameWindow.wholePixels(p) ? "whole" : "fill")
                 + "\nController: " + p.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)
                 + "\nKeys: " + (keymap == null || keymap.trim().isEmpty() ? "default" : "changed")
                 + "\nFast spin dash: " + p.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false)

@@ -9,6 +9,11 @@
   window with windowed, borderless and fullscreen modes, V-Sync, F12 screenshots, and save backups.
   The download is not code-signed, so Windows SmartScreen asks the first time (**More info**, then
   **Run anyway**). macOS and Linux are still to come. See [docs/PC.md](docs/PC.md).
+- **PC: fullscreen fills the screen.** The game picture now fills the screen's height (and, with
+  WIDESCREEN, its width) in fullscreen and in a maximized window, still with sharp pixels
+  (SETTINGS > DISPLAY > PIXELS: FILL, the new default; WHOLE is still there and kept if you chose
+  it). The launcher fills its window too: no dark bands above and below. WIDESCREEN takes the shape
+  of the monitor the game opens on, and the game opens on the launcher's monitor.
 - **One launcher for Android and PC:** the launcher's screens are now shared by both, so EXTRAS,
   REPORT BUG and UPDATES work the same on each.
 - **MENUS: ORIGINAL / NEW** (Android: OPTIONS, under FAST DASH; PC: SETTINGS, GAME): with NEW, the
