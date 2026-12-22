@@ -100,7 +100,7 @@ final class PcGame {
         }
         crashTestIfAsked();
         if (testStage != null) {
-            unleashed.stages.pack.StageOverride.testPlay(testLevel, java.nio.file.Files.readAllBytes(testStage.toPath()));
+            unleashed.stages.pack.StageOverride.testPlay(testLevel, testStage); // the run's trail goes beside it (the editor's test folder)
         }
         Port.start(host);
     }
