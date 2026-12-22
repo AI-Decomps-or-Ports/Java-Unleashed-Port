@@ -201,6 +201,11 @@ public final class Validator {
         }
         launchers(stage, r);
         gaps(doc, stage, r);
+        try {
+            r.tips.addAll(Tips.of(doc, stage)); // advice only: never an error, never blocks play
+        } catch (RuntimeException e) {
+            // no tips this time
+        }
         Set<Integer> colours = new HashSet<Integer>();
         r.tiles8 = countTiles(stage, doc, colours);
         countBackground(stage, colours);

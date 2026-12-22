@@ -106,6 +106,16 @@ public final class Stamps {
         while (b + 2 < n && !flat(p, b + 1)) b++;
         // the loop is points a .. e; a flat lead-in from point a - 1 and lead-out to e + 1 if there are any
         int e = Math.min(b + 1, n - 1);
+        return cut(s, p, a, e, name, 64);
+    }
+
+    /**
+     * Points {@code a} .. {@code e} of a path as a stamp: the tiles around them, the line (with a short
+     * flat lead-in from point a - 1 and lead-out to e + 1 if there are any, the original's segment
+     * flags) and the objects on it; null if the points span less than {@code minHeight} px up and down.
+     */
+    static Stamp cut(Section s, DocPath p, int a, int e, String name, int minHeight) {
+        int n = p.points();
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
         for (int i = a; i <= e; i++) {
             minX = Math.min(minX, p.xs[i]);
@@ -113,7 +123,7 @@ public final class Stamps {
             minY = Math.min(minY, p.ys[i]);
             maxY = Math.max(maxY, p.ys[i]);
         }
-        if (maxY - minY < 64) return null;
+        if (maxY - minY < minHeight) return null;
         boolean lead = a >= 1, tail = e + 1 < n;
         final int T = s.tile;
         int c0 = Math.max(0, Math.floorDiv(minX - (lead ? 48 : 16), T)), c1 = Math.min(s.cols - 1, Math.floorDiv(maxX + (tail ? 48 : 16), T));
@@ -151,6 +161,34 @@ public final class Stamps {
             }
         }
         return new Stamp(name, c, true);
+    }
+
+    /**
+     * The first hill of an original path: a run of sloped segments between two flat ones that rises at
+     * least 24 px and comes back down to within 4 px of where it began, 64 to 480 px wide (the starter
+     * course's slope; not one of the built-in stamps).
+     */
+    static Stamp hill(Section s, DocPath p, String name) {
+        int n = p.points();
+        if ((p.flags & 0x8000) != 0) return null; // loop paths
+        for (int a = 1; a + 1 < n; a++) {
+            if (!flat(p, a - 1) || flat(p, a)) continue;
+            int e = a;
+            boolean ok = true;
+            while (e + 1 < n && !flat(p, e)) {
+                if (p.xs[e + 1] <= p.xs[e] || e < p.segFlags.length && (p.segFlags[e] & (TileShapes.SEG_RAIL | TileShapes.SEG_CORKSCREW)) != 0) ok = false;
+                e++;
+            }
+            if (!ok || e + 1 >= n) continue; // needs a flat segment after it
+            int top = Integer.MAX_VALUE;
+            for (int i = a; i <= e; i++) top = Math.min(top, p.ys[i]);
+            int span = p.xs[e] - p.xs[a];
+            if (Math.abs(p.ys[e] - p.ys[a]) <= 4 && p.ys[a] - top >= 24 && span >= 64 && span <= 480) {
+                Stamp st = cut(s, p, a, e, name, 16);
+                if (st != null) return st;
+            }
+        }
+        return null;
     }
 
     /** An objects-only stamp of {@code objs} (section px) with a margin. */

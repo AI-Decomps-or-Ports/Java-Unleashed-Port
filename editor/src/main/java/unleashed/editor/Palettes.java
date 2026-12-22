@@ -147,7 +147,7 @@ public final class Palettes {
     }
 
     /** The one-line legend for the tile palette's corner marks. */
-    public static final String LEGEND = "RED SOLID  CYAN SHAPED GROUND  PINK DEADLY  NONE: NO GROUND";
+    public static final String LEGEND = "RED: SOLID  CYAN: SHAPED (SLOPE, LINE)  MAGENTA: DEADLY  NONE: NO GROUND";
 
     /** The corner mark colour (ARGB) of a tile's shape, or 0 for none (no ground). */
     public static int markColour(int shape) {
@@ -159,7 +159,14 @@ public final class Palettes {
     public static TileGroup group(int tileset, TileEntry e) {
         if (e.layer != 1 || e.shape == Shapes.EMPTY) return TileGroup.DECOR;
         if (e.shape == Shapes.DEADLY) return TileGroup.DEADLY;
-        if (e.shape == Shapes.SOLID) return TileGroup.SOLID;
+        if (e.shape == Shapes.SOLID || e.shape == Shapes.PLATFORM) return TileGroup.SOLID;
+        if (e.shape == Shapes.TILE) {
+            // the tile's own ground lines: flat ones are floors, the rest slopes and curves
+            int[][] ps = TileShapes.of(GameVariant.current(), tileset).pieces(e.tile, 0);
+            boolean flat = ps.length > 0;
+            for (int[] p : ps) flat &= p[1] == p[3];
+            return flat ? TileGroup.SOLID : TileGroup.SLOPES;
+        }
         return TileGroup.SLOPES;
     }
 
@@ -173,7 +180,15 @@ public final class Palettes {
 
     /** A tile's line for a caption or tooltip: "TILE 42: SLOPE, USED 18 TIMES". */
     public static String groundLine(int tileset, TileEntry e) {
-        return "TILE " + e.tile;
+        if (e.layer != 1) return "BACKGROUND TILE " + e.tile + (e.uses > 0 ? ", USED " + e.uses + (e.uses == 1 ? " TIME" : " TIMES") : "");
+        String ground;
+        switch (group(tileset, e)) {
+            case SOLID: ground = e.shape == Shapes.TILE ? "FLOOR (ITS OWN LINE)" : "SOLID GROUND"; break;
+            case SLOPES: ground = "SLOPE OR CURVE"; break;
+            case DEADLY: ground = "DEADLY"; break;
+            default: ground = "NO GROUND"; break;
+        }
+        return "TILE " + e.tile + ": " + ground + (e.uses > 0 ? ", USED " + e.uses + (e.uses == 1 ? " TIME" : " TIMES") : ", NOT USED IN THE ORIGINALS");
     }
 
     /**

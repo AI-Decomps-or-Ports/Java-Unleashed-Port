@@ -277,28 +277,40 @@ public final class Stage {
             out.add("warning: no player start (kind 0 or 19)");
         }
         if (format == StageFormat.CLASSIC_176) {
-            int slots = 0, pathRecords = 0, cams = 0, regions = 0, paths = 0;
-            for (StageRecord r : records) {
-                if (r.kind != RecordKinds.CAMERA_REGION) {
-                    slots++;
-                }
-                if (r.kind == RecordKinds.COLLECTIBLE && r.param(3) > 0) {
-                    slots += r.param(3);
-                }
-                if (r.kind == RecordKinds.PATH_HEADER || r.kind == RecordKinds.PATH_POINT) {
-                    pathRecords++;
-                }
-                paths += r.kind == RecordKinds.PATH_HEADER ? 1 : 0;
-                cams += r.kind == RecordKinds.CAMERA_REGION ? 1 : 0;
-                regions += r.kind == RecordKinds.LEVEL_REGION ? 1 : 0;
+            int[] n = tableCounts();
+            for (int i = 0; i < TABLE_LIMITS.length; i++) {
+                limit(out, n[i], TABLE_LIMITS[i], TABLE_NAMES[i]);
             }
-            limit(out, slots, 360, "records (ring copies included)");
-            limit(out, pathRecords, 600, "path records");
-            limit(out, paths, 100, "paths");
-            limit(out, cams, 10, "camera regions");
-            limit(out, regions, 10, "level regions");
         }
         return out;
+    }
+
+    /** The 176x220 game's tables (Game.parseLevelActorData, buildPathSegments), in {@link #tableCounts()} order. */
+    public static final int[] TABLE_LIMITS = {360, 600, 100, 10, 10};
+    static final String[] TABLE_NAMES = {"records (ring copies included)", "path records", "paths", "camera regions", "level regions"};
+
+    /**
+     * How much of each of the 176x220 game's tables the records use: {records with ring copies (camera
+     * regions not counted), path records, paths, camera regions, level regions}. The editor's limits
+     * meter shows these.
+     */
+    public int[] tableCounts() {
+        int slots = 0, pathRecords = 0, cams = 0, regions = 0, paths = 0;
+        for (StageRecord r : records) {
+            if (r.kind != RecordKinds.CAMERA_REGION) {
+                slots++;
+            }
+            if (r.kind == RecordKinds.COLLECTIBLE && r.param(3) > 0) {
+                slots += r.param(3);
+            }
+            if (r.kind == RecordKinds.PATH_HEADER || r.kind == RecordKinds.PATH_POINT) {
+                pathRecords++;
+            }
+            paths += r.kind == RecordKinds.PATH_HEADER ? 1 : 0;
+            cams += r.kind == RecordKinds.CAMERA_REGION ? 1 : 0;
+            regions += r.kind == RecordKinds.LEVEL_REGION ? 1 : 0;
+        }
+        return new int[] {slots, pathRecords, paths, cams, regions};
     }
 
     private static void limit(List<String> out, int n, int max, String what) {
