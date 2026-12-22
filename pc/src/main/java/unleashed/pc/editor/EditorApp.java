@@ -115,6 +115,8 @@ public final class EditorApp {
     static GamePlayer gamePlayer;
     /** The player's own stages (FILE dialogs start here); null: the home folder. */
     static File stagesDir;
+    /** The game data the launcher installed: never saved into (the game's own stages stay as they are). */
+    static File gameDir;
     /** Stage files the Java port plays (beside the editor's .stage.json document). */
     public static final String LEVEL_EXT = ".level";
 
@@ -125,6 +127,7 @@ public final class EditorApp {
      */
     public static void openForPc(File gameData, File hdJar, File home, File stages, GamePlayer player) throws Exception {
         GameData.installPath(gameData);
+        gameDir = gameData;
         if (hdJar != null && hdJar.isFile()) {
             GameData.installAlternatePath(hdJar);
             otherJarPath = hdJar.getPath();
@@ -160,6 +163,17 @@ public final class EditorApp {
         if (f.getName().endsWith(LEVEL_EXT)) return unleashed.editor.JavaStages.read(java.nio.file.Files.readAllBytes(f.toPath()));
         try (InputStream in = new FileInputStream(f)) {
             return DocFormat.read(in);
+        }
+    }
+
+    /** True if {@code f} is in the installed game data's folder ({@link #gameDir}), where nothing is saved. */
+    static boolean insideGameData(File f) {
+        if (gameDir == null || f == null) return false;
+        try {
+            java.nio.file.Path game = gameDir.getCanonicalFile().toPath(), p = f.getCanonicalFile().toPath();
+            return p.startsWith(game);
+        } catch (java.io.IOException e) {
+            return false;
         }
     }
 
@@ -2147,9 +2161,16 @@ public final class EditorApp {
             JFileChooser fc = chooser();
             fc.setSelectedFile(new File(fc.getCurrentDirectory(), editor.doc().name.replaceAll("[^A-Za-z0-9]+", "-").toLowerCase(Locale.ROOT) + ".stage.json"));
             if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return false;
-            file = fc.getSelectedFile();
-            if (file.getName().endsWith(LEVEL_EXT)) file = new File(file.getPath().substring(0, file.getPath().length() - LEVEL_EXT.length()) + ".stage.json");
-            if (!file.getName().endsWith(".json")) file = new File(file.getPath() + ".stage.json");
+            File chosen = fc.getSelectedFile();
+            if (chosen.getName().endsWith(LEVEL_EXT)) chosen = new File(chosen.getPath().substring(0, chosen.getPath().length() - LEVEL_EXT.length()) + ".stage.json");
+            if (!chosen.getName().endsWith(".json")) chosen = new File(chosen.getPath() + ".stage.json");
+            if (insideGameData(chosen)) {
+                // the game's levels are never changed: a stage is always the player's own file elsewhere
+                JOptionPane.showMessageDialog(frame, "That folder holds the game's own data. Your stages are saved as your own files: choose another folder (your stages folder is the usual place).",
+                        "Choose another folder", JOptionPane.WARNING_MESSAGE);
+                return false;
+            }
+            file = chosen;
         }
         return saveTo(file);
     }
@@ -2617,7 +2638,7 @@ public final class EditorApp {
     private void playInGame(int x, int y) {
         int level = unleashed.editor.JavaStages.levelOf(editor.doc());
         if (level < 0) { showStatus("THIS STAGE'S TILESET HAS NO STAGE IN THE GAME TO PLAY IT AS"); return; }
-        if (gamePlayer == null) { showStatus("TEST-PLAY RUNS FROM THE GAME'S LAUNCHER: EXTRAS > STAGE EDITOR"); return; }
+        if (gamePlayer == null) { showStatus("TEST-PLAY RUNS FROM THE GAME'S LAUNCHER: MAIN MENU > EDITOR > OPEN EDITOR"); return; }
         Validator.Report quick = Validator.quick(editor.doc());
         for (Validator.Issue i : quick.issues) {
             if (i.error && !(x >= 0 && i.text.startsWith("No PLAYER START"))) {

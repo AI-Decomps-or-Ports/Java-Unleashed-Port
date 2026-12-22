@@ -57,6 +57,8 @@ public final class Launcher {
     /** The UPDATES and REPORT BUG screens. */
     public final LauncherUpdates updates;
     public final LauncherBugReport bugReport;
+    /** The main menu's STAGE EDITOR drawer (docs/EDITOR.md). */
+    public final EditorDrawer editorDrawer;
 
     // the chosen file and what checking it said
     String fileName;
@@ -76,6 +78,7 @@ public final class Launcher {
         screen = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.AI_ACKNOWLEDGED, false) ? initialMenu() : S_DISCLOSURE;
         updates = new LauncherUpdates(this);
         bugReport = new LauncherBugReport(this);
+        editorDrawer = new EditorDrawer(this);
     }
 
     private int initialMenu() {
@@ -157,13 +160,26 @@ public final class Launcher {
         boolean back = ui.back;
         footerRight = ui.vw - 24;
         hintsRight = 0;
+        // the main menu's STAGE EDITOR drawer: its tab keeps the middle of the bottom bar free
+        boolean drawer = editorDrawer.begin();
+        barMiddleWs = drawer ? editorDrawer.tabWidths() : NO_MIDDLE;
+        barMiddleLevel = 0;
+        barMiddleX = -1;
+        communityWidget = -1;
         if (modal != M_NONE) {
             ui.inert = true; // the screen behind a dialog doesn't take input
             drawAny();
+            if (drawer) editorDrawer.draw();
             ui.inert = false;
             drawModal();
+        } else if (drawer && editorDrawer.shown()) {
+            ui.inert = true; // the main menu behind the drawer doesn't take input
+            drawAny();
+            ui.inert = false;
+            editorDrawer.draw();
         } else {
             drawAny();
+            if (drawer) editorDrawer.draw();
         }
         drawToast();
         ui.end();
@@ -190,6 +206,7 @@ public final class Launcher {
     private void handleBack() {
         Screens own = platform.screens();
         if (modal != M_NONE) modal = M_NONE;
+        else if (screen == S_HOME && editorDrawer.isOpen()) editorDrawer.close();
         else if (own != null && own.back(screen)) return;
         else if (screen == S_DISCLOSURE) leaveDisclosure();
         else if (screen == S_OPTIONS || screen == S_CONTROLS || screen == S_CREDITS) screen = S_HOME;
@@ -319,25 +336,41 @@ public final class Launcher {
             ui.outlined(F_BOLD, 16, W - 20 - tw, 498, rgb((s & 1) != 0 ? K_TEXT_Y : 0xFFFFFF), right, 1, 2, K_NAVY);
             if ((s & 2) != 0) r = 2;
         }
+        if (barMiddleWs.length > 0) {
+            // the middle room between the two soft keys: the widest of its forms that fits there
+            float from = left == null ? 0 : ui.textW(F_BOLD, 16, left, 1) + 56 + 12;
+            float to = right == null ? W : W - ui.textW(F_BOLD, 16, right, 1) - 88 - 12;
+            int lv = 0;
+            while (lv < barMiddleWs.length - 1 && ((W - barMiddleWs[lv]) / 2 < from || (W + barMiddleWs[lv]) / 2 > to)) lv++;
+            barMiddleLevel = lv;
+            barMiddleX = snap2((W - barMiddleWs[lv]) / 2);
+        }
         return r;
     }
 
     /**
-     * A soft key in the middle of the phone's bottom bar (drawn after {@link #softKeys}, between its two
-     * keys), in the same style; true when pressed.
+     * The room kept free in the middle of the bottom bar this frame ({@link EditorDrawer}'s tab): the
+     * widths of its forms, widest first (none: no room kept), the form that fits, and where
+     * {@link #softKeys} / {@link #hints} put it ({@code -1}: not drawn yet).
      */
-    public boolean softKeyMiddle(String label) {
-        float was = ui.shifted();
-        ui.shift(ui.top); // on the bottom bar, like softKeys (a tall window's bottom)
-        try {
-            float W = ui.vw, tw = ui.textW(F_BOLD, 16, label, 1), w = tw + 80, x = (W - w) / 2;
-            int s = ui.widget(x, 482, w, 58);
-            bar(x, 484, w, 46, 26, 26);
-            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, 498, rgb((s & 1) != 0 ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
-            return (s & 2) != 0;
-        } finally {
-            ui.shift(was);
-        }
+    private static final float[] NO_MIDDLE = {};
+    private float[] barMiddleWs = NO_MIDDLE;
+    private int barMiddleLevel;
+    private float barMiddleX = -1;
+
+    /** Where the bottom bar's middle room starts this frame (centred when the bar didn't place it). */
+    float barMiddleX() {
+        return barMiddleX >= 0 ? barMiddleX : snap2((ui.vw - barMiddleWs[barMiddleLevel]) / 2);
+    }
+
+    /** Which of the middle room's forms fits the bar this frame (0 the widest). */
+    int barMiddleLevel() {
+        return barMiddleLevel;
+    }
+
+    /** A whole launcher pixel (2 virtual units). */
+    static float snap2(float v) {
+        return Math.round(v / 2) * 2;
     }
 
     // ---------------- the desktop's hint bar ----------------
@@ -383,6 +416,17 @@ public final class Launcher {
             x += hintWidth(pad ? "Y" : "TAB", left) + 26;
         }
         hintsRight = x - 26;
+        if (barMiddleWs.length > 0) {
+            // the middle room (the EDITOR tab): centred, or just after the key hints, in the widest of its
+            // forms that fits the bar; FULLSCREEN then shortens (or goes) so it stays clear of it, as it
+            // does of the hints
+            int lv = 0;
+            while (lv < barMiddleWs.length - 1
+                    && snap2(Math.max((W - barMiddleWs[lv]) / 2, hintsRight + 16)) + barMiddleWs[lv] > W - 16) lv++;
+            barMiddleLevel = lv;
+            barMiddleX = snap2(Math.max((W - barMiddleWs[lv]) / 2, hintsRight + 16));
+            hintsRight = barMiddleX + barMiddleWs[lv];
+        }
         if (!pad) {
             // a window narrower than 16:9 has less bar: FULLSCREEN, then FULL, then the key alone, so it
             // never covers the key hints ([Tab] NEXT TAB on the EXTRAS tabs); with no room at all F11 still works
@@ -460,8 +504,13 @@ public final class Launcher {
 
     /** A menu button like the game's; the selected one gets the game's thick navy-and-yellow frame. */
     public boolean button(float x, float y, float w, float h, String label, boolean enabled, boolean big) {
+        return button(x, y, w, h, label, enabled, big, false);
+    }
+
+    /** As above; {@code lit}: the yellow frame shows even when it isn't selected (a dialog's default action). */
+    boolean button(float x, float y, float w, float h, String label, boolean enabled, boolean big, boolean lit) {
         int s = enabled ? ui.widget(x, y, w, h) : 0;
-        boolean sel = (s & 1) != 0;
+        boolean sel = (s & 1) != 0 || lit;
         if (sel) {
             ui.rect(x - 8, y - 8, w + 16, h + 16, rgb(K_YELLOW));
             ui.rect(x - 4, y - 4, w + 8, h + 8, rgb(K_NAVY));
@@ -476,6 +525,84 @@ public final class Launcher {
         float tw = ui.textW(F_BOLD, fs, label, 1);
         ui.outlined(F_BOLD, fs, x + (w - tw) / 2, y + (h - fs * 1.1f) / 2, rgb(enabled ? 0xFFFFFF : 0xC8D4E4), label, 1, 2, K_NAVY);
         return (s & 2) != 0;
+    }
+
+    // ---------------- community: the Discord server (Links.DISCORD) ----------------
+
+    /** Blurple, the icon's colour (and a darker shade for its shadow). */
+    static final int K_BLURPLE = 0x5865F2, K_BLURPLE_DK = 0x3A44B8;
+    public static final String DISCORD = "DISCORD";
+    /** The community button's widget index this frame, or -1 (the tests). */
+    int communityWidget = -1;
+
+    /**
+     * Our own pixel icon for the community button (not Discord's logo): a chat bubble with two dot eyes
+     * and a tail, 24 x 20 units (12 x 10 launcher pixels), its top left at (x, y), in whole launcher pixels.
+     */
+    public void communityIcon(float x, float y) {
+        x = snap2(x);
+        y = snap2(y);
+        int navy = rgb(K_NAVY), blue = rgb(K_BLURPLE), dark = rgb(K_BLURPLE_DK), white = rgb(0xFFFFFF);
+        ui.rect(x + 2, y, 20, 2, navy);           // outline, corners cut
+        ui.rect(x, y + 2, 24, 12, navy);
+        ui.rect(x + 2, y + 14, 20, 2, navy);
+        ui.rect(x + 4, y + 16, 6, 2, navy);       // the tail
+        ui.rect(x + 4, y + 18, 2, 2, navy);
+        ui.rect(x + 2, y + 2, 20, 12, blue);      // the bubble
+        ui.rect(x + 4, y + 14, 4, 2, blue);
+        ui.rect(x + 2, y + 12, 20, 2, dark);      // its shadow
+        ui.rect(x + 7, y + 5, 4, 4, white);       // two eyes
+        ui.rect(x + 13, y + 5, 4, 4, white);
+    }
+
+    /** The width of {@link #communityButton}. */
+    public float communityButtonW() {
+        return snap2(14 + 24 + 10 + ui.textW(F_BOLD, 16, DISCORD, 1) + 14);
+    }
+
+    /**
+     * A small button with our chat icon and DISCORD: pressing it asks before leaving for the browser
+     * ({@link #askDiscord}). {@code h} at least 30.
+     */
+    public void communityButton(float x, float y, float h) {
+        float w = communityButtonW();
+        x = snap2(x);
+        y = snap2(y);
+        if (!ui.inert) communityWidget = ui.widgetCount();
+        int s = ui.widget(x, y, w, h);
+        boolean sel = (s & 1) != 0;
+        if (sel) {
+            ui.rect(x - 8, y - 8, w + 16, h + 16, rgb(K_YELLOW));
+            ui.rect(x - 4, y - 4, w + 8, h + 8, rgb(K_NAVY));
+        } else {
+            ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
+        }
+        ui.rect(x, y, w, h, rgb(K_BEVEL));
+        ui.rect(x + 4, y + 4, w - 8, h - 8, rgb(K_AZURE));
+        ui.rect(x + 4, y + h - 10, w - 8, 6, rgb(K_AZURE_DK));
+        communityIcon(x + 14, y + (h - 20) / 2 - 1);
+        ui.outlined(F_BOLD, 16, x + 14 + 24 + 10, y + (h - 16 * 1.1f) / 2, rgb(sel ? K_TEXT_Y : 0xFFFFFF), DISCORD, 1, 2, K_NAVY);
+        if ((s & 2) != 0) askDiscord();
+    }
+
+    /**
+     * Asks before leaving the launcher for the browser; YES opens {@link Links#DISCORD} (the platform's
+     * browser), and with no browser shows the address instead (and copies it, where it can).
+     */
+    public void askDiscord() {
+        confirm("OPEN DISCORD IN YOUR BROWSER?",
+                "The project's community server: ask for help, report bugs, see what's coming. It opens " + Links.DISCORD_SHOWN + " in your browser.",
+                "YES", "NO", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!platform.openUrl(Links.DISCORD)) {
+                            // the pixel font has capitals only and the invite's letters are case-sensitive: copy it too
+                            boolean copied = platform.copyText(Links.DISCORD);
+                            error("NO BROWSER FOUND", (copied ? "The address is copied: paste it" : "Open this address")
+                                    + " in a browser on any device: " + Links.DISCORD_SHOWN);
+                        }
+                    }
+                });
     }
 
     public void menuArrows(float cx, float top, float bottom) {
@@ -744,9 +871,15 @@ public final class Launcher {
         if (button(x, y + 5 * (bh + gap), bw, bh, "REPORT BUG")) bugReport.enter(S_HOME);
         float pw = Math.min(520, x - 80);
         float linkY = 338;
+        // DISCORD (Links.DISCORD): at the panel's top right, beside READY TO PLAY; where it doesn't fit
+        // there, under the heading (the text moves down); with no room for the panel, on its own there
+        float cw = communityButtonW();
         if (pw > 300) {
             panel(36, 96, pw, 340);
             heading(60, 140, "READY TO PLAY");
+            boolean beside = 60 + ui.textW(F_BOLD, 16, "READY TO PLAY", 0.5f) + 16 <= 36 + pw - 20 - cw;
+            communityButton(beside ? 36 + pw - 20 - cw : 60, beside ? 120 : 166, 32);
+            float paraTop = beside ? 176 : 212;
             String[] para = {
                 "Built from your game file (1.2.9, English, 176x220).",
                 "Port " + platform.version() + " for " + platform.name() + ", with "
@@ -757,13 +890,15 @@ public final class Launcher {
             while (size > 11) {
                 float need = 0;
                 for (String p : para) need += ui.textLines(F_REG, size, pw - 48, p, 0) * lineH + 6;
-                if (176 + need + 12 <= linkY) break;
+                if (paraTop + need + 12 <= linkY) break;
                 size -= 1;
                 lineH = size + 6;
             }
-            float ty = 176;
+            float ty = paraTop;
             for (String p : para) ty += ui.textWrap(F_REG, size, 60, ty, pw - 48, lineH, rgb(K_INK), p, 0) + 6;
             linkY = Math.max(linkY, ty + 12);
+        } else if (x - 36 - 24 >= cw) {
+            communityButton(36, 100, 32);
         }
         int sk = softKeys("SELECT", "EXIT");
         if (sk == 1) platform.play();
@@ -1164,18 +1299,14 @@ public final class Launcher {
         int t = tabs(x, w, EXTRAS_TABS, test ? ET_SOUND_TEST : extrasTab);
         openExtrasTab(t);
         panel(x, TAB_PANEL_Y, w, TAB_PANEL_H);
-        float rx = x + 30, rw = w - 60, y = PAGE_TOP, noteEnd = y;
+        float rx = x + 30, rw = w - 60, y = PAGE_TOP;
         if (t == ET_STAGES) {
             toggle(rx, y, rw, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
             toggle(rx, y + PAGE_ROW, rw, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
-            // STAGE EDITOR (docs/EDITOR.md): where the platform has it; off by default, opened from the bottom bar
+            // (MAZURI and CHUN-NAN 3, the 240x320 build's stages, are under OPTIONS / SETTINGS, VERSION;
+            // the stage editor is the main menu's EDITOR drawer, docs/EDITOR.md)
             float ny = y + 2 * PAGE_ROW;
-            if (platform.hasEditor()) {
-                toggle(rx, ny, rw, "EDITOR", PrefKeys.STAGE_EDITOR, "ON", "OFF", "MAKE AND PLAY YOUR OWN STAGES: ON SHOWS ITS OPEN BUTTON");
-                ny += PAGE_ROW;
-            }
-            // (MAZURI and CHUN-NAN 3, the 240x320 build's stages, are under OPTIONS / SETTINGS, VERSION)
-            noteEnd = ny + 4 + ui.textWrap(F_REG, 16, rx, ny + 4, rw, 20, rgb(K_INK),
+            ui.textWrap(F_REG, 16, rx, ny + 4, rw, 20, rgb(K_INK),
                     "The 240x320 build's stages (Mazuri, Chun-Nan 3) are in " + (platform.desktop() ? "SETTINGS" : "OPTIONS") + " > VERSION.", 0);
         } else if (t == ET_PLAY) {
             toggle(rx, y, rw, "BOOST AURA", PrefKeys.AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
@@ -1187,20 +1318,7 @@ public final class Launcher {
         }
         // the phone's left soft key stops the sound test; on a desktop [Tab] goes to the next tab
         boolean desk = platform.desktop();
-        boolean editorOn = t == ET_STAGES && platform.hasEditor() && prefs.getBoolean(PrefKeys.EXTRAS, PrefKeys.STAGE_EDITOR, false);
         int sk = softKeys(desk ? "NEXT TAB" : t == ET_SOUND_TEST ? "STOP" : null, "BACK");
-        // STAGE EDITOR: a button on the desktop's hint bar (after it, or the bar covers it); a touch screen
-        // has no hint bar: a soft key in the middle of the bottom bar
-        // (EDITOR alone where STAGE EDITOR would cover the key hints, [Tab] NEXT TAB and F11 on a 960 px bar;
-        // a window narrower than that has no room on the bar: the button is on the page, under the note)
-        if (editorOn) {
-            boolean open;
-            if (!desk) open = softKeyMiddle("STAGE EDITOR");
-            else if (footerFits("STAGE EDITOR")) open = footerButton("STAGE EDITOR");
-            else if (footerFits("EDITOR")) open = footerButton("EDITOR");
-            else open = button(rx, noteEnd + 16, Math.min(rw, ui.textW(F_BOLD, 16, "OPEN THE STAGE EDITOR", 1) + 48), 40, "OPEN THE STAGE EDITOR");
-            if (open) platform.openEditor();
-        }
         if (sk == 1) {
             if (desk) openExtrasTab((t + 1) % EXTRAS_TABS.length);
             else platform.playTrack(TRACK_SILENCE);

@@ -102,6 +102,17 @@ public final class LauncherBugReport {
         if (view.button(ui.vw / 2 + 12, 426, actionW, 40, "OPEN GITHUB", report.url != null, false)) {
             if (!view.platform.openUrl(report.url)) view.toast("NO BROWSER: COPY THE REPORT INSTEAD");
         }
+        // OR ASK ON OUR DISCORD and its button at the heading row's right (shorter where the row is short);
+        // drawn after the screen's own buttons, so the selection still starts on PREV
+        float cw = view.communityButtonW(), cx = x + w - 28 - cw, headEnd = textX + ui.textW(F_BOLD, 16, "REVIEW BEFORE SHARING", 0.5f) + 20;
+        if (cx >= headEnd) {
+            String ask = "OR ASK ON OUR DISCORD";
+            if (cx - 12 - ui.textW(F_BOLD, 16, ask, 1) < headEnd) ask = "OR ASK US";
+            if (cx - 12 - ui.textW(F_BOLD, 16, ask, 1) >= headEnd) {
+                ui.text(F_BOLD, 16, cx - 12 - ui.textW(F_BOLD, 16, ask, 1), 106, rgb(K_INK), ask, 1);
+            }
+            view.communityButton(cx, 96, 32);
+        }
         if (view.softKeys(null, "BACK") == 2) back();
     }
 }

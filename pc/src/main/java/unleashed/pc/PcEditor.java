@@ -9,7 +9,7 @@ import unleashed.launcher.Prefs;
 import unleashed.pc.editor.EditorApp;
 
 /**
- * The stage editor's process (PcMain --editor, started from EXTRAS > STAGE EDITOR): the editor window on
+ * The stage editor's process (PcMain --editor, started from the launcher main menu's EDITOR drawer): the editor window on
  * the game data the launcher installed (and the 240x320 jar, if added), the player's stages folder
  * ({@link PcPaths#stages}), test-play as a game process of its own (PcMain --test-stage f --test-level n)
  * and the controllers. Exit codes as the game's: 3 no game data.

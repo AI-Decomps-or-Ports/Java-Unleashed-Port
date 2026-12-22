@@ -148,19 +148,31 @@ final class PcScreens implements Screens {
 
     /**
      * NEWS: this build's version, and the latest release's tag and notes (plain text) as the update
-     * check at start fetched them, kept for when the computer is offline.
+     * check at start fetched them, kept for when the computer is offline; at its foot, the community's
+     * DISCORD button (Links.DISCORD; it asks before opening the browser).
      */
     private void newsPanel(float x, float y, float w, float h) {
         l.panel(x, y, w, h);
         l.heading(x + 20, y + 34, "NEWS");
         String mine = "YOU HAVE " + PcMain.version().toUpperCase(Locale.ROOT);
         ui.text(F_BOLD, 16, x + w - 20 - ui.textW(F_BOLD, 16, mine, 0.5f), y + 34, rgb(K_NAVY), mine, 0.5f);
+        float cw = l.communityButtonW(), cx = x + w - 20 - cw, cy = y + h - 74;
+        l.communityButton(cx, cy, 32);
+        for (String join : new String[] {"JOIN THE COMMUNITY", "COMMUNITY"}) {
+            float jw = ui.textW(F_BOLD, 16, join, 1);
+            if (x + 20 + jw + 12 > cx) continue;
+            ui.text(F_BOLD, 16, x + 20, cy + 8, rgb(K_INK), join, 1);
+            break;
+        }
         PcNews n = pc.news();
-        float ty = y + 60, tw = w - 40, bottom = y + h - 36;
+        float ty = y + 60, tw = w - 40, bottom = cy - 6;
         String status;
         if (n.notes == null) {
             status = n.message;
-            ui.textWrap(F_REG, 16, x + 20, ty, tw, 20, rgb(K_INK), status, 0);
+            // whole lines only, never under the DISCORD row
+            List<String> said = wrap(status, tw);
+            int room = Math.max(1, (int) ((bottom - ty) / 20));
+            for (int i = 0; i < Math.min(room, said.size()); i++) ui.text(F_REG, 16, x + 20, ty + i * 20, rgb(K_INK), said.get(i), 0);
             return;
         }
         String head = "LATEST: " + n.tag.toUpperCase(Locale.ROOT) + (n.checked == null ? "" : "  (" + n.checked + ")");

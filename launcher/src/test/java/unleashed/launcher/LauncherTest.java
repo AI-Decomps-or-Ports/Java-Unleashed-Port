@@ -37,13 +37,20 @@ public class LauncherTest {
         @Override public String versionKind() { return "PC"; }
         @Override public BugReport bugReport() { calls.add("bugReport"); return BugReport.of("Version: 0.0\n", ""); }
         @Override public boolean copyText(String text) { calls.add("copy"); return true; }
-        @Override public boolean openUrl(String url) { calls.add("open " + url); return true; }
+        boolean noBrowser;
+        @Override public boolean openUrl(String url) { calls.add("open " + url); return !noBrowser; }
         @Override public void checkForUpdates() { calls.add("check"); }
         @Override public boolean updatesInstallInApp() { return false; }
         boolean desktop;
         @Override public boolean desktop() { return desktop; }
         boolean sounds;
         @Override public boolean musicSounds() { return sounds; }
+        Screens screens;
+        @Override public Screens screens() { return screens; }
+        boolean editor, pad;
+        @Override public boolean hasEditor() { return editor; }
+        @Override public void openEditor() { calls.add("openEditor"); }
+        @Override public boolean padInUse() { return pad; }
     }
 
     private static void frames(Launcher l, int n) {

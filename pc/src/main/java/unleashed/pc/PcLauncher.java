@@ -154,7 +154,7 @@ final class PcLauncher extends JPanel implements Platform {
 
     /**
      * Launcher keys: arrows / WASD move, Enter / Space / X / K choose, Esc / Backspace back, Tab second
-     * action, Page Up / Page Down the previous / next tab; else -1.
+     * action, Page Up / Page Down the previous / next tab, E the main menu's EDITOR drawer; else -1.
      */
     static int navKey(int vk) {
         switch (vk) {
@@ -167,6 +167,7 @@ final class PcLauncher extends JPanel implements Platform {
             case KeyEvent.VK_TAB: return Ui.NAV_ALT;
             case KeyEvent.VK_PAGE_UP: return Ui.NAV_PREV_TAB;
             case KeyEvent.VK_PAGE_DOWN: return Ui.NAV_NEXT_TAB;
+            case KeyEvent.VK_E: return Ui.NAV_EDITOR; // the main menu's STAGE EDITOR drawer
             default: return -1;
         }
     }
@@ -456,12 +457,13 @@ final class PcLauncher extends JPanel implements Platform {
         launch(gameCommand(), "game.log");
     }
 
+    /** The main menu's EDITOR drawer: once the game file is installed (the editor reads the stages from it). */
     @Override
     public boolean hasEditor() {
-        return true;
+        return GameFile.installed(paths.game);
     }
 
-    /** EXTRAS > STAGE EDITOR: the editor in a process of its own, like the game (the launcher waits hidden). */
+    /** The EDITOR drawer's OPEN EDITOR: the editor in a process of its own, like the game (the launcher waits hidden). */
     @Override
     public void openEditor() {
         SwingUtilities.invokeLater(() -> {

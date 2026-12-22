@@ -35,13 +35,13 @@ final class LauncherView extends View implements Platform {
         /** Opens the touch controls' layout editor. */
         void editTouchLayout();
 
-        /** Opens the stage editor (EXTRAS > STAGES > EDITOR: ON, then STAGE EDITOR). */
+        /** Opens the stage editor (the main menu's EDITOR drawer, OPEN EDITOR). */
         default void openEditor() {}
 
         /** Opens the file picker for the 240x320 jar (ART: MOBILE JAVA). */
         default void chooseHdArtJar() {}
 
-        /** Explicit user action after previewing the diagnostic report. */
+        /** Opens an https address in the browser (REPORT BUG's OPEN GITHUB, and DISCORD after its question); an explicit user action. */
         default boolean openBugReport(String url) { return false; }
 
         default boolean copyBugReport(String report) { return false; }
@@ -154,6 +154,10 @@ final class LauncherView extends View implements Platform {
             case KeyEvent.KEYCODE_BUTTON_R1:
             case KeyEvent.KEYCODE_PAGE_DOWN:
                 return Ui.NAV_NEXT_TAB;
+            // the main menu's STAGE EDITOR drawer (docs/EDITOR.md)
+            case KeyEvent.KEYCODE_BUTTON_Y:
+            case KeyEvent.KEYCODE_E:
+                return Ui.NAV_EDITOR;
             default:
                 return -1;
         }
@@ -210,7 +214,7 @@ final class LauncherView extends View implements Platform {
     @Override public boolean touchScreen() { return true; }
     @Override public void displayChanged() {}
     @Override public void editTouchLayout() { actions.editTouchLayout(); }
-    /** The stage editor (EXTRAS > STAGES > EDITOR, off by default): it needs the game file installed. */
+    /** The stage editor (the main menu's EDITOR drawer): it needs the game file installed. */
     @Override public boolean hasEditor() { return unleashed.launcher.GameFile.installed(gameDir); }
     @Override public void openEditor() { actions.openEditor(); }
     @Override public BugReport bugReport() { return AndroidBugReport.collect(getContext()); }
