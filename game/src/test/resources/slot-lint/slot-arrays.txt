@@ -1,0 +1,40 @@
+# Arrays whose fixed indexes are named slots (see CONTRIBUTING.md, "Naming array slots").
+# `unleashed-tools slot-lint` fails on a numeric literal index into any array (field, local or
+# parameter) with one of these names, unless the line ends with a TODO-SLOT comment and the slot
+# is listed in mappings/slot-todo.txt. One name per line.
+params
+actorParams
+levelParams
+extraParams
+hazardParams
+ringParams
+copyParams
+bbox
+scratchInts
+scratch
+bossEffectData
+saved
+savedCameraState
+updateRect
+nearRect
+tempRect
+rect
+box
+bounds
+out
+levelRegionRects
+record
+record2
+copyRecord
+records
+region
+pathData
+tileCollisionResults
+results
+tilemapParams
+layerInfo
+layerData
+lineBreaks
+charMap
+triangle
+arc

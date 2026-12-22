@@ -1,0 +1,24 @@
+# Array slots whose meaning is not known yet (see CONTRIBUTING.md, "Naming array slots").
+# One per line: File.java<TAB>array<TAB>index<TAB>what is known. The source line must also end
+# with a "// TODO-SLOT: ..." comment. Keep each file's entries under its heading.
+
+# Actor.java
+Actor.java	params	2	scrolling boss: written 0 in its state-1 setup (prepareScrollingBossState), never read
+Actor.java	params	4	two kinds share this site (onActorInteraction, enemy hit): LINK_POWER on the link actor, Player.P_JUMP_START_ANIM on the player
+Actor.java	params	26	scrolling boss: written 0 when its last phase starts, never read
+
+# Entity.java
+Entity.java	tilemapParams	4	written 0 by initTilemap, never read (slots 2..4 and 5..7 may be x and y triplets; 3 and 6 never touched)
+Entity.java	tilemapParams	7	written 0 by initTilemap, never read
+Entity.java	layerInfo	0	draw gate: 1 after loadLayer, 0 after resetLayer; drawLayer draws only when slots 0 and 1 are both 1; never set apart from slot 1
+Entity.java	layerInfo	1	draw gate: set and tested together with slot 0 (see slot 0)
+
+# Game.java
+
+# GameLib.java
+
+# Player.java
+Player.java	params	16	written 0 at spawn (initPlayer), never read
+Player.java	params	27	2 for combo hits 1 and 2, 5 for the finishers (updateComboAnimation); never read
+
+# Sprite.java

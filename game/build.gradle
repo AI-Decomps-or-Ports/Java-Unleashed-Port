@@ -7,3 +7,5 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.
 // PORT (extras): unit tests for the extras' pure logic (game/src/test)
 repositories { mavenCentral() }
 dependencies { testImplementation 'junit:junit:4.13.2' }
+// slot-lint (SlotLintTest, the decomp's array-slot check): JavaParser reads the game's sources
+dependencies { testImplementation 'com.github.javaparser:javaparser-core:3.26.2' }
