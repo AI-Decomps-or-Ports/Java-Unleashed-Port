@@ -3676,7 +3676,7 @@ final class Player extends Actor {
       if ((super.drawFlags & DRAW_HIDDEN) != 0) {
           return;
       }
-      if (super.params[P_TIMED_PROTECTION_FRAMES] > 0) {
+      if (super.params[P_TIMED_PROTECTION_FRAMES] > 0 && !stages125On) { // PORT (stages125): the 240x320 build keeps palette 0
             super.sprite.setPalette(1);
          } else {
             super.sprite.setPalette(0);

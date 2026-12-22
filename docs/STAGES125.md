@@ -575,6 +575,9 @@ mask from its task code (`Stages125.taskSprites`).
   (no controls, timers or contacts). When the pose has played through (20 updates), he moves with his
   animation again, takes the idle pose and the other actors go on; in the air he then falls as usual. No
   boost aura is drawn over pose 166. (`Player.stages125ProtectionPose`, `Actor.stages125PlayerOnly`.)
+  While the protection lasts Sonic keeps his own colours (palette 0; the 176x220 game switches to palette 1);
+  the 240x320 build draws a sparkle sprite (its 7/40, Sonic's animation numbers) over his after-image history
+  instead: not ported yet (the port shows no sparkles).
 - **Lists**: the 240x320 build makes every actor at load; the port's pooled lists are longer on this stage
   (pool 120): with 40 the rainbow rings before the goal were never made.
 
