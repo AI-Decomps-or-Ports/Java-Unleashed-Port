@@ -1632,6 +1632,7 @@ public final class Game extends GameLib implements Constants {
          }
 
          stages125StartIfRequested(); // PORT (stages125): debug entry (desktop runner); does nothing otherwise
+         stageOverrideStartIfRequested(); // PORT (stage editor): test-play start; does nothing otherwise
          if (dialogResultPending) {
             dialogResultPending = false;
             menuTransitionElapsedMs = 0L;
@@ -8570,6 +8571,35 @@ public final class Game extends GameLib implements Constants {
 
    /** The game's own stage table while a 240x320 stage is played (it gets the extra levels' entries). */
    private static int[] stages125SavedFlags;
+
+   /**
+    * PORT (stage editor, docs/STAGE-FORMAT.md): main menu (update): starts the level the editor's
+    * test-play asked for (unleashed.stages.pack.StageOverride.startWhenReady), straight into it as the
+    * story's intro does; a 240x320 level (8, 9) as stages125StartIfRequested does. Nothing unless asked.
+    */
+   private static void stageOverrideStartIfRequested() {
+      if (pendingMenuAction != MENU_ACTION_NONE || dialogResultPending || unleashed.stages125.Stages125.current() >= 0) {
+         return;
+      }
+      int level = unleashed.stages.pack.StageOverride.takeStartRequest();
+      if (level < 0) {
+         return;
+      }
+      if (unleashed.stages125.Stages125.isExtraLevel(level)) {
+         if (!unleashed.stages125.Stages125.available(level) || !stages125Enter(level)) {
+            System.out.println("stage override: level " + level + " needs MOBILE JAVA art and the 240x320 jar");
+            return;
+         }
+      } else if (level >= 0 && level < stageTypeFlags.length) {
+         levelIndex = level;
+      } else {
+         return;
+      }
+      timeTrialMode = false;
+      pendingMenuAction = MENU_ACTION_LOAD;
+      deferredGameState = STATE_LEVEL;
+      requestedLoadKind = LOAD_LEVEL;
+   }
 
    /** Main menu (update): starts a requested 240x320 stage (desktop runner's stage125 command). */
    private static void stages125StartIfRequested() {
