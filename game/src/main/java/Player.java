@@ -1449,7 +1449,9 @@ final class Player extends Actor {
                boolean reprojectDirection = true;
                if (this.requiresSlopeMotion()) {
                   if (this.pathSlopeAccelerationFixed < 0) {
-                     if (this.isPressingAgainstFacing(true)) {
+                     // PORT (stages125, docs/STAGES125.md): the 240x320 build turns round here whatever is pressed
+                     // (and does not slide back)
+                     if (stages125On || this.isPressingAgainstFacing(true)) {
                         this.reverseFacing();
                         break label793;
                      }
@@ -1460,7 +1462,7 @@ final class Player extends Actor {
                      this.stateArg = PATH_SLIDING_BACK;
                   } else {
                      this.updatePathSlopeAcceleration();
-                     this.pathSpeedFixed = 896;
+                     this.pathSpeedFixed = stages125On ? 1024 : 896; // PORT (stages125): that build's start down a slope
                   }
 
                   reprojectDirection = false;
