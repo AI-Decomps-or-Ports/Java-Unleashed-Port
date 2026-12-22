@@ -65,6 +65,12 @@ public class Actor extends Entity {
     * out again from the game position.
     */
    int s125JarX, s125JarY, s125JarPathX, s125JarPathY;
+   /**
+    * PORT (stages125, docs/STAGES125.md): an item's icon flying to the HUD on a 240x320 stage, kept as that build
+    * keeps it: its screen place in its pixels (velX, velY its step there); s125Icon marks such an icon.
+    */
+   int s125IconX, s125IconY;
+   boolean s125Icon;
    int s125SeenX = Integer.MIN_VALUE, s125SeenY = Integer.MIN_VALUE, s125SeenPathX = Integer.MIN_VALUE, s125SeenPathY = Integer.MIN_VALUE;
 
    final int s125JarX() {
@@ -515,6 +521,7 @@ public class Actor extends Entity {
    /** Clears every per-actor field back to its default so a pooled actor can be reused. */
    public final void resetActor() {
       this.reset();
+      this.s125Icon = false; // PORT (stages125): a reused actor is no 240x320 HUD icon any more
       this.xFixed = 0;
       this.yFixed = 0;
       this.aframeOffsetXFixed = 0;
@@ -1059,6 +1066,7 @@ public class Actor extends Entity {
       actor.sprite = getSprite(spriteIndex);
       actor.type = actorType;
       actor.bbox = new int[4];
+      actor.s125Icon = false; // PORT (stages125): as resetActor
       actor.initFromParams(levelParams);
       Game.addLevelActor(actor);
       return actor;
@@ -6807,7 +6815,17 @@ public class Actor extends Entity {
               }
               break;
           case 8:
-              if (this.params[1] != REWARD_RING) {
+              if (this.s125Icon) {
+                  // PORT (stages125): the same steps on that build's screen, in its pixels
+                  if (this.s125IconY - this.velY < 55) {
+                      Game.queueTimedId(this.params[0], 3000);
+                      Game.removeActorPermanently(this);
+                      return;
+                  }
+                  this.s125IconX -= this.velX;
+                  this.s125IconY -= this.velY;
+                  this.stages125PlaceIcon();
+              } else if (this.params[1] != REWARD_RING) {
                   if (super.posY - this.velY < 55) {
                       Game.queueTimedId(this.params[0], 3000);
                       Game.removeActorPermanently(this);
@@ -6833,8 +6851,33 @@ public class Actor extends Entity {
       pickup.posY = player.posY - 35;
       pickup.velX = pickup.posX - 10 >> 2;
       pickup.velY = pickup.posY - 55 >> 2;
+      if (unleashed.stages125.Stages125.scalesPlayer()) {
+         // PORT (stages125, docs/STAGES125.md): that build starts the icon 35 of its pixels above the player on its
+         // screen and moves it a quarter of the way to (10, 55) of its screen each update, all in its pixels
+         pickup.s125Icon = true;
+         pickup.s125IconX = (player.s125JarX() >> 8) - Game.stages125CameraJX;
+         pickup.s125IconY = (player.s125JarY() >> 8) - Game.stages125CameraJY - 35;
+         pickup.velX = pickup.s125IconX - 10 >> 2;
+         pickup.velY = pickup.s125IconY + 35 - 55 >> 2;
+         pickup.stages125PlaceIcon();
+      }
       pickup.params[5] = 1;
       pickup.activate();
+   }
+
+   /** PORT (stages125): the game screen place of a 240x320 icon (drawn on its exact pixel: Game.stages125DrawExact). */
+   private void stages125PlaceIcon() {
+      super.posX = Math.floorDiv(this.s125IconX * 4, 5);
+      super.posY = Math.floorDiv(this.s125IconY * 4, 5) + Game.viewOffsetY;
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the device pixel shift that puts a 240x320 icon on its pixel of that build's
+    * screen, whose top left is its camera, from the game's scroll (sx, sy: game px).
+    */
+   final void stages125IconShift(int sx, int sy) {
+      javax.microedition.lcdui.Graphics.nativeShiftX = this.s125IconX + Game.stages125CameraJX + Math.floorDiv(-sx * 5, 4) - Math.floorDiv(super.posX * 5, 4);
+      javax.microedition.lcdui.Graphics.nativeShiftY = this.s125IconY + Game.stages125CameraJY + Math.floorDiv(-sy * 5, 4) - Math.floorDiv(super.posY * 5, 4);
    }
 
    /**
@@ -8042,6 +8085,14 @@ public class Actor extends Entity {
               collectible.state = 4;
               if (this.params[1] != REWARD_RING) {
                   Game.scoredRewardPickupCount++;
+                  if (unleashed.stages125.Stages125.scalesPlayer()) {
+                      // PORT (stages125, docs/STAGES125.md): an item box opened by the player there bursts in that
+                      // build's cloud (its sprite 7/4, animation 10) on its whole pixel, a layer above the box
+                      Actor cloud = spawnAnimatedActor(TYPE_EFFECT, 4, 10, collectible.xFixed >> 8, collectible.yFixed >> 8, collectible.layer + 1, 0);
+                      if (cloud != null) {
+                          cloud.s125SetJarPosition(collectible.s125JarX() >> 8 << 8, collectible.s125JarY() >> 8 << 8);
+                      }
+                  }
               }
               break;
           case TYPE_ENEMY:

@@ -36,6 +36,13 @@ public final class HdArt {
      * nearest-neighbour to its Classic size.
      */
     public static final int HIRES = 1, BIG = 2, NEAREST = 3;
+
+    /**
+     * PORT (stages125, docs/STAGES125.md): true while a binding made with {@link Binding#turnedExact()} renders
+     * (a 240x320 stage's own sprites): Sprite then builds a module turned a quarter from a picture of the
+     * module's own size, as the 240x320 build does (the game built it at the turned size: its rows scrambled).
+     */
+    public static boolean renderingTurnedExact;
     private static volatile int drawMode = HIRES;
 
     public static void setDrawMode(int mode) {

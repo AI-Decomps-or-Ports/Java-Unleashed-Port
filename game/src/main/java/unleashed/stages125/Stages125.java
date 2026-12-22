@@ -591,7 +591,7 @@ public final class Stages125 {
         }
         unleashed.hdart.Binding b = ownBindings.get(slot);
         if (b == null) {
-            b = unleashed.hdart.Binding.to("7", slot.intValue()).noAutoOwnTime().note("stages125: the game's own 240x320 sprite");
+            b = unleashed.hdart.Binding.to("7", slot.intValue()).noAutoOwnTime().turnedExact().note("stages125: the game's own 240x320 sprite");
             ownBindings.put(slot, b);
         }
         return b;

@@ -230,6 +230,15 @@ public final class Binding {
         return this;
     }
 
+    /** Modules turned a quarter are drawn whole, as the 240x320 build draws them (see HdArt.renderingTurnedExact). */
+    boolean turnedExact;
+
+    /** PORT (stages125): modules turned a quarter drawn whole (a 240x320 stage's own sprites). */
+    public Binding turnedExact() {
+        turnedExact = true;
+        return this;
+    }
+
     /** True if Classic animation {@code anim} plays v1.2.5 animation {@code hdAnim} on its own clock. */
     boolean playsOnOwnClock(SpriteView classic, int anim, int hdAnim) {
         if (ownTime != null && anim < ownTime.length && ownTime[anim]) {
@@ -580,7 +589,13 @@ public final class Binding {
             SpriteView h = hd();
             int[] box = h.frameModuleBounds(frame, index, ax, ay, aflags);
             if (box != null && box[2] > box[0] && box[3] > box[1]) {
-                int[] px = h.renderFrameModule(frame, index, palette, ax, ay, aflags, box);
+                HdArt.renderingTurnedExact = turnedExact;
+                int[] px;
+                try {
+                    px = h.renderFrameModule(frame, index, palette, ax, ay, aflags, box);
+                } finally {
+                    HdArt.renderingTurnedExact = false;
+                }
                 if (px != null) {
                     Resample.Out o = Resample.scale(px, box[2] - box[0], box[3] - box[1], box[0], box[1], eff[0], eff[1]);
                     if (o.w > 0 && o.h > 0) {
@@ -697,7 +712,13 @@ public final class Binding {
             SpriteView h = hd();
             int[] box = h.frameBounds(frame, ax, ay, aflags);
             if (box != null && box[2] > box[0] && box[3] > box[1]) {
-                int[] px = h.renderFrame(frame, palette, ax, ay, aflags, box);
+                HdArt.renderingTurnedExact = turnedExact;
+                int[] px;
+                try {
+                    px = h.renderFrame(frame, palette, ax, ay, aflags, box);
+                } finally {
+                    HdArt.renderingTurnedExact = false;
+                }
                 Resample.Out o = Resample.scale(px, box[2] - box[0], box[3] - box[1], box[0], box[1], eff[0], eff[1]);
                 if (o.w > 0 && o.h > 0) {
                     u.image = Image.createRGBImage(o.argb, o.w, o.h, true);

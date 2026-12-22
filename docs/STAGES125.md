@@ -584,6 +584,13 @@ mask from its task code (`Stages125.taskSprites`).
   opening flyover and dialogs as in the walkthrough.
 - **Item met on a side**: an item box (like a breakable) met on a side opens when the player is running
   (animation 4), a ball (6), in pose 181, or at a speed of 5632 or more either way.
+- **Item box opening and its icon**: an item box the player opens bursts in the 240x320 build's cloud (its
+  sprite 7/4, animation 10) on the box's whole 240x320 pixel, a layer above the box. The item's icon then flies
+  to the HUD as that build moves it: it starts 35 of its pixels above the player on its screen and moves a
+  quarter of the way to (10, 55) of that screen each update, kept and drawn in its pixels. The build's own
+  sprites' quarter-turned modules are built from a picture of the module's own size, as it builds them.
+  (`Actor.s125Icon`, `Actor.stages125PlaceIcon`, `Binding.turnedExact`.) Checked frame by frame on the Chun-Nan 3
+  same-keys replay: updates 1132-1162 equal the jar outside the HUD (0 differing pixels), the replay still in step.
 - **Protection item (reward 8)**: as it opens, everything but the player stops (no other actor is updated;
   their animations still play), the player takes pose 166 (speeds and path speed cleared) and no longer
   moves with his animation, and the protection time (200 updates) starts. While pose 166 plays, the
