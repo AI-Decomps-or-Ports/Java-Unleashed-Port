@@ -2090,6 +2090,9 @@ public final class Game extends GameLib implements Constants {
       int jx = actor.s125JarX() >> 8, jy = actor.s125JarY() >> 8;
       javax.microedition.lcdui.Graphics.nativeShiftX = Math.floorDiv(-sx * 5, 4) + jx - Math.floorDiv(((actor.xFixed >> 8) - sx) * 5, 4);
       javax.microedition.lcdui.Graphics.nativeShiftY = Math.floorDiv(-sy * 5, 4) + jy - Math.floorDiv(((actor.yFixed >> 8) - sy) * 5, 4);
+      if (actor.s125Icon) {
+         actor.stages125IconShift(sx, sy); // an item's icon on its way to the HUD: on that build's screen
+      }
       try {
          actor.drawActor();
       } finally {

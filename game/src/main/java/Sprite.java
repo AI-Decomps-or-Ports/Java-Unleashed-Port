@@ -1175,7 +1175,11 @@ public final class Sprite {
                   return;
                }
 
-               image = Image.createRGBImage(pixels, width, height, this.hasTransparency);
+               // PORT (stages125, docs/STAGES125.md): a module's picture has the module's own size (for a module
+               // turned a quarter the size above is the turned one); a 240x320 stage's own sprites only
+               boolean own = unleashed.hdart.HdArt.renderingTurnedExact;
+               image = Image.createRGBImage(pixels, own ? this.getModuleWidth(module) : width, own ? this.getModuleHeight(module) : height,
+                     this.hasTransparency);
             }
 
             int imageWidth = image.getWidth();
