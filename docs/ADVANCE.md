@@ -418,7 +418,12 @@ run, so we chose not to. Camera moves, task sprites and input blocks are skipped
   per tick between +-75 degrees and turns back at once (one swing each way in 1.49 s); grabbed in
   the air near its end. Jump: the original's release (Player.updateSwinging), straight up at 21.9 px
   per tick, +-2.6 with left / right, flung out at 7 near the ends; scaled by sqrt(g / 4) for the
-  jump gravity, so heights and distances match.
+  jump gravity, so heights and distances match. Drawn as the original's Actor.drawChain (and the
+  240x320 build's, the same code): the flower head, then one bead a link, the first 9 px straight
+  below the head, the next ones 9 px along the angle with the original's bend; nothing at the end
+  (the swing sprite's animation 2 is another object, the blue hoop of Spagonia's night stage; until
+  0.3.0 it was drawn at the end of every swing). Sonic's swing frames (animation 81) are drawn from
+  the chain's end, where their hand is; his box hangs 30 px lower (`SwingDrawTest`).
 - Boost rings: the player is put at the ring's centre (as the original); rings with the flags
   p5 = p6 = 1 (most of them: Player AIR_NO_GRAVITY | AIR_NO_CONTROL_*) throw it in a straight line at
   the ring's speed converted by real time, with no gravity and no control, until it lands, hits a
