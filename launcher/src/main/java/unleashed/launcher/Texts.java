@@ -55,6 +55,10 @@ public final class Texts {
                             + "SuperPuckMan64. Your own copy, not part of this app."});
         }
         r.add(new String[] {"FONT", "Silkscreen by Jason Kottke, SIL Open Font License 1.1."});
+        // MUSIC SOUND's other synthesizer: Gervill on Android (PC), Sonivox EAS's instruments on the PC (PHONE)
+        r.add(new String[] {"MUSIC SOUND", "phone".equals(device)
+                ? "PC: Gervill, Java's MIDI synthesizer (OpenJDK), GNU GPL 2.0 with the Classpath Exception; its source is with the app's."
+                : "PHONE: the Sonivox EAS instruments, (c) 2004-2009 Sonic Network Inc., Apache License 2.0."});
         r.add(new String[] {"YOUR DATA",
                 "The game's graphics, music and levels stay on this " + device + ". Not affiliated with Gameloft or SEGA."});
         return r.toArray(new String[0][]);

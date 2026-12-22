@@ -75,5 +75,9 @@ public class ExtrasShotTest {
         v.launcher.optionsTab = Launcher.OT_SOUND;
         shot(v, "extras-7-options-sound-on", w, h);
         shot(v, "extras-7-options-sound-on-800x480", 800, 480);
+        // MUSIC SOUND: PC
+        ctx.getSharedPreferences("extras", Context.MODE_PRIVATE).edit().putString("music_sound", "pc").commit();
+        shot(v, "extras-8-options-music-sound-pc", w, h);
+        shot(v, "extras-8-options-music-sound-pc-800x480", 800, 480);
     }
 }

@@ -14,6 +14,15 @@ SDL 2.30 (Simple DirectMedia Layer), inside Jamepad's native library
   Copyright (C) 1997-2024 Sam Lantinga
   Licence: zlib (below)
 
+Sonivox EAS instruments (MUSIC SOUND: PHONE), as a SoundFont made from AOSP
+platform/external/sonivox (arm-wt-22k/lib_src/wt_22khz.c), inside app\SonicUnleashed.jar
+(unleashed/pc/sound/sonivox-eas.sf2, with its NOTICE and licence)
+  Copyright (c) 2004-2006 Sonic Network Inc. (the 2009 wavetable: Copyright (c) 2009)
+  Licence: Apache License 2.0 (LICENSE-Apache-2.0.txt)
+  NOTICE:
+    Copyright (c) 2004-2006 Sonic Network Inc.
+    Licensed under the Apache License, Version 2.0.
+
 Silkscreen font by Jason Kottke
   Licence: SIL Open Font License 1.1 (OFL-Silkscreen.txt)
 

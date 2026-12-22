@@ -12,6 +12,7 @@ Built on the decomp [AI-Decomps-or-Ports/Java-Unleashed-Decomp](https://github.c
 | `desktop` | Test runner: runs the game on the shim with no phone, headless, with scripted keys, and saves frames as PNG so they can be compared with the original in FreeJ2ME. |
 | `launcher` | The launcher's screens and logic, shared by the Android app and the PC version (plain Java 8, drawing through `Gfx`, settings through `Prefs`): setup and the game-file check, menus, options, extras, credits, REPORT BUG, UPDATES and the release protocol (docs/PC.md, docs/UPDATES.md). |
 | `pc` | The PC version (in progress, Windows first; docs/PC.md): the launcher in a window, the game in a window of its own process, keyboard and controllers, MIDI sound, per-user folders. |
+| `gervill` | Gervill, Java's MIDI synthesizer, from OpenJDK 21 (GPL-2.0 with the Classpath exception, unlike the rest: `gervill/LICENSE`), moved to `unleashed.gervill`: the Android app's MUSIC SOUND: PC (`unleashed.android.pcsound`). What was changed is in `gervill/README.md`. |
 | `app` | The Android app: the launcher (choose the game file, build, play, options, extras, credits), the game screen, controller and touch input, sound, saves. |
 
 ## Rules

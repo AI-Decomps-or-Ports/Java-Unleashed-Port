@@ -24,13 +24,23 @@ application {
     applicationName = 'SonicUnleashed'
     // whole device pixels on high-DPI screens (no fractional scaling, so no uneven or blurred pixels)
     // V-Sync in the game window uses Java2D's buffer capabilities (an internal package; GameWindow)
-    applicationDefaultJvmArgs = ['-Dsun.java2d.uiScale=1', '-Dsun.java2d.dpiaware=true', '--add-exports=java.desktop/sun.java2d.pipe.hw=ALL-UNNAMED']
+    applicationDefaultJvmArgs = ['-Dsun.java2d.uiScale=1', '-Dsun.java2d.dpiaware=true', '--add-exports=java.desktop/sun.java2d.pipe.hw=ALL-UNNAMED',
+                                 // MUSIC SOUND: PHONE opens Gervill at 22050 Hz (PcAudio.openAsPhone)
+                                 '--add-exports=java.desktop/com.sun.media.sound=ALL-UNNAMED']
 }
 
 // The launcher's font (Silkscreen, OFL) from the Android app's assets: one copy in the repository.
 sourceSets.main.resources {
     srcDir '../app/src/main/assets'
     include 'fonts/**', 'licenses/**', 'unleashed/**'
+}
+// MUSIC SOUND: PHONE: Sonivox EAS's instruments as a SoundFont, with its Apache-2.0 licence and NOTICE
+// (third_party/sonivox-eas; made by tools/eas-soundfont/Eas2Sf2.java)
+tasks.named('processResources') {
+    from('../third_party/sonivox-eas') {
+        include 'sonivox-eas.sf2', 'NOTICE', 'LICENSE-2.0.txt'
+        into 'unleashed/pc/sound'
+    }
 }
 
 // The version and git commit, shown on the CREDITS screen.

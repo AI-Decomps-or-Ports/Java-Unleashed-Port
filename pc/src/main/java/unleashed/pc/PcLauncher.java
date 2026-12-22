@@ -102,6 +102,7 @@ final class PcLauncher extends JPanel implements Platform {
         this.screens = new PcScreens(launcher, this);
         this.updates = new PcUpdates(launcher, this);
         PcAudio.useOutput(prefs.getString(PrefKeys.LAUNCHER, OUTPUT, ""));
+        PcAudio.usePhoneSound(!PrefKeys.pcMusicSound(prefs));
         setBackground(Color.BLACK);
         setFocusable(true);
         setFocusTraversalKeysEnabled(false);
@@ -357,6 +358,8 @@ final class PcLauncher extends JPanel implements Platform {
     @Override public long uptimeMillis() { return (System.nanoTime() - t0) / 1_000_000L; }
     @Override public File gameDir() { return paths.game; }
     @Override public boolean touchScreen() { return false; }
+    /** MUSIC SOUND: PHONE (Sonivox EAS's instruments, in the jar) and PC (Gervill's own). */
+    @Override public boolean musicSounds() { return PcAudio.hasPhoneSound(); }
     @Override public boolean desktop() { return true; }
     @Override public boolean padInUse() { return padInUse; }
     @Override public Screens screens() { return screens; }
@@ -430,6 +433,7 @@ final class PcLauncher extends JPanel implements Platform {
             cmd.add("-Dsun.java2d.uiScale=1");
             cmd.add("-Dsun.java2d.dpiaware=true");
             cmd.add(VSYNC_EXPORTS);
+            cmd.add(PcAudio.SOUND_EXPORTS); // MUSIC SOUND: PHONE at 22050 Hz
             cmd.add("-cp");
             cmd.add(System.getProperty("java.class.path"));
             cmd.add(PcMain.class.getName());
@@ -516,6 +520,7 @@ final class PcLauncher extends JPanel implements Platform {
 
     @Override
     public void musicChanged() {
+        PcAudio.usePhoneSound(!PrefKeys.pcMusicSound(prefs)); // MUSIC SOUND may have changed: the next notes use it
         if (game != null || testTrack >= 0) return;
         boolean active = frame == null || frame.isActive() || !prefs.getBoolean(PrefKeys.LAUNCHER, MUTE_INACTIVE, true);
         boolean on = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true) && GameFile.installed(paths.game);

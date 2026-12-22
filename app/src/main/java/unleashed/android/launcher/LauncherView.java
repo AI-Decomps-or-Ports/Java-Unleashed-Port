@@ -205,6 +205,8 @@ final class LauncherView extends View implements Platform {
     @Override public void playTrack(int track) { actions.playTrack(track); }
     @Override public int playingTrack() { return actions.playingTrack(); }
     @Override public boolean touchScreen() { return true; }
+    /** MUSIC SOUND: PHONE (Android's own MIDI synthesizer) and PC (Gervill, unleashed.android.pcsound). */
+    @Override public boolean musicSounds() { return true; }
     @Override public void displayChanged() {}
     @Override public void editTouchLayout() { actions.editTouchLayout(); }
     @Override public BugReport bugReport() { return AndroidBugReport.collect(getContext()); }

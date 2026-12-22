@@ -8,7 +8,10 @@ game code in game/, over which no license is claimed, nor to the original game,
 its code or any of its data (graphics, sounds, levels, text), which belong to
 their owners and are not included in this repository. Third-party files keep
 their own licenses (the Silkscreen font: SIL Open Font License 1.1, see
-app/src/main/assets/licenses/OFL-Silkscreen.txt).
+app/src/main/assets/licenses/OFL-Silkscreen.txt; gervill/, Gervill from OpenJDK:
+GNU GPL version 2 with the Classpath exception, see gervill/LICENSE;
+third_party/sonivox-eas/, the Sonivox EAS instruments: Apache License 2.0, see
+third_party/sonivox-eas/LICENSE-2.0.txt and NOTICE).
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
