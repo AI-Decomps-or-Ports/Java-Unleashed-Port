@@ -10,11 +10,11 @@ package unleashed.editor;
 public final class Budget {
     /** The tables, in the meter's order: the short label and the 176x220 game's limit. */
     public enum Table {
-        PARTS("PARTS", 360),
-        PATH_POINTS("PATH PTS", 600),
-        PATHS("PATHS", 100),
-        CAMERAS("CAM", 10),
-        AREAS("AREAS", 10);
+        PARTS("PARTS", unleashed.stages.pack.Stage.TABLE_LIMITS[0]),
+        PATH_POINTS("PATH PTS", unleashed.stages.pack.Stage.TABLE_LIMITS[1]),
+        PATHS("PATHS", unleashed.stages.pack.Stage.TABLE_LIMITS[2]),
+        CAMERAS("CAM", unleashed.stages.pack.Stage.TABLE_LIMITS[3]),
+        AREAS("AREAS", unleashed.stages.pack.Stage.TABLE_LIMITS[4]);
 
         public final String label;
         public final int limit;
@@ -97,14 +97,42 @@ public final class Budget {
 
     /** Counts the document's tables now (builds the level as it will be saved: not every frame). */
     public static Budget of(StageDoc doc) {
-        return NONE;
+        if (doc == null) return NONE;
+        int level = JavaStages.levelOf(doc);
+        if (level < 0) return NONE;
+        try {
+            unleashed.advance.stage.LevelData d = JavaStages.level(doc, null);
+            unleashed.stages.pack.Stage st = unleashed.stages.pack.StageCodec.fromPayloads(unleashed.stages.pack.StageOverride.formatOf(level),
+                    LevelEntries.of(d));
+            int[] n = st.tableCounts();
+            int[] used = new int[Table.values().length];
+            System.arraycopy(n, 0, used, 0, Math.min(n.length, used.length));
+            return new Budget(used, true, !JavaStages.isMobile(level));
+        } catch (RuntimeException | java.io.IOException e) {
+            return NONE; // a stage the game can't make a level of: CHECK says why
+        }
     }
+
+    /** The last meter per editor: {document, history version, meter}. */
+    private static final java.util.Map<Editor, Object[]> CACHE = new java.util.WeakHashMap<Editor, Object[]>();
 
     /**
      * The editor's document's meter, counted again only when the document changed (its history's
      * version) and no step is open (not in the middle of a brush stroke): cheap to call every frame.
      */
     public static Budget of(Editor ed) {
-        return NONE;
+        if (ed == null) return NONE;
+        Object[] c;
+        synchronized (CACHE) {
+            c = CACHE.get(ed);
+        }
+        StageDoc doc = ed.doc();
+        int v = ed.history.version();
+        if (c != null && (c[0] == doc && ((Integer) c[1]).intValue() == v || ed.history.inStep() && c[0] == doc)) return (Budget) c[2];
+        Budget b = of(doc);
+        synchronized (CACHE) {
+            CACHE.put(ed, new Object[] {doc, Integer.valueOf(v), b});
+        }
+        return b;
     }
 }
