@@ -215,3 +215,6 @@ footer p{margin:0 0 10px}
  .table td.def::before{content:"Default: ";color:var(--pale)}
  footer .wrap{grid-template-columns:1fr}
 }
+
+.btn.dc{display:inline-flex;align-items:center;gap:8px}
+.btn.dc .pi{flex:none}
