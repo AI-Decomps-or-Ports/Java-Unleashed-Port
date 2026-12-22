@@ -75,6 +75,16 @@ public final class History {
         return undone.isEmpty() ? null : undone.get(undone.size() - 1).label;
     }
 
+    /** The next undo's words as the history list shows them ("PAINT 12 TILES"), or null. */
+    public String undoText() {
+        return done.isEmpty() ? null : describe(done.get(done.size() - 1));
+    }
+
+    /** The next redo's words, or null. */
+    public String redoText() {
+        return undone.isEmpty() ? null : describe(undone.get(undone.size() - 1));
+    }
+
     public boolean undo() {
         if (!canUndo()) return false;
         Step s = done.remove(done.size() - 1);
@@ -99,6 +109,11 @@ public final class History {
 
     public int steps() {
         return done.size();
+    }
+
+    /** Steps that can be redone. */
+    public int redoSteps() {
+        return undone.size();
     }
 
     /** True while a step is open (between {@link #begin} and {@link #end}: a brush stroke in progress). */

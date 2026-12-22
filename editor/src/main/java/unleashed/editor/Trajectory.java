@@ -63,13 +63,18 @@ public final class Trajectory {
 
     /** True if the body (feet at x, y) touches another launcher. */
     static boolean touches(List<StageObject> others, StageObject self, int x, int y) {
+        return touched(others, self, x, y) != null;
+    }
+
+    /** The other launcher the body (feet at x, y) touches, or null. */
+    static StageObject touched(List<StageObject> others, StageObject self, int x, int y) {
         for (StageObject l : others) {
             if (l == self) continue;
             int cx = l.boxW > 0 ? l.x + l.boxX + l.boxW / 2 : l.x, cy = l.boxH > 0 ? l.y + l.boxY + l.boxH / 2 : l.y - 12;
             int rw = Math.max(12, l.boxW / 2 + 8), rh = Math.max(16, l.boxH / 2 + 14);
-            if (Math.abs(x - cx) <= rw && Math.abs(y - 14 - cy) <= rh) return true;
+            if (Math.abs(x - cx) <= rw && Math.abs(y - 14 - cy) <= rh) return l;
         }
-        return false;
+        return null;
     }
 
     /** The flight of one launcher; reaching one of {@code others} ends it (CHAINED). */
