@@ -389,18 +389,7 @@ final class PcScreens implements Screens {
         }
         y += ROW;
         l.gameOptionRows(x, y, w, ROW); // RING LOSS, DROWN WARNING (the shared launcher's rows)
-        y += 2 * ROW;
-        if (l.choice(x, y, w, "EXTRAS", "OPEN")) l.screen = Launcher.S_EXTRAS;
-        y += ROW;
-        // (it was on SOUND, which now has the sound rows Android has)
-        String L = PrefKeys.LAUNCHER;
-        boolean pause = prefs.getBoolean(L, PcLauncher.PAUSE_INACTIVE, true), mute = prefs.getBoolean(L, PcLauncher.MUTE_INACTIVE, true);
-        String bg = pause ? "PAUSE THE GAME" : mute ? "MUTE" : "KEEP PLAYING";
-        if (l.choice(x, y, w, "WINDOW NOT ACTIVE", bg)) {
-            // PAUSE (and mute the launcher) -> MUTE -> KEEP PLAYING -> PAUSE
-            prefs.putBoolean(L, PcLauncher.PAUSE_INACTIVE, !pause && !mute);
-            prefs.putBoolean(L, PcLauncher.MUTE_INACTIVE, pause || !mute);
-        }
+        // GAME holds only gameplay rows (as Android's): EXTRAS is on the main menu, WINDOW NOT ACTIVE on FILES
     }
 
     /**
@@ -442,6 +431,16 @@ final class PcScreens implements Screens {
         }
         y += ROW;
         if (l.choice(x, y, w, "SCREENSHOTS FOLDER", "OPEN")) pc.openScreenshots();
+        y += ROW;
+        // the program's own behaviour (from GAME, which holds only gameplay rows; before that on SOUND)
+        String L = PrefKeys.LAUNCHER;
+        boolean pause = prefs.getBoolean(L, PcLauncher.PAUSE_INACTIVE, true), mute = prefs.getBoolean(L, PcLauncher.MUTE_INACTIVE, true);
+        String bg = pause ? "PAUSE THE GAME" : mute ? "MUTE" : "KEEP PLAYING";
+        if (l.choice(x, y, w, "WINDOW NOT ACTIVE", bg)) {
+            // PAUSE (and mute the launcher) -> MUTE -> KEEP PLAYING -> PAUSE
+            prefs.putBoolean(L, PcLauncher.PAUSE_INACTIVE, !pause && !mute);
+            prefs.putBoolean(L, PcLauncher.MUTE_INACTIVE, pause || !mute);
+        }
     }
 
     // ---------------- KEYBOARD and CONTROLLER ----------------

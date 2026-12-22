@@ -148,7 +148,7 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
   Off: frames are shown as they come.
 - **In the background**: when the game window loses the focus the game pauses (`Port.pause`, as the
   Android app does) and held keys are released; it resumes when the window is active again. SETTINGS >
-  SOUND can make it mute instead, or keep playing.
+  FILES > WINDOW NOT ACTIVE can make it mute instead, or keep playing.
 - **F12** saves a PNG of the game picture in `Pictures/SonicUnleashedJava` (the player's own files;
   nothing is uploaded), at a whole-number scale (1x to 4x, SETTINGS > FILES) with nearest neighbour;
   a short notice shows in the corner of the window (not in the picture).
@@ -253,7 +253,7 @@ and the launcher restarts its music with the new one; the game reads the setting
 **Sound settings** (SETTINGS > SOUND): the same rows as Android's OPTIONS > SOUND (music volume,
 MUSIC SOUND, launcher music and MENU MUSIC, the extra sound effects and their volume), then the output. What
 happens when the window isn't active (pause the game and mute the launcher, mute only, or keep
-playing) is on SETTINGS > GAME. The output list is Java Sound's
+playing) is on SETTINGS > FILES (GAME holds only gameplay options). The output list is Java Sound's
 mixers that can play sound; the choice is applied through Java Sound's documented default-line
 property (`javax.sound.sampled.SourceDataLine`), which the synthesizer and the effects both use when
 they open, so it takes effect when sound opens (the game at its start, the launcher music at once).

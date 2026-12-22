@@ -28,6 +28,10 @@
   (ZONE1, ACT 3) and Mazuri (ZONE4), for either HUD and ALL STAGES on or off; with CLASSIC the original
   three zones. A greyed ACT 2 there is NIGHT STAGES: SKIP, not a lock. New tests: desktop `StageSelectTest`,
   PC `PcStagesTest`.
+- **One kind of option per tab**: Android OPTIONS has the tabs DISPLAY, SOUND, CONTROLS, CONTROLLER, TOUCH,
+  GAME, MENUS and VERSION; the PC's SETTINGS DISPLAY, SOUND, CONTROLS, KEYBOARD, CONTROLLER, GAME, MENUS,
+  VERSION and FILES. GAME holds only what changes how the game plays: on the PC, WINDOW NOT ACTIVE moved
+  to FILES, and the EXTRAS row left SETTINGS (EXTRAS is on the main menu, as on Android).
 
 ### Fixes
 
