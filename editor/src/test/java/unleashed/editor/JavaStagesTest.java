@@ -92,6 +92,7 @@ public class JavaStagesTest {
         Palettes.ObjectEntry ring = null;
         for (Palettes.ObjectEntry e : Palettes.objects()) if (e.name.equals("RING")) ring = e;
         DocObject added = ed.place(ring, 300, 100);
+        assertTrue("a placed part wakes up in the game (activation bit 1, as the originals')", (added.activation & 1) != 0);
         java.util.List<short[]> recs = LevelEntries.javaRecords(JavaStages.level(doc, null).records);
         int maxOriginal = 0;
         for (short[] r : JavaStages.parseRecords(new JarStageSource().entries(0)[8])) maxOriginal = Math.max(maxOriginal, r[1]);

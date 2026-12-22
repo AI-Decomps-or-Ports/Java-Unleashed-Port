@@ -656,8 +656,19 @@ final class EditorCanvas extends JPanel {
         g.clipRect(l, t, r - l, b - t);
         int camX = (int) Math.floor(viewX), camY = (int) Math.floor(viewY);
         int[] at = backdrop.place(camX, camY, (int) Math.round(w / zoom()), (int) Math.round(h / zoom()));
-        int[][] xs = segments(at[0], backdrop.width, backdrop.wrapX, toStageX(l), toStageX(r) + 1);
-        int[][] ys = segments(at[1], backdrop.height, backdrop.wrapY, toStageY(t), toStageY(b) + 1);
+        // past a layer that isn't repeated (the 240x320 build's): the colour its edge mostly has (the game
+        // never shows past it; a carried edge row looked like streaks)
+        int bw = backdrop.width, bh = backdrop.height;
+        if (!backdrop.wrapY) {
+            fill(g, backdrop.fillBelow, l, toScreenY(at[1] + bh), r, b);
+            fill(g, backdrop.fillAbove, l, t, r, toScreenY(at[1]));
+        }
+        if (!backdrop.wrapX) {
+            fill(g, backdrop.fillLeft, l, t, toScreenX(at[0]), b);
+            fill(g, backdrop.fillRight, toScreenX(at[0] + bw), t, r, b);
+        }
+        int[][] xs = segments(at[0], bw, backdrop.wrapX, toStageX(l), toStageX(r) + 1);
+        int[][] ys = segments(at[1], bh, backdrop.wrapY, toStageY(t), toStageY(b) + 1);
         for (int[] y : ys) {
             for (int[] x : xs) {
                 g.drawImage(backdropImage, toScreenX(x[0]), toScreenY(y[0]), toScreenX(x[1]), toScreenY(y[1]), x[2], y[2], x[3], y[3], null);
@@ -666,19 +677,22 @@ final class EditorCanvas extends JPanel {
         g.setClip(keep);
     }
 
+    private static void fill(Graphics2D g, int argb, int x0, int y0, int x1, int y1) {
+        if (x1 <= x0 || y1 <= y0) return;
+        g.setColor(new Color(argb, false));
+        g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+
     /**
      * Pieces of one axis covering stage [from, to): {stage start, stage end, source start, source end}. A
-     * repeated layer: whole copies from {@code at}; else the layer once, its first pixel carried on before
-     * it and its last after it.
+     * repeated layer: whole copies from {@code at}; else the layer once.
      */
     private static int[][] segments(int at, int size, boolean wrap, int from, int to) {
         java.util.List<int[]> out = new java.util.ArrayList<int[]>();
         if (wrap) {
             for (int p = at + Math.floorDiv(from - at, size) * size; p < to; p += size) out.add(new int[] {p, p + size, 0, size});
         } else {
-            if (from < at) out.add(new int[] {from, at, 0, 1});
             out.add(new int[] {at, at + size, 0, size});
-            if (to > at + size) out.add(new int[] {at + size, to, size - 1, size});
         }
         return out.toArray(new int[0][]);
     }

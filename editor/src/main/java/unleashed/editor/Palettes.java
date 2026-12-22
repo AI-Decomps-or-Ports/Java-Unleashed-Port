@@ -204,7 +204,8 @@ public final class Palettes {
                     o.y = 0;
                 }
                 o.id = 0;
-                o.activation = 0;
+                // the activation word stays the first use's: the Java game wakes an actor only with its bit 1
+                // (Actor.setActivationFlags; 0 made placed parts that never showed up in the game)
                 if (k == 6 && o.params.length > 3) o.params[3] = 0; // one ring, not a row
                 add(byKey, label(o), o);
             }

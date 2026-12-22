@@ -598,7 +598,7 @@ public final class EditorApp {
         styleButton.setToolTipText("STYLE (Mario Maker's game style): the stage drawn with the 176x220 (CLASSIC) or the 240x320 (MOBILE) game's art; the stage itself doesn't change");
         bar2.add(styleButton);
         viewButton = button("VIEW: BUILD", this::toggleView);
-        viewButton.setToolTipText("BUILD: big parts, tap a part to change it, TIDY (J), undo with a flash. PRO: every tool and the Sonic editors' modes (gates, ground angles A / B, camera boxes, test with speed)");
+        viewButton.setToolTipText("BUILD: big parts, tap a part to change it, TIDY (J), undo with a flash. PRO: every tool and the Sonic editors' modes (ground angles A / B, camera boxes, markers, chunks)");
         bar2.add(viewButton);
         bar2.add(label(" SHOW"));
         bar2.add(toggle("BG", true, on -> { canvas.renderer.showBackground = on; canvas.repaint(); }));
@@ -1110,8 +1110,8 @@ public final class EditorApp {
             case STAMP: left = "DROP STAMP"; break;
             default: left = "DRAW"; break;
         }
-        hints.setText("LEFT " + left + "   RIGHT ERASE   ALT+CLICK PICK   MIDDLE / SPACE+DRAG PAN   WHEEL ZOOM   "
-                + "CTRL+Z UNDO   CTRL+Y REDO   J TIDY   P PLAY IN THE GAME   CTRL+S SAVE   F1 ALL KEYS");
+        hints.setText("LEFT " + left + "  RIGHT ERASE  ALT PICK  MIDDLE PAN  WHEEL ZOOM  "
+                + "CTRL+Z / Y UNDO / REDO  J TIDY  P PLAY  CTRL+S SAVE  F1 KEYS");
     }
 
     private void setTool(EditorCanvas.Tool t) {
@@ -1589,7 +1589,8 @@ public final class EditorApp {
         frame.getContentPane().revalidate();
         canvas.repaint();
         showStatus(v == unleashed.editor.EditorViews.View.BUILD ? "BUILD: PICK A PART, CLICK TO PUT IT, CLICK IT AGAIN TO CHANGE IT, J TIDIES"
-                : "PRO: EVERY TOOL; GATES, ANGLES A / B, CAMERA BOXES, MARKERS, TEST WITH SPEED (PLAY MENU)");
+                : unleashed.editor.EditorFeatures.ADVANCE ? "PRO: EVERY TOOL; GATES, ANGLES A / B, CAMERA BOXES, MARKERS, TEST WITH SPEED (PLAY MENU)"
+                : "PRO: EVERY TOOL; GROUND ANGLES A / B (F4 / F5), CAMERA BOXES, MARKERS, CHUNKS (VIEW MENU)");
     }
 
     /** The BUILD view's parts bar: group buttons, then big icons of the group's parts (and the recent ones). */
