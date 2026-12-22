@@ -241,6 +241,12 @@ gradle :desktop:installDist
 desktop/build/install/desktop/bin/desktop --jar /path/to/your/game.jar --window
 ```
 
+**Code:** `game/` is the decomp's code with the port's changes, all listed in
+[docs/GAME-CHANGES.md](docs/GAME-CHANGES.md). It uses the decomp's names for the numbered slots of the game's
+state arrays (`params[Player.P_AIR_LEFT]`, not `params[20]`; see
+[Naming array slots](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp/blob/main/CONTRIBUTING.md#naming-array-slots));
+`gradle :game:test --tests SlotLintTest` checks them.
+
 How the port fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The phone APIs:
 [docs/SHIM.md](docs/SHIM.md). Keys: [docs/KEYS.md](docs/KEYS.md).
 

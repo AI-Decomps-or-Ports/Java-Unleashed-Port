@@ -30,6 +30,9 @@ These rules apply to everyone, including AI assistants.
 
 - `game/` is the decomp's code. Change it only where a port must, and list every change, with the
   reason, in [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md).
+- Index the game's state arrays by the decomp's slot names (`params[Player.P_RINGS]`, `bbox[BOX_TOP]`),
+  never by number ([docs/GAME-CHANGES.md](docs/GAME-CHANGES.md), "Array slot names"); `SlotLintTest`
+  in `:game:test` checks it.
 - New behaviour (extras, enhancements, Advance gameplay) is optional and off by default. With
   every option off and Classic gameplay, the game must play as the original.
 - Pixel art stays sharp: no blur or smoothing unless the player chooses it.

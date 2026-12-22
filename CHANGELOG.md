@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Code
+
+- **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state
+  arrays (`params[Player.P_AIR_LEFT]` instead of `params[20]`, `bbox[BOX_RIGHT]`, `record[REC_KIND]`), and
+  its corrected comments; the port's own code uses them too. Nothing plays differently: the compiled game is
+  the same instruction for instruction. A new test (`SlotLintTest`, the decomp's slot-lint) keeps new code
+  from adding numbered slots. See [docs/GAME-CHANGES.md](docs/GAME-CHANGES.md), "Array slot names".
+
 ## 0.3.0
 
 ### Launcher: the EDITOR drawer and DISCORD

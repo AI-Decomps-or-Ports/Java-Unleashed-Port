@@ -145,7 +145,7 @@ launcher's MIDI playback (`LauncherMusic`); MENU MUSIC picks which one plays in 
 | 02 | MENU OK | menu confirmation (`SOUND_MENU_CONFIRM`) |
 | 03 | LEVEL CLEAR | stage results (`SOUND_LEVEL_CLEAR`) |
 | 04 | LEVEL FAILED | stage failed (`SOUND_LEVEL_FAILED`) |
-| 05 | BOSS | Apotos boss (`MUSIC_BOSS_TILESET1`), and big enemies (Actor, patrolling enemy with `params[21]`) |
+| 05 | BOSS | Apotos boss (`MUSIC_BOSS_TILESET1`), and big enemies (Actor, patrolling enemy with `params[ENEMY_BIG]`) |
 | 06 | SPAGONIA | Spagonia act 1 (`MUSIC_TILESET2`) |
 | 07 | APOTOS | Apotos acts 1 and 2 (`MUSIC_TILESET1`) |
 | 08 | CHUN-NAN | Chun-Nan act 1 (`MUSIC_TILESET0`) |

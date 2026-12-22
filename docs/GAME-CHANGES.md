@@ -3,6 +3,24 @@
 Every change the port makes to the decomp's `src/` (copied into `game/src/main/java/`), with the
 reason. Code changed for the port is marked `PORT (...)` in the source.
 
+## Array slot names (no change to how it plays)
+
+The game keeps much of its state in numbered arrays (`params[20]` is the player's air, `bbox[2]` an actor's
+right edge, `record[2]` a level record's kind). The decomp names those slots (its
+[CONTRIBUTING.md, "Naming array slots"](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Decomp/blob/main/CONTRIBUTING.md#naming-array-slots)):
+`params[Player.P_AIR_LEFT]`, `bbox[BOX_RIGHT]`, `record[REC_KIND]`. `game/` uses the same names, with the
+same values, in the same classes, and so does the port's own code where a slot means the same thing (its
+hooks, extras, 240x320 stages, stage editor test-play, drown warning, ring loss; the desktop runner's test
+commands read them by name). The port's two slot layouts of its own have names next to their code in
+`Actor.java`: the dragon pillar's (`PILLAR_*`) and the 240x320 bird's swoop target (`S125_ENEMY_SWOOP_X/Y`).
+Slots whose meaning is not known stay numbers marked `TODO-SLOT`, as in the decomp.
+
+A name is a compile-time constant, so the compiled game is the same instruction for instruction (checked
+with `javap -c` of every method before and after; only the constants' own fields are new).
+`game/src/test/java/SlotLintTest.java` is the decomp's slot-lint for the game's classes here: it fails on
+a numbered index into one of the slot arrays (`game/src/test/resources/slot-lint/slot-arrays.txt`) unless
+the line is marked `TODO-SLOT` and listed in `slot-todo.txt` (both copied from the decomp's `mappings/`).
+
 ## Platform (data files)
 
 | File | Method | What | Why |
@@ -151,8 +169,8 @@ way down (no pixel is stretched). Menus and dialogs are centered.
 | `Game.logicCameraX` (new), `updateLevelFrame`, `updateFollowCamera`, the checkpoint save and restore (`savedCameraState`), task start (`taskCameraXFixed8`) | The camera code now computes `logicCameraX`: the camera the original would have, for its 176-pixel view (`BASE_WIDTH` in place of `viewWidth`, upper bound `cameraMaxX + wideExtra()`). Checkpoints and cutscene cameras store this camera too. | It keeps the camera logic the same as the original's: look-ahead, smoothing, bounds and cutscene camera moves. |
 | `Game.updateWideCamera` (new), called from `updateLevelFrame` and `updateFollowCamera` | Makes `cameraX`, the camera of the picture: centered on the original view and moved further in the running direction (`cameraLeadX * extra / 176`), so the player stays at the same part of the screen as in the original. It is kept within the camera bounds and the map. A camera region narrower than the screen (`cameraMaxX < cameraMinX`) is centered. It also fills `logicViewRect`. | The wider picture shows more of the level with more look-ahead in a speed game, and never past the level's edges. |
 | `Game.logicViewRect` (new); `Actor.updateBossFlyBy`, `updateScrollingBoss`, `updateScrollingBossEncounterStates`; `Player.keepInsideUpdateRect` | These use `logicViewRect` (the original 176-pixel view) in place of `updateRect`. | Boss movement and the "keep the player on screen" rule in boss fights stay as in the original. `updateRect` is now the whole wider view, and the rest of the game uses it, so actors become visible, are updated and leave the screen where the wider picture shows them. |
-| `Actor.updateScrollingBoss` (arena edges `params[21]`, `[22]`), the boss's `params[16]` (state 17), `params[24]` (state 27) | Worked out from `Game.logicCameraX` and the 176-pixel view width. | These are boss logic positions relative to the screen; they stay the same as the original's. |
-| `Actor.drawActor` (player, while the final boss is in state 17: the target marker, `sprites[35]` anim 0) | Clipped to where the original 176-pixel view is in the picture (x from `logicCameraX - cameraX`, 176 wide). | The boss stores the marker's x as `params[16]`, relative to the camera, and the original then subtracts the camera again when drawing it, so it lands at the player's x minus twice the camera: usually left of the original screen, so the original never showed it. In widescreen that place is inside the picture (at 489 wide: x 88, left of the original view at 142-318; on 176 it is at -54). Clipped, it shows exactly as much as on the original's screen. Checked with a test-only build that forced the grab attack (desktop runner, 176 and 489). |
+| `Actor.updateScrollingBoss` (arena edges `params[SCROLL_BOSS_ARENA_LEFT]`, `[SCROLL_BOSS_ARENA_RIGHT]`), the boss's `params[SCROLL_BOSS_GRAB_MARKER_X]` (state 17), `params[SCROLL_BOSS_DROP_X]` (state 27) | Worked out from `Game.logicCameraX` and the 176-pixel view width. | These are boss logic positions relative to the screen; they stay the same as the original's. |
+| `Actor.drawActor` (player, while the final boss is in state 17: the target marker, `sprites[35]` anim 0) | Clipped to where the original 176-pixel view is in the picture (x from `logicCameraX - cameraX`, 176 wide). | The boss stores the marker's x as `params[SCROLL_BOSS_GRAB_MARKER_X]`, relative to the camera, and the original then subtracts the camera again when drawing it, so it lands at the player's x minus twice the camera: usually left of the original screen, so the original never showed it. In widescreen that place is inside the picture (at 489 wide: x 88, left of the original view at 142-318; on 176 it is at -54). Clipped, it shows exactly as much as on the original's screen. Checked with a test-only build that forced the grab attack (desktop runner, 176 and 489). |
 | `Game.updateLevelFrame` (`nearRect`) | The margin around the view in which actors are updated is the original's 123 pixels (`BASE_WIDTH * 70 / 100`) instead of 70% of the view width. | Actors start moving at the same distance from the screen edge as in the original, also vertically. |
 | `Game.updateFollowCamera` (linked actor) | The "far from the linked actor" distance is `BASE_WIDTH / 5`, not the screen width / 5. | Part of the original camera logic. |
 | `Game.parseLevelActorData`, the reset after a level (`activeActors`, `actorDrawList`), `addLevelActor`, `addActiveActor`, `insertActorInDrawOrder` | The level actor list (50), actor pool (40), active list (30) and draw list (25) are scaled by width / 176; the limits checks use the array lengths. | More actors are on a wider screen at once; with the original sizes some would not be spawned, updated or drawn. (At 528 the pool is 120, within the `byte` slot numbers.) |
@@ -169,7 +187,7 @@ camera regions and their player bounds, the parallax sprites, letterbox bars and
 | --- | --- | --- |
 | `Game.paintHud` (new), `paintSpread`, `paintClippedPiece`, `paintRepeatedColumns` (new); `drawLevelAndHud` | The HUD is painted in three bands. Top bar: the lives stay at the left, the timer frame goes to the middle, the end cap to the right; the gaps repeat layout columns 32-39 and 128-135. Bottom bar: the ring counter stays left, the right end (and the boss label) goes right, the meters get longer from column 64 (boss HUD: from columns 64 and 112, so both short meters grow by half); the gaps repeat columns 48-63 and 96-111. The middle band (the countdown gauge) stays at the left. | HUD pinned to the edges of the wide screen, without stretching pixels. The cut columns are ones that are the same in every HUD animation drawn there (checked on renders of every HUD animation on a plain background). |
 | `Game.drawLevelAndHud` (timer, meters) | Timer text and its background move by half the extra width. The speed meter (125 px, boss 80), boost meter (122), the boss fight's player meter (37) and boss meter (37) fill lengths and clips grow with the meters' new length. | The values and the meters line up with the spread HUD. Only the drawing changes; the values the meters show are the same. |
-| `Actor.drawScoreboardOverlay` | The scoreboard's x positions (`params[8]`, `params[12]`, for the 176 screen) are centered. | Centered on the wide screen. |
+| `Actor.drawScoreboardOverlay` | The scoreboard's x positions (`params[ZONE_SCOREBOARD_X]`, `params[ZONE_BANNER_X]`, for the 176 screen) are centered. | Centered on the wide screen. |
 
 ### Menus, dialogs, story, results, loading
 
@@ -238,7 +256,7 @@ platform has set `StageStatus.listener` (the app sets it only while a second scr
 
 | File, method | What | Why |
 | --- | --- | --- |
-| `StatusReport.java` (new) | Fills a `StageStatus` from the values Game passes and from `Actor.player` (`params[13]` rings, `params[14]` lives, `xFixed`/`yFixed` position), the stage size from the map size in tiles, the stage title from `GameLib.getText` (only when the title changes); active in `STATE_LEVEL` and `STATE_PAUSE_MENU`. Passes the game's collision array itself (read only, never copied or changed). | Keeps the new code out of the decomp's files. |
+| `StatusReport.java` (new) | Fills a `StageStatus` from the values Game passes and from `Actor.player` (`params[Player.P_RINGS]`, `params[Player.P_LIVES]`, `xFixed`/`yFixed` position), the stage size from the map size in tiles, the stage title from `GameLib.getText` (only when the title changes); active in `STATE_LEVEL` and `STATE_PAUSE_MENU`. Passes the game's collision array itself (read only, never copied or changed). | Keeps the new code out of the decomp's files. |
 | `Game.onFrame` | After `runFrame`, if `StageStatus.listener != null`: `StatusReport.report(gameState, levelIndex, levelTitleTextIds[levelIndex] or -1, levelElapsedMs, collisionTileData, mapWidthTiles, layerHeightTiles)`. | Game's private fields are passed in, so no field's access changes. |
 
 Only on updates (16 a second, also in smooth mode, where the in-between frames do not call `onFrame`).
@@ -372,7 +390,7 @@ SCATTER (Classic gameplay, VERSION: CLASSIC) uses the 240x320 build's pattern, a
 (`stages125ScatterRings`: up to 18 rings a circle, 20 degrees apart, each worth one; with 20 rings: 18 thrown).
 Advance gameplay scatters its own way (up to 32, SA2-style) whatever this row says.
 
-**DROWN WARNING: OFF / ON.** The original shows only the small cyan air bar under TIME (`params[20]`, 20000 =
+**DROWN WARNING: OFF / ON.** The original shows only the small cyan air bar under TIME (`params[Player.P_AIR_LEFT]`, 20000 =
 30 s, drained by two thirds of the frame time in `Player.updateTimedRegionCountdown`) and drowns Sonic with no
 other warning. ON: in the last 12 s of air a countdown 5, 4, 3, 2, 1, 0 (a number every 2 s, as the classic
 games count down) above Sonic, in the game's own font (fontSprites[0], palette 0) inside a small dark bubble
