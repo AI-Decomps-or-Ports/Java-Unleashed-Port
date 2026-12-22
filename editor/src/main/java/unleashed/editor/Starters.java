@@ -50,27 +50,40 @@ public final class Starters {
         // the course's stamps, cut from the zone's originals, decide how tall it must be
         Stamp loop = null, hill = null;
         if (course) {
+            // a loop from the zone's originals; one that comes out higher or lower than it went in moves
+            // the floor after it to that height (whole rows), the one that changes least
+            int best = Integer.MAX_VALUE;
             for (Stamp st : Stamps.builtIns(v, orig.tileset)) {
-                if (st.name.startsWith("LOOP") && st.clip.paths.size() == 1) {
+                if (!st.name.startsWith("LOOP") || st.clip.paths.size() != 1) continue;
+                DocPath lp = st.clip.paths.get(0);
+                // run in and out on flat ground (some originals' loops are entered up a wall from below)
+                if (lp.points() < 4 || !Stamps.level(lp, 0) || !Stamps.level(lp, lp.points() - 2)) continue;
+                int diff = Math.abs(lp.ys[0] - lp.ys[lp.points() - 1]);
+                if (diff < best) {
+                    best = diff;
                     loop = st;
-                    break;
                 }
             }
             for (int l : TileShapes.sources(v, orig.tileset)) {
                 Section s = StageDoc.importSection(v, "src", "src", l);
                 for (DocPath p : s.paths) {
-                    hill = Stamps.hill(s, p, "HILL");
+                    hill = Stamps.hill(s, p, "SLOPE");
                     if (hill != null) break;
                 }
                 if (hill != null) break;
             }
         }
-        int above = ROWS_ABOVE;
+        int T = orig.tile, cols = course ? COURSE_COLS : RUNWAY_COLS;
+        int step = 0; // rows the floor moves after the loop (negative: up)
+        if (loop != null) {
+            DocPath lp = loop.clip.paths.get(0);
+            step = Math.round((lp.ys[lp.points() - 1] - lp.ys[0]) / (float) T);
+        }
+        int above = ROWS_ABOVE + Math.max(0, -step);
         for (Stamp st : new Stamp[] {loop, hill}) {
             if (st != null) above = Math.max(above, rise(st, floor.top) + 2);
         }
-        int T = orig.tile, cols = course ? COURSE_COLS : RUNWAY_COLS;
-        int rows = above + Math.min(ROWS_BELOW, floor.cells.length);
+        int rows = above + Math.max(0, step) + Math.min(ROWS_BELOW, floor.cells.length);
         StageDoc doc = StageDoc.blank(v, level, cols, rows);
         doc.name = course ? "Short course" : "Runway";
         doc.javaLevel = javaLevel;
@@ -78,30 +91,43 @@ public final class Starters {
         doc.rawEntries = d.rawEntries; // header bytes, entry 6, the (unused: no triggers) level tasks
         Section s = doc.sections.get(0);
         s.name = course ? "COURSE" : "RUNWAY";
-        for (int y = above; y < rows; y++) {
-            int[] c = floor.cells[y - above];
-            for (int x = 0; x < cols; x++) {
-                int i = x + y * cols;
-                s.tiles[i] = c[0];
-                s.flips[i] = c[1];
-                s.coll[i] = c[2];
+        fill(s, floor, 0, cols, above);
+        final int floorPx = above * T + floor.top, floor2 = floorPx + step * T; // the ground's top pixel row, before and after the loop
+        int stepX = Integer.MAX_VALUE;
+        Editor ed = course ? new Editor(doc) : null;
+        if (course) {
+            if (hill != null) paste(ed, s, hill, 24, above, floorPx, floorPx, T);
+            else bump(s, floor, 30, above);
+            if (loop != null) {
+                int end = paste(ed, s, loop, 70, above, floorPx, floor2, T);
+                int c0 = Math.min(cols, end / T); // from the column the line ends in: the new floor meets its end
+                if (step != 0) {
+                    for (int x = c0; x < cols; x++) {
+                        for (int y = Math.min(above, above + step); y < rows; y++) {
+                            int i = x + y * cols;
+                            s.tiles[i] = -1;
+                            s.flips[i] = 0;
+                            s.coll[i] = Shapes.EMPTY;
+                        }
+                    }
+                    fill(s, floor, c0, cols, above + step);
+                }
+                stepX = c0 * T;
             }
         }
-        int floorPx = above * T + floor.top; // the ground's top pixel row
+        final int sx = stepX;
+        java.util.function.IntUnaryOperator floorAt = x -> x >= sx ? floor2 : floorPx;
         place(s, find(e -> e.template.isStart()), 4 * T, floorPx);
-        place(s, find(e -> e.template.kind == 26), cols / 2 * T, floorPx);
-        Palettes.ObjectEntry goal = find(e -> e.template.isGoal());
-        if (goal != null) place(s, goal, (cols - 14) * T, floorPx - goal.template.param(1, 0));
-        place(s, find(e -> e.template.kind == 7 && e.template.type() == unleashed.advance.stage.StageObject.Kind.DECORATION), (cols - 10) * T, floorPx);
+        place(s, find(e -> e.template.kind == 26), cols / 2 * T, floorAt.applyAsInt(cols / 2 * T));
+        int gx = (cols - 14) * T, ex = (cols - 10) * T;
+        place(s, find(e -> e.template.isGoal()), gx, floorAt.applyAsInt(gx)); // a region: placed by its bottom centre
+        place(s, find(e -> e.template.kind == 7 && e.template.type() == unleashed.advance.stage.StageObject.Kind.DECORATION), ex, floorAt.applyAsInt(ex));
         Palettes.ObjectEntry ring = find(e -> e.template.type() == unleashed.advance.stage.StageObject.Kind.RING && e.template.copies() == 0);
         for (int at : course ? new int[] {12, 52, 132, 196, 236} : new int[] {14, 40, 84, 104}) {
-            for (int k = 0; k < 5; k++) place(s, ring, at * T + k * 24, floorPx - 24);
+            for (int k = 0; k < 5; k++) place(s, ring, at * T + k * 24, floorAt.applyAsInt(at * T) - 24);
         }
         if (course) {
-            Editor ed = new Editor(doc);
-            if (hill != null) paste(ed, s, hill, 24, above, floorPx, T);
-            if (loop != null) paste(ed, s, loop, 70, above, floorPx, T);
-            springGap(doc, s, 160, floorPx, T);
+            springGap(doc, s, 160, floorAt.applyAsInt(160 * T), T);
             ed.history.clear();
         }
         doc.normalize();
@@ -181,6 +207,40 @@ public final class Starters {
         return f;
     }
 
+    /**
+     * The slope when the zone's originals have no hill to cut: a low bump of the editor's own painted
+     * slope shapes (22.5 degrees up, a flat top one row up, and down), in the floor's top tile.
+     */
+    static void bump(Section s, Floor floor, int col, int floorRow) {
+        int y = floorRow - 1;
+        if (y < 0 || col + 8 > s.cols) return;
+        int[] top = floor.cells[0];
+        int[] shapes = {Shapes.SLOPE_UP_LOW, Shapes.SLOPE_UP_HIGH, Shapes.SOLID, Shapes.SOLID, Shapes.SOLID, Shapes.SOLID,
+                Shapes.SLOPE_DOWN_HIGH, Shapes.SLOPE_DOWN_LOW};
+        for (int k = 0; k < shapes.length; k++) {
+            int i = col + k + y * s.cols;
+            s.tiles[i] = top[0];
+            s.flips[i] = top[1];
+            s.coll[i] = shapes[k];
+        }
+    }
+
+    /** Fills columns c0 .. c1 - 1 with the floor's cells from row {@code top} down (its last drawn row repeats to the bottom). */
+    static void fill(Section s, Floor floor, int c0, int c1, int top) {
+        int lastDrawn = floor.cells.length - 1;
+        while (lastDrawn > 0 && floor.cells[lastDrawn][0] < 0) lastDrawn--;
+        for (int y = Math.max(0, top); y < s.rows; y++) {
+            int k = y - top;
+            int[] c = floor.cells[k < floor.cells.length ? k : lastDrawn];
+            for (int x = c0; x < c1; x++) {
+                int i = x + y * s.cols;
+                s.tiles[i] = c[0];
+                s.flips[i] = c[1];
+                s.coll[i] = c[2];
+            }
+        }
+    }
+
     /** How many rows of a stamp stand above its way in (its line's first point) when that meets the floor. */
     static int rise(Stamp st, int floorTop) {
         int T = st.clip.tile;
@@ -205,11 +265,12 @@ public final class Starters {
     }
 
     /**
-     * Pastes a cut (loop, hill) at column {@code col} with its way in on the floor: the tiles a whole
-     * number of rows up, the line moved the last few px so it meets the floor exactly, and the
-     * runway's ground kept where the cut has no line (before and after it).
+     * Pastes a cut (loop, slope) at column {@code col} with its way in on the floor: the tiles a whole
+     * number of rows up, the line moved the last few px so it meets the floor exactly (its flat way out
+     * on {@code exitFloorPx}), and the runway's ground kept where the cut has no line (before and after
+     * it). Returns the line's right end (px).
      */
-    static void paste(Editor ed, Section s, Stamp st, int col, int above, int floorPx, int T) {
+    static int paste(Editor ed, Section s, Stamp st, int col, int above, int floorPx, int exitFloorPx, int T) {
         DocPath line = st.clip.paths.get(0);
         int entry = line.ys[0] + 1;
         int ty = Math.max(0, Math.round((floorPx - entry) / (float) T));
@@ -229,6 +290,9 @@ public final class Starters {
         for (int i = before; i < s.paths.size(); i++) {
             DocPath p = s.paths.get(i);
             p.shift(0, dy);
+            // a way out a little lower or higher than the way in (some original loops): its flat end meets the floor
+            int last = p.points() - 1, endY = p.ys[last];
+            for (int k = last; k > 0 && p.ys[k] == endY; k--) p.ys[k] = exitFloorPx - 1;
             for (int x : p.xs) {
                 lineL = Math.min(lineL, x);
                 lineR = Math.max(lineR, x);
@@ -236,7 +300,27 @@ public final class Starters {
         }
         for (int x = 0; x < st.clip.cols; x++) {
             int px = (col + x) * T;
-            if (px + T > lineL && px < lineR) continue; // the line carries Sonic here
+            if (px >= lineL && px + T <= lineR) {
+                // the line carries Sonic here; under its lowest point the floor's own cells fill the holes
+                int low = Integer.MIN_VALUE;
+                for (int i = before; i < s.paths.size(); i++) {
+                    DocPath p = s.paths.get(i);
+                    for (int k = 0; k + 1 < p.points(); k++) {
+                        if (Math.max(p.xs[k], p.xs[k + 1]) < px || Math.min(p.xs[k], p.xs[k + 1]) > px + T) continue;
+                        low = Math.max(low, Math.max(p.ys[k], p.ys[k + 1]));
+                    }
+                }
+                for (int y = above; y < s.rows; y++) {
+                    int i = col + x + y * s.cols;
+                    if (y * T > low && s.tiles[i] < 0 && s.coll[i] == Shapes.EMPTY) {
+                        int[] c = keep[x + (y - above) * st.clip.cols];
+                        s.tiles[i] = c[0];
+                        s.flips[i] = c[1];
+                        s.coll[i] = c[2];
+                    }
+                }
+                continue;
+            }
             for (int y = above; y < s.rows; y++) {
                 int i = col + x + y * s.cols;
                 int[] c = keep[x + (y - above) * st.clip.cols];
@@ -245,19 +329,7 @@ public final class Starters {
                 s.coll[i] = c[2];
             }
         }
-        // under the cut's tiles, the floor's own rows carry on down
-        int bottom = ty + st.clip.rows;
-        for (int x = 0; x < st.clip.cols; x++) {
-            for (int y = Math.max(bottom, above); y < s.rows; y++) {
-                int i = col + x + y * s.cols;
-                if (s.tiles[i] < 0 && s.coll[i] == Shapes.EMPTY) {
-                    int[] c = keep[x + (y - above) * st.clip.cols];
-                    s.tiles[i] = c[0];
-                    s.flips[i] = c[1];
-                    s.coll[i] = c[2];
-                }
-            }
-        }
+        return lineR;
     }
 
     /**

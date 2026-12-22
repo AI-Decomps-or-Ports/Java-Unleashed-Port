@@ -83,9 +83,12 @@ public final class Flow {
             int[] a = points.get(i - 1), b = points.get(i);
             double d = Math.hypot(b[0] - a[0], b[1] - a[1]);
             if (d / step > JUMP) continue; // a respawn or a restart
-            int bin = Math.max(0, Math.min(n - 1, (a[0] + b[0]) / 2 / BIN_PX));
-            dist[bin] += d;
-            samples[bin]++;
+            // every bin the step crosses (at speed one step can jump over a bin)
+            int b0 = Math.max(0, Math.min(n - 1, Math.min(a[0], b[0]) / BIN_PX)), b1 = Math.max(0, Math.min(n - 1, Math.max(a[0], b[0]) / BIN_PX));
+            for (int bin = b0; bin <= b1; bin++) {
+                dist[bin] += d;
+                samples[bin]++;
+            }
         }
         for (int i = 0; i < n; i++) {
             if (samples[i] == 0) continue;
