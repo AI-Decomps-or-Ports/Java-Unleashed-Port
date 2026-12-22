@@ -154,7 +154,6 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
     static final class MapView extends View {
         private final EditorUi ui;
         private final EditorView ed;
-        private final Pins pins;
         private Bitmap frame;
         private Canvas frameCanvas;
         private final Paint sharp = new Paint();
@@ -167,10 +166,6 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         private int k;
         static final int[] TABS = {EditorView.TAB_TILES, EditorView.TAB_BG, EditorView.TAB_OBJECTS, EditorView.TAB_STAMPS};
 
-        /** The panel's own part group (-1: pinned + recent, then all), tile group and search. */
-        private int group = -1;
-        private Palettes.TileGroup tileGroup = Palettes.TileGroup.ALL;
-        private String query = "";
         /** What the list was made for, to go back to the first page when it changes. */
         private String listKey = "";
 
@@ -178,9 +173,12 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         private float downX, downY;
         private boolean down, longUsed;
         private final Runnable longPress = this::longPressed;
+        private final Handler handler = new Handler(Looper.getMainLooper());
         /** The cells drawn last frame: {x, y, w, h} and what each holds. */
         private final List<float[]> cellRects = new ArrayList<>();
         private final List<Object> cellItems = new ArrayList<>();
+        /** Each cell's index in the tray's list (EditorView.pickItem). */
+        private final List<Integer> cellIndex = new ArrayList<>();
         /** A short line in the footer (PINNED ...), until this time. */
         private String note = "";
         private long noteUntil;
@@ -191,7 +189,6 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             ui = new EditorUi(ctx.getAssets());
             sharp.setFilterBitmap(false);
             sharp.setAntiAlias(false);
-            pins = new Pins(ed.host.editorDir());
         }
 
         @Override
@@ -204,13 +201,13 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                 longUsed = false;
                 downX = vx;
                 downY = vy;
-                removeCallbacks(longPress);
-                if (!onMap) postDelayed(longPress, LONG_MS);
+                handler.removeCallbacks(longPress);
+                if (!onMap) handler.postDelayed(longPress, LONG_MS);
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                 down = false;
-                removeCallbacks(longPress);
+                handler.removeCallbacks(longPress);
             } else if (a == MotionEvent.ACTION_MOVE && (Math.abs(vx - downX) > 24 || Math.abs(vy - downY) > 24)) {
-                removeCallbacks(longPress);
+                handler.removeCallbacks(longPress);
             }
             if (onMap) {
                 // the map: go there (drag along it)
@@ -233,18 +230,34 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                 if (downX < r[0] || downX > r[0] + r[2] || downY < r[1] || downY > r[1] + r[3]) continue;
                 Object it = cellItems.get(i);
                 if (!(it instanceof Palettes.ObjectEntry)) return;
+                // as the top tray's hold: the part is the brush, and pinned (or unpinned)
                 Palettes.ObjectEntry e = (Palettes.ObjectEntry) it;
+                Pins pins = ed.pins;
                 if (!pins.pinned(e) && pins.list().size() >= Pins.MAX) {
                     say("PINS ARE FULL (" + Pins.MAX + "): HOLD ONE TO UNPIN IT");
                 } else {
+                    ed.pickItem(cellIndex.get(i));
                     say((pins.toggle(e) ? "PINNED " : "UNPINNED ") + e.name);
                 }
+                ed.invalidate();
                 longUsed = true;
                 ui.touch(MotionEvent.ACTION_CANCEL, downX * ui.scale, downY * ui.scale);
                 ed.host.vibrate();
                 invalidate();
                 return;
             }
+        }
+
+        /** The screen point (px) at the middle of item cell {@code n} of the page as last drawn; null if none (tests). */
+        float[] cellCentre(int n) {
+            if (n < 0 || n >= cellRects.size()) return null;
+            float[] r = cellRects.get(n);
+            return new float[] {(r[0] + r[2] / 2) * ui.scale, (r[1] + r[3] / 2) * ui.scale};
+        }
+
+        /** What item cell {@code n} of the page as last drawn holds (tests). */
+        Object cellItem(int n) {
+            return n >= 0 && n < cellItems.size() ? cellItems.get(n) : null;
         }
 
         private void say(String s) {
@@ -332,6 +345,7 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             ui.rect(0, 0, W, VH, rgb(K_NIGHT));
             cellRects.clear();
             cellItems.clear();
+            cellIndex.clear();
             // the name and the tool, in whole words
             boolean dirty = ed.editor.version() != ed.savedVersion;
             String star = dirty ? " *" : "";
@@ -455,23 +469,23 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             String hint;
             if (tab == EditorView.TAB_OBJECTS) {
                 y = partChips(y);
-                List<Palettes.ObjectEntry> list = objects();
-                newList("O" + ed.view + group + "|" + query);
-                cells(y, footer, list.size(), 3, 4, (i, x, yy, cw, ch) -> partCell(list.get(i), x, yy, cw, ch));
-                hint = list.isEmpty() ? (query.isEmpty() ? "NOTHING IN THIS GROUP" : "NOTHING MATCHES: TAP FIND TO CHANGE IT") : "TAP: TAKE IT   HOLD: PIN IT";
+                // the tray's own list (EditorView.shownObjects: pinned first), so both screens agree
+                List<Palettes.ObjectEntry> list = ed.shownObjects();
+                newList("O" + ed.view + currentGroup() + "|" + ed.objectQuery);
+                cells(y, footer, list.size(), 3, 4, (i, x, yy, cw, ch) -> partCell(i, list.get(i), x, yy, cw, ch));
+                hint = list.isEmpty() ? (ed.objectQuery.isEmpty() ? "NOTHING IN THIS GROUP" : "NOTHING MATCHES: TAP FIND TO CHANGE IT") : "TAP: TAKE IT   HOLD: PIN IT";
             } else if (tab == EditorView.TAB_STAMPS) {
                 newList("S");
                 cells(y, footer, ed.stamps.size(), 2, 4, (i, x, yy, cw, ch) -> stampCell(i, x, yy, cw, ch));
                 hint = "TAP: STAMP IT ON THE STAGE";
             } else {
                 int layer = tab == EditorView.TAB_TILES ? 1 : 0;
-                Palettes.TileGroup g = layer == 1 ? tileGroup : Palettes.TileGroup.ALL;
                 if (layer == 1) y = tileChips(y);
-                List<Palettes.TileEntry> list = Palettes.tiles(ed.editor.doc().tileset, layer, g);
-                newList("T" + layer + g);
+                List<Palettes.TileEntry> list = ed.shownTiles(layer); // the tray's own list (its filter chip)
+                newList("T" + layer + (layer == 1 ? ed.tileGroup : Palettes.TileGroup.ALL));
                 float cell = 2 * ed.T() + 16;
                 int cols = Math.max(1, (int) ((W - 32 + 8) / (cell + 8))), rows = Math.max(1, (int) ((footer - 4 - y + 8) / (cell + 8)));
-                cells(y, footer, list.size(), cols, rows, (i, x, yy, cw, ch) -> tileCell(list.get(i), layer, x, yy, cw, ch));
+                cells(y, footer, list.size(), cols, rows, (i, x, yy, cw, ch) -> tileCell(i, list.get(i), layer, x, yy, cw, ch));
                 Palettes.TileEntry held = ed.editor.brushTile < 0 ? null : Palettes.tile(ed.editor.doc().tileset, layer, ed.editor.brushTile);
                 boolean onLayer = ed.editor.layer == (layer == 1 ? Editor.Layer.STAGE : Editor.Layer.BACKGROUND);
                 hint = held != null && onLayer ? Palettes.groundLine(ed.editor.doc().tileset, held) : list.isEmpty() ? "NO TILES IN THIS GROUP" : "TAP A TILE, THEN PAINT THE STAGE";
@@ -536,24 +550,27 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
 
         // ---------------------------------------------------------------- parts
 
-        /** The part groups as chips (flowing in rows) with FIND; returns the bottom. */
+        /** The part groups as chips (flowing in rows) with FIND, setting the tray's own group and search; returns the bottom. */
         private float partChips(float y) {
             float W = ui.vw, x = 16, h = 26;
             boolean build = ed.view == unleashed.editor.EditorViews.View.BUILD;
-            List<String> labels = new ArrayList<>();
-            labels.add("FIRST"); // pinned + recent, then all
-            for (Object g : groups(build)) labels.add(chipLabel(g));
-            String find = query.isEmpty() ? "FIND" : "FIND: " + query.toUpperCase(Locale.ROOT);
-            for (int i = 0; i < labels.size(); i++) {
-                String l = labels.get(i);
+            List<Object> gs = groups(build);
+            String find = ed.objectQuery.isEmpty() ? "FIND" : "FIND: " + ed.objectQuery.toUpperCase(Locale.ROOT);
+            int cur = currentGroup();
+            for (int i = -1; i < gs.size(); i++) {
+                // FIRST (BUILD: the pinned and recent parts, then all) / ALL (PRO: the pinned ones first)
+                String l = i < 0 ? (build ? "FIRST" : "ALL") : chipLabel(gs.get(i));
+                int id = i < 0 ? -1 : ((Enum<?>) gs.get(i)).ordinal();
                 float w = chipW(l);
                 if (x + w > W - 16) {
                     x = 16;
                     y += h + 6;
                 }
-                if (chip(x, y, w, h, l, query.isEmpty() && group == i - 1)) {
-                    group = i - 1;
-                    query = "";
+                if (chip(x, y, w, h, l, ed.objectQuery.isEmpty() && cur == id)) {
+                    if (build) ed.buildGroup = id;
+                    else ed.objectGroup = id;
+                    ed.objectQuery = "";
+                    ed.invalidate();
                 }
                 x += w + 6;
             }
@@ -562,17 +579,27 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                 x = 16;
                 y += h + 6;
             }
-            if (chip(x, y, fw, h, "", !query.isEmpty())) {
-                ed.host.askText("FIND A PART (A NAME OR WHAT IT DOES)", query, q -> {
-                    if (q != null) query = q.trim();
+            boolean searching = !ed.objectQuery.isEmpty();
+            if (chip(x, y, fw, h, "", searching)) {
+                ed.host.askText("FIND A PART (A NAME OR WHAT IT DOES)", ed.objectQuery, q -> {
+                    if (q != null) {
+                        ed.objectQuery = q.trim();
+                        ed.objectGroup = -1; // a search looks through every part
+                    }
+                    ed.invalidate();
                     postInvalidate();
                 });
             }
-            icon(Icons.Icon.FIND, x + 6, y + 1, rgb(query.isEmpty() ? K_PALE : K_TEXT_Y));
+            icon(Icons.Icon.FIND, x + 6, y + 1, rgb(searching ? K_TEXT_Y : K_PALE));
             ui.clip(x + 32, y, fw - 34, h);
-            ui.text(F_REG, 16, x + 32, even(y + (h - 16) / 2), rgb(query.isEmpty() ? K_PALE : K_TEXT_Y), fit(F_REG, 16, find, 0, fw - 36), 0);
+            ui.text(F_REG, 16, x + 32, even(y + (h - 16) / 2), rgb(searching ? K_TEXT_Y : K_PALE), fit(F_REG, 16, find, 0, fw - 36), 0);
             ui.noclip();
             return y + h + 10;
+        }
+
+        /** The tray's group in this view (an ordinal of BuildParts.Group / Palettes.Category, or -1). */
+        private int currentGroup() {
+            return ed.view == unleashed.editor.EditorViews.View.BUILD ? ed.buildGroup : ed.objectGroup;
         }
 
         /** The groups the tray uses in this view: BUILD's part groups, PRO's object categories (with parts). */
@@ -595,54 +622,31 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             return amp > 0 ? t.substring(0, amp) : t;
         }
 
-        /** The parts the panel lists: pinned and recent first (FIRST), a group, or a search. */
-        private List<Palettes.ObjectEntry> objects() {
-            List<Palettes.ObjectEntry> out = new ArrayList<>();
-            List<Palettes.ObjectEntry> pinned = pins.list();
-            if (!query.isEmpty()) {
-                for (Palettes.ObjectEntry e : pinned) if (e.matches(query)) out.add(e);
-                for (Palettes.ObjectEntry e : Palettes.filter(query)) if (!out.contains(e)) out.add(e);
-                return out;
-            }
-            boolean build = ed.view == unleashed.editor.EditorViews.View.BUILD;
-            List<Object> gs = groups(build);
-            if (group >= gs.size()) group = -1;
-            List<Palettes.ObjectEntry> all;
-            if (group < 0) {
-                out.addAll(pins.withRecent(ed.recentParts.recent()));
-                all = new ArrayList<>();
-                if (build) for (Object g : gs) all.addAll(BuildParts.parts((BuildParts.Group) g));
-                else all.addAll(Palettes.filter(""));
-            } else {
-                Object g = gs.get(group);
-                all = build ? BuildParts.parts((BuildParts.Group) g) : Palettes.inCategory((Palettes.Category) g);
-                for (Palettes.ObjectEntry e : pinned) if (all.contains(e)) out.add(e);
-            }
-            for (Palettes.ObjectEntry e : all) if (!out.contains(e)) out.add(e);
-            return out;
-        }
-
-        private void partCell(Palettes.ObjectEntry e, float x, float y, float cw, float ch) {
+        private void partCell(int i, Palettes.ObjectEntry e, float x, float y, float cw, float ch) {
             int st = ui.widget(x, y, cw, ch);
-            boolean sel = e == ed.objectBrush;
+            boolean sel = ed.itemSelected(i);
             ui.rect(x, y, cw, ch, rgb(0x0E1A40));
-            // the picture on the left in a square, at one frame pixel a pixel (2 virtual units) where it
-            // fits, else exactly half; a part still too big shows its middle. The name on the right.
+            // the picture on the left in a square, at one frame pixel a pixel (2 virtual units); one a
+            // little too big shows its middle, a much bigger one is drawn exactly half. The name on the right.
             Bitmap t = ed.objectThumb(e);
-            float box = ch - 8;
-            float s2 = t.getWidth() * 2 <= box && t.getHeight() * 2 <= box ? 2 : 1;
+            float widest = 0; // the picture's box gives way so the name's longest word fits whole
+            for (String w : e.name.split(" ")) widest = Math.max(widest, ui.textW(F_REG, 16, w, 0));
+            float box = Math.max(24, Math.min(Math.min(ch - 8, 48), even(cw - 20 - widest)));
+            float s2 = t.getWidth() * 2 <= box * 1.5f && t.getHeight() * 2 <= box * 1.5f ? 2 : 1;
             float dw = t.getWidth() * s2, dh = t.getHeight() * s2;
             float dx = even(x + 4 + (box - dw) / 2), dy = even(y + 4 + (box - dh) / 2);
             ui.clip(x + 4, y + 4, box, box);
             ui.c.drawBitmap(t, new Rect(0, 0, t.getWidth(), t.getHeight()), new RectF(dx, dy, dx + dw, dy + dh), sharp);
             ui.noclip();
-            float nx = x + box + 10, nw = cw - box - 14;
+            float nx = x + box + 8, nw = cw - box - 12;
             String n1 = fit(F_REG, 16, e.name, 0, nw);
             String rest = n1.length() < e.name.length() ? e.name.substring(n1.length()).trim() : "";
             float ny = even(y + (ch - (rest.isEmpty() ? 16 : 34)) / 2);
+            ui.clip(x, y, cw - 2, ch);
             ui.text(F_REG, 16, nx, ny, rgb(0xFFFFFF), n1, 0);
             if (!rest.isEmpty()) ui.text(F_REG, 16, nx, ny + 18, rgb(0xFFFFFF), fit(F_REG, 16, rest, 0, nw), 0);
-            if (pins.pinned(e)) {
+            ui.noclip();
+            if (ed.pins.pinned(e)) {
                 // a yellow corner with the pin
                 for (int j = 0; j < 14; j++) ui.rect(x + cw - 2 * (14 - j), y + 2 * j, 2 * (14 - j), 2, rgb(K_YELLOW));
                 icon(Icons.Icon.PIN, x + cw - 26, y + 2, rgb(K_NAVY));
@@ -650,10 +654,9 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             edge(x, y, cw, ch, sel || (st & 1) != 0);
             cellRects.add(new float[] {x, y, cw, ch});
             cellItems.add(e);
+            cellIndex.add(i);
             if ((st & 2) != 0) {
-                ed.objectBrush = e;
-                if (ed.tool != EditorView.T_RINGS || e.template.kind != 6) ed.tool = EditorView.T_OBJECT;
-                ed.toast(e.help);
+                ed.pickItem(i);
                 ed.invalidate();
             }
         }
@@ -665,7 +668,10 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             float x = 16, h = 26;
             for (Palettes.TileGroup g : Palettes.TileGroup.values()) {
                 float w = chipW(g.title) + (g == Palettes.TileGroup.ALL ? 0 : 12);
-                if (chip(x, y, w, h, g.title, tileGroup == g)) tileGroup = g;
+                if (chip(x, y, w, h, g.title, ed.tileGroup == g)) {
+                    ed.tileGroup = g; // the tray's filter: both screens show the same tiles
+                    ed.invalidate();
+                }
                 if (g != Palettes.TileGroup.ALL) {
                     int c = g == Palettes.TileGroup.SOLID ? Palettes.markColour(Shapes.SOLID) : g == Palettes.TileGroup.DEADLY ? Palettes.markColour(Shapes.DEADLY)
                             : g == Palettes.TileGroup.SLOPES ? Palettes.markColour(Shapes.SLOPE_UP) : 0;
@@ -674,15 +680,18 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                 x += w + 6;
             }
             y += h + 6;
-            String legend = fit(F_REG, 16, Palettes.LEGEND, 0, ui.vw - 32);
-            ui.text(F_REG, 16, 16, y, rgb(K_PALE), legend, 0);
-            return y + 24;
+            // the corner marks' legend, whole words over at most two lines
+            String l1 = fit(F_REG, 16, Palettes.LEGEND, 0, ui.vw - 32);
+            String l2 = l1.length() < Palettes.LEGEND.length() ? Palettes.LEGEND.substring(l1.length()).trim() : "";
+            ui.text(F_REG, 16, 16, y, rgb(K_PALE), l1, 0);
+            if (l2.isEmpty()) return y + 24;
+            ui.text(F_REG, 16, 16, y + 18, rgb(K_PALE), fit(F_REG, 16, l2, 0, ui.vw - 32), 0);
+            return y + 42;
         }
 
-        private void tileCell(Palettes.TileEntry e, int layer, float x, float y, float cw, float ch) {
+        private void tileCell(int i, Palettes.TileEntry e, int layer, float x, float y, float cw, float ch) {
             int st = ui.widget(x, y, cw, ch);
-            Editor.Layer l = layer == 1 ? Editor.Layer.STAGE : Editor.Layer.BACKGROUND;
-            boolean sel = ed.editor.brushTile == e.tile && ed.editor.layer == l;
+            boolean sel = ed.itemSelected(i);
             ui.rect(x, y, cw, ch, rgb(0x0E1A40));
             Bitmap t = ed.tileThumb(layer, e.tile);
             float ds = Math.min(2f * t.getWidth(), (float) Math.floor(Math.min(cw, ch) - 8));
@@ -695,10 +704,9 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             edge(x, y, cw, ch, sel || (st & 1) != 0);
             cellRects.add(new float[] {x, y, cw, ch});
             cellItems.add(e);
+            cellIndex.add(i);
             if ((st & 2) != 0) {
-                ed.editor.layer = l;
-                ed.editor.brushTile = e.tile;
-                if (ed.tool != EditorView.T_FILL) ed.tool = EditorView.T_PAINT;
+                ed.pickItem(i);
                 ed.invalidate();
             }
         }
@@ -712,6 +720,7 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             edge(x, y, cw, ch, stp == ed.stampBrush || (st & 1) != 0);
             cellRects.add(new float[] {x, y, cw, ch});
             cellItems.add(stp);
+            cellIndex.add(i);
             if ((st & 2) != 0) {
                 ed.pickItem(i);
                 ed.invalidate();
