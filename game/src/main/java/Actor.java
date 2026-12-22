@@ -3193,8 +3193,9 @@ public class Actor extends Entity {
       int screenX = (this.xFixed >> 8) - Game.cameraX;
       int screenY = (this.yFixed >> 8) - (Game.cameraY - Game.viewOffsetY);
       int swingAngle = this.params[6];
-      int linkStepX = 2304 * GameLib.cos(swingAngle >> 8) >> 8;
-      int linkStepY = 2304 * GameLib.sin(swingAngle >> 8) >> 8;
+      int linkLength = unleashed.stages125.Stages125.playing(Game.levelIndex) ? 1843 : 2304; // PORT (stages125): its 9 px links
+      int linkStepX = linkLength * GameLib.cos(swingAngle >> 8) >> 8;
+      int linkStepY = linkLength * GameLib.sin(swingAngle >> 8) >> 8;
       int linkCount = this.params[3] - 1;
       int linkXFixed = screenX << 8;
       int linkYFixed = screenY << 8;
@@ -3210,7 +3211,7 @@ public class Actor extends Entity {
             0,
             0
          );
-      linkYFixed = linkYFixed + 2304;
+      linkYFixed = linkYFixed + linkLength;
 
       for (int link = 1; link <= linkCount; link++) {
          super.sprite.paintAFrame(g, 1, 0, linkXFixed >> 8, linkYFixed >> 8, 0, 0, 0);
@@ -6881,7 +6882,10 @@ public class Actor extends Entity {
          return -1;
       }
 
-      int reach = 2304 * this.params[3];
+      // PORT (stages125): on a 240x320 stage the link (9 px), reach and hand sizes are that build's pixels
+      boolean s125 = unleashed.stages125.Stages125.playing(Game.levelIndex);
+      int linkLength = s125 ? 1843 : 2304;
+      int reach = linkLength * this.params[3];
       if (target.xFixed > this.xFixed + reach) {
          return -1;
       }
@@ -6890,29 +6894,29 @@ public class Actor extends Entity {
          return -1;
       }
 
-      if (target.yFixed > this.yFixed + reach + 10240) {
+      if (target.yFixed > this.yFixed + reach + (s125 ? 8192 : 10240)) {
          return -1;
       }
 
       target.writeWorldBoundsToScratch(0);
       if ((super.drawFlags & DRAW_FLIP_X) != 0) {
-         scratchInts[0] = target.xFixed - 4096;
+         scratchInts[0] = target.xFixed - (s125 ? 3277 : 4096);
          scratchInts[2] = target.xFixed;
       } else {
          scratchInts[0] = target.xFixed;
-         scratchInts[2] = target.xFixed + 4096;
+         scratchInts[2] = target.xFixed + (s125 ? 3277 : 4096);
       }
 
-      int length = 2304 * this.params[7];
+      int length = linkLength * this.params[7];
       int angle = this.params[6] >> 8;
       int dx = length * GameLib.cos(angle) >> 8;
       int dy = length * GameLib.sin(angle) >> 8;
       if (dx > 0) {
-         this.bbox[0] = this.xFixed - 1024;
-         this.bbox[2] = this.xFixed + dx + 1024;
+         this.bbox[0] = this.xFixed - (s125 ? 819 : 1024);
+         this.bbox[2] = this.xFixed + dx + (s125 ? 819 : 1024);
       } else {
-         this.bbox[0] = this.xFixed + dx - 1024;
-         this.bbox[2] = this.xFixed + 1024;
+         this.bbox[0] = this.xFixed + dx - (s125 ? 819 : 1024);
+         this.bbox[2] = this.xFixed + (s125 ? 819 : 1024);
       }
 
       this.bbox[1] = this.yFixed;
@@ -6921,7 +6925,7 @@ public class Actor extends Entity {
          return -1;
       }
 
-      int linkHeight = 2304 * GameLib.sin(angle) >> 8;
+      int linkHeight = linkLength * GameLib.sin(angle) >> 8;
       int link;
       if ((link = (target.yFixed - this.yFixed) / linkHeight) < 0) {
          link = 0;
@@ -7042,7 +7046,7 @@ public class Actor extends Entity {
       if (Game.isDebugFlagSet(0)) {
           return;
       }
-      int radius = this.params[7] * 2304;
+      int radius = this.params[7] * (unleashed.stages125.Stages125.playing(Game.levelIndex) ? 1843 : 2304); // PORT (stages125): its 9 px links
       int angle = this.params[6] >> 8;
       int offsetX = radius * GameLib.cos(angle) >> 8;
       int offsetY = radius * GameLib.sin(angle) >> 8;
