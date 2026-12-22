@@ -125,6 +125,11 @@ public final class AndroidHost implements Host {
     }
 
     @Override
+    public void presentHud(int[] argb, int w, int h) {
+        view.presentHud(argb, w, h); // PORT (HUD layer, docs/ART.md)
+    }
+
+    @Override
     public void present(int[] argb, int w, int h) {
         view.present(argb, w, h);
     }

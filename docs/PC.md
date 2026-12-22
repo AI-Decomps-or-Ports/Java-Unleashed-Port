@@ -158,6 +158,10 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
   always sharp, whatever SCALING says (`PrefKeys.pictureScaling`; the MOBILE art is never blurred).
   F12 screenshots are always the game's own pixels at a whole-number scale. The bug report's
   settings say `Scaling: sharp|upscale|smooth` (as drawn).
+- **HUD MOBILE with VERSION CLASSIC**: the game frame stays 176x220 (or widescreen) and the 240x320 HUD
+  comes as its own layer, drawn over the frame at a whole scale of its own (1920x1080: the frame 4.9x, the
+  HUD 4x), nearest neighbour (`GameWindow.drawHud`, `unleashed.port.HudLayerFit`; docs/ART.md "HUD layer").
+  F12 then saves the frame 5x with the HUD 4x over it.
 - **Sharp pixels**: the frame is drawn with nearest neighbour, centred on black. SETTINGS > DISPLAY > PIXELS
   (also on the game's own OPTIONS page with MENUS: NEW, where a change shows at once):
   FILL (the default; the first 0.3.0 test zip had WHOLE: the largest size that fits, still nearest neighbour, so a few pixel

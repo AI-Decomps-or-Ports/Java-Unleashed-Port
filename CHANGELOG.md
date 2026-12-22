@@ -25,6 +25,13 @@
   hidden by its bottom HUD bar; the MOBILE HUD shows that strip, so the ground's last row now carries on
   down to the edge. HUD CLASSIC is unchanged.
 
+- **VERSION CLASSIC + HUD MOBILE: no more uneven ("smeared") pixels**: the menus' text, the title and
+  the stages had some pixel columns and rows doubled, because the whole game was drawn 1.25 times bigger
+  so the 240x320 HUD could keep its own pixels. Now the game keeps its own size, so every pixel is the
+  same size again, and the 240x320 HUD is drawn over it as its own layer at whole pixels (PC and
+  Android). What is drawn over the HUD (dialog boxes, soft keys, fades, the pause and result panels)
+  still covers it; the pause menu's dimmed picture keeps the HUD. VERSION MOBILE is unchanged.
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

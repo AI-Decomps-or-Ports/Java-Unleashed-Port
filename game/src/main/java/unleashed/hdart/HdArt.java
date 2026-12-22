@@ -154,10 +154,13 @@ public final class HdArt {
 
     /**
      * True when the screen should be drawn at 5/4 (Graphics render scale) so that the 240x320 art
-     * keeps its own pixels: MOBILE JAVA art or the MOBILE HUD, a 240x320 jar, and HIRES.
+     * keeps its own pixels: MOBILE JAVA art, or the MOBILE HUD where the platform can't draw it as a
+     * layer of its own (DisplayAccess.setHudLayerSupported; docs/ART.md "HUD layer": the CLASSIC art
+     * then keeps the plain screen), a 240x320 jar, and HIRES.
      */
     public static boolean hiresScreen() {
-        return (mobile || MobileHud.mobileChosen()) && packs != null && drawMode == HIRES;
+        boolean hudNeedsIt = MobileHud.mobileChosen() && !javax.microedition.lcdui.DisplayAccess.hudLayerSupported();
+        return (mobile || hudNeedsIt) && packs != null && drawMode == HIRES;
     }
 
     public static void setFactory(Factory f) {

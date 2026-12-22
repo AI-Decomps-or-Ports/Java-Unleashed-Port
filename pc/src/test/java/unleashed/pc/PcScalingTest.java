@@ -85,7 +85,7 @@ public class PcScalingTest {
             GameWindow.Upscaler up) {
         BufferedImage out = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = out.createGraphics();
-        GameWindow.drawFrame(g, frame, serial, cw, ch, scaling, whole, up);
+        GameWindow.drawFrame(g, frame, null, serial, cw, ch, scaling, whole, up);
         g.dispose();
         return out;
     }
@@ -148,6 +148,36 @@ public class PcScalingTest {
             for (int x = 0; x < 200; x++) if (soft.getRGB(x, y) != smooth.getRGB(x, y)) diff++;
         }
         assertTrue("SMOOTH differs from SOFT (" + diff + " pixels)", diff > 500);
+    }
+
+    @Test
+    public void theMobileHudLayerIsDrawnAtWholePixelsFromTheFramesTopAndBottom() {
+        // VERSION CLASSIC + HUD MOBILE (docs/ART.md "HUD layer"): a 176x220 frame, its 220x275 HUD layer
+        BufferedImage frame = new BufferedImage(176, 220, BufferedImage.TYPE_INT_RGB);
+        BufferedImage hud = new BufferedImage(220, 275, BufferedImage.TYPE_INT_ARGB);
+        hud.setRGB(0, 0, 0xFFFF0000);
+        hud.setRGB(5, 274, 0xFF00FF00);
+        BufferedImage out = new BufferedImage(1920, 1080, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        GameWindow.drawFrame(g, frame, hud, 1, 1920, 1080, PrefKeys.SCALING_SHARP, false, new GameWindow.Upscaler());
+        g.dispose();
+        // the frame 864x1080 at x 528 (4.9x); the HUD 4x: its top-left pixel a 4x4 block at the frame's corner
+        for (int y = 0; y < 5; y++) {
+            for (int x = 528; x < 533; x++) {
+                assertEquals(x + "," + y, x < 532 && y < 4 ? 0xFFFF0000 : 0xFF000000, out.getRGB(x, y));
+            }
+        }
+        // its bottom row 4 screen pixels high on the frame's bottom edge
+        for (int y = 1074; y < 1080; y++) {
+            for (int x = 528 + 18; x < 528 + 26; x++) {
+                boolean in = y >= 1076 && x >= 528 + 20 && x < 528 + 24;
+                assertEquals(x + "," + y, in ? 0xFF00FF00 : 0xFF000000, out.getRGB(x, y));
+            }
+        }
+        // the HUD's whole scale is the nearest to the frame's 4/5: WHOLE at 1080 (the frame 4x, 880 high) 3x
+        assertEquals(3, unleashed.port.HudLayerFit.scale(880, 275));
+        assertEquals(4, unleashed.port.HudLayerFit.scale(1080, 275));
+        assertEquals(5, unleashed.port.HudLayerFit.scale(1440, 275));
     }
 
     @Test

@@ -80,7 +80,9 @@ public final class DesktopMain {
             unleashed.hdart.HdArt.setMobile(mobileArt);
             unleashed.hdart.MobileHud.setMobile(hud == null ? mobileArt : hud.equals("mobile"));
         }
-        // MOBILE JAVA art or HUD in HIRES: the screen is drawn at 5/4 so the 240x320 art keeps its own pixels
+        // the runner draws the MOBILE HUD as its own layer (HUD layer, docs/ART.md): -Dunleashed.hudLayer=off for the 5/4 screen
+        javax.microedition.lcdui.DisplayAccess.setHudLayerSupported(!"off".equals(System.getProperty("unleashed.hudLayer")));
+        // MOBILE JAVA art in HIRES (or the MOBILE HUD without the layer): the screen is drawn at 5/4 so the 240x320 art keeps its own pixels
         boolean hires = unleashed.hdart.HdArt.hiresScreen();
         javax.microedition.lcdui.DisplayAccess.setRenderScale(hires ? 5 : 1, hires ? 4 : 1);
         return rest.toArray(new String[0]);

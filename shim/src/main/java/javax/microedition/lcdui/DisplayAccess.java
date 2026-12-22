@@ -149,8 +149,66 @@ public final class DisplayAccess {
                 return false;
             }
             System.arraycopy(pixels, 0, fb, 0, fb.length);
+            HudLayer.coverAll(); // PORT (HUD layer): the whole screen was drawn over
             return true;
         }
+    }
+
+    // ---- PORT (HUD layer, HudLayer: HUD = MOBILE with the CLASSIC art, docs/ART.md) ----
+
+    /**
+     * The platform draws the MOBILE HUD as a layer of its own over the screen ({@code Host.presentHud};
+     * set before the game starts, before the render scale is chosen). Then the CLASSIC art with the MOBILE
+     * HUD keeps the plain 1/1 screen.
+     */
+    public static void setHudLayerSupported(boolean on) {
+        HudLayer.supported = on;
+    }
+
+    public static boolean hudLayerSupported() {
+        return HudLayer.supported;
+    }
+
+    /**
+     * Call while painting, with the screen's Graphics {@code g}: when the HUD goes on its layer (the
+     * platform takes the layer and {@code g} is the plain 1/1 screen), clears the layer and returns its
+     * Graphics (5/4 of the game's coordinates: Graphics.drawNative puts 240x320 pixels 1:1); call
+     * {@link #endHudLayer} when the HUD is drawn. Null: draw the HUD on {@code g} as before.
+     */
+    public static Graphics beginHudLayer(Graphics g) {
+        if (!HudLayer.supported || g == null || g.renderScaleNum() != g.renderScaleDen() || !g.isScreen()) {
+            return null;
+        }
+        synchronized (Display.LOCK) {
+            return HudLayer.begin();
+        }
+    }
+
+    /** The HUD on the layer is drawn: what the screen draws over it from now on covers it. */
+    public static void endHudLayer() {
+        synchronized (Display.LOCK) {
+            HudLayer.end();
+        }
+    }
+
+    /** The HUD layer as it shows now (a copy), or null when there is none (the pause menu's kept picture). */
+    public static int[] copyHudLayer() {
+        synchronized (Display.LOCK) {
+            int[] v = HudLayer.visible();
+            return v == null ? null : v.clone();
+        }
+    }
+
+    /** Puts a {@link #copyHudLayer} copy back as the HUD (after {@link #restoreScreen}); nothing if null or another size. */
+    public static void restoreHudLayer(int[] layer) {
+        synchronized (Display.LOCK) {
+            HudLayer.restore(layer);
+        }
+    }
+
+    /** Width and height of the HUD layer for a {@code width x height} screen (5/4, rounded up). */
+    public static int hudLayerSize(int v) {
+        return HudLayer.layerSize(v);
     }
 
     public static int renderScaleNum() {

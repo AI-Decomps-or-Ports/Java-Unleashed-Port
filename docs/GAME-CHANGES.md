@@ -466,6 +466,7 @@ The look (positions, colours, palettes, words) is in one class, `unleashed.menus
 | `Game.java` | `runPauseMenuPhase` (draw) | `if (screenDirty && !menusDrawStageBehind()) drawLevelAndHud();`: the kept picture in place of the stage drawn again (the original's redraw has no actors or HUD, hidden by its big panel). When only the menu changed (`pauseMenuDirty`), the kept picture is put back too, so the QUICK OPTIONS selection frame, which reaches past the panel, leaves nothing behind when it moves. `if (menusDrawPause()) {} else if (!dialogVisible) {...}`: the dark panel. With a question open the original drawing runs. |
 | `Game.java` | new `menus...` methods and fields at the end | The new pages' flow (they need Game's private state). `menusRefreshEnabled` greys PIXELS for a blurred picture and runs again after a HUD or VERSION change. |
 | `InGameMenus.java` (new) | whole class | Drawing with the game's sprites and plain shapes. |
+| `Game.java` | `menusPauseEnter`, `menusDrawStageBehind`, new `menusHudBehind` | With the MOBILE HUD on its own layer (docs/ART.md "HUD layer"), the kept stage picture keeps the HUD: the layer is copied and dimmed with it and put back over it when it is drawn. |
 | `unleashed/menus/OptionsPage.java` (new) | whole class | The entries, selection (skips headers and greyed rows, wraps) and scrolling. |
 | `unleashed/menus/PortSettings.java` (new) | whole class | Reading, changing and applying the settings. |
 | `unleashed/menus/MenuStyle.java` (new) | whole class | The look. |

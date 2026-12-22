@@ -2031,6 +2031,7 @@ public final class Game extends GameLib implements Constants {
             hasAutoPaused = false;
             showMenuScrollArrows = false;
             menusStageBehind = null; // PORT (settings in game): the stage picture is from this pause only
+            menusHudBehind = null;
          }
 
          savedMenuSelectionIndices[MENU_SLOT_PAUSE] = menuSelectionIndex;
@@ -8487,6 +8488,8 @@ public final class Game extends GameLib implements Constants {
    private static boolean menusQuickOpen;
    /** Pause menu: the stage as it was when the game paused, dimmed (screen pixels), or null. */
    private static int[] menusStageBehind;
+   /** PORT (HUD layer, docs/ART.md): the MOBILE HUD over menusStageBehind, dimmed the same (null: none or on the screen). */
+   private static int[] menusHudBehind;
    /** A short notice (a change that applies at the next start) and how long it still shows (ms). */
    private static String menusNotice;
    private static int menusNoticeMs;
@@ -8655,13 +8658,19 @@ public final class Game extends GameLib implements Constants {
             // pause ends (HELP and the questions draw over the screen)
             menusStageBehind = javax.microedition.lcdui.DisplayAccess.copyScreen(null);
             InGameMenus.dimPixels(menusStageBehind);
+            menusHudBehind = javax.microedition.lcdui.DisplayAccess.copyHudLayer(); // the HUD on its own layer, if it is
+            InGameMenus.dimLayerPixels(menusHudBehind);
          }
       }
    }
 
    /** Pause menu draw: the dimmed stage picture in place of drawing the stage again. False when off. */
    private static boolean menusDrawStageBehind() {
-      return menusOn() && javax.microedition.lcdui.DisplayAccess.restoreScreen(menusStageBehind);
+      if (!menusOn() || !javax.microedition.lcdui.DisplayAccess.restoreScreen(menusStageBehind)) {
+         return false;
+      }
+      javax.microedition.lcdui.DisplayAccess.restoreHudLayer(menusHudBehind); // PORT (HUD layer): the dimmed HUD over it
+      return true;
    }
 
    /**

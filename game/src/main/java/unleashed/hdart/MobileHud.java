@@ -135,6 +135,24 @@ public final class MobileHud {
         if (!active()) {
             return;
         }
+        // HUD layer (docs/ART.md): on a plain 1/1 screen (the CLASSIC art) the HUD goes on a layer of its own
+        // at its own pixels, which the platform puts over the screen; else it is drawn on g (5/4 screen)
+        Graphics layer = javax.microedition.lcdui.DisplayAccess.beginHudLayer(g);
+        if (layer != null) {
+            try {
+                paintOn(layer, screenW, screenH, lives, time, rings, speedNum, speedDen, boostNum, boostDen, boss, bossNum, bossDen,
+                        gaugeNum, gaugeDen, clockMs);
+            } finally {
+                javax.microedition.lcdui.DisplayAccess.endHudLayer();
+            }
+            return;
+        }
+        paintOn(g, screenW, screenH, lives, time, rings, speedNum, speedDen, boostNum, boostDen, boss, bossNum, bossDen,
+                gaugeNum, gaugeDen, clockMs);
+    }
+
+    private static void paintOn(Graphics g, int screenW, int screenH, int lives, String time, String rings, int speedNum, int speedDen,
+            int boostNum, int boostDen, boolean boss, int bossNum, int bossDen, int gaugeNum, int gaugeDen, long clockMs) {
         int[] eff = HdArt.effectiveScale(g, 4, 5);
         // ring icon flashes red at 0 rings, as in the 240x320 build (anims 3 / 11: 2 + 2 ticks of 40 ms)
         boolean red = "000".equals(rings) && (clockMs / 80) % 2 == 1;

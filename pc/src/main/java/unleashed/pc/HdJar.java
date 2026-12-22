@@ -104,7 +104,9 @@ final class HdJar {
         }
         HdArt.setMobile(mobileArt);
         MobileHud.setMobile(mobileHud);
-        // MOBILE JAVA art or HUD: the screen is drawn at 5/4, so the 240x320 art keeps its own pixels (no blur)
+        // the game window draws the MOBILE HUD as its own layer (HUD layer, docs/ART.md), so the CLASSIC art
+        // keeps the plain screen; MOBILE JAVA art: the screen is drawn at 5/4, so the 240x320 art keeps its own pixels (no blur)
+        javax.microedition.lcdui.DisplayAccess.setHudLayerSupported(true);
         boolean hires = HdArt.hiresScreen();
         javax.microedition.lcdui.DisplayAccess.setRenderScale(hires ? 5 : 1, hires ? 4 : 1);
     }

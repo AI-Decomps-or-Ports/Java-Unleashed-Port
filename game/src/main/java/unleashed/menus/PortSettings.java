@@ -264,7 +264,9 @@ public final class PortSettings {
      */
     private int applyArt() {
         boolean art = mobileArt(), hud = mobileHud();
-        boolean needsHires = (art || hud) && HdArt.drawMode() == HdArt.HIRES;
+        // the MOBILE HUD alone needs the 5/4 screen only where the platform can't draw it as its own layer
+        boolean hudNeedsHires = hud && !javax.microedition.lcdui.DisplayAccess.hudLayerSupported();
+        boolean needsHires = (art || hudNeedsHires) && HdArt.drawMode() == HdArt.HIRES;
         boolean screenHires = javax.microedition.lcdui.DisplayAccess.renderScaleNum() != javax.microedition.lcdui.DisplayAccess.renderScaleDen();
         if (needsHires && !screenHires) {
             return NEXT_START;

@@ -144,6 +144,8 @@ public final class GameActivity extends Activity implements InputManager.InputDe
                 host = new AndroidHost(this, gameView, settings.width);
                 applyFrameRate(settings.fps);
                 applyEnhancements();
+                // the game view draws the MOBILE HUD as its own layer (HUD layer, docs/ART.md): the CLASSIC art keeps the plain screen
+                javax.microedition.lcdui.DisplayAccess.setHudLayerSupported(true);
                 ArtSettings.load(this).apply(this); // ART: JAVA CLASSIC / MOBILE JAVA
                 InGameSettingsStore.apply(this, host); // SETTINGS IN GAME (off: the game's menus are the original's)
                 if (test) {

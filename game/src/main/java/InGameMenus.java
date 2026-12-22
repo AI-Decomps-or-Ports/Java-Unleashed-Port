@@ -96,6 +96,24 @@ final class InGameMenus {
         }
     }
 
+    /**
+     * PORT (HUD layer): {@link #dimPixels} for the HUD layer's pixels (see-through ones stay see-through);
+     * nothing if null.
+     */
+    static void dimLayerPixels(int[] px) {
+        if (px == null) {
+            return;
+        }
+        for (int i = 0; i < px.length; i++) {
+            int v = px[i];
+            if ((v >>> 24) != 0) {
+                int[] one = {v};
+                dimPixels(one);
+                px[i] = (v & 0xFF000000) | (one[0] & 0xFFFFFF);
+            }
+        }
+    }
+
     private static Image strip(int rgb, int alpha) {
         int[] px = new int[64 * 20];
         for (int i = 0; i < px.length; i++) {

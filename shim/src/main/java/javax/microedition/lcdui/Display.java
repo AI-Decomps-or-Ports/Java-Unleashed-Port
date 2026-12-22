@@ -195,6 +195,11 @@ public class Display {
             }
             unleashed.port.Host host = unleashed.port.Port.host();
             if (host != null) {
+                if (HudLayer.supported) {
+                    // PORT (HUD layer): the MOBILE HUD over this frame (null: none), before the frame itself
+                    int[] hud = HudLayer.visible();
+                    host.presentHud(hud, HudLayer.lw, HudLayer.lh);
+                }
                 host.present(framebuffer, devSize(screenWidth), devSize(screenHeight));
             }
         }
@@ -264,6 +269,7 @@ public class Display {
         screenWidth = w;
         screenHeight = h;
         framebuffer = newFramebuffer(devSize(w), devSize(h));
+        HudLayer.clear(); // PORT (HUD layer): drawn again at the new size
         Display display = instance;
         Displayable d = display == null ? null : display.current;
         if (d != null && foreground && d.shownNotified) {
