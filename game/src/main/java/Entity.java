@@ -1006,8 +1006,17 @@ class Entity implements Runnable {
          int sy = rows1 > 0 ? stages125LayerScroll(Game.stages125CameraJY * rows0 / rows1, rows0 * 20 - 320) : 0;
          // against the ground and the actors, which are drawn at their 240x320 pixel less the screen's own (its
          // scroll x 5/4 rounded up: Game.stages125DrawExact); rounded down here it sat a pixel off them
-         sx += -Math.floorDiv(-scrollX * 5, 4) - Game.stages125CameraJX;
+         int left = -Math.floorDiv(-scrollX * 5, 4);
+         sx += left - Game.stages125CameraJX;
          sy += -Math.floorDiv(-scrollY * 5, 4) - Game.stages125CameraJY;
+         if (Game.wideExtra() > 0 && cols1 > 0) {
+            // widescreen: the wider picture's camera leads ahead of that build's (which is centred on the
+            // player), so placed from that build's camera the layer moved with the player as the lead changed
+            // (and at the layer's end it stopped). The same rule from the picture's own camera: that build's
+            // camera centred where the picture is, the layer at its rate, repeating on past its end
+            int half = viewWidth * 5 / 8 - 120;
+            sx = Math.max(0, Math.floorDiv((left + half) * cols0, cols1)) - half;
+         }
          hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackgroundAt(g, Game.levelIndex, sx, sy, 0, offsetY, viewWidth, viewHeight, bandTop, bandBottom);
       } else if (layer == 0) {
          hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackground(g, Game.levelIndex, scrollX, scrollY, 0, offsetY, viewWidth, viewHeight,

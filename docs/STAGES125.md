@@ -342,6 +342,8 @@ air) agree within 2 px except where the table says.
 | Idle animation before the first move (35-38.3 s) | its level starts updating 10 updates after its player appears (its loading) | starts at once | harness timing only: with the port's level started on the jar's first update the idle frames are equal (0 mismatches) |
 | Stopped on a near-vertical slope (path speed 0, Left held against the travel) | turns round and stays (no slide back, whatever is pressed); a pull the other way starts at 1024 | turned on the key, then slid back (the 176x220 rule) | fixed (`Player`, label793: the 240x320 rule) |
 | Restart after a death | the restart's actor pass tests against the camera at the restart place: the start region starts its task on the restart's update | one update later (the camera was still at the death place), Sonic ran one boosted update first | fixed (`Game.restartLevelState`, `stages125UpdateRects`) |
+| Widescreen: pieces at the sides of the wider picture (both stages) | (its screen is 240 wide) | a piece was drawn only while its frame met the 240x320 screen in the middle of the picture: loops, ledges, trees, towers and enemies appeared just ahead of Sonic, vanished just behind him and ended at straight edges | fixed: in widescreen a piece is drawn when its drawn frame meets the whole wider picture (its height and the MOBILE HUD's bands too, 32 px margin for the frames between updates; `Game.stages125DrawRect`), and actors are made out to the picture's width plus 64 (`Game.spawnReachX`). Which actors move is still that build's rectangles: the same-keys routes give the same player on every update at 176, 292, 390, 488 and 528 wide |
+| Widescreen: background (both stages) | its layer at its rate from its camera (Mazuri: 44 of 600 columns, the layer moves 0.073 px a camera px; measured the same in the jar's frames and in a 240x320 walkthrough video) | placed from that build's camera, which is centred on Sonic while the wider picture's camera leads ahead: the layer moved with Sonic whenever the lead changed (starting a run, turning back), so it looked fixed to him; at the layer's end it stopped | fixed: in widescreen the same rule from the picture's own camera (that build's camera centred where the picture is), repeating on past the layer's end instead of stopping. The original screen size keeps that build's rule exactly (its frames are pixel-equal to the jar's) |
 
 ### What the port does like the jar now (both 240x320 stages)
 
@@ -373,6 +375,11 @@ our own words, in game pixels (its pixel is 4/5 of one, 205 in 8.8):
 - **Items**: solid boxes (stood on), opened by a ball or a fast Sonic, not by a touch.
 - **Background**: its background layer placed by its own rule (columns and rows against the ground's,
   clamped to the layer's height less its screen), from its camera, through `MapObjects.drawBackgroundAt`.
+  In widescreen the same rule from the wider picture's own camera, not clamped at the layer's end (the
+  picture repeats), so it scrolls past at its rate whatever the camera's lead.
+- **Widescreen drawing**: every piece whose drawn frame meets the wider picture is drawn and actors are made
+  out to its width; which actors move stays that build's (its screen and margin), so play is the same at
+  every width.
 - **Camera**: computed in its own pixels: its 240 x 320 screen, look-ahead, catch-up point and easing
   (12 updates on new bounds, not while a ball); the shake is part of it.
 
@@ -598,6 +605,12 @@ mask from its task code (`Stages125.taskSprites`).
   (no controls, timers or contacts). When the pose has played through (20 updates), he moves with his
   animation again, takes the idle pose and the other actors go on; in the air he then falls as usual. No
   boost aura is drawn over pose 166. (`Player.stages125ProtectionPose`, `Actor.stages125PlayerOnly`.)
+  What it protects from (the jar's player hurt, n.a(e, int)): while the time lasts, a patrolling enemy
+  that meets Sonic (types 65542 and 67, one enemy handler) takes the hit itself and Sonic loses nothing;
+  every other hurt goes on as usual: spikes, flames, projectiles, swinging balls, crushers, pits and falls
+  still hurt or kill. That is the 176x220 game's own rule too (`Player.onActorInteraction`, unchanged since
+  0.2.5, Classic; Advance gameplay the same: `AdvanceStage`), so the port changes nothing there
+  (`TimedProtectionTest`).
   While the protection lasts Sonic keeps his own colours (palette 0; the 176x220 game switches to palette 1),
   and the 240x320 build draws its sparkle sprite (its 7/40, one animation per Sonic animation; the jar's
   sprite at run time): first, behind everything of the player's and whatever the after-boost time, at the
