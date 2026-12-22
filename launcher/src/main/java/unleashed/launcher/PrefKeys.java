@@ -56,6 +56,20 @@ public final class PrefKeys {
             RING_ONE_TOAST = "RING LOSS: ONE RING WORTH THEM ALL, AS THE 176x220 GAME",
             DROWN_WARNING_ON_TOAST = "DROWN WARNING: A COUNTDOWN ABOVE SONIC UNDER WATER";
 
+    /**
+     * int [0] in {@link #ART}: BACKGROUND SCROLL (unleashed.port.GameOptions.backgroundParallax), VERSION tab:
+     * 0 ORIGINAL, the 240x320 art's backgrounds stay put up and down as in v1.2.5; 1 PARALLAX, they move up and
+     * down too. An int, so the game's OPTIONS page reads it (InGameSettings.KEY_BG_SCROLL).
+     */
+    public static final String BG_SCROLL = "bg_scroll";
+    public static final String BG_PARALLAX_TOAST = "BACKGROUND SCROLL: 240x320 BACKGROUNDS MOVE UP AND DOWN TOO",
+            BG_ORIGINAL_TOAST = "BACKGROUND SCROLL: AS THE 240x320 GAME (STILL UP AND DOWN)";
+
+    /** BACKGROUND SCROLL: PARALLAX is chosen. */
+    public static boolean backgroundParallax(Prefs p) {
+        return p.getInt(ART, BG_SCROLL, 0) != 0;
+    }
+
     /** RING LOSS: SCATTER is chosen. */
     public static boolean ringScatter(Prefs p) {
         return p.getInt(ENHANCE, RING_SCATTER, 0) != 0;

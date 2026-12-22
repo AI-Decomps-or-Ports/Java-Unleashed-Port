@@ -33,6 +33,8 @@ public final class InGameSettings {
     public static final String FILE_EXTRAS = "extras", KEY_MUSIC_VOLUME = "music_volume", KEY_SFX_VOLUME = "sfx_volume";
     public static final int DEFAULT_MUSIC_VOLUME = 100, DEFAULT_SFX_VOLUME = 70;
     public static final String FILE_ART = "art", KEY_ART = "art", KEY_HUD = "hud", CLASSIC = "classic", MOBILE = "mobile";
+    /** BACKGROUND SCROLL ({@link GameOptions#backgroundParallax}): int 0 ORIGINAL / 1 PARALLAX in {@link #FILE_ART}. */
+    public static final String KEY_BG_SCROLL = "bg_scroll";
     public static final String FILE_DISPLAY = "display", KEY_WIDTH = "width";
     /**
      * PIXELS (a boolean in {@link #FILE_DISPLAY}: true WHOLE, false FILL, the default) and SCALING

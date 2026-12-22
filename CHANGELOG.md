@@ -31,6 +31,32 @@
   same size again, and the 240x320 HUD is drawn over it as its own layer at whole pixels (PC and
   Android). What is drawn over the HUD (dialog boxes, soft keys, fades, the pause and result panels)
   still covers it; the pause menu's dimmed picture keeps the HUD. VERSION MOBILE is unchanged.
+### Game
+
+- **BACKGROUND SCROLL: ORIGINAL / PARALLAX** (Android OPTIONS and PC SETTINGS, VERSION tab; in the game
+  OPTIONS > DISPLAY > BG SCROLL with MENUS: NEW; needs the 240x320 jar). ORIGINAL, the default, keeps the
+  240x320 backgrounds still up and down as the 240x320 game does. PARALLAX moves them up and down with the
+  camera too, at the speed they move across, starting where the original puts them at the stage's start; past
+  the picture its top and bottom rows carry on. For Mazuri, Chun-Nan act 3 and every stage with VERSION:
+  MOBILE; the stage editor's background follows it. See [docs/ART.md](docs/ART.md).
+- **240x320 stages' background up and down** (Mazuri act 1, Chun-Nan act 3; 60 and 120 fps, PC and phone):
+  in the frames drawn between two updates the background moved with the ground and jumped back on every
+  update, so it followed the camera up and down whenever it moved. Every frame is now placed by that build's
+  own rule; at the original frame rate nothing changes. Like the 240x320 game itself, the background stays
+  put on the screen as Sonic climbs or falls (its picture is only 20 px taller than its screen). See
+  [docs/STAGES125.md](docs/STAGES125.md).
+
+### Stage editor
+
+- **Sonic whole in the MOBILE style**: switching the style to MOBILE cut off the top of Sonic (and of other
+  parts) where it crossed into the 128 px piece above: which pieces show a part was worked out from the
+  stage's own, smaller 176x220 sprite. Now from the picture as drawn in the chosen style, on the PC and the
+  phone, and in the parts' icons, the ghost before placing and the selection box too.
+- **No duplicated background**: in the MOBILE style the background started again every 240 x 320 screen.
+  The editor now draws it once behind the view by the game's own rules (as fixed in the game for
+  widescreen): a 240x320 layer at its rate from that build's camera, going on past its end; a 176x220
+  layer 1:1 and repeated; MOBILE JAVA's painted picture at its share of the stage. The same in either
+  style, on Mazuri and Chun-Nan act 3 too. See [docs/EDITOR.md](docs/EDITOR.md).
 
 ### Code
 

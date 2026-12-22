@@ -27,7 +27,7 @@ import unleashed.port.InGameSettings;
  *       ({@link InGameSettings.Platform#pixelsChanged}), else {@link #NEXT_START}. Only for a sharp
  *       picture (greyed out with SCALING SMOOTH or SOFT and the 176x220 art).</li>
  *   <li>STYLE: Classic or Advance from the next stage on.</li>
- *   <li>RINGS (RING LOSS), DROWN (DROWN WARNING): at once (unleashed.port.GameOptions).</li>
+ *   <li>RINGS (RING LOSS), DROWN (DROWN WARNING), BG SCROLL (BACKGROUND SCROLL): at once (unleashed.port.GameOptions).</li>
  * </ul>
  * SOUND (the game's own sound choice, kept in its save), TOUCH and RESET GAME are the game's to do.
  */
@@ -123,14 +123,20 @@ public final class PortSettings {
         return store.getInt(InGameSettings.FILE_ENHANCE, InGameSettings.KEY_DROWN_WARNING, 0) != 0;
     }
 
+    /** BG SCROLL: PARALLAX (BACKGROUND SCROLL; else ORIGINAL, v1.2.5's). */
+    public boolean backgroundParallax() {
+        return store.getInt(InGameSettings.FILE_ART, InGameSettings.KEY_BG_SCROLL, 0) != 0;
+    }
+
     /**
-     * True if row {@code id} can be changed here (HUD and ART need the 240x320 jar, TOUCH the platform,
-     * PIXELS a sharp picture).
+     * True if row {@code id} can be changed here (HUD, ART and BG SCROLL need the 240x320 jar, TOUCH the
+     * platform, PIXELS a sharp picture).
      */
     public boolean available(int id) {
         switch (id) {
             case OptionsPage.HUD:
             case OptionsPage.ART:
+            case OptionsPage.BG_SCROLL:
                 return hasJar;
             case OptionsPage.PIXELS:
                 return sharpPicture();
@@ -169,6 +175,8 @@ public final class PortSettings {
                 return ringScatter() ? "SCATTER" : "ONE";
             case OptionsPage.DROWN:
                 return drownWarning() ? "WARN" : "OFF";
+            case OptionsPage.BG_SCROLL:
+                return backgroundParallax() ? "PARALLAX" : "ORIGINAL";
             case OptionsPage.TOUCH:
                 return "EDIT";
             default:
@@ -253,6 +261,15 @@ public final class PortSettings {
                 GameOptions.drownWarning = warn;
                 return LIVE;
             }
+            case OptionsPage.BG_SCROLL: {
+                if (!hasJar) {
+                    return NOTHING;
+                }
+                boolean parallax = !backgroundParallax();
+                store.putInt(InGameSettings.FILE_ART, InGameSettings.KEY_BG_SCROLL, parallax ? 1 : 0);
+                GameOptions.backgroundParallax = parallax;
+                return LIVE;
+            }
             default:
                 return NOTHING;
         }
@@ -297,6 +314,7 @@ public final class PortSettings {
         values.put(InGameSettings.FILE_GAMEPLAY + "/" + InGameSettings.KEY_MODE, Gameplay.advance ? InGameSettings.ADVANCE : InGameSettings.CLASSIC);
         values.put(InGameSettings.FILE_ENHANCE + "/" + InGameSettings.KEY_RING_SCATTER, GameOptions.ringScatter ? 1 : 0);
         values.put(InGameSettings.FILE_ENHANCE + "/" + InGameSettings.KEY_DROWN_WARNING, GameOptions.drownWarning ? 1 : 0);
+        values.put(InGameSettings.FILE_ART + "/" + InGameSettings.KEY_BG_SCROLL, GameOptions.backgroundParallax ? 1 : 0);
         return new InGameSettings.Platform() {
             @Override
             public String getString(String file, String key, String def) {

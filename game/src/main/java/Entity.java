@@ -1049,29 +1049,71 @@ class Entity implements Runnable {
       return v < 0 ? 0 : v > max ? max : v;
    }
 
+   /**
+    * PORT (stages125, docs/STAGES125.md): where a 240x320 stage's background picture is drawn from: {x, y} of the
+    * picture (that build's pixels) at the view's top-left, for a frame drawn with the layer scroll
+    * ({@code scrollX}, {@code scrollY}) (game pixels) whose update had ({@code updX}, {@code updY}) and that build's
+    * camera ({@code camJX}, {@code camJY}). That build scrolls its background layer at its size against the
+    * ground's (columns and rows), from its camera, kept within the layer less its screen (240 x 320) as it keeps
+    * every layer's scroll (towards the end of Chun-Nan act 3 the picture stops; vertically the 340 px layer moves
+    * at most 20 px, so it stays put on the screen as in the jar); the picture shown is the middle of its screen.
+    *
+    * <p>A frame drawn between two updates (60 / 120 fps) moves the ground part of the way, but that build's
+    * camera is the update's: placed from it, the picture moved with the ground in those frames and jumped back
+    * on each update (the background followed the camera up and down while it moved; across the same at the
+    * original screen size). That camera is moved with the picture as drawn ({@code scroll - upd}), so every frame
+    * is placed by the same rule. On an update's own frame ({@code scroll == upd}) nothing changes.
+    *
+    * <p>BACKGROUND SCROLL: PARALLAX (unleashed.port.GameOptions.backgroundParallax): down, the layer moves at the
+    * rate it moves across (columns / columns: the same depth both ways; Mazuri 44 / 600, Chun-Nan act 3 48 / 720,
+    * about 1 px in 14), from where the jar's rule has it at {@code anchorJY} (that build's camera when the stage
+    * started), so its horizon is where ORIGINAL has it there. Not kept within the layer: past it the picture's
+    * top and bottom rows go on (MapObjects.drawBackgroundAt).
+    *
+    * @param wide widescreen, @param half then half the wider picture's extra width in that build's pixels
+    */
+   static int[] stages125BackgroundAt(int scrollX, int scrollY, int updX, int updY, int camJX, int camJY, int cols0, int rows0, int cols1, int rows1,
+         boolean wide, int half) {
+      return stages125BackgroundAt(scrollX, scrollY, updX, updY, camJX, camJY, cols0, rows0, cols1, rows1, wide, half, false, 0);
+   }
+
+   static int[] stages125BackgroundAt(int scrollX, int scrollY, int updX, int updY, int camJX, int camJY, int cols0, int rows0, int cols1, int rows1,
+         boolean wide, int half, boolean parallax, int anchorJY) {
+      // against the ground and the actors, which are drawn at their 240x320 pixel less the screen's own (its
+      // scroll x 5/4 rounded up: Game.stages125DrawExact); rounded down here it sat a pixel off them
+      int left = -Math.floorDiv(-scrollX * 5, 4), top = -Math.floorDiv(-scrollY * 5, 4);
+      // that build's camera as this frame is drawn
+      camJX += left + Math.floorDiv(-updX * 5, 4);
+      camJY += top + Math.floorDiv(-updY * 5, 4);
+      int sx = cols1 > 0 ? stages125LayerScroll(camJX * cols0 / cols1, cols0 * 20 - 240) : 0;
+      int sy = rows1 > 0 ? stages125LayerScroll(camJY * rows0 / rows1, rows0 * 20 - 320) : 0;
+      if (parallax && rows1 > 0 && cols1 > 0) {
+         sy = stages125LayerScroll(anchorJY * rows0 / rows1, rows0 * 20 - 320) + Math.floorDiv((camJY - anchorJY) * cols0, cols1);
+      }
+      sx += left - camJX;
+      sy += top - camJY;
+      if (wide && cols1 > 0) {
+         // widescreen: the wider picture's camera leads ahead of that build's (which is centred on the
+         // player), so placed from that build's camera the layer moved with the player as the lead changed
+         // (and at the layer's end it stopped). The same rule from the picture's own camera: that build's
+         // camera centred where the picture is, the layer at its rate, repeating on past its end
+         sx = Math.max(0, Math.floorDiv((left + half) * cols0, cols1)) - half;
+      }
+      return new int[] {sx, sy};
+   }
+
    private static boolean drawHdLayer(Graphics g, int layer, int scrollX, int scrollY, int offsetY, int viewWidth, int viewHeight) {
       if (layer == 0 && unleashed.stages125.Stages125.current() >= 0) {
-         // PORT (stages125, docs/STAGES125.md): that build scrolls its background layer at its size against the
-         // ground's (columns and rows), from its camera, kept within the layer less its screen (240 x 320) as it
-         // keeps every layer's scroll (towards the end of Chun-Nan act 3 the picture stops); the picture shown
-         // is the middle of its screen
+         // PORT (stages125, docs/STAGES125.md): that build's own rule for its background layer (stages125BackgroundAt)
          int cols0 = layerInfo[MAP_LAYER_BACKGROUND][LAYER_COLS], rows0 = layerInfo[MAP_LAYER_BACKGROUND][LAYER_ROWS], cols1 = layerInfo[MAP_LAYER_MAIN][LAYER_COLS], rows1 = layerInfo[MAP_LAYER_MAIN][LAYER_ROWS];
-         int sx = cols1 > 0 ? stages125LayerScroll(Game.stages125CameraJX * cols0 / cols1, cols0 * 20 - 240) : 0;
-         int sy = rows1 > 0 ? stages125LayerScroll(Game.stages125CameraJY * rows0 / rows1, rows0 * 20 - 320) : 0;
-         // against the ground and the actors, which are drawn at their 240x320 pixel less the screen's own (its
-         // scroll x 5/4 rounded up: Game.stages125DrawExact); rounded down here it sat a pixel off them
-         int left = -Math.floorDiv(-scrollX * 5, 4);
-         sx += left - Game.stages125CameraJX;
-         sy += -Math.floorDiv(-scrollY * 5, 4) - Game.stages125CameraJY;
-         if (Game.wideExtra() > 0 && cols1 > 0) {
-            // widescreen: the wider picture's camera leads ahead of that build's (which is centred on the
-            // player), so placed from that build's camera the layer moved with the player as the lead changed
-            // (and at the layer's end it stopped). The same rule from the picture's own camera: that build's
-            // camera centred where the picture is, the layer at its rate, repeating on past its end
-            int half = viewWidth * 5 / 8 - 120;
-            sx = Math.max(0, Math.floorDiv((left + half) * cols0, cols1)) - half;
-         }
-         hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackgroundAt(g, Game.levelIndex, sx, sy, 0, offsetY, viewWidth, viewHeight, bandTop, bandBottom);
+         // BACKGROUND SCROLL: the anchor is that build's camera when the stage started (taken on an update's frame)
+         int anchor = unleashed.hdart.MapObjects.parallaxAnchor(Game.levelIndex, Game.stages125CameraJY);
+         boolean parallax = unleashed.port.GameOptions.backgroundParallax;
+         int[] at = stages125BackgroundAt(scrollX, scrollY, FrameRate.updateScroll(layer << 1, scrollX), FrameRate.updateScroll((layer << 1) + 1, scrollY),
+               Game.stages125CameraJX, Game.stages125CameraJY, cols0, rows0, cols1, rows1, Game.wideExtra() > 0, viewWidth * 5 / 8 - 120, parallax, anchor);
+         int sx = at[0], sy = at[1];
+         hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackgroundAt(g, Game.levelIndex, sx, sy, 0, offsetY, viewWidth, viewHeight, bandTop, bandBottom,
+               parallax);
       } else if (layer == 0) {
          hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackground(g, Game.levelIndex, scrollX, scrollY, 0, offsetY, viewWidth, viewHeight,
             layerInfo[MAP_LAYER_MAIN][LAYER_WIDTH], layerInfo[MAP_LAYER_MAIN][LAYER_HEIGHT], bandTop, bandBottom);

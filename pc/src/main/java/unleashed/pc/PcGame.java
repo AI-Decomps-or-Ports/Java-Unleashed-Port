@@ -59,6 +59,7 @@ final class PcGame {
         callGame("Enhancements", "setFasterSpinDash", boolean.class, prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false));
         GameOptions.ringScatter = PrefKeys.ringScatter(prefs);
         GameOptions.drownWarning = PrefKeys.drownWarning(prefs);
+        GameOptions.backgroundParallax = PrefKeys.backgroundParallax(prefs);
         boolean hasJar = paths.hdJar.isFile();
         boolean mobileStage = testStage != null && testLevel >= unleashed.stages.pack.StageOverride.FIRST_MOBILE_LEVEL;
         HdJar.apply(paths.hdJar, mobileStage && hasJar || PrefKeys.mobileArt(prefs, hasJar), PrefKeys.mobileHud(prefs, hasJar));

@@ -22,7 +22,8 @@ import unleashed.advance.stage.Pack;
  * doesn't have (Mazuri has no CLASSIC tileset), is drawn greyed and hatched, as Mario Maker greys out
  * what a style lacks. Objects are drawn with the other build's sprite of the same kind and look, at
  * that build's own size (sprites aren't scaled); one the other build doesn't have is greyed with a
- * small badge. The background is the counterpart zone's own, with that build's scroll rule.
+ * small badge. The background is the counterpart zone's own, with that build's scroll rule, drawn once
+ * behind the view ({@link Backdrop}).
  *
  * <p>The other build's files are read with {@link Pack#open(String, GameVariant)} only, never by
  * switching the readers' selection, so drawing on any thread is safe.
@@ -266,7 +267,7 @@ public final class StyleSwitch {
      */
     public static boolean paintTile(Graphics g, int tileset, int layer, int tile, int flip, int x, int y, int cell) {
         GameVariant to = style, from = GameVariant.current();
-        // the background layer is swapped as a whole (paintBackground); where the other build has none
+        // the background layer is swapped as a whole (backgroundPicture, drawn by Backdrop); where the other build has none
         // (Mazuri in CLASSIC) the stage's own background stays
         if (to == null || to == from || tile < 0 || tile > 254 || layer == 0) return false;
         long key = ((long) to.ordinal() << 40) ^ ((long) tileset << 32) ^ ((long) layer << 24) ^ ((long) (flip & 3) << 16) ^ ((long) cell << 8) ^ tile;
@@ -376,6 +377,39 @@ public final class StyleSwitch {
         return l == NONE ? null : l;
     }
 
+    /**
+     * The box an object's picture covers in the other style, relative to its base ({minX, minY, maxX, maxY},
+     * with its copies): the other build's sprite at its own size, offset and flip, as {@link #paintObject}
+     * draws it. Null when it is drawn as the stage's own (its own style, no counterpart: greyed at its own
+     * box, or no picture): {@link Art#bounds} then. The 240x320 sprites are bigger than the 176x220 ones, so
+     * a box from the stage's own sprite cut the picture off where it crossed into a piece the box didn't reach
+     * (Sonic's head, in MOBILE style).
+     */
+    static int[] objectBounds(DocObject o) {
+        GameVariant to = style;
+        if (to == null || to == GameVariant.current() || o.sprite() < 0) return null;
+        int[] cl = look(o, GameVariant.current(), to);
+        if (cl == null) return null;
+        OriginalSprite s = sprite(to, cl[0]);
+        if (s == null) return null;
+        int flip = o.flipped() ? 1 : 0;
+        int[] f = new int[4];
+        try {
+            s.aframeBounds(cl[1], 0, flip, f);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (f[0] > f[2] || f[0] == Integer.MAX_VALUE || f[2] - f[0] >= 400 || f[3] - f[1] >= 400) return null;
+        int dx = flip != 0 ? -cl[2] : cl[2], dy = cl[3];
+        int[] b = {f[0] + dx, f[1] + dy, f[2] + dx, f[3] + dy};
+        int n = o.copies();
+        if (n > 0) {
+            int ex = n * o.param(4, 0), ey = n * o.param(5, 0);
+            b = new int[] {Math.min(b[0], b[0] + ex), Math.min(b[1], b[1] + ey), Math.max(b[2], b[2] + ex), Math.max(b[3], b[3] + ey)};
+        }
+        return b;
+    }
+
     private static final Map<String, Image> BADGED = new HashMap<String, Image>();
 
     /**
@@ -478,53 +512,40 @@ public final class StyleSwitch {
         return bg;
     }
 
+    private static final Map<String, int[][]> BG_PICTURES = new HashMap<String, int[][]>();
+
     /**
-     * Draws the counterpart zone's background over stage pixels [x0, x1) x [y0, y1) (the picture's origin
-     * at stage (l, t)), at the other build's own tile size, with its own scroll rule: the 240x320 build's
-     * clamped one screen at a time, the 176x220 build's repeated. Returns false if there is none (Mazuri
-     * in CLASSIC): the stage's own background is drawn then.
+     * The counterpart zone's background layer as one picture at the other build's own tile size:
+     * {{width, height}, opaque ARGB pixels}, or null if there is none (Mazuri in CLASSIC). {@link Backdrop}
+     * places it with that build's scroll rule, once behind the whole view (before, the MOBILE style drew it
+     * one 240 x 320 screen at a time, each screen starting the picture again: it looked duplicated).
      */
-    public static boolean paintBackground(Graphics g, StageDoc doc, int x0, int y0, int x1, int y1, int l, int t) {
-        GameVariant to = style;
-        if (to == null || to == doc.variant) return false;
-        Bg bg = background(doc.variant, doc.tileset, to);
-        if (bg == null) return false;
-        int n = to.tile;
-        int W = doc.widthTiles() * doc.tile, H = doc.heightTiles() * doc.tile;
-        if (to == GameVariant.MOBILE) {
-            int vw = ChunkRenderer.MOBILE_VIEW_W, vh = ChunkRenderer.MOBILE_VIEW_H;
-            for (int wy = Math.floorDiv(y0, vh) * vh; wy < y1; wy += vh) {
-                int oy = ChunkRenderer.clampedOffset(wy, bg.rows * n, H, vh);
-                for (int wx = Math.floorDiv(x0, vw) * vw; wx < x1; wx += vw) {
-                    int ox = ChunkRenderer.clampedOffset(wx, bg.cols * n, W, vw);
-                    int cx0 = Math.max(x0, wx), cy0 = Math.max(y0, wy), cx1 = Math.min(x1, wx + vw), cy1 = Math.min(y1, wy + vh);
-                    if (cx0 >= cx1 || cy0 >= cy1) continue;
-                    int[] keep = {g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight()};
-                    g.clipRect(cx0 - l, cy0 - t, cx1 - cx0, cy1 - cy0);
-                    int dx = wx - ox, dy = wy - oy;
-                    for (int ty = Math.max(0, Math.floorDiv(cy0 - dy, n)); ty <= Math.min(bg.rows - 1, Math.floorDiv(cy1 - 1 - dy, n)); ty++) {
-                        for (int tx = Math.max(0, Math.floorDiv(cx0 - dx, n)); tx <= Math.min(bg.cols - 1, Math.floorDiv(cx1 - 1 - dx, n)); tx++) {
-                            bgTile(g, bg, tx + ty * bg.cols, n, tx * n + dx - l, ty * n + dy - t);
+    static synchronized int[][] backgroundPicture(GameVariant from, int tileset, GameVariant to) {
+        String key = from.name() + tileset + ">" + to.name();
+        if (BG_PICTURES.containsKey(key)) return BG_PICTURES.get(key);
+        Bg bg = background(from, tileset, to);
+        int[][] out = null;
+        if (bg != null && bg.cols > 0 && bg.rows > 0) {
+            int n = to.tile, w = bg.cols * n, h = bg.rows * n;
+            int[] px = new int[w * h];
+            java.util.Arrays.fill(px, 0xFF0E1A40); // the editor's sky where the layer has no tile
+            for (int ty = 0; ty < bg.rows; ty++) {
+                for (int tx = 0; tx < bg.cols; tx++) {
+                    int i = tx + ty * bg.cols, tile = bg.tiles[i];
+                    if (tile < 0 || bg.art.px[tile] == null) continue;
+                    int[] t = bg.flips[i] == 0 ? bg.art.px[tile] : nearest(bg.art.px[tile], n, n, bg.flips[i] & 3);
+                    for (int y = 0; y < n; y++) {
+                        for (int x = 0; x < n; x++) {
+                            int v = t[x + y * n];
+                            if (v != 0) px[tx * n + x + (ty * n + y) * w] = v | 0xFF000000;
                         }
                     }
-                    g.setClip(keep[0], keep[1], keep[2], keep[3]);
                 }
             }
-        } else {
-            for (int ty = Math.floorDiv(y0, n); ty <= Math.floorDiv(y1 - 1, n); ty++) {
-                for (int tx = Math.floorDiv(x0, n); tx <= Math.floorDiv(x1 - 1, n); tx++) {
-                    bgTile(g, bg, Math.floorMod(tx, bg.cols) + Math.floorMod(ty, bg.rows) * bg.cols, n, tx * n - l, ty * n - t);
-                }
-            }
+            out = new int[][] {{w, h}, px};
         }
-        return true;
-    }
-
-    private static void bgTile(Graphics g, Bg bg, int i, int n, int x, int y) {
-        int tile = bg.tiles[i];
-        if (tile < 0 || bg.art.px[tile] == null) return;
-        int[] px = bg.flips[i] == 0 ? bg.art.px[tile] : nearest(bg.art.px[tile], n, n, bg.flips[i] & 3);
-        g.drawRGB(px, 0, n, x, y, n, n, true);
+        BG_PICTURES.put(key, out);
+        return out;
     }
 
     /** Forgets everything worked out (tests, another jar). */
@@ -535,6 +556,7 @@ public final class StyleSwitch {
         SPRITES.clear();
         BADGED.clear();
         BGS.clear();
+        BG_PICTURES.clear();
         LOOKS.clear();
     }
 }

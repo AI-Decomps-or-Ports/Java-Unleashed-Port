@@ -917,7 +917,7 @@ final class EditorCanvas extends JPanel {
         Object[] gh = ghosts.get(key);
         if (gh == null) {
             DocObject t = objectBrush.template;
-            int[] b = Art.bounds(t);
+            int[] b = Art.drawnBounds(t); // the picture's box in the chosen style (the 240x320 sprites are bigger)
             int w = Math.max(1, b[2] - b[0] + 1), h = Math.max(1, b[3] - b[1] + 1);
             BufferedImage img = null;
             if (Art.look(t) != null && w <= 300 && h <= 300) {
@@ -1000,8 +1000,9 @@ final class EditorCanvas extends JPanel {
 
     /**
      * The stage's background once behind the whole view, as the game scrolls it (F-ED5: drawn into each
-     * 128 px piece it repeated in slabs): the 176x220 layer repeated 1:1, the 240x320 layer clamped to the
-     * view and never repeated, its edge columns and rows carried on. Nearest only, clipped to the stage.
+     * 128 px piece it repeated in slabs), in either style: the rules are Backdrop's (the 176x220 layer
+     * repeated 1:1, the 240x320 layer at its rate from that build's camera centred on the view, as the game's
+     * widescreen draws it). Nearest only, clipped to the stage.
      */
     private void drawBackdrop(Graphics2D g, int sw, int sh) {
         StageDoc doc = editor.doc();
@@ -1025,10 +1026,19 @@ final class EditorCanvas extends JPanel {
         g.clipRect(l, t, r - l, b - t);
         int camX = (int) Math.floor(viewX), camY = (int) Math.floor(viewY);
         int[] at = backdrop.place(camX, camY, (int) Math.round(w / zoom()), (int) Math.round(h / zoom()));
-        // past a layer that isn't repeated (the 240x320 build's): the colour its edge mostly has (the game
+        // past a layer that isn't repeated (the 240x320 build's, down): the colour its edge mostly has (the game
         // never shows past it; a carried edge row looked like streaks)
         int bw = backdrop.width, bh = backdrop.height;
-        if (!backdrop.wrapY) {
+        int[][] xs = segments(at[0], bw, backdrop.wrapX, toStageX(l), toStageX(r) + 1);
+        if (backdrop.repeatRows) {
+            // BACKGROUND SCROLL: PARALLAX: above the picture its top row goes on, below it its bottom row (one
+            // row stretched, nearest: the same pixels as the game's repeated rows)
+            int top = toScreenY(at[1]), bottom = toScreenY(at[1] + bh);
+            for (int[] x : xs) {
+                if (top > t) g.drawImage(backdropImage, toScreenX(x[0]), t, toScreenX(x[1]), top, x[2], 0, x[3], 1, null);
+                if (bottom < b) g.drawImage(backdropImage, toScreenX(x[0]), bottom, toScreenX(x[1]), b, x[2], bh - 1, x[3], bh, null);
+            }
+        } else if (!backdrop.wrapY) {
             fill(g, backdrop.fillBelow, l, toScreenY(at[1] + bh), r, b);
             fill(g, backdrop.fillAbove, l, t, r, toScreenY(at[1]));
         }
@@ -1036,7 +1046,6 @@ final class EditorCanvas extends JPanel {
             fill(g, backdrop.fillLeft, l, t, toScreenX(at[0]), b);
             fill(g, backdrop.fillRight, toScreenX(at[0] + bw), t, r, b);
         }
-        int[][] xs = segments(at[0], bw, backdrop.wrapX, toStageX(l), toStageX(r) + 1);
         int[][] ys = segments(at[1], bh, backdrop.wrapY, toStageY(t), toStageY(b) + 1);
         for (int[] y : ys) {
             for (int[] x : xs) {
@@ -1194,7 +1203,7 @@ final class EditorCanvas extends JPanel {
             popObj = null;
             return;
         }
-        int[] b = Art.bounds(popObj);
+        int[] b = Art.drawnBounds(popObj);
         int w = Math.max(1, b[2] - b[0] + 1), h = Math.max(1, b[3] - b[1] + 1);
         if (w > 300 || h > 300) {
             popObj = null;
@@ -1291,7 +1300,7 @@ final class EditorCanvas extends JPanel {
         for (DocObject o : sel) {
             Section ss = editor.sectionOf(o);
             if (ss == null) continue;
-            int[] b = Art.bounds(o);
+            int[] b = Art.drawnBounds(o);
             int x = toScreenX(ss.px() + o.x + b[0]), y = toScreenY(ss.py() + o.y + b[1]);
             int x2 = toScreenX(ss.px() + o.x + b[2] + 1), y2 = toScreenY(ss.py() + o.y + b[3] + 1);
             g.setColor(editor.picked.contains(o) ? new Color(0x50FFA0) : new Color(0xF8EA04));

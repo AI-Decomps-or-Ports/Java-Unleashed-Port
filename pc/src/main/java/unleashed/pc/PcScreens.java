@@ -375,8 +375,8 @@ final class PcScreens implements Screens {
     }
 
     /**
-     * VERSION: CLASSIC (176x220, v1.2.9) / MOBILE (240x320, v1.2.5), the HUD, and the 240x320 build's
-     * stages under them (room below for a 240x320 BOSS switch). The rows are the shared launcher's.
+     * VERSION: CLASSIC (176x220, v1.2.9) / MOBILE (240x320, v1.2.5), the HUD, the 240x320 build's stages under
+     * them and BACKGROUND SCROLL. The rows are the shared launcher's.
      */
     private void version(float x, float y, float w) {
         l.versionChoice(x, y, w);
@@ -386,7 +386,9 @@ final class PcScreens implements Screens {
         l.heading(x, y, "240x320 STAGES");
         y += 30;
         l.stageToggles(x, y, w, ROW);
-        y += 2 * ROW + 6;
+        y += 2 * ROW;
+        l.backgroundScrollChoice(x, y, w); // BACKGROUND SCROLL: ORIGINAL / PARALLAX (the 240x320 art's backgrounds)
+        y += ROW + 6;
         l.body(x, y, w, pc.hasHdJar()
                 ? "CLASSIC is the 176x220 game (v1.2.9). MOBILE draws it with your 240x320 file's art (v1.2.5); its stages need MOBILE."
                 : "MOBILE and the 240x320 stages need your own 240x320 game file: add it in FILES, or choose one of these rows.");

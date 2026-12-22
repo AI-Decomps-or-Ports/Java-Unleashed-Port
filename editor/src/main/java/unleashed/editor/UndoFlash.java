@@ -153,7 +153,7 @@ public final class UndoFlash {
 
         static int[] safeBounds(DocObject o) {
             try {
-                return Art.bounds(o);
+                return Art.drawnBounds(o); // the flash rings the picture as drawn (in the chosen style)
             } catch (RuntimeException e) {
                 return new int[] {-8, -16, 8, 0};
             }
