@@ -77,6 +77,15 @@ thread. Phone: the game screen closes at once and its ":game" process ends 1.5 s
 (`unleashed.android.TestPlayLeave`). The trail is flushed and closed as the game ends
 (`StageOverride.finishTestPlay`).
 
+Coming back on the phone never holds up the screen. While the game runs the system may let the editor's
+process go (the game needs the memory); the editor is then made again on the way back. Everything that takes
+seconds on a phone (reading the game's files, opening the stage, decoding its tiles and sprites, building what
+the parts do) runs on a thread of its own while a small LOADING THE EDITOR screen shows (`EditorLoadingView`),
+then the editor comes up where you were. The trail is read off the UI thread too. The stage is drawn over a few
+frames when needed (at most about 12 ms of new pieces a frame, `EditorView.PIECE_BUDGET_MS`), and the piece
+caches always hold what the view shows (a zoomed-out view used to draw every piece again on every frame).
+`EditorReturnTest` times it.
+
 Coming back keeps the view, zoom, tool and selection as they were, and PLAY AGAIN starts from the same place
 as the last test-play (PC: Enter, or R just after coming back, or PLAY > PLAY AGAIN; phone: hold PLAY, or
 AGAIN in the PLAY dialog).

@@ -95,7 +95,7 @@ public class EditorStarterSaveTest {
         app.getSharedPreferences("editor", Context.MODE_PRIVATE).edit().putBoolean("tourOffered", true).commit();
 
         EditorActivity act = Robolectric.buildActivity(EditorActivity.class).setup().get();
-        EditorView v = (EditorView) ((ViewGroup) act.findViewById(android.R.id.content)).getChildAt(0);
+        EditorView v = EditorReturnTest.awaitEditor(act); // the editor loads off the UI thread
         assertNotNull("the editor opened", v);
         EditorPhoneTest.layout(v, 2400, 1080);
         EditorPhoneTest.frame(v);

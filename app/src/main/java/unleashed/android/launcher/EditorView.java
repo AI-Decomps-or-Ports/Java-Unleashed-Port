@@ -1410,6 +1410,7 @@ final class EditorView extends View {
             return;
         }
         canvas.drawColor(0xFF10101A);
+        beginPieces();
         drawStage(canvas);
         int fh = 270, fw = Math.max(1, Math.round(270f * vwPx / vh));
         if (frame == null || frame.getWidth() != fw || frame.getHeight() != fh) {
@@ -1432,8 +1433,41 @@ final class EditorView extends View {
         ui.end();
         canvas.drawBitmap(frame, new Rect(0, 0, fw, fh), new Rect(0, 0, vwPx, vh), blit);
         drawPartFeel(canvas);
+        if (piecesPending) postInvalidateOnAnimation(); // the pieces this frame left: the next frames draw them
         if (back) back();
     }
+
+    // ---- drawing the stage progressively: never seconds of piece drawing in one frame (an ANR on a phone)
+
+    /** Piece drawing per frame on the screen (ms): what's left goes to the next frames. */
+    static final long PIECE_BUDGET_MS = 12;
+    private long pieceDeadline;
+    private int piecesMade;
+    /** True when this frame left pieces to draw (the next frame goes on with them). */
+    boolean piecesPending;
+
+    /**
+     * A frame begins: the piece-drawing budget (only on a screen; a picture drawn off screen, as in the
+     * tests, is drawn whole), and the caches made big enough for what the view shows, so a frame never
+     * pushes out the pieces it draws.
+     */
+    private void beginPieces() {
+        piecesPending = false;
+        piecesMade = 0;
+        pieceDeadline = isAttachedToWindow() ? SystemClock.uptimeMillis() + PIECE_BUDGET_MS : Long.MAX_VALUE;
+        int s = ChunkRenderer.SIZE;
+        float z = Math.max(0.05f, zoom);
+        int cols = (int) Math.ceil(getWidth() / z / s) + 2, rows = (int) Math.ceil(getHeight() / z / s) + 2;
+        StageDoc d = editor.doc();
+        cols = Math.min(cols, d.widthTiles() * T() / s + 2);
+        rows = Math.min(rows, d.heightTiles() * T() / s + 2);
+        int views = 1 + (showCollision ? 1 : 0) + (showLayers ? 1 : 0);
+        renderer.ensureCapacity(cols * rows * views + 16);
+        pieceMapMax = Math.max(200, renderer.capacity());
+    }
+
+    /** The bitmaps kept for the pieces (see {@link #beginPieces}). */
+    private int pieceMapMax = 200;
 
     /** The part following the finger out of the tray, and the pop of the part just put down (nearest, whole-number or stepped). */
     private void drawPartFeel(Canvas c) {
@@ -1502,14 +1536,21 @@ final class EditorView extends View {
 
     private Bitmap piece(int view, int cx, int cy) {
         Stage b = view == ChunkRenderer.LAYERS ? built.get(editor) : null;
+        long key = ((long) view << 56) ^ ((long) (cy & 0xFFFFFF) << 28) ^ (cx & 0xFFFFFFF);
+        if (piecesMade > 0 && SystemClock.uptimeMillis() > pieceDeadline && !renderer.ready(editor.doc(), view, cx, cy, b)) {
+            // this frame's budget is spent: the piece as it was (or nothing yet), drawn afresh next frame
+            piecesPending = true;
+            Object[] old = pieces.get(key);
+            return old == null ? null : (Bitmap) old[1];
+        }
+        if (!renderer.ready(editor.doc(), view, cx, cy, b)) piecesMade++;
         int[] px = renderer.piece(editor.doc(), view, cx, cy, b);
         if (px == null) return null;
-        long key = ((long) view << 56) ^ ((long) (cy & 0xFFFFFF) << 28) ^ (cx & 0xFFFFFFF);
         Object[] e = pieces.get(key);
         if (e != null && e[0] == px) return (Bitmap) e[1];
         Bitmap bm = e != null && e[1] != null ? (Bitmap) e[1] : Bitmap.createBitmap(ChunkRenderer.SIZE, ChunkRenderer.SIZE, Bitmap.Config.ARGB_8888);
         bm.setPixels(px, 0, ChunkRenderer.SIZE, 0, 0, ChunkRenderer.SIZE, ChunkRenderer.SIZE);
-        if (pieces.size() > 200) pieces.clear();
+        if (pieces.size() > pieceMapMax) pieces.clear();
         pieces.put(key, new Object[] {px, bm});
         return bm;
     }

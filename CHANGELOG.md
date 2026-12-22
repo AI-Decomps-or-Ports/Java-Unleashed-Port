@@ -16,6 +16,11 @@
   within 1.5 seconds, whichever way you leave (RETURN TO EDITOR, EXIT, Back held or twice, the system back).
   The test-play's trail is always written in full before the editor reads it. See
   [docs/EDITOR.md](docs/EDITOR.md), "Test-play".
+- **Phone: no more "isn't responding" coming back to the editor.** When the phone had let the editor go
+  during the test-play, the editor was made again on the way back and read the game's files, opened the
+  stage, decoded its art and built the whole stage all at once on the screen's own thread: seconds on a
+  phone. Now that runs behind a small LOADING THE EDITOR screen, the trail is read in the background, and
+  the stage is drawn over a few frames. A zoomed-out view also no longer draws every piece again each frame.
 
 ### Code
 

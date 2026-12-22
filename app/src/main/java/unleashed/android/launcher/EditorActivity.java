@@ -66,64 +66,168 @@ public final class EditorActivity extends Activity implements EditorView.Host {
             finish();
             return;
         }
-        try {
-            GameData.installFolder(game);
-            // the player's 240x320 jar (added for ART): Mazuri act 1 and Chun-Nan act 3 open in the editor too
-            File hd = unleashed.android.ArtSettings.jar(this);
-            GameData.installAlternate(null);
-            if (hd.isFile()) {
-                try {
-                    GameData.installAlternatePath(hd);
-                } catch (Exception e) {
-                    GameData.installAlternate(null); // unreadable: only the 176x220 stages then
-                }
+        // Everything that reads the game's files, opens the stage and decodes its art runs on a thread of its
+        // own while a LOADING screen shows (EditorLoadingView): on a phone it takes seconds, most of all when the
+        // system let the editor's process go during a test-play and the editor is made again on the way back,
+        // and seconds on this thread are an "isn't responding" (the owner's report, coming back from the game).
+        loading = new EditorLoadingView(this);
+        setContentView(loading);
+        pendingState = state;
+        if (state != null) playLaunched = state.getLong("ed.playLaunched", 0);
+        final android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        final int screenW = Math.max(dm.widthPixels, dm.heightPixels), screenH = Math.min(dm.widthPixels, dm.heightPixels);
+        Thread t = new Thread(() -> {
+            loadThread = Thread.currentThread();
+            Loaded l;
+            try {
+                java.util.concurrent.CountDownLatch gate = loadGate;
+                if (gate != null) gate.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                l = load(game, state, screenW, screenH);
+            } catch (Exception | LinkageError e) { // InterruptedException too: the screen closes
+                android.util.Log.w("UnleashedEditor", "the editor couldn't open", e);
+                l = null;
             }
-            JavaStages.install(null); // the built-in reader / writer, on the files just installed
-            unleashed.android.ArtSettings.load(this).apply(this); // the editor shows the chosen art
-        } catch (Exception e) {
-            finish();
-            return;
+            final Loaded done = l;
+            handler.post(() -> loaded(done));
+        }, "editor-load");
+        t.setPriority(Thread.NORM_PRIORITY);
+        t.start();
+    }
+
+    /** What the loading thread hands the screen: the stage and how it came. */
+    private static final class Loaded {
+        StageDoc doc;
+        String name;
+        boolean restored, dirty;
+        /** The stage built from doc (what the parts do, drawn over the stage), or null. */
+        unleashed.advance.stage.Stage built;
+    }
+
+    /** Test hook: the thread that read the game's files and opened the stage (never the UI thread). */
+    static volatile Thread loadThread;
+    /** Test hook: when set, the loading thread waits for it (so a test sees the LOADING screen and times the UI thread alone). */
+    static volatile java.util.concurrent.CountDownLatch loadGate;
+    /** The LOADING screen until the editor is ready, then null. */
+    private EditorLoadingView loading;
+    /** The state the screen was made again with, until the editor has it. */
+    private Bundle pendingState;
+
+    /** Loading thread: the game's files, the stage, and the art the first frames need (decoded here, not on the UI thread). */
+    private Loaded load(File game, Bundle state, int screenW, int screenH) throws Exception {
+        GameData.installFolder(game);
+        // the player's 240x320 jar (added for ART): Mazuri act 1 and Chun-Nan act 3 open in the editor too
+        File hd = unleashed.android.ArtSettings.jar(this);
+        GameData.installAlternate(null);
+        if (hd.isFile()) {
+            try {
+                GameData.installAlternatePath(hd);
+            } catch (Exception e) {
+                GameData.installAlternate(null); // unreadable: only the 176x220 stages then
+            }
         }
+        JavaStages.install(null); // the built-in reader / writer, on the files just installed
+        unleashed.android.ArtSettings.load(this).apply(this); // the editor shows the chosen art
+        Loaded l = new Loaded();
         // the screen made again (the system let it go during a test-play): the stage as it was, unsaved changes too
-        StageDoc doc = null;
-        String name = null;
-        boolean restored = false, dirty = false;
         if (state != null) {
             String docFile = state.getString("ed.docFile");
             android.content.SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
             String keepLast = p.getString("last", null);
             if (docFile != null) {
-                doc = open(docFile);
+                l.doc = open(docFile);
                 // reading it isn't choosing it: the last stage stays the one the player opened
                 if (keepLast != null) p.edit().putString("last", keepLast).apply();
                 else p.edit().remove("last").apply();
-                name = state.getString("ed.fileName");
+                l.name = state.getString("ed.fileName");
             } else if (state.getInt("ed.level", -1) >= 0) {
                 try {
-                    doc = JavaStages.open(state.getInt("ed.level", -1));
+                    l.doc = JavaStages.open(state.getInt("ed.level", -1));
                 } catch (RuntimeException e) {
-                    doc = null;
+                    l.doc = null;
                 }
             }
-            restored = doc != null;
-            dirty = restored && state.getBoolean("ed.dirty");
-            playLaunched = state.getLong("ed.playLaunched", 0);
+            l.restored = l.doc != null;
+            l.dirty = l.restored && state.getBoolean("ed.dirty");
         }
         // the last stage worked on, or Chun-Nan act 1
-        if (doc == null) {
-            name = getSharedPreferences(PREFS, MODE_PRIVATE).getString("last", null);
-            if (name != null) doc = open(name);
+        if (l.doc == null) {
+            l.name = getSharedPreferences(PREFS, MODE_PRIVATE).getString("last", null);
+            if (l.name != null) l.doc = open(l.name);
         }
-        if (doc == null) {
-            name = null;
-            doc = JavaStages.open(JavaStages.LEVELS[0]);
+        if (l.doc == null) {
+            l.name = null;
+            l.doc = JavaStages.open(JavaStages.LEVELS[0]);
         }
-        view = new EditorView(this, this, doc);
-        view.fileName = name;
-        if (dirty) view.savedVersion = -1;
+        warm(l.doc, l.restored ? state.getFloatArray("ed.view") : null, screenW, screenH);
+        try {
+            l.built = unleashed.editor.DocBuilder.build(l.doc); // the first frame's marks need it: built here, not there
+        } catch (RuntimeException e) {
+            l.built = null; // the view builds it when it needs it
+        }
+        return l;
+    }
+
+    /**
+     * Loading thread: decodes the art the first frames draw (the stage's tiles, the parts' sprites, the
+     * background, the stamps, the map) into the editor core's own caches, by drawing the pieces the view
+     * will show into a renderer of its own (thrown away). The UI thread then only puts pictures together.
+     * At most {@link #WARM_MS}; whatever is left is drawn progressively by the view.
+     */
+    static void warm(StageDoc doc, float[] savedView, int screenW, int screenH) {
+        long until = System.currentTimeMillis() + WARM_MS;
+        try {
+            unleashed.editor.Stamps.builtIns(doc.tileset);
+            unleashed.editor.Backdrop.of(doc);
+            unleashed.editor.Minimap.of(doc);
+            int s = unleashed.editor.ChunkRenderer.SIZE;
+            int sw = doc.widthTiles() * doc.tile, sh = doc.heightTiles() * doc.tile;
+            float zoom = savedView != null && savedView.length >= 3 && savedView[2] > 0 ? savedView[2] : 1;
+            float x0 = savedView != null ? savedView[0] : 0, y0 = savedView != null ? savedView[1] : 0;
+            if (savedView == null) {
+                java.util.List<Object[]> st = doc.starts();
+                if (!st.isEmpty()) {
+                    unleashed.editor.Section sec = (unleashed.editor.Section) st.get(0)[0];
+                    unleashed.editor.DocObject o = (unleashed.editor.DocObject) st.get(0)[1];
+                    x0 = sec.px() + o.x - screenW / 2f;
+                }
+                y0 = 0;
+            }
+            int cx0 = Math.max(0, (int) Math.floor(x0 / s)), cy0 = Math.max(0, (int) Math.floor(y0 / s));
+            int cx1 = Math.min((sw - 1) / s, (int) Math.floor((x0 + screenW / zoom) / s));
+            int cy1 = Math.min((sh - 1) / s, (int) Math.floor((y0 + screenH / zoom) / s));
+            unleashed.editor.ChunkRenderer r = new unleashed.editor.ChunkRenderer(16);
+            r.backdrop = true;
+            for (int cy = cy0; cy <= cy1; cy++) {
+                for (int cx = cx0; cx <= cx1; cx++) {
+                    if (System.currentTimeMillis() > until) return;
+                    r.piece(doc, unleashed.editor.ChunkRenderer.PICTURE, cx, cy, null);
+                }
+            }
+        } catch (RuntimeException e) {
+            // only a head start: the view draws whatever is missing
+        }
+    }
+
+    /** The art warm-up's limit on the loading thread (ms). */
+    static final long WARM_MS = 6000;
+
+    /** UI thread: the loading thread is done; the editor takes the screen (or, if the stage couldn't open, the screen closes). */
+    private void loaded(Loaded l) {
+        if (isFinishing() || isDestroyed()) return;
+        if (l == null) {
+            finish();
+            return;
+        }
+        final Bundle state = pendingState;
+        pendingState = null;
+        loading = null;
+        view = new EditorView(this, this, l.doc);
+        view.built.offer(l.built, view.editor);
+        view.fileName = l.name;
+        if (l.dirty) view.savedVersion = -1;
         setContentView(view);
         view.requestFocus();
-        if (restored) view.post(() -> view.restoreState(state));
+        if (l.restored) view.post(() -> view.restoreState(state));
         else view.post(view::fit);
         // a version every three minutes while something changed
         autosaver = new Runnable() {
@@ -141,6 +245,39 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         handler.postDelayed(autosaver, 180_000);
         duo = new EditorDuoScreen(this, view);
         duo.start();
+        if (resumed) backFromPlayIfOut();
+    }
+
+    /** Between onResume and onPause. */
+    private boolean resumed;
+
+    /**
+     * Back from a test-play (onResume, or when the editor has just been made again): the trail is read on a
+     * thread of its own (a long run's file is big), then drawn; the stage, its art and the view stay as they were.
+     */
+    private void backFromPlayIfOut() {
+        if (playLaunched == 0 || view == null) return;
+        final long since = playLaunched;
+        final int level = JavaStages.levelOf(view.editor.doc());
+        final File dir = testPlayDir(this);
+        playLaunched = 0;
+        new Thread(() -> {
+            unleashed.editor.TestPlayTrailFile.Trail t = null;
+            try {
+                t = unleashed.editor.TestPlayTrailFile.read(dir, level, since);
+            } catch (RuntimeException e) {
+                // no trail
+            }
+            final unleashed.editor.TestPlayTrailFile.Trail trail = t;
+            handler.post(() -> {
+                if (view != null && !isDestroyed()) view.backFromPlay(trail);
+            });
+        }, "editor-trail").start();
+    }
+
+    /** Test hook: the editor once the loading thread is done, else null. */
+    EditorView editorView() {
+        return view;
     }
 
     @Override
@@ -153,7 +290,12 @@ public final class EditorActivity extends Activity implements EditorView.Host {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        if (view == null) return;
+        if (view == null) {
+            // still loading: what it was made with, so nothing is lost if it goes again
+            if (pendingState != null) out.putAll(pendingState);
+            out.putLong("ed.playLaunched", playLaunched);
+            return;
+        }
         boolean dirty = view.editor.version() != view.savedVersion;
         // onPause has written unsaved work to the open file (or autosave.stage.json)
         if (view.fileName != null || dirty) out.putString("ed.docFile", view.fileName != null ? view.fileName : "autosave" + DOC_EXT);
@@ -245,17 +387,10 @@ public final class EditorActivity extends Activity implements EditorView.Host {
     @Override
     protected void onResume() {
         super.onResume();
-        if (playLaunched != 0 && view != null) {
-            // back from a test-play: where Sonic went, died and whether he reached the goal (only this run's)
-            unleashed.editor.TestPlayTrailFile.Trail t = null;
-            try {
-                t = unleashed.editor.TestPlayTrailFile.read(testPlayDir(this), JavaStages.levelOf(view.editor.doc()), playLaunched);
-            } catch (RuntimeException e) {
-                // no trail
-            }
-            playLaunched = 0;
-            view.backFromPlay(t);
-        }
+        resumed = true;
+        // back from a test-play: where Sonic went, died and whether he reached the goal (only this run's), read
+        // off the UI thread; while the editor is still loading, it does this once it is ready
+        backFromPlayIfOut();
         sensors = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
         android.hardware.Sensor a = sensors == null ? null : sensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
         if (a != null) sensors.registerListener(shake, a, android.hardware.SensorManager.SENSOR_DELAY_UI);
@@ -263,6 +398,7 @@ public final class EditorActivity extends Activity implements EditorView.Host {
 
     @Override
     protected void onPause() {
+        resumed = false;
         if (sensors != null) sensors.unregisterListener(shake);
         super.onPause();
         // keep the work: a version, and an autosave of the open file (or autosave.stage.json)

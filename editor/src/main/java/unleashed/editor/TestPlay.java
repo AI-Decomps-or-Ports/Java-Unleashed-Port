@@ -139,6 +139,17 @@ public final class TestPlay {
             return stage;
         }
 
+        /**
+         * A stage built elsewhere from {@code e}'s document as it is now (the phone editor's loading thread
+         * builds it before the editor is on the screen, so the first frames don't).
+         */
+        public synchronized void offer(Stage s, Editor e) {
+            if (s == null) return;
+            stage = s;
+            version = e.version();
+            doc = e.doc();
+        }
+
         /** The last one built (possibly out of date), or null. */
         public synchronized Stage last() {
             return stage;
