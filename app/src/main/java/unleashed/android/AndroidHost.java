@@ -40,7 +40,7 @@ public final class AndroidHost implements Host {
         this.view = view;
         this.width = width;
         this.gameDir = gameDir(activity);
-        this.savesDir = new File(activity.getFilesDir(), SAVES_DIR);
+        this.savesDir = editorTest(activity) ? testSaves(activity) : new File(activity.getFilesDir(), SAVES_DIR);
         this.audio = new AudioEngine(activity.getCacheDir());
         // Extras (docs/EXTRAS.md): hand the EXTRAS screen's switches to the game before it starts
         ExtrasSettings extras = ExtrasSettings.load(activity);
@@ -48,6 +48,25 @@ public final class AndroidHost implements Host {
         this.sfx = SfxPlayer.startIfWanted(activity, extras);
         // Gameplay switch (docs/ADVANCE.md): Advance (default) or Classic
         GameplaySettings.load(activity).apply();
+    }
+
+    /** True when the stage editor started this game screen to test-play a stage (its intent's TEST extra). */
+    public static boolean editorTest(Activity a) {
+        android.content.Intent i = a.getIntent();
+        return i != null && i.getBooleanExtra(unleashed.android.launcher.EditorActivity.EXTRA_TEST, false);
+    }
+
+    /**
+     * A test-play's saves folder (files/editor/testplay/saves), emptied first: the game keeps its save
+     * writes in memory while testing (StageOverride.testing), and anything still written lands here,
+     * never in the player's own saves.
+     */
+    public static File testSaves(Activity a) {
+        File d = new File(new File(new File(a.getFilesDir(), "editor"), "testplay"), "saves");
+        File[] old = d.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        d.mkdirs();
+        return d;
     }
 
     /** The system recreated the game screen: frames and exit go to the new one. */

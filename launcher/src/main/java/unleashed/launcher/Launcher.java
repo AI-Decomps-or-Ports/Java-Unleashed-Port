@@ -321,6 +321,24 @@ public final class Launcher {
         return r;
     }
 
+    /**
+     * A soft key in the middle of the phone's bottom bar (drawn after {@link #softKeys}, between its two
+     * keys), in the same style; true when pressed.
+     */
+    public boolean softKeyMiddle(String label) {
+        float was = ui.shifted();
+        ui.shift(ui.top); // on the bottom bar, like softKeys (a tall window's bottom)
+        try {
+            float W = ui.vw, tw = ui.textW(F_BOLD, 16, label, 1), w = tw + 80, x = (W - w) / 2;
+            int s = ui.widget(x, 482, w, 58);
+            bar(x, 484, w, 46, 26, 26);
+            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, 498, rgb((s & 1) != 0 ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+            return (s & 2) != 0;
+        } finally {
+            ui.shift(was);
+        }
+    }
+
     // ---------------- the desktop's hint bar ----------------
 
     /** Where the next {@link #footerButton} ends (from the right of the hint bar). */
@@ -1148,6 +1166,8 @@ public final class Launcher {
         boolean editorOn = t == ET_STAGES && platform.hasEditor() && prefs.getBoolean(PrefKeys.EXTRAS, PrefKeys.STAGE_EDITOR, false);
         if (editorOn && desk && footerButton("STAGE EDITOR")) platform.openEditor();
         int sk = softKeys(desk ? "NEXT TAB" : t == ET_SOUND_TEST ? "STOP" : null, "BACK");
+        // a touch screen has no hint bar: STAGE EDITOR is a soft key in the middle of the bottom bar
+        if (editorOn && !desk && softKeyMiddle("STAGE EDITOR")) platform.openEditor();
         if (sk == 1) {
             if (desk) openExtrasTab((t + 1) % EXTRAS_TABS.length);
             else platform.playTrack(TRACK_SILENCE);

@@ -57,6 +57,16 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.Unleashed.Game" />
 
+        <!-- The stage editor (docs/EDITOR.md): EXTRAS > STAGES > EDITOR (off by default), then STAGE EDITOR.
+             Main process; test-play starts the game screen above it (its own process). -->
+        <activity
+            android:name="unleashed.android.launcher.EditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:enableOnBackInvokedCallback="false"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Unleashed.Game" />
+
         <!-- Grants one verified, private cache APK to the Android package installer only. -->
         <provider
             android:name="unleashed.android.launcher.UpdateFileProvider"
