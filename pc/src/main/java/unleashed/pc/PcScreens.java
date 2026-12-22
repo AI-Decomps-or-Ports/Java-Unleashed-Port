@@ -340,6 +340,8 @@ final class PcScreens implements Screens {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
         }
         y += ROW;
+        l.gameOptionRows(x, y, w, ROW); // RING LOSS, DROWN WARNING (the shared launcher's rows)
+        y += 2 * ROW;
         if (l.choice(x, y, w, "EXTRAS", "OPEN")) l.screen = Launcher.S_EXTRAS;
         y += ROW;
         boolean inGame = PrefKeys.settingsInGame(prefs);

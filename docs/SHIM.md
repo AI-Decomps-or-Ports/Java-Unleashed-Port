@@ -125,7 +125,9 @@ desktop/build/install/desktop/bin/desktop --jar /path/to/game.jar --script s3.tx
 
 Scripts are play.sh's (`<t> key <name>`, `<t> hold <name> <secs>`, `<t> shot <name>`; plus
 `pause` / `resume` / `stop`; for desktop testing `teleport x,y` (the Classic player) and `hurt n` (the Classic
-player holds n rings and is hurt as by an enemy; prints how many rings were thrown)). `--frames` saves every presented frame;
+player holds n rings and is hurt as by an enemy; prints how many rings were thrown), `water [n]` (the Classic
+player dropped into level region n, the water), `air` (prints the Classic player's air and the drown warning's
+number) and `options names` (switches on unleashed.port.GameOptions: `ringScatter`, `drownWarning`)). `--frames` saves every presented frame;
 `desktop/tools/match_frames.py <play.sh out> <shots> <frames>` then finds, for each FreeJ2ME
 screenshot, the closest frame the shim drew. `--window` opens a window to play with the keyboard
 (FreeJ2ME's keys). Keep screenshots out of the repository (they are game data).

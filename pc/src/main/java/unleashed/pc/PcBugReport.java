@@ -41,6 +41,8 @@ final class PcBugReport {
                 + "\nController: " + p.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)
                 + "\nKeys: " + (keymap == null || keymap.trim().isEmpty() ? "default" : "changed")
                 + "\nFast spin dash: " + p.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false)
+                + "\nRing loss: " + (PrefKeys.ringScatter(p) ? "scatter" : "one ring")
+                + "\nDrown warning: " + PrefKeys.drownWarning(p)
                 + "\nGameplay: " + (PrefKeys.advance(p) ? "advance" : "classic")
                 + "\nVersion: " + (PrefKeys.mobileArt(p, hasJar) ? "mobile" : "classic") + " (240x320 file: " + (hasJar ? "yes" : "no") + ")"
                 + "\nHUD: " + (PrefKeys.mobileHud(p, hasJar) ? "mobile" : "classic")

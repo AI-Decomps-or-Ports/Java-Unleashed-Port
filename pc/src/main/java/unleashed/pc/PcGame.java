@@ -4,6 +4,7 @@ import unleashed.launcher.GameFile;
 import unleashed.launcher.PrefKeys;
 import unleashed.launcher.Prefs;
 import unleashed.port.Extras;
+import unleashed.port.GameOptions;
 import unleashed.port.Gameplay;
 import unleashed.port.Port;
 
@@ -42,6 +43,8 @@ final class PcGame {
         // the same switches, in the same order, as the Android game screen (GameActivity, AndroidHost)
         callGame("FrameRate", "setTargetFps", int.class, fps);
         callGame("Enhancements", "setFasterSpinDash", boolean.class, prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false));
+        GameOptions.ringScatter = PrefKeys.ringScatter(prefs);
+        GameOptions.drownWarning = PrefKeys.drownWarning(prefs);
         boolean hasJar = paths.hdJar.isFile();
         HdJar.apply(paths.hdJar, PrefKeys.mobileArt(prefs, hasJar), PrefKeys.mobileHud(prefs, hasJar));
         String X = PrefKeys.EXTRAS;

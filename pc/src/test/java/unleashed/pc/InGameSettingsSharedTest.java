@@ -34,6 +34,8 @@ public class InGameSettingsSharedTest {
         assertEquals(PrefKeys.GAMEPLAY, InGameSettings.FILE_GAMEPLAY);
         assertEquals(PrefKeys.MODE, InGameSettings.KEY_MODE);
         assertEquals(PrefKeys.ADVANCE, InGameSettings.ADVANCE);
+        assertEquals(PrefKeys.RING_SCATTER, InGameSettings.KEY_RING_SCATTER);
+        assertEquals(PrefKeys.DROWN_WARNING, InGameSettings.KEY_DROWN_WARNING);
     }
 
     @Test
@@ -56,16 +58,22 @@ public class InGameSettingsSharedTest {
             s.change(OptionsPage.MUSIC, 1);
             s.change(OptionsPage.STYLE, 1);
             s.change(OptionsPage.SCREEN, 1);
+            s.change(OptionsPage.RINGS, 1);
+            s.change(OptionsPage.DROWN, 1);
 
             launcher.reload(); // what the launcher does when the game ends
             assertEquals(60, launcher.getInt(PrefKeys.EXTRAS, PrefKeys.MUSIC_VOLUME, -1));
             assertFalse(PrefKeys.advance(launcher));
             assertTrue(launcher.getInt(PrefKeys.DISPLAY, PrefKeys.WIDTH, 0) > PrefKeys.DEFAULT_WIDTH);
+            assertTrue(PrefKeys.ringScatter(launcher));
+            assertTrue(PrefKeys.drownWarning(launcher));
         } finally {
             InGameSettings.enabled = false;
             InGameSettings.platform = null;
             unleashed.port.Extras.musicVolume = 100;
             unleashed.port.Gameplay.advance = true;
+            unleashed.port.GameOptions.ringScatter = false;
+            unleashed.port.GameOptions.drownWarning = false;
         }
     }
 }

@@ -914,7 +914,10 @@ public final class Launcher {
         if (choice(x, y, w, "VIBRATE", vib ? "ON" : "OFF")) prefs.putBoolean(I, PrefKeys.VIBRATE, !vib);
     }
 
-    /** GAME: GAMEPLAY (Classic / Advance, docs/ADVANCE.md), FAST SPIN DASH, MENUS (as the PC's GAME tab). */
+    /**
+     * GAME: GAMEPLAY (Classic / Advance, docs/ADVANCE.md), FAST SPIN DASH, RING LOSS, DROWN WARNING, MENUS
+     * (as the PC's GAME tab).
+     */
     private void optionsGame(float x, float y, float w) {
         boolean advance = PrefKeys.advance(prefs);
         if (choice(x, y, w, "GAMEPLAY", advance ? "ADVANCE (EXPERIMENTAL)" : "CLASSIC")) toggleGameplay();
@@ -924,11 +927,31 @@ public final class Launcher {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
         }
         y += PAGE_ROW;
+        gameOptionRows(x, y, w, PAGE_ROW);
+        y += 2 * PAGE_ROW;
         // MENUS: ORIGINAL / NEW, the port's settings in the game's own menus (docs/GAME-CHANGES.md)
         boolean inGame = PrefKeys.settingsInGame(prefs);
         if (choice(x, y, w, "MENUS", inGame ? "NEW" : "ORIGINAL")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
             toast(!inGame ? PrefKeys.MENUS_NEW_TOAST : PrefKeys.MENUS_ORIGINAL_TOAST);
+        }
+    }
+
+    /**
+     * RING LOSS (ONE RING / SCATTER) and DROWN WARNING (OFF / ON), unleashed.port.GameOptions, one under the
+     * other {@code pitch} apart (Android OPTIONS and PC SETTINGS, tab GAME).
+     */
+    public void gameOptionRows(float x, float y, float w, float pitch) {
+        boolean scatter = PrefKeys.ringScatter(prefs);
+        if (choice(x, y, w, "RING LOSS", scatter ? "SCATTER" : "ONE RING")) {
+            prefs.putInt(PrefKeys.ENHANCE, PrefKeys.RING_SCATTER, scatter ? 0 : 1);
+            toast(scatter ? PrefKeys.RING_ONE_TOAST : PrefKeys.RING_SCATTER_TOAST);
+        }
+        y += pitch;
+        boolean drown = PrefKeys.drownWarning(prefs);
+        if (choice(x, y, w, "DROWN WARNING", drown ? "ON" : "OFF")) {
+            prefs.putInt(PrefKeys.ENHANCE, PrefKeys.DROWN_WARNING, drown ? 0 : 1);
+            if (!drown) toast(PrefKeys.DROWN_WARNING_ON_TOAST);
         }
     }
 

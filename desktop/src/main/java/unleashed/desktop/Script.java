@@ -58,8 +58,13 @@ final class Script {
                     case "teleport": // put the Classic player at x,y (desktop testing)
                     case "hurt": // hurt the player holding this many rings, as by an enemy (desktop testing)
                     case "stage125": // start a 240x320 stage (level number) from the main menu (docs/STAGES125.md)
+                    case "options": // switch on GameOptions (ringScatter, drownWarning)
                         steps.add(new Step(t, cmd, p[2], 0));
                         break;
+                    case "water": // drop the Classic player into level region n (default 0; desktop testing)
+                        steps.add(new Step(t, cmd, p.length > 2 ? p[2] : "0", 0));
+                        break;
+                    case "air": // print the Classic player's air and the drown warning's number
                     case "pause":
                     case "resume":
                     case "stop":

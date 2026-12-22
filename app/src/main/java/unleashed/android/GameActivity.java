@@ -123,8 +123,10 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         }
     }
 
-    /** The Enhancements options (game/Enhancements, default package, hence reflection). */
+    /** The Enhancements options (game/Enhancements, default package, hence reflection), RING LOSS and DROWN WARNING. */
     private void applyEnhancements() {
+        unleashed.port.GameOptions.ringScatter = settings.ringScatter;
+        unleashed.port.GameOptions.drownWarning = settings.drownWarning;
         try {
             Class.forName("Enhancements").getMethod("setFasterSpinDash", boolean.class)
                     .invoke(null, settings.fastSpinDash);

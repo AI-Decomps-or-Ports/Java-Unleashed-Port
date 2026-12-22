@@ -281,6 +281,41 @@ public final class DesktopMain {
         }
     }
 
+    /** The "water n" script command: teleports Actor.player to the middle of Game.levelRegionRects[n], 16 px above its bottom. */
+    private static void waterClassic(String arg) {
+        try {
+            int n = arg == null || arg.trim().isEmpty() ? 0 : Integer.parseInt(arg.trim());
+            int[][] rects = (int[][]) Class.forName("Game").getField("levelRegionRects").get(null);
+            if (rects == null || n >= rects.length || rects[n] == null) {
+                System.out.println("water: no level region " + n);
+                return;
+            }
+            int[] r = rects[n];
+            double x = (r[0] + r[2]) / 2 / 256.0, y = r[3] / 256.0 - 16;
+            System.out.println("water: region " + n + " " + (r[0] >> 8) + "," + (r[1] >> 8) + " to " + (r[2] >> 8) + "," + (r[3] >> 8)
+                    + "; player to " + x + "," + y);
+            teleportClassic(x + "," + y);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("water", e);
+        }
+    }
+
+    /** The "air" script command: prints "air: <params[20]> warning: <the number drawn last frame, -1 none>". */
+    private static void airClassic() {
+        try {
+            java.lang.reflect.Field pf = Class.forName("Actor").getDeclaredField("player");
+            pf.setAccessible(true);
+            Object pl = pf.get(null);
+            java.lang.reflect.Field params = Class.forName("Actor").getDeclaredField("params");
+            params.setAccessible(true);
+            java.lang.reflect.Field last = Class.forName("ExtrasHooks").getDeclaredField("lastDrownDigit");
+            last.setAccessible(true);
+            System.out.println("air: " + ((int[]) params.get(pl))[20] + " warning: " + last.getInt(null));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("air", e);
+        }
+    }
+
     /** The script commands that take no time (key and hold are timed by the caller). */
     private static void perform(DesktopHost host, String command, String arg, File outDir) throws IOException {
         switch (command) {
@@ -301,6 +336,15 @@ public final class DesktopMain {
                 break;
             case "hurt": // Classic: give the original's player n rings and hurt it as an enemy's touch does (desktop testing)
                 hurtClassic(Integer.parseInt(arg.trim()));
+                break;
+            case "water": // Classic: drop the original's player into the middle of level region n (water; desktop testing)
+                waterClassic(arg);
+                break;
+            case "air": // Classic: print the player's air (params[20], 20000 full) and the drown warning's number (-1 none)
+                airClassic();
+                break;
+            case "options": // switch on unleashed.port.GameOptions while the game runs (ringScatter, drownWarning)
+                unleashed.port.GameOptions.configure(arg);
                 break;
             case "stage125": // the main menu starts this 240x320 stage (needs the stages125 extra and MOBILE JAVA art)
                 unleashed.stages125.Stages125.requestStart(Integer.parseInt(arg.trim()));

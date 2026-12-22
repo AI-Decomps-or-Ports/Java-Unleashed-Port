@@ -12,6 +12,7 @@ import org.junit.Test;
 import unleashed.hdart.HdArt;
 import unleashed.hdart.MobileHud;
 import unleashed.port.Extras;
+import unleashed.port.GameOptions;
 import unleashed.port.Gameplay;
 import unleashed.port.InGameSettings;
 
@@ -50,6 +51,8 @@ public class PortSettingsTest {
         MobileHud.setMobile(false);
         HdArt.setDrawMode(HdArt.HIRES);
         Gameplay.advance = true;
+        GameOptions.ringScatter = false;
+        GameOptions.drownWarning = false;
     }
 
     @Test
@@ -61,6 +64,8 @@ public class PortSettingsTest {
         assertEquals("CLASSIC", s.value(OptionsPage.ART, true));
         assertEquals("ORIGINAL", s.value(OptionsPage.SCREEN, true));
         assertEquals("CLASSIC", s.value(OptionsPage.STYLE, true));
+        assertEquals("ONE", s.value(OptionsPage.RINGS, true));
+        assertEquals("OFF", s.value(OptionsPage.DROWN, true));
         assertEquals("ON", s.value(OptionsPage.SOUND, true));
         assertEquals("OFF", s.value(OptionsPage.SOUND, false));
         assertFalse(s.available(OptionsPage.HUD));
@@ -149,6 +154,25 @@ public class PortSettingsTest {
         s.change(OptionsPage.STYLE, 1);
         assertEquals("classic", store.getString("gameplay", "mode", null));
         assertFalse(Gameplay.advance);
+    }
+
+    @Test
+    public void ringsAndDrownSwitchAtOnceInTheLaunchersKeys() {
+        PortSettings s = PortSettings.load(store, 176);
+        assertEquals(PortSettings.LIVE, s.change(OptionsPage.RINGS, 1));
+        assertEquals(1, store.getInt("enhance", "ring_scatter", -1));
+        assertTrue(GameOptions.ringScatter);
+        assertEquals("SCATTER", s.value(OptionsPage.RINGS, true));
+        assertEquals(PortSettings.LIVE, s.change(OptionsPage.DROWN, -1));
+        assertEquals(1, store.getInt("enhance", "drown_warning", -1));
+        assertTrue(GameOptions.drownWarning);
+        assertEquals("WARN", s.value(OptionsPage.DROWN, true));
+        s.change(OptionsPage.RINGS, -1);
+        s.change(OptionsPage.DROWN, 1);
+        assertEquals(0, store.getInt("enhance", "ring_scatter", -1));
+        assertEquals(0, store.getInt("enhance", "drown_warning", -1));
+        assertFalse(GameOptions.ringScatter);
+        assertFalse(GameOptions.drownWarning);
     }
 
     @Test
