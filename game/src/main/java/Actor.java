@@ -49,6 +49,8 @@ public class Actor extends Entity {
    static int[][] stages125JarPaths;
    /** PORT (stages125): true while pathData is stages125JarPaths and the player's position is in that build's pixels. */
    static boolean stages125InJarSpace;
+   /** PORT (stages125): the player's protection pose is on: no other actor is updated (only set on a 240x320 stage). */
+   static boolean stages125PlayerOnly;
    /** PORT (stages125): the last path move ran in the 240x320 units (its velX, velY are that build's). */
    static boolean stages125MovedInJarSpace;
    /** PORT (stages125): during the player's scaled move, its speeds in the 240x320 units; a latch that used them. */
@@ -1777,6 +1779,9 @@ public class Actor extends Entity {
     * overrides this method.
     */
    void updateActor() {
+      if (stages125PlayerOnly) {
+         return; // PORT (stages125): only the player is updated during the 240x320 build's protection pose
+      }
       if (!Game.shouldUpdateActor(this)) {
          return;
       }
@@ -7996,6 +8001,13 @@ public class Actor extends Entity {
                       }
                       break;
                   case REWARD_TIMED_PROTECTION:
+                      if (unleashed.stages125.Stages125.scalesPlayer()) {
+                          // PORT (stages125, docs/STAGES125.md): the 240x320 build's protection pose: everything but
+                          // the player stops, and the player takes pose 166, still (Player.stages125ProtectionPose)
+                          stages125PlayerOnly = true;
+                          player.setAnim(Player.ANIM_S125_PROTECTION, 0);
+                          player.drawFlags &= ~DRAW_MOVE_WITH_ANIM;
+                      }
                       collectible.setAnim(11, 0);
                       spawnHudPickupAnimation((short) 12);
                       player.params[25] = 200;

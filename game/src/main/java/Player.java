@@ -517,6 +517,7 @@ final class Player extends Actor {
       super.drawFlags &= -536870913;
       super.drawFlags &= ~DRAW_HIDDEN;
       super.drawFlags |= 33554432;
+      Actor.stages125PlayerOnly = false; // PORT (stages125): no protection pose left over from a restart
       if (facingLeft) {
          super.drawFlags |= DRAW_FLIP_X;
       } else {
@@ -1503,6 +1504,10 @@ final class Player extends Actor {
     * sequence, the current state's controls, the top speed and the state's movement rules.
     */
    final void updateActor() {
+      if (stages125On && this.getAnim() == ANIM_S125_PROTECTION) {
+         this.stages125ProtectionPose();
+         return;
+      }
       this.handleActorCollisions();
       // Count down the hurt, timed-protection and forced-input timers, and remember this frame's motion
       if (super.params[P_HURT_COOLDOWN] > 0) {
@@ -3683,7 +3688,8 @@ final class Player extends Actor {
                   // where drawActor puts Sonic (the level view starts viewOffsetY rows down the screen)
                   (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags & 1);
             super.drawActor();
-            if (stages125On && hasAbilityFlag(ABILITY_BOOST) && this.stages125BoostTimer > 0 && Game.isKeyMaskActive(KEYS_FIRE, true)) {
+            if (stages125On && hasAbilityFlag(ABILITY_BOOST) && this.stages125BoostTimer > 0 && Game.isKeyMaskActive(KEYS_FIRE, true)
+               && this.getAnim() != ANIM_S125_PROTECTION) {
                // PORT (stages125): the 240x320 build draws the aura over Sonic, its colours at alpha 179
                GameLib.graphics.setPortAlpha(179);
                try {
@@ -4042,6 +4048,25 @@ final class Player extends Actor {
    static int stages125SpinDashTimer;
    /** PORT (stages125): stages125Physics is on. */
    static boolean stages125On;
+   /** PORT (stages125): the 240x320 build's protection pose (its Sonic sprite's animation 166). */
+   static final int ANIM_S125_PROTECTION = 166;
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the player's whole update while the protection pose plays, as the
+    * 240x320 build does it: one of its pixels up, and when the pose has played through, the move with the
+    * animation and the other actors are back and the idle pose starts; the state is the ground state. Nothing
+    * else of the update runs (no timers, controls or contacts).
+    */
+   private void stages125ProtectionPose() {
+      this.s125SetJarPosition(this.s125JarX(), this.s125JarY() - 256);
+      if (this.hasAnimationCompleted()) {
+         super.drawFlags |= 33554432; // moves with its animation again
+         this.setAnim(ANIM_IDLE, ANIM_RESTART);
+         Actor.stages125PlayerOnly = false;
+      }
+      this.updateBoundingBox();
+      super.state = STATE_GROUND;
+   }
 
    /**
     * PORT (stages125): end of the player's update on a 240x320 stage: the after-boost time counts down

@@ -467,8 +467,9 @@ of it runs otherwise (ClassicRegressionTest unchanged). One version of each rule
 
 **Same keys against the jar (both stages, after the merge)**: Mazuri act 1 in step from the start to 108.6 s
 (0.00 px; sprite, frame and both flips equal on every update from 38.3 s; camera equal on every update);
-Chun-Nan act 3 in step from the stage start to update 1135 of 1405 (within 0.5 px; sprite, frame and flips
-equal on every update, the opening ramp and the wall down after the dragon loop (anim 41) included). Where
+Chun-Nan act 3 in step from the stage start through the goal (update 1405) to the dump's end (1444), within
+0.5 px, sprite, frame and flips equal on every update (the opening ramp, the wall down after the dragon loop
+(anim 41) and the protection item's pose 166 included). Where
 each parts: "Checked against the 240x320 jar" (Mazuri) and "Not matched yet" (Chun-Nan act 3).
 
 **Still different, and why**: Mazuri's corkscrews, rail dash above a spring, checkpoint path ends and the
@@ -557,6 +558,15 @@ mask from its task code (`Stages125.taskSprites`).
 - **Rings**: pulled within 30 of its pixels (24 game pixels).
 - **Level clock**: stops while a cutscene's bars are up (task events 4: 1, 2, 4, 5), so it starts after the
   opening flyover and dialogs as in the walkthrough.
+- **Item met on a side**: an item box (like a breakable) met on a side opens when the player is running
+  (animation 4), a ball (6), in pose 181, or at a speed of 5632 or more either way.
+- **Protection item (reward 8)**: as it opens, everything but the player stops (no other actor is updated;
+  their animations still play), the player takes pose 166 (speeds and path speed cleared) and no longer
+  moves with his animation, and the protection time (200 updates) starts. While pose 166 plays, the
+  player's whole update is: one of its pixels up, the ground state, the box from the frame; nothing else
+  (no controls, timers or contacts). When the pose has played through (20 updates), he moves with his
+  animation again, takes the idle pose and the other actors go on; in the air he then falls as usual. No
+  boost aura is drawn over pose 166. (`Player.stages125ProtectionPose`, `Actor.stages125PlayerOnly`.)
 - **Lists**: the 240x320 build makes every actor at load; the port's pooled lists are longer on this stage
   (pool 120): with 40 the rainbow rings before the goal were never made.
 
@@ -588,16 +598,12 @@ repository); keys are pressed by update count after the first move in both games
 | same keys from the stage start (first move 59 updates after the level starts in both) | | exact (0.01 px) to update 251, 1.9 px at 252; the runs part at 253 |
 | spring at update 186 | caught on update 186 | 186, same position |
 | swing grab / release | updates 203 / 233 | 203 / 233, same position |
-| drum pit (update 1166) to the goal (same keys; first round, not re-run) | goal at update 1405 | 1405, within 1.2 px |
+| item met on a side at 6656 (update 1136) | opens; pose 166, 20 updates, rising 1 px a update, then falls | same updates, places and frames |
+| same keys, stage start to the goal (update 1405) and on to 1444 | | in step on every update (within 0.5 px), the same sprite, frame and flips |
 | rings, drum pit to goal | +12 | +12 (with the 24 px pull) |
 
 ## Not matched yet
 
-- **Where the same-keys runs part now (update 1136)**: running into the protection item box (item kind 10)
-  at 6656 the jar opens it (Sonic's animation 166, the sparkles); the port stops at it as at any solid item.
-  The jar's "fast player" test is "more than 6656" (on paths too: the port's is now the same), so that is
-  not what opens it there; not found yet. Up to there both stages' rules give the same place (within 0.5
-  px), frame and flips on every update (see "Both 240x320 stages").
 - **Ring counter**: picked up 1 update late twice (updates 30 and 170) and the lost rings 1-3 updates
   apart while they are taken back; the same totals.
 - **Level clock**: the headless jar closes its dialogs at once (no text in the harness), so its clock
