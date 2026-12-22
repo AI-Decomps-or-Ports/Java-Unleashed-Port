@@ -53,6 +53,66 @@ Things to know for touch or controller mappings:
 - **Resume:** after `Port.resume()` the game opens its pause menu by itself when you were in a stage
   (`GameLib.justResumed`), as it did on phones.
 
+## Changing the bindings: KEYBOARD and CONTROLLER
+
+The launcher's settings give the bindings their own tabs (`unleashed.launcher.BindTabs`, shared by the
+PC and Android):
+
+- **KEYBOARD** (PC: SETTINGS > KEYBOARD): every game action (UP / JUMP, DOWN / CROUCH, LEFT, RIGHT,
+  BOOST / ATTACK / OK, JUMP UP-LEFT, JUMP UP-RIGHT, CROUCH LEFT, CROUCH RIGHT, SELECT, PAUSE / BACK) with
+  its keys drawn as key caps from the port's own keyboard art. Choose a row (click, Enter or A), then
+  press a key: **PRESS A KEY...** shows in the row and a panel says which action is waiting (Esc or
+  CANCEL stops, Backspace or CLEAR empties the action). A key already used by another action moves to
+  the new one and a notice says from where ("Z MOVED FROM UP / JUMP"); F11, F12, Alt and the Windows key
+  stay the program's. Backspace / Delete on a row clears it. **RESET TO DEFAULTS** asks first.
+- **CONTROLLER** (PC: SETTINGS > CONTROLLER; Android: OPTIONS > CONTROLLER): a pixel-art controller (an
+  original, generic outline drawn in code) with the port's button art on it and each button's action
+  written beside it, joined by a line; the left stick says MOVE (it follows the D-pad's bindings).
+  Below, the actions in two columns with their buttons' art. Choose an action, then press a controller
+  button (**PRESS A BUTTON...**); or choose a button's label on the picture, then the action it should
+  do. A button pressed while the page is open lights up on the picture. A button used by another action
+  moves, with a notice. RESET TO DEFAULTS asks first (Android: only the controller's buttons).
+- The art: `shim/src/main/resources/unleashed/port/prompts/` (keyboard, controller = Xbox-style names, ps =
+  PlayStation-style names; PNG sheets with a manifest of `id size x y w h`), read by
+  `unleashed.launcher.PromptSheet` and drawn at the L size, one art pixel to one launcher pixel, so it
+  is never blurred. A key with no cap of its own is built from the cap pieces and the art's pixel font
+  (cap-left, cap-mid per pixel of lettering, cap-right; the letters at x + 3, y + 2; numpad keys with the
+  NUM mark). The pages draw the Xbox-style names until the BUTTON STYLE setting chooses (to come with
+  the button prompts).
+- Where they are saved: the PC's `input.properties` (`keymap`, `padmap`); Android's "input"
+  SharedPreferences, `keymap` (the controller's Android key codes: A B X Y, L1 R1 = LB RB, L2 R2 = LT
+  RT, Start, Select = BACK, the D-pad, which Android also uses for a keyboard's arrows). The game reads
+  them when it starts.
+- Android has no keyboard page: its keyboard keys are the defaults only (nothing to rebind them yet).
+
+## Touch layouts (Android)
+
+OPTIONS > **TOUCH** holds the touch controls: SHOW (AUTO, ALWAYS, NEVER), STYLE (CLASSIC, ROUND),
+OPACITY, VIBRATE, and two layouts, chosen with **DAY** / **WEREHOG** above a preview:
+
+- **DAY** (the day stages, Sonic): D-pad, JUMP (2), BOOST (5), PAUSE, OK (left soft key).
+- **WEREHOG** (the Werehog's stages): D-pad, JUMP (2), attack (5), his up-left and up-right jumps (1, 3),
+  PAUSE, OK.
+
+Each layout keeps its own places and sizes (`unleashed.android.touch.TouchLayouts`; "input" `touch_layout`
+for the day one, `touch_layout_werehog` for his). The game switches by itself when the Werehog is played
+(`unleashed.port.TouchHints.werehogInPlay`), and holding PAUSE in the game edits the layout in use. A
+player's layout from before the split becomes the DAY layout and the WEREHOG layout starts from it (the
+same places, his 1 and 3 where they were); after that each changes alone. The preview is a screen of
+this device's shape (on the Retroid Pocket Duo, the top screen, where the game is) with a plain stand-in
+for the game picture and the buttons where that layout keeps them, in the chosen style and opacity; a
+change shows at once. **LAYOUT: EDIT** opens the layout editor for the chosen layout; **LAYOUT: RESET**
+puts it back to its first places (it asks first). CONTROLS keeps rows that open CONTROLLER and TOUCH.
+
+## Settings tabs: room for more
+
+One kind of option per tab. The tab strips make room for more tabs by themselves (a MENUS tab is
+planned): Android's OPTIONS row (`Launcher.tabs`) uses equal tabs while the names fit, then tabs as wide
+as their names (bold, then the regular lettering), then two shorter rows in the same room above the
+panel, so the pages never move (a 4:3 screen with eight tabs). The PC's SETTINGS column
+(`PcScreens.tabPitch`) brings its tabs closer once there are more than eight. A new tab is one more name
+in `Launcher.OPTIONS_TABS` / `PcScreens.TABS` (and its `OT_` / `TAB_` number).
+
 ## Desktop runner names (FreeJ2ME's default mapping)
 
 `unleashed.desktop.Keys` uses FreeJ2ME's mapping so that the same scripts drive both: arrows → 2/8/4/6

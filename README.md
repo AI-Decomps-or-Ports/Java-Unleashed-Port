@@ -173,8 +173,9 @@ More in `README-PC.txt` inside the zip and in [docs/PC.md](docs/PC.md).
 
 ## Options
 
-On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, GAME and VERSION (tap a
-tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
+On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, CONTROLLER, TOUCH, GAME and
+VERSION (tap a tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs with KEYBOARD instead
+of TOUCH, and FILES):
 
 | Option | Choices |
 | --- | --- |
@@ -184,7 +185,9 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 | Version | CLASSIC (default, the 176x220 v1.2.9 look), MOBILE (the 240x320 v1.2.5 look; needs your 240x320 file) |
 | HUD | CLASSIC, MOBILE (needs your 240x320 file; follows Version until you choose) |
 | 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On (need your 240x320 file and Version MOBILE) |
-| Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
+| Touch controls (TOUCH) | Show (Auto, Always, Never), Style (Classic, Round), Opacity, Vibrate; a DAY and a WEREHOG layout, each with a preview, Edit and Reset |
+| Controller (CONTROLLER) | What each button does, on a picture of a controller; choose an action and press a button |
+| Keyboard (PC: KEYBOARD) | What each key does, shown as key caps; choose an action and press a key |
 | Faster spin dash | Off (default), On |
 | Ring loss | One ring (default, as the 176x220 game), Scatter (every ring flies out, as the 240x320 game) |
 | Drown warning | Off (default), On (a 5..0 countdown above Sonic in the last seconds of air) |
@@ -198,7 +201,8 @@ sound). On the PC the same choice is SETTINGS > SOUND > MUSIC SOUND, where PHONE
 Sonivox EAS's instruments.
 The **EXTRAS** screen holds the optional additions listed under [Features](#features), in the tabs
 STAGES, PLAY and SOUND TEST.
-The **CONTROLS** screen shows the buttons.
+The **CONTROLS** screen shows the buttons. The touch buttons have two layouts, one for the day stages and
+one for the Werehog's, and the game switches between them by itself; see [docs/KEYS.md](docs/KEYS.md).
 
 ## FAQ
 
