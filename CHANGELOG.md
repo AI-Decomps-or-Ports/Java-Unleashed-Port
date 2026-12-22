@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Stage editor (off by default)
+
+The stage editor stays hidden and off unless you turn it on (EXTRAS > STAGES > EDITOR: ON). See
+[docs/EDITOR.md](docs/EDITOR.md). This round's polish, on the PC, the phone and the Retroid Pocket Duo:
+
+- **Limits meter**: the Java game's tables (parts, path points, paths, camera and level regions) counted live
+  while you edit, yellow near a limit and red past it. A 240x320 stage shows the counts only.
+- **Test-play trail**: back from a test-play, a line shows where Sonic went and an X where he died (on the
+  stage and the map); the flow strip follows it. CLEAR THE TRAIL removes it. The game writes it only during a
+  test-play; Classic play is unchanged.
+- **Back where you were**, with PLAY AGAIN from the same place (PC: Enter; phone: hold PLAY).
+- **Starter stages** in NEW: BLANK RUNWAY and SHORT COURSE, built from your own game file.
+- **Tips** in CHECK (advice, never errors), a **history list** to go back several steps at once, **pinned
+  parts** first in the parts list, **tile groups** (SOLID, SLOPES, DEADLY, DECOR) with the corner marks'
+  legend, our own **pixel tool icons**, a **flow strip** under the map, and a short **tour with TOCK**.
+- **PC**: a placed part's options on right-click (Shift+right-click still deletes), arrow-key nudge,
+  `++16` / `--8` / `*2` / `/2` in the PARAM table, copy and paste params, handles on the last line drawn,
+  ROUND THIS CORNER, a ghost before placing, the stage summary when nothing is selected, pixel text everywhere.
+- **Phone**: the hint slides away, a wider map row, two- and three-finger taps for undo and redo, holds for
+  the history, PLAY AGAIN and pins, VIEW > TICKS, part options with COPY and SAME KIND, line handles and ROUND.
+- **Duo**: the bottom panel gets group chips and FIND, hold to pin, the limits meter, tile chips with the
+  legend, and the trail on its map; the top tray folds down to its tabs while the panel is up.
+- **Launcher (PC)**: the F11 hint shortens so it never covers the key hints in a narrow window.
+
 ## 0.3.0
 
 - **PC version (Windows):** a portable zip, `SonicUnleashed-PC-Windows-x64-<number>.zip`, with its

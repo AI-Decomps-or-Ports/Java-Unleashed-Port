@@ -39,28 +39,58 @@ itself with your stage as that level, in a window of its own: Classic gameplay (
 the jar's levels, not your stage), your art settings, the stage started from the main menu, and no save
 written (`unleashed.stages.pack.StageOverride.testPlay`). A 240x320 stage plays with MOBILE JAVA art. Close the game window to come back; the editor stays open.
 
+Coming back keeps the view, zoom, tool and selection as they were, and PLAY AGAIN starts from the same place
+as the last test-play (PC: Enter, or R just after coming back, or PLAY > PLAY AGAIN; phone: hold PLAY, or
+AGAIN in the PLAY dialog).
+
+The trail: during a test-play (and only then: the Classic game is unchanged otherwise) the game writes where
+Sonic went (every 4th frame), where he died and whether he reached the goal, into the throwaway test-play
+folder (`unleashed.stages.pack.TestPlayTrail`; the file's lines in docs/STAGE-FORMAT.md). The editor reads it
+when you come back (`unleashed.editor.TestPlayTrailFile`) and draws a cyan line with an X for each death, on the
+stage and on the map, and the flow strip then follows the trail's speed. It is never saved with the stage.
+CLEAR THE TRAIL removes it (PC: PLAY > CLEAR THE TRAIL, the TRAIL toggle hides it; phone: in the PLAY dialog).
+
 ## The PC editor
 | Input | What it does |
 | --- | --- |
 | left mouse | the tool: paint, place, draw (a part dragged in from the parts bar takes the OBJECT tool) |
-| right mouse | erase: drag over tiles, or click a part to delete it |
+| right mouse | erase: drag over tiles; on a placed part: its options (PLAY FROM HERE, COPY, FLIP, DELETE, SAME KIND, PARAMS, COPY / PASTE ITS PARAMS) |
+| Shift + right click | delete the part under the pointer at once |
+| right click in the parts list | pin the part (again: unpin it) |
 | Alt + click | pick the tile / shape under the pointer (part tools: select the part) |
-| middle drag, Space + drag, arrows | pan |
+| middle drag, Space + drag | pan |
+| arrows | pan; with parts picked or one selected, nudge them 1 px (Shift 8 px, Ctrl a tile), one undo step |
 | wheel, + / - | zoom around the pointer (whole pixels, nearest only) |
 | B E G S O R L C K V T | brush, erase, fill, select, object, rings, slope line, curve, loop, edit points, stamp |
 | J | tidy the picked parts (or those in view) onto the ground |
 | F, H, Delete | flip, mirror the selection, delete |
-| Ctrl+Z / Ctrl+Y | undo / redo (what changed flashes) |
+| Ctrl+Z / Ctrl+Y | undo / redo (what changed flashes; the status line says the step in words) |
+| Ctrl+Shift+H | the HISTORY tab: go back (or forward) several steps at once |
 | Ctrl+C / X / V, Ctrl+Shift+T | copy, cut, paste at the pointer, save the selection as a stamp |
+| Ctrl+Shift+C / V | copy a part's params, paste them on the picked parts of the same kind |
+| `++16`, `--8`, `*2`, `/2` | in the PARAM table: change that value of every picked part of the kind by that much |
 | Z, Home, End, N, F8 | fit, start, goal, next checkpoint, next problem |
 | F2, F4 / F5 | BUILD / PRO view, ground angles on collision A / B |
-| Ctrl+N / O / S / Shift+S, Ctrl+D | open a stage of the game, open yours, save, save as, duplicate |
-| Ctrl+K, F1 | check, every key |
+| Ctrl+N / O / S / Shift+S, Ctrl+D | NEW STAGE (a starter or a stage of the game), open yours, save, save as, duplicate |
+| P / Shift+P / Ctrl+P | play from the pointer / the next checkpoint / the start |
+| Enter (R just after coming back) | play again from the same place |
+| Ctrl+K, F1 | check, every key (the ? button's help menu: TOUR, KEYS AND MOUSE, HOW TO MAKE A STAGE LONGER) |
+| Esc | clear the selection (and the last line's handles) |
 | controller | d-pad moves the cursor, A tool, B erase, LB / RB tools, X undo, Y play, START check, BACK view |
 
-The mouse and main keys are always shown under the stage. The window fits the screen and can be
-resized; tool bars wrap and the tile palette takes as many columns as fit. Text is the launcher's
-Silkscreen at whole-pixel sizes; nothing is ever smoothed.
+The mouse and main keys are always shown under the stage (the hints fit the window). The window fits the
+screen and can be resized; tool bars wrap, the tool buttons carry their icons, and the tile palette takes as
+many columns as fit (at 1366 px wide the stage view gets about two thirds). Text is the launcher's Silkscreen
+at whole-pixel sizes everywhere, lists and the inspector included, wrapped by whole words; nothing is ever
+smoothed.
+
+With nothing selected the inspector shows the stage at a glance, the limits meter and
+the tool's help; the meter's short form is on the status line too. The last slope, curve or loop drawn keeps
+handles: drag its ends, a curve's bow, a loop's size and place (Esc lets go of them); with edit points (V), a
+right-click on a point gives ROUND THIS CORNER. Before placing, the part under the pointer shows as a
+checkered ghost. The parts bar lists the PINNED parts first, then the recent ones. The flow strip sits right
+under the map, the tile palette's corner marks have their legend under it, and the TRAIL toggle shows or hides
+the last test-play's trail.
 
 ## The phone editor
 Touch: one finger uses the tool (tap or drag: paint, erase, fill, select, place), two fingers pan and pinch
@@ -72,8 +102,32 @@ started from the main menu, saves kept in memory and a throwaway saves folder in
 from the start, the middle of the view, a checkpoint or the controller's cursor; leave the game to come
 back. Controller: d-pad cursor (a tile a press), A tool, B cancel, L1 / R1 tools, L2 / R2 the tray's items,
 X undo, Y play from the cursor, SELECT between the cursor and the buttons.
-Retroid Pocket Duo: the bottom screen is a map and parts panel (tap the map to go there, tap a part to take
-it); it never takes the keys and Back never closes it.
+
+The polish round on the phone:
+- The hint banner slides away after a few seconds or at the first touch, never covers the stage while you draw,
+  and comes back from the "?" chip. Names and hints shorten to whole words, ending where a clause ends.
+- The map row is wider on wide screens and carries the limits meter (tap it, or LIMITS in CHECK, for the full table);
+  the flow strip runs under the map.
+- Holds: hold UNDO or REDO for the history list (tap a step to go there), hold PLAY to play again from the
+  same place, hold a part in the tray to pin it (pinned parts come first), hold a tile to make it the brush
+  and read what its ground does. A tab change clears these notes.
+- Two-finger tap undoes, three-finger tap redoes. VIEW > TICKS turns the light haptic tick on place, paint,
+  erase and the finger taps on or off (the system's touch feedback setting rules too).
+- The inspector of a placed part has PLAY HERE, COPY, FLIP, DELETE and SAME KIND (pick every part of its kind).
+  A drawn line keeps handles (its ends, a curve's bow, a loop's size), and POINTS has ROUND for a corner.
+  A part shows as a ghost before you place it.
+- Tile chips (ALL, SOLID, SLOPES, DEADLY, DECOR) over the tile tray, and the corner marks' legend where it fits.
+- NEW offers the starters (BLANK RUNWAY, SHORT COURSE) besides an original; TOCK's tour shows on the first
+  run and again from HELP.
+- Coming back from a test-play keeps where you were and shows the trail; CLEAR THE TRAIL is in the PLAY dialog.
+
+Retroid Pocket Duo: the bottom screen is a map and parts panel; it never takes the keys and Back never closes
+it. The map shows the stage, the view's box and the last test-play's trail (tap or drag on it to go there). Under
+it, the limits meter (bars for a 176x220 stage, the counts only for a 240x320 one). The parts panel has the
+tray's tabs, group chips and FIND for the parts (3 x 4 cells, pinned and recent first), the tile filter chips
+with the corner marks' legend, and the stamps. Tap a cell to take it; hold a part to pin it (the top screen's
+tray shares the pins). The top screen's tray folds down to its tab row while the panel is up, so the stage
+gets the room.
 The background is drawn once behind the view as the game scrolls it (`unleashed.editor.Backdrop`), not
 repeated per piece (F-ED5).
 
