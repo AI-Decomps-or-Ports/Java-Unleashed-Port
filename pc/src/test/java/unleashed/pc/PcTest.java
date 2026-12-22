@@ -88,9 +88,11 @@ public class PcTest {
         assertEquals(new File("/Users/a/Library/Application Support/SonicUnleashedJava/saves"), m.saves);
         assertEquals(new File("/Users/a/Library/Logs/SonicUnleashedJava"), m.logs);
 
-        PcPaths l = PcPaths.of(env("XDG_CONFIG_HOME", "/x/conf", "XDG_DATA_HOME", "relative/ignored"), "Linux", "/home/a");
-        assertEquals(new File("/x/conf/sonic-unleashed-java"), l.settings);
-        assertEquals(new File("/home/a/.local/share/sonic-unleashed-java/game"), l.game);
+        if (File.separatorChar == '/') { // Linux paths are only absolute where they are used (not on a Windows test machine)
+            PcPaths l = PcPaths.of(env("XDG_CONFIG_HOME", "/x/conf", "XDG_DATA_HOME", "relative/ignored"), "Linux", "/home/a");
+            assertEquals(new File("/x/conf/sonic-unleashed-java"), l.settings);
+            assertEquals(new File("/home/a/.local/share/sonic-unleashed-java/game"), l.game);
+        }
 
         PcPaths p = PcPaths.of(env("UNLEASHED_PC_HOME", "/portable", "APPDATA", "C:\\x"), "Windows 10", "C:\\U");
         assertEquals(new File("/portable/settings"), p.settings);
@@ -343,7 +345,9 @@ public class PcTest {
         for (int y = 0; y < 6; y++)
             for (int x = 0; x < 9; x++) assertEquals(src.getRGB(x / 3, y / 3), big.getRGB(x, y));
         assertEquals(new File("/home/a/Pictures/SonicUnleashedJava"), PcPaths.of(env(), "Windows 11", "/home/a").pictures);
-        assertEquals(new File("/data/pics/SonicUnleashedJava"), PcPaths.of(env("XDG_PICTURES_DIR", "/data/pics"), "Linux", "/home/a").pictures);
+        if (File.separatorChar == '/') { // as above: a Linux path is absolute on Linux only
+            assertEquals(new File("/data/pics/SonicUnleashedJava"), PcPaths.of(env("XDG_PICTURES_DIR", "/data/pics"), "Linux", "/home/a").pictures);
+        }
         File ico = File.createTempFile("icon", ".ico");
         PcIcon.main(new String[] {ico.getPath()});
         byte[] b = Files.readAllBytes(ico.toPath());
