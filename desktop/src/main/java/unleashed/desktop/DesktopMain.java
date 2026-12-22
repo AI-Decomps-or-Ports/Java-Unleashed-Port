@@ -141,7 +141,7 @@ public final class DesktopMain {
                     break;
                 case "--test-stage": { // PORT (stage editor): <level> <stage file>, docs/STAGE-FORMAT.md
                     int level = Integer.parseInt(args[++i]);
-                    unleashed.stages.pack.StageOverride.testPlay(level, unleashed.stages.pack.PackFile.readFile(new File(args[++i])));
+                    unleashed.stages.pack.StageOverride.testPlay(level, new File(args[++i])); // the trail goes beside it
                     break;
                 }
                 case "--data": data = args[++i]; break;
