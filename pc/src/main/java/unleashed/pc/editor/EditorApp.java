@@ -88,7 +88,7 @@ import unleashed.editor.Versions;
  * runs a scripted tour and saves screenshots (game art: under /tmp only), then quits. The editor's
  * own things (autosaved versions, stamps, the recent files) are kept in {@code ~/.unleashed-editor}.
  */
-final class EditorApp {
+public final class EditorApp {
     private final Editor editor;
     /** The STYLE button (CLASSIC / MOBILE). */
     private JButton styleButton;
@@ -96,7 +96,7 @@ final class EditorApp {
     private unleashed.editor.EditorViews.View view = unleashed.editor.EditorViews.View.BUILD;
     private JButton viewButton;
     /** The BUILD view's parts bar: groups, the parts of the chosen group, the recent ones. */
-    private final JPanel partsBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 2));
+    private final JPanel partsBar = new JPanel(new WrapLayout(FlowLayout.LEFT, 3, 2));
     private unleashed.editor.BuildParts.Group partsGroup = unleashed.editor.BuildParts.Group.values()[0];
     private final unleashed.editor.BuildParts recent = new unleashed.editor.BuildParts();
     /** The PRO view's overlays: gates (loops and switches), the ground angles of collision layer A or B. */
@@ -104,6 +104,71 @@ final class EditorApp {
     private int angleLayer;
     /** The other build's jar (--other-jar or picked), for the style switch and test-play in that style. */
     static String otherJarPath;
+
+    /** Starts the Java port with a stage file as level {@code level} (the PC app: its game process). */
+    public interface GamePlayer {
+        void play(File stageFile, int level) throws Exception;
+    }
+
+    /** Test-play in the Java port itself; null: the editor's own quick test-play (Advance side only). */
+    static GamePlayer gamePlayer;
+    /** The player's own stages (FILE dialogs start here); null: the home folder. */
+    static File stagesDir;
+    /** Stage files the Java port plays (beside the editor's .stage.json document). */
+    public static final String LEVEL_EXT = ".level";
+
+    /**
+     * The PC app's editor (PcMain --editor): the game data the launcher installed, the 240x320 jar if the
+     * player added one, the editor's own folder (versions, stamps, recent files, test files) and the
+     * player's stages folder. Opens the last stage worked on, or Chun-Nan act 1.
+     */
+    public static void openForPc(File gameData, File hdJar, File home, File stages, GamePlayer player) throws Exception {
+        GameData.installPath(gameData);
+        if (hdJar != null && hdJar.isFile()) {
+            GameData.installAlternatePath(hdJar);
+            otherJarPath = hdJar.getPath();
+        }
+        home.mkdirs();
+        stages.mkdirs();
+        stagesDir = stages;
+        gamePlayer = player;
+        File last = null;
+        for (String r : Versions.recent(new File(home, "recent.txt"))) {
+            if (new File(r).isFile()) { last = new File(r); break; }
+        }
+        StageDoc doc = null;
+        if (last != null) {
+            try {
+                doc = readStage(last);
+            } catch (Exception e) {
+                last = null;
+            }
+        }
+        if (doc == null) doc = unleashed.editor.JavaStages.open(0);
+        final StageDoc d = doc;
+        final File f = last;
+        SwingUtilities.invokeAndWait(() -> {
+            EditorApp app = new EditorApp(d, home);
+            if (f != null) app.file = f;
+            app.show(false);
+        });
+    }
+
+    /** A stage file: the editor's document (.stage.json) or a Java port stage file (.level). */
+    static StageDoc readStage(File f) throws Exception {
+        if (f.getName().endsWith(LEVEL_EXT)) return unleashed.editor.JavaStages.read(java.nio.file.Files.readAllBytes(f.toPath()));
+        try (InputStream in = new FileInputStream(f)) {
+            return DocFormat.read(in);
+        }
+    }
+
+    /** The Java port's stage file beside a document {@code name.stage.json}: {@code name.level}. */
+    static File levelFileFor(File doc) {
+        String n = doc.getName();
+        if (n.endsWith(LEVEL_EXT)) return doc;
+        n = n.endsWith(".stage.json") ? n.substring(0, n.length() - 11) : n.endsWith(".json") ? n.substring(0, n.length() - 5) : n;
+        return new File(doc.getParentFile(), n + LEVEL_EXT);
+    }
 
     /** The stage's tile size (16, or 20 for the 240x320 build's stages). */
     private int T() {
@@ -215,7 +280,69 @@ final class EditorApp {
         }
     }
 
+    /** The open editor window (one per process), for the controller. */
+    private static EditorApp current;
+
+    /**
+     * A controller button (PadMap.BUTTONS names; on the Swing thread): the d-pad moves the cursor a tile
+     * (the view follows), A uses the tool there, B erases there, LB / RB the tools, X undo, Y play from the
+     * cursor in the game, START check, BACK the BUILD / PRO view.
+     */
+    public static void padButton(String name) {
+        if (current != null && current.frame.isActive()) current.pad(name);
+    }
+
+    private void pad(String name) {
+        int t = T();
+        if (canvas.mouseX == Integer.MIN_VALUE) {
+            canvas.mouseX = canvas.toStageX(canvas.getWidth() / 2);
+            canvas.mouseY = canvas.toStageY(canvas.getHeight() / 2);
+        }
+        int cx = Math.floorDiv(canvas.mouseX, t) * t + t / 2, cy = Math.floorDiv(canvas.mouseY, t) * t + t / 2;
+        switch (name) {
+            case "UP": padMove(cx, cy - t); break;
+            case "DOWN": padMove(cx, cy + t); break;
+            case "LEFT": padMove(cx - t, cy); break;
+            case "RIGHT": padMove(cx + t, cy); break;
+            case "A": padClick(java.awt.event.MouseEvent.BUTTON1, cx, cy); break;
+            case "B": padClick(java.awt.event.MouseEvent.BUTTON3, cx, cy); break;
+            case "LB": case "RB": {
+                EditorCanvas.Tool[] all = EditorCanvas.Tool.values();
+                int i = (canvas.tool.ordinal() + (name.equals("RB") ? 1 : all.length - 1)) % all.length;
+                setTool(all[i]);
+                showStatus("TOOL: " + all[i].label);
+                break;
+            }
+            case "X": undo(); break;
+            case "Y": playFrom(cx, cy); break;
+            case "START": check(); break;
+            case "BACK": toggleView(); break;
+            default: break;
+        }
+    }
+
+    private void padMove(int x, int y) {
+        canvas.mouseX = x;
+        canvas.mouseY = y;
+        int sx = canvas.toScreenX(x), sy = canvas.toScreenY(y), m = 48;
+        if (sx < m || sy < m || sx > canvas.getWidth() - m || sy > canvas.getHeight() - m) canvas.centreOn(x, y);
+        showWhere();
+        canvas.repaint();
+    }
+
+    /** A click of {@code button} at stage pixel (x, y), as the mouse would make it. */
+    private void padClick(int button, int x, int y) {
+        int sx = canvas.toScreenX(x), sy = canvas.toScreenY(y);
+        long now = System.currentTimeMillis();
+        int mod = button == java.awt.event.MouseEvent.BUTTON3 ? InputEvent.BUTTON3_DOWN_MASK : InputEvent.BUTTON1_DOWN_MASK;
+        canvas.dispatchEvent(new java.awt.event.MouseEvent(canvas, java.awt.event.MouseEvent.MOUSE_PRESSED, now, mod, sx, sy, 1, false, button));
+        canvas.dispatchEvent(new java.awt.event.MouseEvent(canvas, java.awt.event.MouseEvent.MOUSE_RELEASED, now, 0, sx, sy, 1, false, button));
+        canvas.mouseX = x;
+        canvas.mouseY = y;
+    }
+
     EditorApp(StageDoc doc, File home) {
+        current = this;
         this.home = home;
         versions = new Versions(new File(home, "versions"));
         editor = new Editor(doc);
@@ -243,7 +370,7 @@ final class EditorApp {
 
     private void loadFont() {
         try (InputStream in = EditorApp.class.getResourceAsStream("/fonts/Silkscreen-Regular.ttf")) {
-            if (in != null) font = Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(11f);
+            if (in != null) font = EditorPalettes.pixelFont(16, false); // whole pixels (Silkscreen at 16)
         } catch (Exception e) {
             // the default font then
         }
@@ -299,7 +426,7 @@ final class EditorApp {
 
     private JLabel heading(String s) {
         JLabel l = new JLabel(s);
-        l.setFont(font.deriveFont(Font.BOLD, 13f));
+        l.setFont(EditorPalettes.pixelFont(16, true));
         l.setForeground(new Color(0xFDF24C));
         l.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
         return l;
@@ -323,33 +450,38 @@ final class EditorApp {
 
     /** Every shortcut, for the menus' accelerators and the KEYS list (F1). */
     static final String[][] SHORTCUTS = {
+        {"left mouse", "use the tool: paint, place, draw (a part dragged in from the parts bar takes the OBJECT tool)"},
+        {"right mouse", "erase: drag over tiles, or click a part to delete it"},
+        {"Alt + click", "pick: the tile or shape under the pointer (with the part tools: select the part)"},
+        {"middle drag, Space + drag", "pan"},
+        {"wheel, + / -", "zoom around the pointer (whole pixels, never smoothed)"},
+        {"arrows", "pan"},
         {"B / E / G", "brush, erase, fill"},
-        {"S / O", "select (Shift+click picks several objects), object"},
+        {"S / O", "select (Shift+click picks several parts), object"},
         {"R", "rings: drag a line, an arc or a circle (shape and spacing on the tool bar)"},
         {"L / C", "slope line / curve: drag from one end to the other (ground, solid side below)"},
-        {"K", "loop: click above flat ground (the loader adds its layer switches)"},
+        {"K", "loop: click above flat ground (a loop line; its art: a loop stamp)"},
         {"V", "edit points: drag a point, Ctrl+click (or double-click) a line adds one, Delete removes it"},
         {"T", "stamp: click to drop the chosen stamp"},
-        {"right mouse", "pick the tile / shape under the pointer; select an object"},
-        {"middle drag, Space + drag", "pan"},
-        {"wheel, + / -", "zoom around the pointer"},
-        {"arrows", "pan"},
+        {"J", "tidy: snap the picked parts (or the ones in view) and drop them onto the ground"},
+        {"F", "flip the selected part (the start: which way it faces), or the brush"},
+        {"H", "mirror the selection left to right"},
+        {"Delete", "delete the selection, the parts or the point"},
+        {"Ctrl+C / X / V", "copy, cut, paste at the pointer"},
+        {"Ctrl+Shift+T", "save the selection as a stamp"},
+        {"Ctrl+Z, Ctrl+Y", "undo, redo (what changed flashes)"},
         {"Z", "zoom to fit the whole stage"},
         {"Home / End", "go to the start / the goal"},
         {"N / F8", "next checkpoint / next problem"},
-        {"F", "flip the selected object (the start: which way it faces), or the brush"},
-        {"H", "mirror the selection left to right"},
-        {"Delete", "delete the selection, the objects or the point"},
-        {"Ctrl+C / X / V", "copy, cut, paste at the pointer"},
-        {"Ctrl+Shift+T", "save the selection as a stamp"},
-        {"Ctrl+Z, Ctrl+Y", "undo, redo"},
-        {"Ctrl+N / O / S / Shift+S", "new from an original, open, save, save as"},
+        {"F2", "BUILD / PRO view"},
+        {"F4 / F5", "PRO: ground angles on collision A / B"},
+        {"Ctrl+N / O / S / Shift+S", "open a stage of the game, open your stage, save, save as"},
         {"Ctrl+D", "duplicate the stage (a copy to save under a new name)"},
-        {"P / Shift+P / Ctrl+P", "test-play from the pointer / the next checkpoint / the start"},
-        {"in test-play", "R restart, F1 numbers, Esc back (the trail stays drawn)"},
+        {"P / Shift+P / Ctrl+P", "play in the game from the pointer / the next checkpoint / the start"},
         {"Ctrl+K", "check the stage"},
         {"F1", "this list"},
         {"Esc", "clear the selection"},
+        {"controller", "d-pad moves the cursor (the view follows), A uses the tool, B erases, LB / RB tools, X undo, Y play, START check, BACK view"},
     };
 
     private JMenuItem item(JMenu m, String label, KeyStroke key, Runnable r) {
@@ -413,7 +545,7 @@ final class EditorApp {
         item(v, "NEXT PROBLEM   (F8)", null, () -> go(Navigator.Kind.PROBLEM, true));
         v.addSeparator();
         item(v, "BUILD / PRO VIEW   (F2)", null, this::toggleView);
-        item(v, "PRO: GATES (LOOPS AND LAYER SWITCHES)   (F3)", null, this::toggleGates);
+        if (unleashed.editor.EditorFeatures.ADVANCE) item(v, "PRO: GATES (LOOPS AND LAYER SWITCHES)   (F3)", null, this::toggleGates);
         item(v, "PRO: GROUND ANGLES, COLLISION A   (F4)", null, () -> toggleAngles(0));
         item(v, "PRO: GROUND ANGLES, COLLISION B   (F5)", null, () -> toggleAngles(1));
         item(v, "PRO: MARKERS (START, CHECKPOINTS, GOAL)...", null, this::markersDialog);
@@ -429,9 +561,11 @@ final class EditorApp {
         item(p, "FROM THE POINTER   (P)", null, this::playFromPointer);
         item(p, "FROM THE NEXT CHECKPOINT   (SHIFT+P)", null, this::playFromCheckpoint);
         item(p, "FROM THE START", ctrl(KeyEvent.VK_P), () -> playFrom(-1, -1));
-        item(p, "FROM THE POINTER, RUNNING (PRO)", null, () -> playWithSpeed(unleashed.editor.EditorViews.Speed.RUN));
-        item(p, "FROM THE POINTER, FULL BOOST (PRO)", null, () -> playWithSpeed(unleashed.editor.EditorViews.Speed.BOOST));
-        item(p, "CLEAR THE TRAIL", null, () -> { canvas.trail.clear(); canvas.deaths.clear(); canvas.repaint(); });
+        if (unleashed.editor.EditorFeatures.ADVANCE) { // the quick test-play on the Advance gameplay runner
+            item(p, "FROM THE POINTER, RUNNING (PRO)", null, () -> playWithSpeed(unleashed.editor.EditorViews.Speed.RUN));
+            item(p, "FROM THE POINTER, FULL BOOST (PRO)", null, () -> playWithSpeed(unleashed.editor.EditorViews.Speed.BOOST));
+            item(p, "CLEAR THE TRAIL", null, () -> { canvas.trail.clear(); canvas.deaths.clear(); canvas.repaint(); });
+        }
         p.addSeparator();
         item(p, "CHECK THE STAGE", ctrl(KeyEvent.VK_K), this::check);
         bar.add(p);
@@ -444,7 +578,7 @@ final class EditorApp {
 
     private void build() {
         // ---- tool bar: tools, layer, what to show, check and play
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 3));
+        JPanel bar = new JPanel(new WrapLayout(FlowLayout.LEFT, 3, 3));
         bar.setBackground(EditorPalettes.NAVY);
         ButtonGroup tg = new ButtonGroup();
         for (EditorCanvas.Tool t : EditorCanvas.Tool.values()) {
@@ -454,7 +588,7 @@ final class EditorApp {
             toolButtons[t.ordinal()] = b;
             bar.add(b);
         }
-        JPanel bar2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 2));
+        JPanel bar2 = new JPanel(new WrapLayout(FlowLayout.LEFT, 3, 2));
         bar2.setBackground(EditorPalettes.NAVY);
         layerBox.setFont(font);
         layerBox.setFocusable(false);
@@ -464,14 +598,14 @@ final class EditorApp {
         styleButton.setToolTipText("STYLE (Mario Maker's game style): the stage drawn with the 176x220 (CLASSIC) or the 240x320 (MOBILE) game's art; the stage itself doesn't change");
         bar2.add(styleButton);
         viewButton = button("VIEW: BUILD", this::toggleView);
-        viewButton.setToolTipText("BUILD: big parts, tap a part to change it, TIDY (T), undo with a flash. PRO: every tool and the Sonic editors' modes (gates, ground angles A / B, camera boxes, test with speed)");
+        viewButton.setToolTipText("BUILD: big parts, tap a part to change it, TIDY (J), undo with a flash. PRO: every tool and the Sonic editors' modes (gates, ground angles A / B, camera boxes, test with speed)");
         bar2.add(viewButton);
         bar2.add(label(" SHOW"));
         bar2.add(toggle("BG", true, on -> { canvas.renderer.showBackground = on; canvas.repaint(); }));
         bar2.add(toggle("TILES", true, on -> { canvas.renderer.showStage = on; canvas.repaint(); }));
         bar2.add(toggle("OBJECTS", true, on -> { canvas.renderer.showObjects = on; canvas.showRegions = on; canvas.repaint(); }));
         JToggleButton beh = toggle("WHAT THEY DO", true, on -> { canvas.showBehaviour = on; canvas.repaint(); });
-        beh.setToolTipText("Enemy boxes and patrols, platform travel, spring and boost arcs, layer switches");
+        beh.setToolTipText("Enemy boxes and patrols, platform travel, spring and boost arcs");
         bar2.add(beh);
         bar2.add(toggle("COLLISION", false, on -> { canvas.showCollision = on; canvas.repaint(); }));
         bar2.add(toggle("LAYERS", false, on -> { canvas.showLayers = on; canvas.repaint(); }));
@@ -483,15 +617,15 @@ final class EditorApp {
         bar2.add(alpha);
         bar2.add(toggle("GRID", true, on -> { canvas.showGrid = on; canvas.repaint(); }));
         bar2.add(toggle("RULER", true, on -> { canvas.showRuler = on; canvas.repaint(); }));
-        bar2.add(toggle("TRAIL", true, on -> { canvas.showTrail = on; canvas.repaint(); }));
-        bar2.add(toggle("SNAP 8", true, on -> { editor.snap = on ? 8 : 1; showStatus(on ? "OBJECTS SNAP TO 8 PX (THE SA2 BUILD'S GRID)" : "OBJECTS MOVE BY THE PIXEL"); }));
+        if (unleashed.editor.EditorFeatures.ADVANCE) bar2.add(toggle("TRAIL", true, on -> { canvas.showTrail = on; canvas.repaint(); }));
+        bar2.add(toggle("SNAP 8", true, on -> { editor.snap = on ? 8 : 1; showStatus(on ? "OBJECTS SNAP TO 8 PX" : "OBJECTS MOVE BY THE PIXEL"); }));
         bar2.add(label("  "));
         bar2.add(button("FIT", () -> canvas.fitAll()));
         bar2.add(button("CHECK", this::check));
         bar2.add(button("PLAY", () -> playFrom(-1, -1)));
         bar2.add(button("KEYS", this::shortcutsDialog));
         // ---- tool options: rings, lines, loops
-        JPanel opts = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 1));
+        JPanel opts = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 1));
         opts.setBackground(EditorPalettes.AZURE_DK);
         JComboBox<RingTool.Shape> shape = new JComboBox<>(RingTool.Shape.values());
         shape.setFont(font);
@@ -690,7 +824,7 @@ final class EditorApp {
         inspectorTitle.setOpaque(true);
         inspectorTitle.setBackground(EditorPalettes.NAVY);
         inspectorTitle.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-        inspectorTitle.setFont(font.deriveFont(Font.BOLD, 13f));
+        inspectorTitle.setFont(EditorPalettes.pixelFont(16, true));
         inspectorTitle.setForeground(new Color(0xFDF24C));
         inspector.add(inspectorTitle, BorderLayout.NORTH);
         paramTable.setFont(font);
@@ -748,6 +882,13 @@ final class EditorApp {
         }
         foot.add(status, BorderLayout.CENTER);
         foot.add(where, BorderLayout.EAST);
+        // the mouse and the main keys, always on screen (F1: all of them)
+        hints.setFont(font);
+        hints.setOpaque(true);
+        hints.setBackground(EditorPalettes.NAVY);
+        hints.setForeground(new Color(0xFDF24C));
+        hints.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        foot.add(hints, BorderLayout.NORTH);
         root.add(foot, BorderLayout.SOUTH);
         frame.setJMenuBar(menus());
         frame.setContentPane(root);
@@ -757,6 +898,7 @@ final class EditorApp {
         });
 
         canvas.onChange = this::changed;
+        canvas.toolRequest = this::setTool;
         canvas.onSelect = this::refreshInspector;
         canvas.status = this::showStatus;
         canvas.setFont(font);
@@ -786,7 +928,7 @@ final class EditorApp {
             case RINGS: return "DRAG TO LAY RINGS IN A LINE, ARC OR CIRCLE";
             case LINE: return "DRAG A STRAIGHT GROUND LINE (A SLOPE OR A FLOOR)";
             case CURVE: return "DRAG A CURVED GROUND LINE (BOW SETS THE CURVE)";
-            case LOOP: return "CLICK ABOVE FLAT GROUND: A LOOP WITH ITS LAYER SWITCHES";
+            case LOOP: return "CLICK ABOVE FLAT GROUND: A LOOP LINE (ITS ART: A LOOP STAMP)";
             case POINTS: return "DRAG LINE POINTS; CTRL+CLICK ADDS ONE; DELETE REMOVES";
             case STAMP: return "CLICK TO DROP THE CHOSEN STAMP";
             default: return "";
@@ -796,8 +938,12 @@ final class EditorApp {
     void show(boolean forShots) {
         setView(forShots ? unleashed.editor.EditorViews.View.PRO : view); // the scripted tour uses every tool
         if (forShots) unleashed.editor.PlaceFeel.sound = false;
-        frame.setSize(1700, 960);
+        // fits the screen (resizable; the tool bars wrap, the palettes take as many columns as fit)
+        java.awt.Rectangle screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        frame.setMinimumSize(new Dimension(Math.min(960, screen.width), Math.min(600, screen.height)));
+        frame.setSize(Math.min(1700, screen.width), Math.min(960, screen.height));
         frame.setLocationRelativeTo(null);
+        if (!forShots && (screen.width < 1700 || screen.height < 960)) frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
         SwingUtilities.invokeLater(() -> { canvas.fitHeight(); canvas.requestFocusInWindow(); });
     }
@@ -949,7 +1095,27 @@ final class EditorApp {
 
     // ------------------------------------------------------------------ actions
 
+    /** The always-shown line of mouse and key hints, for the tool in use. */
+    private final JLabel hints = new JLabel(" ");
+
+    private void showHints(EditorCanvas.Tool t) {
+        String left;
+        switch (t) {
+            case BRUSH: left = "PAINT"; break;
+            case ERASE: left = "ERASE"; break;
+            case FILL: left = "FILL"; break;
+            case SELECT: left = "BOX / MOVE"; break;
+            case OBJECT: left = "PLACE / MOVE / CHANGE"; break;
+            case RINGS: left = "DRAG RINGS"; break;
+            case STAMP: left = "DROP STAMP"; break;
+            default: left = "DRAW"; break;
+        }
+        hints.setText("LEFT " + left + "   RIGHT ERASE   ALT+CLICK PICK   MIDDLE / SPACE+DRAG PAN   WHEEL ZOOM   "
+                + "CTRL+Z UNDO   CTRL+Y REDO   J TIDY   P PLAY IN THE GAME   CTRL+S SAVE   F1 ALL KEYS");
+    }
+
     private void setTool(EditorCanvas.Tool t) {
+        showHints(t);
         canvas.tool = t;
         toolButtons[t.ordinal()].setSelected(true);
         toolHelp.setText(t.label + ": " + toolText(t));
@@ -1147,8 +1313,8 @@ final class EditorApp {
     // ------------------------------------------------------------------ files and safety
 
     private JFileChooser chooser() {
-        JFileChooser fc = new JFileChooser(file != null ? file.getParentFile() : new File(System.getProperty("user.home")));
-        fc.setFileFilter(new FileNameExtensionFilter("Unleashed stages (.stage.json)", "json"));
+        JFileChooser fc = new JFileChooser(file != null ? file.getParentFile() : stagesDir != null ? stagesDir : new File(System.getProperty("user.home")));
+        fc.setFileFilter(new FileNameExtensionFilter("Your stages (.stage.json, .level)", "json", "level"));
         return fc;
     }
 
@@ -1188,8 +1354,8 @@ final class EditorApp {
     }
 
     private void openPath(File f) {
-        try (InputStream in = new FileInputStream(f)) {
-            opened(DocFormat.read(in), f, "OPENED " + f.getName());
+        try {
+            opened(readStage(f), f, "OPENED " + f.getName());
         } catch (Exception e) {
             StageDoc.use(editor.doc().variant); // reading it may have switched to the other build's files
             JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't open", JOptionPane.ERROR_MESSAGE);
@@ -1198,23 +1364,30 @@ final class EditorApp {
 
     private void openOriginal() {
         if (!keepWork()) return;
-        // the originals of every build whose files are here: the 176x220 game (16 px tiles) and the 240x320 one (20 px)
+        // the Java port's day stages: the 176x220 game's, and the 240x320 stages it plays (Mazuri 1, Chun-Nan 3)
         unleashed.advance.stage.GameVariant now = editor.doc().variant;
         java.util.List<String> names = new java.util.ArrayList<String>();
-        for (unleashed.advance.stage.GameVariant v : unleashed.advance.stage.GameVariant.values()) {
-            if (!GameData.available(v)) continue;
+        java.util.List<Integer> levels = new java.util.ArrayList<Integer>();
+        for (int l : unleashed.editor.JavaStages.LEVELS) {
+            if (!unleashed.editor.JavaStages.available(l)) continue;
+            unleashed.advance.stage.GameVariant v = unleashed.editor.JavaStages.variant(l);
             StageDoc.use(v);
-            for (int l : StageLoader.dayStages()) names.add(v.descriptionName() + " " + l + ": " + StageLoader.load(l).name());
+            names.add(StageLoader.load(unleashed.editor.JavaStages.buildLevel(l)).name().toUpperCase(Locale.ROOT)
+                    + (v == unleashed.advance.stage.GameVariant.MOBILE ? "  (240x320 STAGE)" : ""));
+            levels.add(l);
         }
         StageDoc.use(now);
-        Object c = JOptionPane.showInputDialog(frame, "Open an original day stage (it becomes section 1)", "Original stage",
+        if (!unleashed.editor.JavaStages.available(unleashed.editor.JavaStages.MAZURI_1)) {
+            names.add("MAZURI 1, CHUN-NAN 3: ADD YOUR 240x320 JAR IN THE LAUNCHER (ART)");
+            levels.add(-1);
+        }
+        Object c = JOptionPane.showInputDialog(frame, "Open a stage of the game (it becomes section 1)", "Original stage",
                 JOptionPane.PLAIN_MESSAGE, null, names.toArray(), names.get(0));
         if (c == null) return;
-        String pick = c.toString();
-        unleashed.advance.stage.GameVariant v = unleashed.advance.stage.GameVariant.fromDescriptionName(pick.substring(0, pick.indexOf(' ')));
-        int level = Integer.parseInt(pick.substring(pick.indexOf(' ') + 1, pick.indexOf(':')));
-        StageDoc d = StageDoc.fromOriginal(v, level);
-        opened(d, null, "OPENED THE ORIGINAL " + d.name.toUpperCase(Locale.ROOT) + (v == unleashed.advance.stage.GameVariant.MOBILE ? " (240x320, 20 PX TILES)" : ""));
+        int level = levels.get(names.indexOf(c.toString()));
+        if (level < 0) return;
+        StageDoc d = unleashed.editor.JavaStages.open(level);
+        opened(d, null, "OPENED " + d.name.toUpperCase(Locale.ROOT) + (unleashed.editor.JavaStages.isMobile(level) ? " (240x320 STAGE, 20 PX TILES)" : ""));
     }
 
     private void duplicate() {
@@ -1231,21 +1404,36 @@ final class EditorApp {
     private boolean save(boolean as) {
         if (file == null || as) {
             JFileChooser fc = chooser();
-            fc.setSelectedFile(new File(editor.doc().name.replaceAll("[^A-Za-z0-9]+", "-").toLowerCase(Locale.ROOT) + ".stage.json"));
+            fc.setSelectedFile(new File(fc.getCurrentDirectory(), editor.doc().name.replaceAll("[^A-Za-z0-9]+", "-").toLowerCase(Locale.ROOT) + ".stage.json"));
             if (fc.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return false;
             file = fc.getSelectedFile();
+            if (file.getName().endsWith(LEVEL_EXT)) file = new File(file.getPath().substring(0, file.getPath().length() - LEVEL_EXT.length()) + ".stage.json");
             if (!file.getName().endsWith(".json")) file = new File(file.getPath() + ".stage.json");
         }
         return saveTo(file);
     }
 
     boolean saveTo(File f) {
+        // a .level opened on its own is saved as a document beside it (the .level is written again too)
+        if (f.getName().endsWith(LEVEL_EXT)) f = file = new File(f.getPath().substring(0, f.getPath().length() - LEVEL_EXT.length()) + ".stage.json");
         try (OutputStream out = new FileOutputStream(f)) {
             DocFormat.write(editor.doc(), out);
             savedVersion = editor.version();
             updateTitle();
             addRecent(f);
-            showStatus("SAVED " + f.getName() + " (" + DocFormat.NAME + ")");
+            if (unleashed.editor.EditorFeatures.ADVANCE) {
+                showStatus("SAVED " + f.getName() + " (" + DocFormat.NAME + ")");
+                return true;
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't save", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+        // beside it, the stage as the Java port plays it (the player's own file; never written into a jar)
+        File level = levelFileFor(f);
+        try {
+            java.nio.file.Files.write(level.toPath(), unleashed.editor.JavaStages.save(editor.doc()));
+            showStatus("SAVED " + f.getName() + " AND " + level.getName() + " (PLAYS IN THE GAME)");
             return true;
         } catch (Exception e) {
             JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't save", JOptionPane.ERROR_MESSAGE);
@@ -1350,9 +1538,10 @@ final class EditorApp {
     static String summary(Validator.Report r) {
         StringBuilder b = new StringBuilder();
         b.append(r.ok() ? "READY TO PLAY" : "FIX THE ERRORS FIRST").append('\n');
-        b.append(String.format(Locale.ROOT, "SIZE %d x %d PX (REDUX MAX %d; LARGEST SA2 ACT %d x %d)%n", r.widthPx, r.heightPx, Validator.MAX_PX, Validator.KNOWN_W, Validator.KNOWN_H));
-        if (r.tiles8 >= 0) b.append(String.format(Locale.ROOT, "8x8 TILES ABOUT %d OF %d, COLLISION SHAPES ABOUT %d OF %d%n", r.tiles8, Validator.MAX_TILES, r.shapes8, Validator.MAX_SHAPES));
-        if (r.colours >= 0) b.append(String.format(Locale.ROOT, "COLOURS ABOUT %d (STAGE + BACKGROUND; %d WITH THE SPRITES)%n", r.colours, Validator.MAX_COLOURS));
+        if (unleashed.editor.EditorFeatures.ADVANCE) b.append(String.format(Locale.ROOT, "SIZE %d x %d PX (REDUX MAX %d; LARGEST SA2 ACT %d x %d)%n", r.widthPx, r.heightPx, Validator.MAX_PX, Validator.KNOWN_W, Validator.KNOWN_H));
+        else b.append(String.format(Locale.ROOT, "SIZE %d x %d PX%n", r.widthPx, r.heightPx));
+        if (unleashed.editor.EditorFeatures.ADVANCE && r.tiles8 >= 0) b.append(String.format(Locale.ROOT, "8x8 TILES ABOUT %d OF %d, COLLISION SHAPES ABOUT %d OF %d%n", r.tiles8, Validator.MAX_TILES, r.shapes8, Validator.MAX_SHAPES));
+        if (unleashed.editor.EditorFeatures.ADVANCE && r.colours >= 0) b.append(String.format(Locale.ROOT, "COLOURS ABOUT %d (STAGE + BACKGROUND; %d WITH THE SPRITES)%n", r.colours, Validator.MAX_COLOURS));
         if (r.walk != null) b.append("WALKER: ").append(r.goalReached ? "REACHES THE GOAL" : "DOESN'T REACH THE GOAL").append('\n');
         if (r.issues.isEmpty()) b.append("NO PROBLEMS FOUND.\n");
         return b.toString();
@@ -1399,7 +1588,7 @@ final class EditorApp {
         }
         frame.getContentPane().revalidate();
         canvas.repaint();
-        showStatus(v == unleashed.editor.EditorViews.View.BUILD ? "BUILD: PICK A PART, CLICK TO PUT IT, CLICK IT AGAIN TO CHANGE IT, T TIDIES"
+        showStatus(v == unleashed.editor.EditorViews.View.BUILD ? "BUILD: PICK A PART, CLICK TO PUT IT, CLICK IT AGAIN TO CHANGE IT, J TIDIES"
                 : "PRO: EVERY TOOL; GATES, ANGLES A / B, CAMERA BOXES, MARKERS, TEST WITH SPEED (PLAY MENU)");
     }
 
@@ -1524,7 +1713,7 @@ final class EditorApp {
         JOptionPane.showMessageDialog(frame, b.toString(), "CHUNKS AND CAMERA AREAS", JOptionPane.PLAIN_MESSAGE);
     }
 
-    /** T: tidies the picked parts, or every part in view (one undo step). */
+    /** J: tidies the picked parts, or every part in view (one undo step). */
     private void tidy() {
         int[] box = {(int) canvas.viewX, (int) canvas.viewY, (int) (canvas.viewX + canvas.getWidth() / canvas.zoom()), (int) (canvas.viewY + canvas.getHeight() / canvas.zoom())};
         List<DocObject> parts = unleashed.editor.Tidy.targets(editor, box);
@@ -1629,6 +1818,10 @@ final class EditorApp {
             showStatus("NO PLAYER START: PRESS P OVER THE STAGE TO PLAY FROM THE POINTER");
             return;
         }
+        if (!unleashed.editor.EditorFeatures.ADVANCE || gamePlayer != null) {
+            playInGame(x, y);
+            return;
+        }
         try {
             styleForPlay();
             TestPlay.Run run = new TestPlay.Run(editor.doc(), x, y, false);
@@ -1640,6 +1833,37 @@ final class EditorApp {
     }
 
     private String playStyleNote = "";
+
+    /**
+     * Test-play in the Java port: the stage (its start moved to (x, y) when x >= 0) is written to a test
+     * file in the editor's folder and the game starts it as its level, in its own window (Classic or
+     * Advance gameplay as the player chose; its saves are kept in memory only). The editor stays open.
+     */
+    private void playInGame(int x, int y) {
+        int level = unleashed.editor.JavaStages.levelOf(editor.doc());
+        if (level < 0) { showStatus("THIS STAGE'S TILESET HAS NO STAGE IN THE GAME TO PLAY IT AS"); return; }
+        if (gamePlayer == null) { showStatus("TEST-PLAY RUNS FROM THE GAME'S LAUNCHER: EXTRAS > STAGE EDITOR"); return; }
+        Validator.Report quick = Validator.quick(editor.doc());
+        for (Validator.Issue i : quick.issues) {
+            if (i.error && !(x >= 0 && i.text.startsWith("No PLAYER START"))) {
+                showStatus("CAN'T PLAY YET: " + i.text.toUpperCase(Locale.ROOT));
+                return;
+            }
+        }
+        try {
+            unleashed.advance.stage.LevelData d = unleashed.editor.DocBuilder.level(editor.doc(), x < 0 ? null : new int[] {x, y});
+            if (editor.doc().name != null) d.name = editor.doc().name;
+            File dir = new File(home, "test");
+            dir.mkdirs();
+            File f = new File(dir, "test" + LEVEL_EXT);
+            java.nio.file.Files.write(f.toPath(), unleashed.editor.JavaStages.source().save(d));
+            gamePlayer.play(f, level);
+            showStatus("PLAYING IN THE GAME " + (x < 0 ? "FROM THE START" : "FROM " + x + "," + y)
+                    + (unleashed.editor.JavaStages.isMobile(level) ? " (MOBILE JAVA ART)" : "") + ": CLOSE ITS WINDOW TO COME BACK");
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(frame, String.valueOf(e.getMessage()), "Couldn't start the test", JOptionPane.ERROR_MESSAGE);
+        }
+    }
     private Boolean hdBefore;
 
     /**
@@ -1709,7 +1933,7 @@ final class EditorApp {
             case KeyEvent.VK_J: tidy(); return true; // TIDY (shake)
             case KeyEvent.VK_X: if (editor.selectedObject != null && editor.selectedObject.kind == DocObject.SWITCH) { unleashed.editor.Gates.swap(editor, editor.selectedObject); changed(); showStatus("GATE: " + unleashed.editor.Gates.label(editor.selectedObject)); } return true;
             case KeyEvent.VK_F2: toggleView(); return true;
-            case KeyEvent.VK_F3: toggleGates(); return true;
+            case KeyEvent.VK_F3: if (unleashed.editor.EditorFeatures.ADVANCE) toggleGates(); return true;
             case KeyEvent.VK_F4: toggleAngles(0); return true;
             case KeyEvent.VK_F5: toggleAngles(1); return true;
             case KeyEvent.VK_HOME: go(Navigator.Kind.START, false); return true;
@@ -1757,8 +1981,8 @@ final class EditorApp {
             + "3. Fill the runway: STAMPS (a loop, a spring chain, a boost ring run, a checkpoint area), RINGS (R),\n"
             + "   enemies from OBJECTS > ENEMIES, slopes with SLOPE LINE (L) or CURVE (C), a LOOP (K).\n"
             + "4. Move the GOAL to the new end (the old one moves when you place a new one).\n"
-            + "5. CHECK (Ctrl+K): click each problem to go there. Then PLAY from the pointer (P) or a checkpoint (Shift+P).\n"
-            + "6. The cyan trail shows where Sonic went. SAVE: the file holds only ids, positions and params.";
+            + "5. CHECK (Ctrl+K): click each problem to go there. Then PLAY in the game from the pointer (P) or a checkpoint (Shift+P).\n"
+            + "6. SAVE: your stage file (.level) plays in the game; the .stage.json beside it keeps your sections for the editor.";
 
     private void longerHelp() {
         JTextArea t = new JTextArea(LONGER);

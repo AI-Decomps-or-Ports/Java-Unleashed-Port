@@ -173,7 +173,7 @@ final class EditorPlayPanel extends JPanel {
         int scale = Math.max(1, Math.min(getWidth() / img.getWidth(), getHeight() / img.getHeight()));
         int w = img.getWidth() * scale, h = img.getHeight() * scale;
         g.drawImage(img, (getWidth() - w) / 2, (getHeight() - h) / 2, w, h, null);
-        g.setFont(getFont().deriveFont(Font.BOLD, 12f));
+        g.setFont(EditorPalettes.pixelFont(16, true));
         g.setColor(new Color(0xFDF24C));
         g.drawString("TEST PLAY " + label + "   ESC: EDITOR   R: RESTART   F1: NUMBERS   ARROWS RUN, SPACE JUMP, SHIFT BOOST, P PAUSE", 10, getHeight() - 10);
         if (showOverlay && run != null) {

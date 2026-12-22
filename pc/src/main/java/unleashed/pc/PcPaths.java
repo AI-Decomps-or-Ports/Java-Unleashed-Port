@@ -37,6 +37,10 @@ public final class PcPaths {
     public File pictures;
     /** Copies of the saves and settings made before a restore replaced them. */
     public final File backups;
+    /** The player's own stages from the stage editor (.level plays in the game, .stage.json the editor's document): beside the saves. */
+    public final File stages;
+    /** The stage editor's own files: versions (autosaves), stamps, recent files, the test-play file. */
+    public final File editor;
 
     PcPaths(File settings, File saves, File data, File logs) {
         this.settings = settings;
@@ -45,6 +49,8 @@ public final class PcPaths {
         this.hdJar = new File(new File(data, "hdart"), "game_240x320.jar");
         this.logs = logs;
         this.backups = new File(data, "backups");
+        this.stages = new File(saves.getParentFile(), "stages");
+        this.editor = new File(data, "editor");
     }
 
     public static PcPaths forThisUser() {

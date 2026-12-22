@@ -19,6 +19,10 @@ public final class PcMain {
         System.setProperty("sun.java2d.uiScale.enabled", "false");
         if (args.length == 1 && args[0].equals("--play")) {
             PcGame.main();
+        } else if (args.length == 1 && args[0].equals("--editor")) {
+            PcEditor.main(); // EXTRAS > STAGE EDITOR (docs/EDITOR.md)
+        } else if (args.length == 4 && args[0].equals("--test-stage") && args[2].equals("--test-level")) {
+            PcGame.testPlay(new java.io.File(args[1]), Integer.parseInt(args[3])); // the editor's PLAY
         } else {
             PcLauncher.main();
         }

@@ -58,7 +58,7 @@ public final class Tidy {
     /** The collision layer a part is on (its "layer" param, else 0). */
     static int layerOf(DocObject o) {
         String[] names = Palettes.paramNames(o);
-        for (int i = 0; i < names.length; i++) if (names[i].equals("layer")) return o.param(i, 0) & 1;
+        for (int i = 0; i < names.length; i++) if (names[i].equals("draw layer")) return o.param(i, 0) & 1;
         return 0;
     }
 

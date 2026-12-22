@@ -895,10 +895,14 @@ public final class Launcher {
         ry += 46;
         // MAZURI and CHUN-NAN 3: the 240x320 build's stages (docs/STAGES125.md); greyed out without that jar, like ART
         boolean hasHd = platform.hasHdJar();
-        stageToggle(rx, ry, half, "MAZURI", PrefKeys.STAGES125, hasHd,
+        // STAGE EDITOR (docs/EDITOR.md): a third column where the platform has it; off by default
+        boolean editor = platform.hasEditor();
+        float col = editor ? (rw - 40) / 3 : half, rx3 = rx + 2 * (col + 20);
+        stageToggle(rx, ry, col, "MAZURI", PrefKeys.STAGES125, hasHd,
                 "ZONE 4 AND IN THE STORY AFTER SPAGONIA ACT 2", "ZONE 4 AFTER SPAGONIA: NEEDS ART: MOBILE JAVA");
-        stageToggle(rx2, ry, half, "CHUN-NAN 3", PrefKeys.CHUNNAN3, hasHd,
+        stageToggle(editor ? rx + col + 20 : rx2, ry, col, "CHUN-NAN 3", PrefKeys.CHUNNAN3, hasHd,
                 "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2", "ZONE 1 ACT 3: NEEDS ART: MOBILE JAVA");
+        if (editor) toggle(rx3, ry, col, "EDITOR", PrefKeys.STAGE_EDITOR, "ON", "OFF", "STAGE EDITOR: OPEN IT FROM THE BAR BELOW");
         ry += 48;
         heading(rx, ry, "SOUND");
         ry += 26;
@@ -919,6 +923,8 @@ public final class Launcher {
         ry += 46;
         toggle(rx, ry, half, "BEST TIME", PrefKeys.BEST_TIME, "SHOW", "OFF", "TIME ATTACK SHOWS YOUR BEST TIME AT THE START");
         toggle(rx2, ry, half, "GHOST RUN", PrefKeys.GHOST, "ON", "OFF", "TIME ATTACK: RACE YOUR BEST RUN");
+        boolean editorOn = platform.hasEditor() && prefs.getBoolean(PrefKeys.EXTRAS, PrefKeys.STAGE_EDITOR, false);
+        if (editorOn && platform.desktop() && footerButton("STAGE EDITOR")) platform.openEditor();
         int sk = softKeys("SOUND TEST", "BACK");
         if (sk == 1) {
             screen = S_SOUND_TEST;

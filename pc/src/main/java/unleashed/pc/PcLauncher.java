@@ -398,6 +398,13 @@ final class PcLauncher extends JPanel implements Platform {
 
     /** The command that starts this program again as the game process. */
     static List<String> gameCommand() {
+        List<String> cmd = selfCommand();
+        cmd.add("--play");
+        return cmd;
+    }
+
+    /** The command that starts this program again (its arguments to be added). */
+    static List<String> selfCommand() {
         List<String> cmd = new ArrayList<>();
         String app = System.getProperty("jpackage.app-path"); // the packaged program's own launcher
         File java = Paths.get(System.getProperty("java.home"), "bin", WINDOWS ? "java.exe" : "java").toFile();
@@ -414,7 +421,6 @@ final class PcLauncher extends JPanel implements Platform {
             // a packaged runtime has no java command: start this program's own executable again
             cmd.add(ProcessHandle.current().info().command().orElse("SonicUnleashed"));
         }
-        cmd.add("--play");
         return cmd;
     }
 
@@ -424,6 +430,25 @@ final class PcLauncher extends JPanel implements Platform {
     }
 
     private void startGame() {
+        launch(gameCommand(), "game.log");
+    }
+
+    @Override
+    public boolean hasEditor() {
+        return true;
+    }
+
+    /** EXTRAS > STAGE EDITOR: the editor in a process of its own, like the game (the launcher waits hidden). */
+    @Override
+    public void openEditor() {
+        SwingUtilities.invokeLater(() -> {
+            List<String> cmd = selfCommand();
+            cmd.add("--editor");
+            launch(cmd, "editor.log");
+        });
+    }
+
+    private void launch(List<String> command, String logName) {
         if (game != null) return;
         if (!GameFile.installed(paths.game)) {
             launcher.error("NO GAME DATA", "Choose your game file again on the SET UP screen.");
@@ -432,8 +457,8 @@ final class PcLauncher extends JPanel implements Platform {
         music.stop();
         testTrack = -1;
         paths.logs.mkdirs();
-        File log = new File(paths.logs, "game.log");
-        ProcessBuilder pb = new ProcessBuilder(gameCommand()).redirectErrorStream(true).redirectOutput(log);
+        File log = new File(paths.logs, logName);
+        ProcessBuilder pb = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log);
         final Process p;
         try {
             p = pb.start();

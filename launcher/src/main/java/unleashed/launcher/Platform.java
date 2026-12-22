@@ -121,4 +121,13 @@ public interface Platform {
     default Screens screens() {
         return null;
     }
+
+    /** True if this platform has the stage editor (EXTRAS > STAGE EDITOR, off by default). */
+    default boolean hasEditor() {
+        return false;
+    }
+
+    /** Opens the stage editor (only when {@link #hasEditor}). */
+    default void openEditor() {
+    }
 }

@@ -110,6 +110,10 @@ final class EditorCanvas extends JPanel {
     Runnable onChange = () -> {};
     Runnable onSelect = () -> {};
     java.util.function.Consumer<String> status = s -> {};
+    /** Asks the window to switch the tool (and its button): a part dropped from the parts bar takes the OBJECT tool. */
+    java.util.function.Consumer<Tool> toolRequest = t -> tool = t;
+    /** A right-button stroke: erases tiles (or the part under the pointer) whatever the tool. */
+    private boolean rightErase;
     /** The last test-play's trail (stage px, null = a break), and where Sonic died. */
     List<int[]> trail = new ArrayList<>(), deaths = new ArrayList<>();
     final Overlays overlays = new Overlays();
@@ -169,6 +173,9 @@ final class EditorCanvas extends JPanel {
                             status.accept(o == null ? "OUTSIDE EVERY SECTION" : "PLACED " + e.name);
                             placed(o);
                             objectBrush = e;
+                            // F-ED8: the part is now the OBJECT tool's, so the next click places or changes parts
+                            // (it stayed on BRUSH and painted a tile over the part)
+                            if (tool != Tool.OBJECT) toolRequest.accept(Tool.OBJECT);
                             onSelect.run();
                             changed();
                             return o != null;
@@ -311,7 +318,26 @@ final class EditorCanvas extends JPanel {
             panViewY = viewY;
             return;
         }
-        if (SwingUtilities.isRightMouseButton(e)) {
+        if (SwingUtilities.isRightMouseButton(e) && !e.isAltDown()) {
+            // right button: erase, as in most level editors (drag to erase along); Alt+right picks
+            DocObject o = editor.objectAt(x, y);
+            if (o != null && (tool == Tool.OBJECT || tool == Tool.SELECT || tool == Tool.RINGS || tool == Tool.STAMP)) {
+                if (o == editor.selectedObject) editor.selectedObject = null;
+                editor.picked.remove(o);
+                editor.delete(o);
+                status.accept("DELETED " + unleashed.editor.Palettes.name(o));
+                onSelect.run();
+                changed();
+                return;
+            }
+            editor.history.begin("erase");
+            stroke = true;
+            rightErase = true;
+            apply(tx, ty);
+            return;
+        }
+        if (SwingUtilities.isRightMouseButton(e) || SwingUtilities.isLeftMouseButton(e) && e.isAltDown()) {
+            // Alt+click: the eyedropper (the tile or shape under the pointer; with the part tools, the part)
             DocObject o = editor.objectAt(x, y);
             if (tool == Tool.OBJECT || tool == Tool.SELECT || tool == Tool.RINGS) {
                 editor.selectedObject = o;
@@ -392,7 +418,7 @@ final class EditorCanvas extends JPanel {
                     break;
                 }
                 DocPath p = editor.addPath(PathTools.loop(floor[0], floor[1], loopRadius, Math.max(96, loopRadius * 2)));
-                status.accept(p == null ? "OUTSIDE EVERY SECTION" : "LOOP (RADIUS " + loopRadius + ") ADDED: THE LOADER MAKES ITS 3 LAYER SWITCHES. ITS ART: USE A LOOP STAMP");
+                status.accept(p == null ? "OUTSIDE EVERY SECTION" : "LOOP (RADIUS " + loopRadius + ") ADDED. ITS ART: USE A LOOP STAMP");
                 showCollision = true;
                 changed();
                 break;
@@ -458,7 +484,7 @@ final class EditorCanvas extends JPanel {
     }
 
     private void apply(int tx, int ty) {
-        boolean ok = tool == Tool.BRUSH ? editor.paint(tx, ty) : editor.erase(tx, ty);
+        boolean ok = tool == Tool.BRUSH && !rightErase ? editor.paint(tx, ty) : editor.erase(tx, ty);
         if (!ok) status.accept("OUTSIDE EVERY SECTION");
         changed();
     }
@@ -525,6 +551,7 @@ final class EditorCanvas extends JPanel {
         if (stroke) {
             editor.history.end();
             stroke = false;
+            rightErase = false;
         }
         if (dragVertex != null) {
             editor.history.end();
@@ -598,6 +625,11 @@ final class EditorCanvas extends JPanel {
     protected void paintComponent(Graphics g0) {
         super.paintComponent(g0);
         Graphics2D g = (Graphics2D) g0;
+        // whole pixels only: every scaled picture is drawn nearest-neighbour, never smoothed
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_SPEED);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
         StageDoc doc = editor.doc();
         double z = zoom();
         int w = getWidth(), h = getHeight();
@@ -679,7 +711,7 @@ final class EditorCanvas extends JPanel {
     }
 
     private void drawGates(Graphics2D g) {
-        g.setFont(getFont().deriveFont(Font.BOLD, 11f));
+        g.setFont(EditorPalettes.pixelFont(16, true));
         for (unleashed.editor.Overlays.Mark m : gates) {
             g.setColor(new Color(m.argb, true));
             if (m.type == unleashed.editor.Overlays.Mark.RECT) {
@@ -697,7 +729,7 @@ final class EditorCanvas extends JPanel {
     private void drawAngles(Graphics2D g, StageDoc doc) {
         int t = doc.tile;
         int[] box = {(int) viewX, (int) viewY, (int) (viewX + getWidth() / zoom()), (int) (viewY + getHeight() / zoom())};
-        g.setFont(getFont().deriveFont(Font.PLAIN, 9f));
+        g.setFont(EditorPalettes.pixelFont(8, false));
         for (int[] a : unleashed.editor.EditorViews.angles(angles, angleLayer, t, box)) {
             int cx = toScreenX(a[0] * t + t / 2), cy = toScreenY(a[1] * t + t / 2);
             double r = Math.toRadians(a[2]), len = t * zoom() / 2;
@@ -751,8 +783,14 @@ final class EditorCanvas extends JPanel {
         // whole-number scale, nearest (drawImage of a TYPE_INT_ARGB image without interpolation hints)
         g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.drawImage(img, getWidth() - s * k - 12, getHeight() - s * k - 12, s * k, s * k, null);
+        // F-ED9: the caption ends at the canvas's right edge (it started at TOCK's left and ran off)
+        String cap = flash.caption(editor);
+        int cw = g.getFontMetrics().stringWidth(cap);
+        int cx = Math.max(4, getWidth() - 12 - cw), cy = getHeight() - s * k - 16;
+        g.setColor(new Color(0x10, 0x20, 0x58, 200));
+        g.fillRect(cx - 4, cy - g.getFontMetrics().getAscent() - 2, cw + 8, g.getFontMetrics().getHeight() + 2);
         g.setColor(Color.WHITE);
-        g.drawString(flash.caption(editor), getWidth() - s * k - 12, getHeight() - s * k - 16);
+        g.drawString(cap, cx, cy);
         repaint(40);
     }
 
@@ -760,7 +798,7 @@ final class EditorCanvas extends JPanel {
         overlays.enemies = overlays.platforms = overlays.arcs = showBehaviour;
         overlays.switches = showBehaviour || showLayers;
         overlays.regions = showRegions;
-        g.setFont(getFont().deriveFont(Font.PLAIN, 10f));
+        g.setFont(EditorPalettes.pixelFont(8, false));
         Stroke old = g.getStroke();
         Stroke dash = new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[] {5, 4}, 0), solid = new BasicStroke(1.5f);
         int l = (int) viewX - 200, r = (int) (viewX + getWidth() / zoom()) + 200, t = (int) viewY - 200, bt = (int) (viewY + getHeight() / zoom()) + 200;
@@ -839,7 +877,7 @@ final class EditorCanvas extends JPanel {
     }
 
     private void drawSections(Graphics2D g, StageDoc doc) {
-        g.setFont(getFont().deriveFont(Font.BOLD, 12f));
+        g.setFont(EditorPalettes.pixelFont(16, true));
         for (int i = 0; i < doc.sections.size(); i++) {
             Section s = doc.sections.get(i);
             int x = toScreenX(s.px()), y = toScreenY(s.py()), x2 = toScreenX(s.px() + s.widthPx()), y2 = toScreenY(s.py() + s.heightPx());
@@ -866,7 +904,7 @@ final class EditorCanvas extends JPanel {
         g.setStroke(new BasicStroke(2, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[] {6, 4}, 0));
         g.drawRect(x, y, x2 - x, y2 - y);
         g.setStroke(new BasicStroke(1));
-        g.setFont(getFont().deriveFont(Font.PLAIN, 10f));
+        g.setFont(EditorPalettes.pixelFont(8, false));
         g.drawString((r[2] - r[0] + 1) * T() + " x " + (r[3] - r[1] + 1) * T() + " PX", x + 3, y2 + 12);
     }
 
@@ -943,7 +981,7 @@ final class EditorCanvas extends JPanel {
         g.setColor(new Color(0x020662));
         g.fillRect(0, 0, w, RULER);
         g.fillRect(0, 0, RULER + 22, h);
-        g.setFont(getFont().deriveFont(Font.PLAIN, 9f));
+        g.setFont(EditorPalettes.pixelFont(8, false));
         double z = zoom();
         int step = 16;
         while (step * z < 60) step *= 2;

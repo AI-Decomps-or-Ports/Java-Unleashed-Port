@@ -26,6 +26,31 @@ import unleashed.editor.Shapes;
 
 /** The PC editor's palettes: tiles (with their ground), collision shapes, and objects with their sprites. */
 final class EditorPalettes {
+    private static Font regular, bold;
+
+    /**
+     * The launcher's pixel font (Silkscreen, OFL) at a whole-pixel size: Silkscreen's pixel is an eighth of
+     * its size, so 8, 16 or 24 keep every letter on whole pixels (other sizes make uneven pixels).
+     */
+    static synchronized Font pixelFont(float size, boolean b) {
+        if (regular == null) {
+            regular = load("/fonts/Silkscreen-Regular.ttf");
+            bold = load("/fonts/Silkscreen-Bold.ttf");
+            if (bold == null) bold = regular;
+        }
+        Font f = b ? bold : regular;
+        float whole = Math.max(8, Math.round(size / 8f) * 8);
+        return f == null ? new Font(Font.MONOSPACED, b ? Font.BOLD : Font.PLAIN, (int) whole) : f.deriveFont(whole);
+    }
+
+    private static Font load(String path) {
+        try (java.io.InputStream in = EditorPalettes.class.getResourceAsStream(path)) {
+            return in == null ? null : Font.createFont(Font.TRUETYPE_FONT, in);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private EditorPalettes() {}
 
     static final Color NAVY = new Color(0x020662), AZURE = new Color(0x03A1FB), PALE = new Color(0xB4EDFF), YELLOW = new Color(0xF8EA04),
@@ -56,7 +81,11 @@ final class EditorPalettes {
 
     /** A grid of tiles; click picks one. Each tile has a corner mark for the ground it brings. */
     static final class TileGrid extends JComponent implements Scrollable {
-        static final int COLS = 8;
+        /** Columns: as many whole cells as the panel is wide (at least 4), so the palette fits the window. */
+        int cols() {
+            int w = getParent() instanceof javax.swing.JViewport ? getParent().getWidth() : getWidth();
+            return Math.max(4, w / CELL);
+        }
         /** A tile drawn at twice its size (sharp pixels: whole-number scale only), with a 2 px frame. */
         int CELL = unleashed.advance.stage.GameVariant.current().tile * 2 + 4;
         private unleashed.advance.stage.GameVariant variant;
@@ -71,8 +100,9 @@ final class EditorPalettes {
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mousePressed(MouseEvent e) {
-                    int i = e.getY() / CELL * COLS + e.getX() / CELL;
-                    if (e.getX() / CELL < COLS && i >= 0 && i < tiles.size()) {
+                    int cols = cols();
+                    int i = e.getY() / CELL * cols + e.getX() / CELL;
+                    if (e.getX() / CELL < cols && i >= 0 && i < tiles.size()) {
                         selected = tiles.get(i).tile;
                         onPick.accept(selected);
                         repaint();
@@ -80,6 +110,20 @@ final class EditorPalettes {
                 }
             });
             setToolTipText("");
+            // the window was resized: as many columns as fit
+            addComponentListener(new java.awt.event.ComponentAdapter() {
+                private int last = -1;
+
+                @Override
+                public void componentResized(java.awt.event.ComponentEvent e) {
+                    int c = cols();
+                    if (c != last) {
+                        last = c;
+                        revalidate();
+                        repaint();
+                    }
+                }
+            });
         }
 
         /** Draws the thumbnails again (the style changed). */
@@ -102,7 +146,9 @@ final class EditorPalettes {
 
         @Override
         public String getToolTipText(MouseEvent e) {
-            int i = e.getY() / CELL * COLS + e.getX() / CELL;
+            int cols = cols();
+            if (e.getX() / CELL >= cols) return null;
+            int i = e.getY() / CELL * cols + e.getX() / CELL;
             if (i < 0 || i >= tiles.size()) return null;
             Palettes.TileEntry t = tiles.get(i);
             return "TILE " + t.tile + (layer == 1 ? "  GROUND: " + Shapes.name(t.shape) : "") + "  USED " + t.uses + "x";
@@ -110,7 +156,8 @@ final class EditorPalettes {
 
         @Override
         public Dimension getPreferredSize() {
-            return new Dimension(COLS * CELL, Math.max(1, (tiles.size() + COLS - 1) / COLS) * CELL);
+            int cols = cols();
+            return new Dimension(cols * CELL, Math.max(1, (tiles.size() + cols - 1) / cols) * CELL);
         }
 
         private BufferedImage thumb(int tile) {
@@ -129,9 +176,10 @@ final class EditorPalettes {
             Graphics2D g = (Graphics2D) g0;
             g.setColor(NAVY);
             g.fillRect(0, 0, getWidth(), getHeight());
+            int cols = cols();
             for (int i = 0; i < tiles.size(); i++) {
                 Palettes.TileEntry t = tiles.get(i);
-                int x = i % COLS * CELL, y = i / COLS * CELL;
+                int x = i % cols * CELL, y = i / cols * CELL;
                 g.setColor(new Color(0x0E1A40));
                 g.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
                 g.drawImage(thumb(t.tile), x + 2, y + 2, CELL - 4, CELL - 4, null);
@@ -147,7 +195,7 @@ final class EditorPalettes {
             }
         }
 
-        @Override public Dimension getPreferredScrollableViewportSize() { return new Dimension(COLS * CELL, 8 * CELL); }
+        @Override public Dimension getPreferredScrollableViewportSize() { return new Dimension(8 * CELL, 8 * CELL); }
         @Override public int getScrollableUnitIncrement(java.awt.Rectangle r, int o, int d) { return CELL; }
         @Override public int getScrollableBlockIncrement(java.awt.Rectangle r, int o, int d) { return CELL * 4; }
         @Override public boolean getScrollableTracksViewportWidth() { return true; }
@@ -212,7 +260,7 @@ final class EditorPalettes {
             Graphics2D g = pic.createGraphics();
             g.setColor(new Color(0xFF60A0));
             g.drawRect(1, 1, 13, 13);
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+            g.setFont(pixelFont(8, true));
             g.drawString(o.type().name().substring(0, 1), 4, 12);
             g.dispose();
             w = h = 16;
