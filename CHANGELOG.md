@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Controls: button prompts
+
+- **BUTTON PROMPTS: YOUR CONTROLS / ORIGINAL** (CONTROLS tab on Android and in the PC's SETTINGS; YOUR
+  CONTROLS by default). The game's texts that name the phone's keys (PRESS 5 on the title and story pages,
+  the HELP pages, the loading tips, the soft-key labels in the corners, the stage dialogue's "5 >>" and the
+  numbers on the stages' arrow signs) show what you actually press: keyboard keys on the PC, controller
+  buttons, or the touch buttons. They follow the last thing you used (keyboard, controller or touch) and
+  your own bindings, at once. ORIGINAL keeps the game's own texts. The pictures are the port's own pixel art.
+  See [docs/KEYS.md](docs/KEYS.md), "Button prompts".
+- **BUTTON STYLE: AUTO / XBOX / PLAYSTATION** next to it: controller prompts in A B X Y or CROSS CIRCLE SQUARE
+  TRIANGLE style; AUTO picks from the controller you use.
+- **Touch buttons with pictures**: with YOUR CONTROLS the touch buttons show pictures instead of 2, 5, 1, 3
+  (both styles; the Werehog's buttons have his own, his 5 shows his attack). ORIGINAL keeps the numbers.
+- **Controller: X and Y jump** (Android and PC), like B; before they were the diagonal jumps 1 and 3, which
+  can still be bound. A button map you changed yourself is kept; a map still on the old defaults moves to
+  the new ones. The keyboard's digit row and numpad stay the phone's keypad.
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

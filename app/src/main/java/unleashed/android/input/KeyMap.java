@@ -29,9 +29,10 @@ public final class KeyMap {
     /**
      * The default controls. The game's jump is Up / 2 (1 and 3 jump diagonally) and its action key is
      * 5 (boost, homing attack, attacks; confirm in menus), so:
-     * D-pad / stick → 2 8 4 6; A → 5 (confirm, boost); B → 2 (jump; moves the cursor up in menus);
-     * X / Y → 1 / 3 (diagonal jumps); L1 / R1 → 7 / 9 (crouch left / right); Start → left soft key
-     * (select); Select → right soft key (pause / back).
+     * D-pad / stick → 2 8 4 6; A → 5 (confirm, boost); B, X and Y → 2 (jump; B also moves the cursor
+     * up in menus); L1 / R1 → 7 / 9 (crouch left / right); Start → left soft key (select); Select →
+     * right soft key (pause / back). (Before 0.3.1 X / Y were the diagonal jumps 1 / 3; they can still
+     * be bound to them.)
      */
     public static KeyMap defaults() {
         KeyMap m = new KeyMap();
@@ -49,8 +50,8 @@ public final class KeyMap {
         // Gamepad.
         m.put(KeyEvent.KEYCODE_BUTTON_A, MidpKeys.KEY_NUM5);
         m.put(KeyEvent.KEYCODE_BUTTON_B, MidpKeys.KEY_NUM2);
-        m.put(KeyEvent.KEYCODE_BUTTON_X, MidpKeys.KEY_NUM1);
-        m.put(KeyEvent.KEYCODE_BUTTON_Y, MidpKeys.KEY_NUM3);
+        m.put(KeyEvent.KEYCODE_BUTTON_X, MidpKeys.KEY_NUM2);
+        m.put(KeyEvent.KEYCODE_BUTTON_Y, MidpKeys.KEY_NUM2);
         m.put(KeyEvent.KEYCODE_BUTTON_L1, MidpKeys.KEY_NUM7);
         m.put(KeyEvent.KEYCODE_BUTTON_R1, MidpKeys.KEY_NUM9);
         m.put(KeyEvent.KEYCODE_BUTTON_L2, MidpKeys.KEY_NUM8);
@@ -86,6 +87,14 @@ public final class KeyMap {
         m.put(KeyEvent.KEYCODE_MENU, MidpKeys.SOFT_LEFT);
         // Back is handled by the activity (pause, hold to leave) but sends this code.
         m.put(KeyEvent.KEYCODE_BACK, MidpKeys.SOFT_RIGHT);
+        return m;
+    }
+
+    /** The defaults before 0.3.1: the same, but X / Y the diagonal jumps 1 / 3. */
+    static KeyMap legacyDefaults() {
+        KeyMap m = defaults();
+        m.put(KeyEvent.KEYCODE_BUTTON_X, MidpKeys.KEY_NUM1);
+        m.put(KeyEvent.KEYCODE_BUTTON_Y, MidpKeys.KEY_NUM3);
         return m;
     }
 
@@ -129,7 +138,8 @@ public final class KeyMap {
 
     /**
      * Reads {@link #serialize()}'s format. Bad entries are skipped; null or blank gives
-     * {@link #defaults()}.
+     * {@link #defaults()}, and so does a saved map that is exactly the old defaults
+     * ({@link #legacyDefaults()}: never changed by the player).
      */
     public static KeyMap parse(String s) {
         if (s == null || s.trim().isEmpty()) {
@@ -151,7 +161,7 @@ public final class KeyMap {
                 // skip
             }
         }
-        return m;
+        return m.equals(legacyDefaults()) ? defaults() : m;
     }
 
     @Override

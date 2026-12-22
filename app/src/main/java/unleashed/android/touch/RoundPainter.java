@@ -1,5 +1,6 @@
 package unleashed.android.touch;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -55,7 +56,9 @@ final class RoundPainter {
             case JUMP_RIGHT: { // labelled with the keypad number the game's texts use
                 float r = Math.min(b.halfW, b.halfH) * (state != 0 ? 0.94f : 1f);
                 drawBubble(c, b.cx, b.cy, r, state != 0, alpha);
-                label(c, b.control.label(), b.cx, b.cy, r, iconAlpha);
+                if (!face(c, b.control, b.cx, b.cy, r, iconAlpha)) { // BUTTON PROMPTS: its picture, else its number
+                    label(c, b.control.label(), b.cx, b.cy, r, iconAlpha);
+                }
                 break;
             }
             default: { // PAUSE, SELECT: small round buttons in the middle of their (pill) place
@@ -198,6 +201,26 @@ final class RoundPainter {
         fill.setShader(null);
         fill.setColor(withAlpha(ICON, alpha));
         c.drawPath(path, fill);
+    }
+
+    private final Paint facePaint = new Paint(); // no filtering: whole pixels
+
+    /**
+     * BUTTON PROMPTS: YOUR CONTROLS: the button's face (TouchFaces R9, 9x9 ink) scaled by a whole number to
+     * about the digit's height (0.56 r; the wider Werehog claw about 0.45 r), centred. False if it has none.
+     */
+    private boolean face(Canvas c, TouchControl control, float cx, float cy, float r, int alpha) {
+        Bitmap f = TouchFaces.face(control);
+        if (f == null) {
+            return false;
+        }
+        float target = (f.getWidth() > f.getHeight() + 2 ? 0.45f : 0.56f) * r;
+        int k = Math.max(1, Math.round(target / 9f));
+        int w = f.getWidth() * k, h = f.getHeight() * k;
+        int x = Math.round(cx - w / 2f), y = Math.round(cy - h / 2f);
+        facePaint.setAlpha(Math.max(0, Math.min(255, alpha)));
+        c.drawBitmap(f, null, new android.graphics.Rect(x, y, x + w, y + h), facePaint);
+        return true;
     }
 
     private void label(Canvas c, String s, float cx, float cy, float r, int alpha) {

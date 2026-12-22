@@ -1101,6 +1101,27 @@ public final class Launcher {
         y += PAGE_ROW;
         boolean vib = prefs.getBoolean(I, PrefKeys.VIBRATE, true);
         if (choice(x, y, w, "VIBRATE", vib ? "ON" : "OFF")) prefs.putBoolean(I, PrefKeys.VIBRATE, !vib);
+        y += PAGE_ROW;
+        promptRows(x, y, w, PAGE_ROW);
+    }
+
+    /**
+     * BUTTON PROMPTS (YOUR CONTROLS / ORIGINAL) and BUTTON STYLE (AUTO / XBOX / PLAYSTATION), one under the
+     * other {@code pitch} apart (Android OPTIONS and PC SETTINGS, tab CONTROLS; docs/KEYS.md). Returns where
+     * the next row would go.
+     */
+    public float promptRows(float x, float y, float w, float pitch) {
+        boolean on = PrefKeys.prompts(prefs);
+        if (choice(x, y, w, "BUTTON PROMPTS", on ? "YOUR CONTROLS" : "ORIGINAL")) {
+            prefs.putBoolean(PrefKeys.INPUT, PrefKeys.PROMPTS, !on);
+            toast(on ? PrefKeys.PROMPTS_ORIGINAL_TOAST : PrefKeys.PROMPTS_ON_TOAST);
+        }
+        y += pitch;
+        String style = PrefKeys.buttonStyle(prefs);
+        if (choice(x, y, w, "BUTTON STYLE", PrefKeys.buttonStyleLabel(style))) {
+            prefs.putString(PrefKeys.INPUT, PrefKeys.BUTTON_STYLE, PrefKeys.nextButtonStyle(style));
+        }
+        return y + pitch;
     }
 
     /**

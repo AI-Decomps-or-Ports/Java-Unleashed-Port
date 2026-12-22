@@ -1346,7 +1346,9 @@ public abstract class GameLib extends Canvas implements Runnable {
          if ((length = textOffsets[index + 1] - textOffsets[index]) == 0) {
              return null;
          } else {
-             return new String(textData, textOffsets[index], length, textEncoding);
+             // PORT (BUTTON PROMPTS, docs/GAME-CHANGES.md): with YOUR CONTROLS the texts that name the
+             // phone's keys name the player's own; off (ORIGINAL) the text is returned as it is
+             return unleashed.port.KeyPrompts.text(index, new String(textData, textOffsets[index], length, textEncoding));
          }
       } catch (Exception e) {
          return null;

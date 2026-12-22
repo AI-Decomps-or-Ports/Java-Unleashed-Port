@@ -335,7 +335,9 @@ final class PcScreens implements Screens {
         if (l.choice(x, y, w, "CONTROLLER", pad ? "ON" : "OFF")) prefs.putBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, !pad);
         y += ROW;
         if (l.choice(x, y, w, "KEYS & BUTTONS", "CHANGE")) openKeys(Launcher.S_OPTIONS);
-        y += ROW + 10;
+        y += ROW;
+        y = l.promptRows(x, y, w, ROW);
+        y += 10;
         l.body(x, y, w, "The keyboard and controller work in the menus and in the game. In the game: Esc pauses, "
                 + "F11 or Alt+Enter switches fullscreen, F12 saves a screenshot.");
     }

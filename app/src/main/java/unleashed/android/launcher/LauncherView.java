@@ -239,9 +239,9 @@ final class LauncherView extends View implements Platform {
     public String[][] controls() {
         return new String[][] {
             {"MOVE", "D-PAD, STICK OR TOUCH D-PAD"},
-            {"JUMP", "B, UP OR TOUCH 2"},
-            {"BOOST / ATTACK / OK", "A OR TOUCH 5"},
-            {"DIAGONAL JUMP", "X / Y, WEREHOG: TOUCH 1 / 3"},
+            {"JUMP", "B, X, Y, UP OR THE TOUCH JUMP BUTTON"},
+            {"BOOST / ATTACK / OK", "A OR THE TOUCH BOOST BUTTON"},
+            {"DIAGONAL JUMP", "LEFT / RIGHT AND JUMP; WEREHOG: HIS TOUCH DIAGONALS"},
             {"CROUCH", "DOWN, L1 / R1"},
             {"PAUSE / BACK", "SELECT OR THE PHONE'S BACK"},
             {"LEAVE THE GAME", "HOLD BACK OR PRESS IT TWICE"},

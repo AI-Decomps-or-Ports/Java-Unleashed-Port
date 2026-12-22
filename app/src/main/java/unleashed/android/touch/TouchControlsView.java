@@ -79,6 +79,7 @@ public final class TouchControlsView extends View implements TouchTracker.Listen
 
     /** Shows the Werehog's 1 and 3 (while he is played) or hides them. */
     public void setWerehog(boolean on) {
+        TouchFaces.werehog = on; // BUTTON PROMPTS: his faces on the buttons
         if (on != tracker.werehog()) {
             tracker.setWerehog(on);
             invalidate();

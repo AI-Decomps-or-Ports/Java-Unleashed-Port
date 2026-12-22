@@ -413,6 +413,21 @@ nothing, on draws 5 with about 11 s of air left, then 4, 2, 1, 0 as it runs out)
 `AdvanceStageTest` (the warning under water on the Advance engine), `OptionsPageTest` / `PortSettingsTest`
 (the rows). With both off the Classic regression hashes are unchanged (`ClassicRegressionTest`).
 
+## Button prompts (docs/KEYS.md)
+
+Off (BUTTON PROMPTS: ORIGINAL, and every desktop or regression run unless `-Dunleashed.prompts` is given) the
+game draws exactly what it did. On, these PORT lines change what is shown, never what is pressed:
+
+- `GameLib.getText` passes each text through `unleashed.port.KeyPrompts.text(id, text)`: only the texts
+  that name keys (63, 98, 185-196) change, their key numbers replaced by prompt characters.
+- `Sprite` (font): a prompt character (private-use range U+E000-U+E0FF) is measured, wrapped and drawn as
+  its glyph picture (`unleashed.port.PromptArt`), centred in the text line.
+- `Game.drawSoftKeyLabels`: the soft-key labels get the bound control in front (`KeyPrompts.softKey`).
+- The stage dialogue's "5 >>" goes through `KeyPrompts.keyText`.
+- The trick signs (sprite 7/22, marked `keyHintDigits` when loaded): their key-number modules (the first 12,
+  "134567890#*2") are drawn as the player's control (`KeyPrompts.drawSignKey`). VERSION: MOBILE draws the
+  240x320 build's own signs through its art binding, which this hook does not reach: they keep their numbers.
+
 ## Settings in game
 
 The launcher row **MENUS: ORIGINAL / NEW** ("settings in game"; Android: OPTIONS, GAME; PC: SETTINGS,

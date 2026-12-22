@@ -56,7 +56,7 @@ final class GameWindow implements PcHost.Screen {
 
     private final Prefs prefs;
     private final PcPaths paths;
-    private final PcKeyMap keys;
+    private volatile PcKeyMap keys; // changed while running when the bindings change (PcGame: BUTTON PROMPTS follow them)
     private final HeldKeys held;
     private final boolean whole;
     private final boolean vsync;
@@ -194,7 +194,18 @@ final class GameWindow implements PcHost.Screen {
         }
         Timer t = pendingRelease.remove(vk);
         if (t != null) t.stop(); // auto-repeat: the key is still held
-        held.set("key" + vk, keys.get(vk));
+        int midp = keys.get(vk);
+        if (midp != 0) unleashed.port.KeyPrompts.used(unleashed.port.KeyPrompts.KEYBOARD); // BUTTON PROMPTS name keys now
+        held.set("key" + vk, midp);
+    }
+
+    /** The key table changed (the settings were saved again): it is used from the next key press. */
+    void setKeys(PcKeyMap k) {
+        keys = k;
+    }
+
+    PcKeyMap keys() {
+        return keys;
     }
 
     /** Linux key auto-repeat sends release+press pairs: a release waits a moment in case a press follows. */

@@ -93,7 +93,7 @@ final class TouchArt {
      * {@code state}: for the D-pad the held {@link DpadDirections} bits, else 1 if pressed.
      */
     Bitmap[] control(TouchControl c, int w, int h, int state) {
-        String key = c.name() + ':' + w + 'x' + h + ':' + state;
+        String key = c.name() + ':' + w + 'x' + h + ':' + state + ':' + TouchFaces.key(c); // BUTTON PROMPTS: its face
         Bitmap[] b = cache.get(key);
         if (b == null) {
             b = draw(c.shape, c, null, w, h, state);
@@ -201,6 +201,10 @@ final class TouchArt {
         over.setPixels(top, 0, bw, 0, 0, bw, bh);
 
         String text = label != null ? label : (c != null ? c.label() : null);
+        // BUTTON PROMPTS: YOUR CONTROLS shows the button's picture (TouchFaces) in place of its key number
+        if (label == null && c != null && drawFace(over, c, w, h, pressed)) {
+            text = null;
+        }
         if (text != null) {
             drawLabel(over, text, w, h, pressed ? YELLOW : WHITE);
         }
@@ -352,6 +356,40 @@ final class TouchArt {
                 px[(i / w) * bw + i % w] = color;
             }
         }
+    }
+
+    /**
+     * A face (TouchFaces, sizes C1 C2 C3, its one-cell outline included) in place of the label: the scale
+     * {@link #drawLabel} would pick, from the face's own ink width; pressed, its white turns yellow.
+     * False if the button has no face (it keeps its number).
+     */
+    private boolean drawFace(Bitmap b, TouchControl c, int w, int h, boolean pressed) {
+        int[] face = TouchFaces.picture(c, "classic", "C1");
+        if (face == null) {
+            return false;
+        }
+        int scale = 1;
+        while (scale < 3) {
+            int[] next = TouchFaces.picture(c, "classic", "C" + (scale + 1));
+            if (next == null || (next[0] - 2) + 10 * (scale + 1) > w * 0.62f || CAP_HEIGHT * (scale + 1) > h * 0.3f) {
+                break;
+            }
+            face = next;
+            scale++;
+        }
+        int fw = face[0], fh = face[1];
+        int x0 = (w - fw) / 2, y0 = (h - fh) / 2;
+        for (int y = 0; y < fh; y++) {
+            for (int x = 0; x < fw; x++) {
+                int px = face[2 + y * fw + x];
+                int bx = x0 + x, by = y0 + y;
+                if ((px >>> 24) == 0 || bx < 0 || by < 0 || bx >= w || by >= h) {
+                    continue;
+                }
+                b.setPixel(bx, by, pressed && (px | 0xFF000000) == WHITE ? YELLOW : px);
+            }
+        }
+        return true;
     }
 
     /** White (or yellow) pixel lettering with a one-cell navy outline, centred. */

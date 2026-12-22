@@ -652,7 +652,7 @@ final class PcLauncher extends JPanel implements Platform {
     public String[][] controls() {
         return new String[][] {
             {"MOVE", "ARROWS OR WASD; D-PAD OR STICK"},
-            {"JUMP", "Z, SPACE OR UP; PAD B"},
+            {"JUMP", "Z, SPACE OR UP; PAD B, X OR Y"},
             {"BOOST / ATTACK / OK", "X, ENTER OR K; PAD A"},
             {"PAUSE / BACK", "ESC, E OR F2; PAD BACK"},
         };

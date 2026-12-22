@@ -80,9 +80,13 @@ checked one by one yet; if something doesn't work on yours, please report it.
 
 - **Touch and controller.** On-screen controls (classic or round style, movable, adjustable
   opacity and vibration) that, by default, show only when no controller or keyboard is
-  connected; gamepad and D-pad support. The buttons carry the keypad numbers the game's own
-  help uses (2 jump, 5 boost / attack, OK), and in Werehog stages 1 and 3 appear for his jumps
-  to the left and right.
+  connected; gamepad and D-pad support. On a controller A boosts and B, X and Y jump. In Werehog
+  stages two more touch buttons appear for his jumps to the left and right.
+- **Button prompts.** The game's texts were written for a phone's keypad ("PRESS 5", the HELP pages,
+  the loading tips, the stages' arrow signs). By default they show the key, button or touch button
+  you are using instead (keyboard keys, controller buttons in Xbox or PlayStation style, the touch
+  buttons' pictures), following the last thing you pressed and your own bindings. BUTTON PROMPTS:
+  ORIGINAL brings back the phone's numbers.
 - **Widescreen.** Turn it on in OPTIONS to widen the game's 176x220 view to fill your screen (up
   to 528 wide), with the HUD and menus placed for it. Off by default (the original 176 wide).
 - **60 fps** (or 120 fps), with smooth in-between frames. The original frame rate is still an
@@ -185,6 +189,8 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 | HUD | CLASSIC, MOBILE (needs your 240x320 file; follows Version until you choose) |
 | 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On (need your 240x320 file and Version MOBILE) |
 | Touch controls | Show (Auto, Always, Never), Style (Classic, Round), Layout (edit), Opacity, Vibrate |
+| Button prompts | YOUR CONTROLS (default: texts name your keys, buttons and touch buttons), ORIGINAL (the phone's key numbers) |
+| Button style | AUTO (default: from the controller you use), XBOX, PLAYSTATION |
 | Faster spin dash | Off (default), On |
 | Ring loss | One ring (default, as the 176x220 game), Scatter (every ring flies out, as the 240x320 game) |
 | Drown warning | Off (default), On (a 5..0 countdown above Sonic in the last seconds of air) |

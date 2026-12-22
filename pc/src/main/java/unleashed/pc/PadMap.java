@@ -6,8 +6,10 @@ import java.util.Map;
 /**
  * Controller buttons to the game's MIDP key codes. Buttons by name: A B X Y LB RB LT RT START BACK and
  * the D-pad UP DOWN LEFT RIGHT (the left stick follows the D-pad's bindings). The defaults are the
- * Android app's controller defaults. Saved in the "input" settings, key "padmap", as "NAME:code,...";
- * changed on the KEYS & BUTTONS screen.
+ * Android app's controller defaults: X and Y jump (2) like B since 0.3.1 (they were the diagonal jumps 1
+ * and 3 before; a saved map that is exactly the old defaults, never changed by the player, reads as the
+ * new defaults). Saved in the "input" settings, key "padmap", as "NAME:code,..."; changed on the KEYS &
+ * BUTTONS screen.
  */
 public final class PadMap {
     public static final String[] BUTTONS = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK",
@@ -20,8 +22,8 @@ public final class PadMap {
         PadMap m = new PadMap();
         m.map.put("A", 53);
         m.map.put("B", 50);
-        m.map.put("X", 49);
-        m.map.put("Y", 51);
+        m.map.put("X", 50);
+        m.map.put("Y", 50);
         m.map.put("LB", 55);
         m.map.put("RB", 57);
         m.map.put("LT", 56);
@@ -34,6 +36,9 @@ public final class PadMap {
         m.map.put("RIGHT", 54);
         return m;
     }
+
+    /** The defaults before 0.3.1 (X / Y: the diagonal jumps 1 / 3), as saved. */
+    static final String LEGACY_DEFAULTS = "A:53,B:50,X:49,Y:51,LB:55,RB:57,LT:56,RT:53,START:-6,BACK:-7,UP:50,DOWN:56,LEFT:52,RIGHT:54";
 
     static boolean known(String button) {
         for (String b : BUTTONS) if (b.equals(button)) return true;
@@ -64,9 +69,13 @@ public final class PadMap {
         return sb.toString();
     }
 
-    /** Reads {@link #serialize}'s format; unknown entries are skipped; null or blank gives the defaults. */
+    /**
+     * Reads {@link #serialize}'s format; unknown entries are skipped; null or blank gives the defaults, and
+     * so does a map that is exactly the old defaults ({@link #LEGACY_DEFAULTS}: never changed by the player).
+     */
     public static PadMap parse(String s) {
         if (s == null || s.trim().isEmpty()) return defaults();
+        if (s.replace(" ", "").equals(LEGACY_DEFAULTS)) return defaults();
         PadMap m = new PadMap();
         for (String part : s.split(",")) {
             int colon = part.indexOf(':');
