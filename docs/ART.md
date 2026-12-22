@@ -203,7 +203,9 @@ follow the version; FORGET MY 240x320 JAR clears it). Desktop: `--hud mobile|cla
   picture as on 240x320. Drawing only: the camera, the view and what the game updates stay the
   original's (Entity.bandTop / bandBottom; layers 0 and 1 are drawn straight to the screen over the view
   and the bands, actors as usual with the clip widened). Tile rows the original camera can never show
-  stay undrawn; a Classic background layer that ends inside a band carries on with the first / last
+  stay undrawn. Where the ground's map ends inside the bottom band (the camera at the stage's bottom: the
+  original's bottom bar hid what is past the map, e.g. Spagonia act 1's start), its last row carries on
+  down to the screen's edge, so the floor isn't cut off (`MobileHudFloorRunTest`); a Classic background layer that ends inside a band carries on with the first / last
   whole row the view shows; the painted MOBILE background keeps its place and its top / bottom colour
   fills past its edges. Objects the game hasn't brought in yet appear as they reach the bands.
 - **Advance gameplay** (day stages on the Advance engine) draws the MOBILE HUD too, from the Advance

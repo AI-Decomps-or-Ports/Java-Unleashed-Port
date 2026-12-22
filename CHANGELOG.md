@@ -11,6 +11,14 @@
   NEW, the game's own OPTIONS page has PIXELS too (DISPLAY, on Android and PC), and a change there shows
   at once. The README explains FILL and WHOLE and has an FAQ entry on uneven pixels.
 
+### Fixes
+
+- **HUD MOBILE: the floor reached the bottom edge short**: at the bottom of a stage (Spagonia act 1's
+  start, for one) the ground stopped about 16 game rows above the screen's bottom edge and the background
+  showed under it, with VERSION CLASSIC or MOBILE, on PC and Android. The original game's map ends there,
+  hidden by its bottom HUD bar; the MOBILE HUD shows that strip, so the ground's last row now carries on
+  down to the edge. HUD CLASSIC is unchanged.
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state
