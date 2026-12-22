@@ -15,8 +15,10 @@ Nothing from either jar is in the repository, the APK or any test output.
 - `unleashed.port.Extras.stages125` (off by default). Desktop: script line `<t> extras stages125` or
   `-Dunleashed.extras=stages125`. Android: OPTIONS > VERSION, 240x320 STAGES (under VERSION and HUD), MAZURI: OFF / ON;
   PC: SETTINGS, VERSION, MAZURI (key `stages125`; until 0.3.0's test builds the rows were on EXTRAS). Greyed out
-  ("NO JAR", pressing it opens the jar picker) without the 240x320 jar, like VERSION; switching it on with
-  VERSION: CLASSIC says it needs VERSION MOBILE.
+  ("NO JAR", pressing it opens the jar picker) without the 240x320 jar, like VERSION. Their heading says it:
+  "240x320 STAGES (VERSION MOBILE ONLY)". With VERSION: CLASSIC both rows are greyed out "NEEDS MOBILE" (their own
+  ON / OFF is kept, and comes back with MOBILE); pressing one asks "SWITCH VERSION TO MOBILE?": YES sets VERSION:
+  MOBILE and that stage ON, NO changes nothing.
 - The stages exist only when the option is on **and** MOBILE art is on with the player's 240x320 jar
   installed (`Stages125.available()`: `Extras.stages125 && HdArt.active()`). Decision: the 176x220 jar has
   no Mazuri tileset, so these stages are drawn with the 240x320 art only; without it they aren't offered.
@@ -26,6 +28,12 @@ Nothing from either jar is in the repository, the APK or any test output.
 
 ## Getting there
 
+- **Where to look**: Continue's stage selection and the story only, never TIME ATTACK (see Not done). The
+  game reads VERSION when it starts: switched in the game's own OPTIONS (MENUS: NEW) on a game started with
+  CLASSIC it says APPLIES ON NEXT START, and the stages come with the next start. With NIGHT STAGES: SKIP the
+  Werehog acts (Chun-Nan and Spagonia act 2) are greyed out in the stage selection; that is the extra, not a
+  lock. Checked zone by zone for both versions and HUDs, ALL STAGES on and off (desktop
+  `StageSelectTest`, the runner's `stage-select` script command; PC `PcStagesTest`).
 - **Stage selection** (Continue): a fourth tab, ZONE4, MAZURI (the 176x220 jar's own zone name, text
   169), one row, ACT 1, with its rank. It opens once the final boss is unlocked (or with ALL STAGES), as the
   zones' rows do. With the option off (or no jar / VERSION: CLASSIC) the game's three zones.

@@ -383,14 +383,14 @@ final class PcScreens implements Screens {
         y += ROW;
         l.hudChoice(x, y, w);
         y += ROW + 4;
-        l.heading(x, y, "240x320 STAGES");
+        l.stagesHeading(x, y, w);
         y += 30;
         l.stageToggles(x, y, w, ROW);
         y += 2 * ROW;
         l.backgroundScrollChoice(x, y, w); // BACKGROUND SCROLL: ORIGINAL / PARALLAX (the 240x320 art's backgrounds)
         y += ROW + 6;
         l.body(x, y, w, pc.hasHdJar()
-                ? "CLASSIC is the 176x220 game (v1.2.9). MOBILE draws it with your 240x320 file's art (v1.2.5); its stages need MOBILE."
+                ? "CLASSIC is the 176x220 game (v1.2.9). MOBILE draws it with your 240x320 file's art (v1.2.5), and only MOBILE has these two stages."
                 : "MOBILE and the 240x320 stages need your own 240x320 game file: add it in FILES, or choose one of these rows.");
     }
 

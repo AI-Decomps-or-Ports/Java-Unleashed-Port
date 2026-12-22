@@ -25,6 +25,8 @@ public final class Launcher {
     public static final int M_QUIT = 4, M_CONFIRM = 5;
     private String confirmYes = "YES", confirmNo = "NO";
     private Runnable confirmAction;
+    /** The selection behind a {@link #confirm} question, given back when it closes (-1: none). */
+    private int focusBehind = -1;
     /** Sound test: stop the test track and play nothing / back to the launcher's own music. */
     public static final int TRACK_SILENCE = -2, TRACK_LAUNCHER = -1;
 
@@ -106,6 +108,7 @@ public final class Launcher {
         confirmYes = yes;
         confirmNo = no;
         confirmAction = action;
+        focusBehind = ui.focus;
         ui.focus = 0;
     }
 
@@ -150,6 +153,12 @@ public final class Launcher {
      */
     public void frame(Gfx g, float virtualWidth, float virtualHeight, float pointerScale) {
         ui.begin(g, virtualWidth, virtualHeight, pointerScale);
+        if (modal == M_NONE && focusBehind >= 0) {
+            // a question closed last frame: the selection goes back to where it was (with keys, the
+            // dialog's NO is widget 0, which on a screen with tabs would be the first tab, and open it)
+            ui.focus = focusBehind;
+            focusBehind = -1;
+        }
         if (screen != drawnScreen) {
             // a screen with tabs starts with the selection on its open tab (its first widgets are the tabs)
             if (screen == S_OPTIONS && !platform.desktop()) ui.focus = optionsTab;
@@ -953,13 +962,19 @@ public final class Launcher {
      */
     public int tabs(float x, float w, String[] names, int open) {
         int n = names.length, base = ui.widgetCount();
-        if (ui.prevTab || ui.nextTab) {
+        if (ui.inert) {
+            // behind a dialog: the dialog has the selection (its NO is widget 0, not the first tab)
+        } else if (ui.prevTab || ui.nextTab) {
             open = (open + (ui.nextTab ? 1 : n - 1)) % n;
             ui.prevTab = ui.nextTab = false;
             ui.focus = base + open;
         } else if (ui.keyFocus() && ui.focus >= base && ui.focus < base + n) {
             if (ui.movedFrom >= base + n) ui.focus = base + open; // up from the page: the open tab
             else open = ui.focus - base; // along the row: that tab opens
+        } else if (ui.keyFocus() && ui.movedFrom >= base && ui.movedFrom < base + n && ui.focus >= base + n) {
+            // down from a tab: the page's first row (the nearest widget to the last tab can be the bottom
+            // bar's BACK on a 16:9 or narrower screen, which left the VERSION rows out of reach)
+            ui.focus = base + n;
         }
         float gap = 10, tw = (w - gap * (n - 1)) / n;
         int shown = open;
@@ -1191,14 +1206,14 @@ public final class Launcher {
         y += PAGE_ROW;
         hudChoice(x, y, w);
         y += PAGE_ROW + 6;
-        heading(x, y, "240x320 STAGES");
+        stagesHeading(x, y, w);
         y += 26;
         stageToggles(x, y, w, PAGE_ROW);
         y += 2 * PAGE_ROW;
         backgroundScrollChoice(x, y, w);
         y += PAGE_ROW + 4;
         ui.textWrap(F_REG, 16, x, y, w, 20, rgb(K_INK), platform.hasHdJar()
-                ? "CLASSIC is the 176x220 game (v1.2.9); MOBILE draws it with your 240x320 file's art (v1.2.5). Its stages need MOBILE."
+                ? "CLASSIC is the 176x220 game (v1.2.9). MOBILE draws it with your 240x320 file's art (v1.2.5), and only MOBILE has these two stages."
                 : "MOBILE and the 240x320 stages need your own 240x320 game file: add it on the main menu, or choose one of these rows.", 0);
     }
 
@@ -1244,15 +1259,31 @@ public final class Launcher {
 
     /**
      * The 240x320 STAGES rows (docs/STAGES125.md): MAZURI, then CHUN-NAN 3 {@code pitch} below; greyed
-     * out without the 240x320 jar, like VERSION. (A 240x320 BOSS switch would go below them.)
+     * out without the 240x320 jar ("NO JAR"), like VERSION, and with VERSION: CLASSIC ("NEEDS MOBILE":
+     * they play only with MOBILE; their own ON / OFF is kept for when it is). (A 240x320 BOSS switch would
+     * go below them.)
      */
     public void stageToggles(float x, float y, float w, float pitch) {
-        boolean hasHd = platform.hasHdJar();
-        stageToggle(x, y, w, "MAZURI", PrefKeys.STAGES125, hasHd,
-                "ZONE 4 AND IN THE STORY AFTER SPAGONIA ACT 2", "ZONE 4 AFTER SPAGONIA: NEEDS VERSION MOBILE");
-        stageToggle(x, y + pitch, w, "CHUN-NAN 3", PrefKeys.CHUNNAN3, hasHd,
-                "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2", "ZONE 1 ACT 3: NEEDS VERSION MOBILE");
+        stageToggle(x, y, w, "MAZURI", PrefKeys.STAGES125, "ZONE 4 AND IN THE STORY AFTER SPAGONIA ACT 2");
+        stageToggle(x, y + pitch, w, "CHUN-NAN 3", PrefKeys.CHUNNAN3, "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2");
     }
+
+    /** The heading over {@link #stageToggles}: the widest of its forms that fits {@code w}. */
+    public void stagesHeading(float x, float y, float w) {
+        for (String s : STAGES_HEADINGS) {
+            if (ui.textW(F_BOLD, 16, s, 0.5f) <= w || s == STAGES_HEADINGS[STAGES_HEADINGS.length - 1]) {
+                heading(x, y, s);
+                return;
+            }
+        }
+    }
+
+    /** {@link #stagesHeading}'s forms, widest first: whose version these stages are for. */
+    static final String[] STAGES_HEADINGS = {
+        "240x320 STAGES (VERSION MOBILE ONLY)", "240x320 STAGES (MOBILE ONLY)", "STAGES (MOBILE ONLY)",
+    };
+    /** What a stage row shows with VERSION: CLASSIC, and the question pressing it asks. */
+    static final String NEEDS_MOBILE = "NEEDS MOBILE", SWITCH_TO_MOBILE = "SWITCH VERSION TO MOBILE?";
 
     /** Flips Advance / Classic and says which. */
     private void toggleGameplay() {
@@ -1355,16 +1386,33 @@ public final class Launcher {
         }
     }
 
-    /** An EXTRAS stage row that needs the 240x320 jar: without it, pressing opens the jar picker. */
-    private void stageToggle(float x, float y, float w, String label, String key, boolean hasHd, String hint, String hintClassicArt) {
+    /**
+     * A 240x320 STAGES row. Without the 240x320 jar: greyed "NO JAR", pressing opens the jar picker. With
+     * it and VERSION: CLASSIC: greyed "NEEDS MOBILE" (its ON / OFF stays stored), pressing asks to switch
+     * VERSION to MOBILE (YES: MOBILE, and this stage ON). With MOBILE: ON / OFF.
+     */
+    private void stageToggle(float x, float y, float w, final String label, final String key, String hint) {
+        boolean hasHd = platform.hasHdJar();
         boolean value = prefs.getBoolean(PrefKeys.EXTRAS, key, false);
-        if (!jarChoice(x, y, w, label, hasHd, value ? "ON" : "OFF")) return;
-        if (hasHd) {
-            prefs.putBoolean(PrefKeys.EXTRAS, key, !value);
-            if (!value) toast(PrefKeys.mobileArt(prefs, true) ? hint : hintClassicArt);
-        } else {
+        if (!hasHd) {
+            if (!jarChoice(x, y, w, label, false, value ? "ON" : "OFF")) return;
             toast("CHOOSE YOUR 240x320 JAR");
             platform.chooseHdJar();
+        } else if (!PrefKeys.mobileArt(prefs, true)) {
+            if (!greyedChoice(x, y, w, label, NEEDS_MOBILE)) return;
+            confirm(SWITCH_TO_MOBILE, label + " is a stage of the 240x320 game: it plays only with VERSION: MOBILE "
+                    + "(your 240x320 file's art). YES switches VERSION to MOBILE and turns " + label + " on.",
+                    "YES", "NO", new Runnable() {
+                        @Override
+                        public void run() {
+                            prefs.putString(PrefKeys.ART, PrefKeys.KEY_ART, PrefKeys.MOBILE);
+                            prefs.putBoolean(PrefKeys.EXTRAS, key, true);
+                            toast("VERSION: MOBILE, " + label + " ON");
+                        }
+                    });
+        } else if (choice(x, y, w, label, value ? "ON" : "OFF")) {
+            prefs.putBoolean(PrefKeys.EXTRAS, key, !value);
+            if (!value) toast(hint);
         }
     }
 

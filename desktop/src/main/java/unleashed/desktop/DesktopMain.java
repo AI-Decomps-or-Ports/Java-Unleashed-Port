@@ -331,6 +331,55 @@ public final class DesktopMain {
         }
     }
 
+    private static java.lang.reflect.Field gameField(String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field f = Class.forName("Game").getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    /** The "progress n" script command: the save as if the story had reached level n (0-7). */
+    private static void progressClassic(int level) {
+        try {
+            gameField("highestUnlockedLevel").setInt(null, level);
+            gameField("levelIndex").setInt(null, level);
+            System.out.println("progress: level " + level);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("progress", e);
+        }
+    }
+
+    /**
+     * The "stage-select" script command: prints the stage selection as the player sees it, one line:
+     * {@code stage-select: zones 4 open 1 name APOTOS rows ACT 1=2,ACT 2=3,VS BOSS=4} (a greyed row ends
+     * in "(grey)"; the zones are the tabs that can be opened).
+     */
+    private static void stageSelectClassic() {
+        try {
+            Class<?> game = Class.forName("Game");
+            int open = gameField("selectedStageGroup").getInt(null);
+            int max = gameField("maxSelectableStageGroup").getInt(null);
+            int groups = ((int[][]) gameField("stageGroupTextIds").get(null)).length;
+            int last = max > groups - 1 || max < 0 ? groups - 1 : max;
+            int count = gameField("menuItemCount").getInt(null);
+            int[] ids = (int[]) gameField("menuTextIds").get(null);
+            int mask = gameField("MENU_TEXT_ID_MASK").getInt(null), disabled = gameField("MENU_ITEM_DISABLED").getInt(null);
+            java.lang.reflect.Method row = game.getDeclaredMethod("getLevelIndexForGroupRow", int.class);
+            row.setAccessible(true);
+            java.lang.reflect.Method text = Class.forName("GameLib").getDeclaredMethod("getText", int.class);
+            text.setAccessible(true);
+            StringBuilder b = new StringBuilder("stage-select: zones " + (last + 1) + " open " + open + " name "
+                    + String.valueOf(text.invoke(null, gameField("TEXT_FIRST_ZONE_NAME").getInt(null) + open)).toUpperCase(Locale.ROOT) + " rows ");
+            for (int i = 0; i < count; i++) {
+                if (i > 0) b.append(',');
+                b.append(String.valueOf(text.invoke(null, ids[i] & mask)).toUpperCase(Locale.ROOT)).append('=').append(row.invoke(null, i));
+                if ((ids[i] & disabled) == disabled) b.append("(grey)");
+            }
+            System.out.println(b);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("stage-select", e);
+        }
+    }
+
     /** The "air" script command: prints "air: <params[P_AIR_LEFT]> warning: <the number drawn last frame, -1 none>". */
     private static void airClassic() {
         try {
@@ -376,6 +425,12 @@ public final class DesktopMain {
                 break;
             case "options": // switch on unleashed.port.GameOptions while the game runs (ringScatter, drownWarning)
                 unleashed.port.GameOptions.configure(arg);
+                break;
+            case "progress": // a save that reached level n (Game.highestUnlockedLevel and levelIndex; desktop testing)
+                progressClassic(Integer.parseInt(arg.trim()));
+                break;
+            case "stage-select": // prints the stage selection as shown: its zone tabs, the open zone's rows and their levels
+                stageSelectClassic();
                 break;
             case "stage125": // the main menu starts this 240x320 stage (needs the stages125 extra and MOBILE JAVA art)
                 unleashed.stages125.Stages125.requestStart(Integer.parseInt(arg.trim()));
