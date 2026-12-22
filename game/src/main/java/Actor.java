@@ -6379,7 +6379,8 @@ public class Actor extends Entity {
     */
    private static boolean isPlayerAboveSpeedThreshold() {
       if (player.isFollowingPath()) {
-         if (player.pathSpeedFixed >= Player.stages125FastSpeed()) { // PORT (stages125): as above
+         // PORT (stages125): as above; the 240x320 build's test is "more than" on a path too
+         if (unleashed.stages125.Stages125.scalesPlayer() ? player.pathSpeedFixed > Player.stages125FastSpeed() : player.pathSpeedFixed >= Player.stages125FastSpeed()) {
             return true;
          }
       } else if (Math.abs(player.velX) > Player.stages125FastSpeed()) { // PORT (stages125): 5824, or the 240x320 build's 6656 on its stages
