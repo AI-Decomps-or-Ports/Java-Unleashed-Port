@@ -87,7 +87,7 @@ final class PcGame {
         host.setScreen(window);
         PcInGameSettings.window = window; // WIDESCREEN in the game: the shape of the window's own monitor
         if (prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)) {
-            Gamepads.start(new Gamepads.Sink() {
+            Gamepads pads = Gamepads.start(new Gamepads.Sink() {
                 @Override
                 public void game(String source, int code) {
                     held.set(source, code);
@@ -97,6 +97,8 @@ final class PcGame {
                 public void nav(int navKey) {
                 }
             }, PadMap.parse(prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null)));
+            // the end: SDL is let go of on its own thread before the process ends (bounded, PcExit)
+            if (pads != null) window.exit.beforeExit(() -> pads.stopAndWait(PcExit.STEP_MS));
         }
         crashTestIfAsked();
         if (testStage != null) {

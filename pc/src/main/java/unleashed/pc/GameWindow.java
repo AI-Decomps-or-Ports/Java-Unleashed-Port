@@ -91,6 +91,10 @@ final class GameWindow implements PcHost.Screen {
     private volatile String notice;
     private volatile long noticeUntil;
     private final Map<Integer, Timer> pendingRelease = new HashMap<>();
+    /** Ends the process (bounded, never on the Swing thread); its first step stops the render thread. */
+    final PcExit exit = PcExit.forThisProcess();
+    private volatile boolean closing;
+    private Thread renderThread;
 
     private GameWindow(Prefs prefs, PcPaths paths, HeldKeys held) {
         this.prefs = prefs;
@@ -134,6 +138,8 @@ final class GameWindow implements PcHost.Screen {
         SwingUtilities.invokeAndWait(() -> win.build(w, h));
         Thread t = new Thread(win::renderLoop, "render");
         t.setDaemon(true);
+        win.renderThread = t;
+        win.exit.beforeExit(win::stopRendering);
         t.start();
         return win;
     }
@@ -304,12 +310,28 @@ final class GameWindow implements PcHost.Screen {
         }
     }
 
-    /** Asks the game to quit; if it hasn't in 3 seconds, the process ends anyway. */
+    /**
+     * Asks the game to quit; if it hasn't in 3 seconds, the process ends anyway (PcExit: a plain thread,
+     * not a Swing timer, so it still works if the Swing thread is stuck).
+     */
     void quit() {
         Port.stop();
-        Timer t = new Timer(3000, a -> System.exit(0));
-        t.setRepeats(false);
-        t.start();
+        exit.after(3000, 0);
+    }
+
+    /** PcExit's first step: the render thread stops drawing into the window (waited for at most PcExit.STEP_MS). */
+    private void stopRendering() {
+        closing = true;
+        synchronized (frameLock) {
+            frameLock.notifyAll();
+        }
+        Thread t = renderThread;
+        if (t == null || t == Thread.currentThread()) return;
+        try {
+            t.join(PcExit.STEP_MS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     // ---- frames ----
@@ -349,19 +371,21 @@ final class GameWindow implements PcHost.Screen {
         }
     }
 
+    /**
+     * The game ended (its EXIT, the editor's test-play's RETURN TO EDITOR, or after closing the window): the
+     * process ends (PcExit: the render thread and the controllers stop first, nothing on the Swing
+     * thread, bounded). The window goes with the process.
+     */
     @Override
     public void gameExited() {
-        SwingUtilities.invokeLater(() -> {
-            if (frame != null) frame.dispose();
-            System.exit(0);
-        });
+        exit.now(0);
     }
 
     /** The render thread: draws each new frame (and, while a notice shows, at least 20 times a second). */
     private void renderLoop() {
         long period = 1_000_000_000L / refreshRate();
         long next = System.nanoTime();
-        while (true) {
+        while (!closing) {
             synchronized (frameLock) {
                 if (!newFrame) {
                     try {
@@ -386,6 +410,7 @@ final class GameWindow implements PcHost.Screen {
                 }
                 next += period;
             }
+            if (closing) return;
             synchronized (renderLock) {
                 try {
                     draw();

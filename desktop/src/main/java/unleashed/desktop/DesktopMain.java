@@ -16,11 +16,12 @@ import unleashed.port.Port;
  * DesktopMain --jar game.jar | --data folder
  *             [--script file] [--out folder] [--offset seconds] [--size WxH]
  *             [--frames folder] [--storage folder] [--end seconds] [--window [--scale n]]
- *             [--status] [--fixed-clock] [--hashes file] [--test-stage level file] [--start-level level]
+ *             [--status] [--fixed-clock] [--hashes file] [--test-stage level file] [--no-test-hint] [--start-level level]
  * </pre>
  * {@code --test-stage level file} plays game level {@code level} (0-9) from a stage file
  * (unleashed.stages.pack.StageOverride.testPlay, docs/STAGE-FORMAT.md): the main menu starts it at
- * once, and no save is written. {@code --start-level level} only starts the level at once (from the
+ * once, and no save is written. {@code --no-test-hint} leaves out the test-play's "PAUSE: RETURN TO
+ * EDITOR" notice (for frame-for-frame checks). {@code --start-level level} only starts the level at once (from the
  * jar, or from a file set with --test-stage).
  *
  * Script lines (the format of the FreeJ2ME playtest script, play.sh), times in seconds from the
@@ -146,6 +147,9 @@ public final class DesktopMain {
                     unleashed.stages.pack.StageOverride.testPlay(level, new File(args[++i])); // the trail goes beside it
                     break;
                 }
+                case "--no-test-hint": // PORT (stage editor): no "PAUSE: RETURN TO EDITOR" notice (frame-for-frame checks)
+                    unleashed.menus.TestPlayMenu.hintEnabled = false;
+                    break;
                 case "--data": data = args[++i]; break;
                 case "--script": script = args[++i]; break;
                 case "--out": out = args[++i]; break;
@@ -522,7 +526,7 @@ public final class DesktopMain {
         System.err.println(problem);
         System.err.println("usage: DesktopMain --jar game.jar | --data folder [--script file] [--out folder]"
                 + " [--offset s] [--size WxH] [--frames folder] [--storage folder] [--end s] [--window [--scale n]]"
-                + " [--gameplay advance|classic|debug] [--status] [--fixed-clock] [--hashes file] [--test-stage level file] [--start-level level]");
+                + " [--gameplay advance|classic|debug] [--status] [--fixed-clock] [--hashes file] [--test-stage level file] [--no-test-hint] [--start-level level]");
         System.exit(2);
     }
 }

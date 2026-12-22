@@ -115,6 +115,23 @@ public final class TestPlayTrail {
         }
     }
 
+    /**
+     * The test-play ends (StageOverride.finishTestPlay, from the host's exit): what is written so far is
+     * flushed and the file closed; later frames write nothing. Never throws (waits at most for a line
+     * being written by {@link #frame}).
+     */
+    static synchronized void end() {
+        if (out != null) {
+            try {
+                out.flush();
+            } catch (IOException ignored) {
+                // the trail ends with what is in the file
+            }
+        }
+        close();
+        file = null;
+    }
+
     private static void line(String s) throws IOException {
         out.write(s);
         out.write('\n');

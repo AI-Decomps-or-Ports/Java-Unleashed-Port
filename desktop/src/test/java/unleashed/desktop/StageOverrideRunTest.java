@@ -75,8 +75,9 @@ public class StageOverrideRunTest {
             Files.write(edited.toPath(), StageCodec.toStageFile(moved));
 
             Run plain = run("plain-" + level, "--start-level " + level + " " + extra);
-            Run fromFile = run("file-" + level, "--test-stage " + level + " " + same.getPath() + " " + extra);
-            Run fromEdit = run("edited-" + level, "--test-stage " + level + " " + edited.getPath() + " " + extra);
+            // --no-test-hint: without the test-play's "PAUSE: RETURN TO EDITOR" notice (TestPlayExitRunTest checks it)
+            Run fromFile = run("file-" + level, "--test-stage " + level + " " + same.getPath() + " --no-test-hint " + extra);
+            Run fromEdit = run("edited-" + level, "--test-stage " + level + " " + edited.getPath() + " --no-test-hint " + extra);
 
             assertTrue("level " + level + ": the plain run saves progress as always: " + plain.saves, !plain.saves.isEmpty());
             assertEquals("level " + level + ": test-play writes no save file", new ArrayList<String>(), fromFile.saves);

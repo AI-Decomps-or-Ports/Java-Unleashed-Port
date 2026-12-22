@@ -74,6 +74,23 @@
   widescreen): a 240x320 layer at its rate from that build's camera, going on past its end; a 176x220
   layer 1:1 and repeated; MOBILE JAVA's painted picture at its share of the stage. The same in either
   style, on Mazuri and Chun-Nan act 3 too. See [docs/EDITOR.md](docs/EDITOR.md).
+- **RETURN TO EDITOR** in the game's pause menu during a test-play (both MENUS styles, in the game's own
+  buttons and font), in place of MAIN MENU, which only led to the game's own stages. A small notice at the
+  start of the test-play says PAUSE: RETURN TO EDITOR. Esc / Back opens the pause menu, as in the game.
+  Outside a test-play the game's menus are the original's.
+- **No more "not responding" when leaving a test-play.** On the PC the game's end ran on the Swing thread
+  (closing the window, then exiting), and the "end anyway after 3 seconds" when the window was closed was a
+  timer on that same thread, so a stuck window teardown left the game hanging with the editor waiting for
+  it. The end is now bounded and off that thread: drawing and the controllers stop first, then the process
+  ends, forced after 4 seconds at most. On the phone the game screen closes at once and its process ends
+  within 1.5 seconds, whichever way you leave (RETURN TO EDITOR, EXIT, Back held or twice, the system back).
+  The test-play's trail is always written in full before the editor reads it. See
+  [docs/EDITOR.md](docs/EDITOR.md), "Test-play".
+- **Phone: no more "isn't responding" coming back to the editor.** When the phone had let the editor go
+  during the test-play, the editor was made again on the way back and read the game's files, opened the
+  stage, decoded its art and built the whole stage all at once on the screen's own thread: seconds on a
+  phone. Now that runs behind a small LOADING THE EDITOR screen, the trail is read in the background, and
+  the stage is drawn over a few frames. A zoomed-out view also no longer draws every piece again each frame.
 
 ### Menus
 

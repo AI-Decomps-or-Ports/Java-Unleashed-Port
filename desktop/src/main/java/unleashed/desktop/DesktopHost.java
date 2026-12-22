@@ -261,6 +261,7 @@ final class DesktopHost implements Host {
 
     @Override
     public void exit() {
+        unleashed.stages.pack.StageOverride.finishTestPlay(); // --test-stage: the trail complete, as the apps do
         exited.countDown();
     }
 

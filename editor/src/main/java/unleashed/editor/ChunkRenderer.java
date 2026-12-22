@@ -29,7 +29,7 @@ public final class ChunkRenderer {
         int[] px;
     }
 
-    private final int max;
+    private int max;
     private final Map<Long, Entry> cache;
 
     /** Keeps up to {@code maxPieces} pieces (64 KB each). */
@@ -65,6 +65,36 @@ public final class ChunkRenderer {
 
     public void clear() {
         cache.clear();
+    }
+
+    /** The most pieces it may keep at once: never fewer than this view needs, or every frame would draw them all again. */
+    public static final int MAX_PIECES = 400;
+
+    /**
+     * Keeps at least {@code pieces} pieces (at most {@link #MAX_PIECES}): the host asks for what one frame
+     * shows, so a frame never pushes out the pieces it is about to draw (a zoomed-out view showing more
+     * pieces than the cache held drew every piece afresh on every frame).
+     */
+    public void ensureCapacity(int pieces) {
+        max = Math.max(max, Math.min(MAX_PIECES, pieces));
+    }
+
+    /** The most pieces kept now. */
+    public int capacity() {
+        return max;
+    }
+
+    /**
+     * True if {@link #piece} would answer at once from what is kept (the piece is drawn and still current):
+     * a host can leave a piece that needs drawing for its next frame (drawing progressively, never all at once).
+     */
+    public boolean ready(StageDoc doc, int view, int cx, int cy, Stage built) {
+        StageDoc.use(doc.variant);
+        long key = ((long) view << 56) ^ ((long) (cy & 0xFFFFFF) << 28) ^ (cx & 0xFFFFFFF);
+        Entry e = cache.get(key);
+        if (e == null) return false;
+        long h = view == LAYERS ? (built == null ? 0 : System.identityHashCode(built)) : hash(doc, view, cx, cy);
+        return e.hash == h;
     }
 
     /**

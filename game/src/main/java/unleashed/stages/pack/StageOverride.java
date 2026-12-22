@@ -92,6 +92,17 @@ public final class StageOverride {
         TestPlayTrail.to(trailFile);
     }
 
+    /**
+     * The test-play's game is ending (the hosts' exit: RETURN TO EDITOR, EXIT, closing the window, leaving
+     * with Back): the trail is flushed and closed so the editor reads all of it. Does nothing outside a
+     * test-play; any thread (it waits at most for a trail line being written).
+     */
+    public static void finishTestPlay() {
+        if (testing) {
+            TestPlayTrail.end();
+        }
+    }
+
     /** The game level {@link #testPlay} started, or -1. */
     public static int testLevel() {
         return testLevel;

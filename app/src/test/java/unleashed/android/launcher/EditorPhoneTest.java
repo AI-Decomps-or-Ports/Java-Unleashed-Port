@@ -109,6 +109,8 @@ public class EditorPhoneTest {
     static Bitmap frame(android.view.View v) {
         Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
         v.draw(new Canvas(b));
+        // an editor on a screen draws its stage over a few frames (EditorView.PIECE_BUDGET_MS): the whole picture
+        for (int i = 0; i < 400 && v instanceof EditorView && ((EditorView) v).piecesPending; i++) v.draw(new Canvas(b));
         return b;
     }
 

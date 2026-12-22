@@ -38,6 +38,7 @@ final class Gamepads implements Runnable {
     private final boolean[][] lastNav = new boolean[MAX][NAV.length];
     private final boolean[][] lastButton = new boolean[MAX][PadMap.BUTTONS.length];
     private volatile boolean running = true;
+    private Thread thread;
 
     private Gamepads(ControllerManager m, Sink sink, PadMap map) {
         this.manager = m;
@@ -54,6 +55,7 @@ final class Gamepads implements Runnable {
             Gamepads g = new Gamepads(m, sink, map);
             Thread t = new Thread(g, "gamepads");
             t.setDaemon(true);
+            g.thread = t;
             t.start();
             return g;
         } catch (Throwable e) {
@@ -69,6 +71,21 @@ final class Gamepads implements Runnable {
 
     void stop() {
         running = false;
+    }
+
+    /**
+     * Stops reading and waits (at most {@code ms}) for the thread to let go of SDL itself (quitSDLGamepad on
+     * the thread that used it), so the process never ends with SDL in the middle of a read.
+     */
+    void stopAndWait(long ms) {
+        running = false;
+        Thread t = thread;
+        if (t == null || t == Thread.currentThread()) return;
+        try {
+            t.join(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Override

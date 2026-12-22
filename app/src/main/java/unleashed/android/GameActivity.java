@@ -50,6 +50,9 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     private TouchControls touch;
     private boolean pausedGame;
     private unleashed.android.duo.DuoScreen duo; // the second screen on dual-screen handhelds
+    /** A stage editor test-play's way out (every route), bounded (TestPlayLeave). */
+    private final TestPlayLeave testLeave = new TestPlayLeave(
+            Port::stop, this::finish, () -> android.os.Process.killProcess(android.os.Process.myPid()), TestPlayLeave.KILL_AFTER_MS);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -370,7 +373,11 @@ public final class GameActivity extends Activity implements InputManager.InputDe
 
     private void backToLauncher() {
         if (AndroidHost.editorTest(this)) {
-            finish(); // a test-play goes back to the stage editor under it
+            if (host == null) {
+                finish(); // no game in this process (it couldn't start): just back to the editor
+            } else {
+                testLeave.leave(); // back to the stage editor under it at once; the game's process ends soon after
+            }
             return;
         }
         Intent i = new Intent(this, LauncherActivity.class);
@@ -382,6 +389,21 @@ public final class GameActivity extends Activity implements InputManager.InputDe
     /** Called by {@link AndroidHost#exit} (the game quit). */
     void onGameExit() {
         backToLauncher();
+    }
+
+    /**
+     * The system's Back when it isn't a key the controllers took (Back is handled as a key, see
+     * ControllerInput): a test-play leaves for the editor as by its other routes (TestPlayLeave); the
+     * game's screen otherwise as before.
+     */
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        if (AndroidHost.editorTest(this)) {
+            backToLauncher();
+            return;
+        }
+        super.onBackPressed();
     }
 
     // ---- Lifecycle ----
@@ -452,9 +474,12 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         }
         if (isFinishing() && host != null && host.isAttachedTo(this)) {
             // The game can't be restarted in this process (static state): end the ":game" process.
-            host.onDestroy();
-            host = null;
-            android.os.Process.killProcess(android.os.Process.myPid());
+            try {
+                host.onDestroy();
+            } finally {
+                host = null;
+                android.os.Process.killProcess(android.os.Process.myPid());
+            }
         }
     }
 
