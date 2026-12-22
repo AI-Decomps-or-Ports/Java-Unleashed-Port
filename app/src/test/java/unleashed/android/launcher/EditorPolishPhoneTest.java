@@ -188,7 +188,11 @@ public class EditorPolishPhoneTest {
                 v.hintAt -= EditorView.HINT_MS + 1000;
                 v.check();
                 v.modal = EditorView.M_NONE;
-                assertNotNull("CHECK makes the flow strip", v.flow);
+                for (int k = 0; k < 600 && v.flow == null; k++) {
+                    Thread.sleep(50);
+                    ShadowLooper.idleMainLooper();
+                }
+                assertNotNull("CHECK makes the flow strip (off the UI thread)", v.flow);
                 shot(v, EditorPhoneTest.slug(level) + "-" + size[0] + "x" + size[1] + "-map-row");
             }
             assertTrue("the meter knows " + EditorPhoneTest.slug(level), b.known);
@@ -219,6 +223,8 @@ public class EditorPolishPhoneTest {
         assertEquals("whole words only", "MAZURI", name);
         float room = v.ui.textW(EditorUi.F_REG, 16, "PICK AN OBJECT, TAP TH", 0);
         assertEquals("a caption cut short ends at a clause", "PICK AN OBJECT", v.ui.fitPhrase(EditorUi.F_REG, 16, "PICK AN OBJECT, TAP THE STAGE", 0, room));
+        String tip = v.ui.fitPhrase(EditorUi.F_BOLD, 16, "TIP: 6 LAUNCHERS IN A ROW FROM 2917,47 CARRY SONIC 624 PX WITH NO INPUT.", 1, 600);
+        assertTrue("a label's colon is no break: " + tip, tip.startsWith("TIP: 6 LAUNCHERS"));
         assertEquals("a number's comma is no break", "FROM 2917,47 CARRY",
                 v.ui.fitPhrase(EditorUi.F_REG, 16, "FROM 2917,47 CARRY SONIC", 0, v.ui.textW(EditorUi.F_REG, 16, "FROM 2917,47 CARRY SO", 0)));
         v.chooseTab(EditorView.TAB_OBJECTS);
@@ -475,10 +481,14 @@ public class EditorPolishPhoneTest {
         v.modal = EditorView.M_NEW;
         v.newKind = unleashed.editor.Starters.Kind.SHORT_COURSE.ordinal();
         shot(v, "dialog-new-starters");
-        StageDoc c = unleashed.editor.Starters.make(unleashed.editor.Starters.Kind.SHORT_COURSE, 0);
-        v.openDoc(c, null);
-        v.savedVersion = -1;
-        assertTrue(v.editor.version() != v.savedVersion);
+        v.makeStarter(unleashed.editor.Starters.Kind.SHORT_COURSE, 0);
+        for (int k = 0; k < 600 && v.makingStarter; k++) {
+            Thread.sleep(50);
+            ShadowLooper.idleMainLooper();
+        }
+        assertFalse("the starter was made off the UI thread", v.makingStarter);
+        assertTrue("it opens unsaved", v.editor.version() != v.savedVersion);
+        assertTrue(v.editor.doc() != d);
         v.modal = EditorView.M_NONE;
         v.fitAll();
         shot(v, "starter-short-course");

@@ -2160,9 +2160,12 @@ final class EditorView extends View {
             String l = b.line(t);
             float cw = ui.textW(F_REG, 16, l, 0) + 14;
             unleashed.editor.Budget.Level lv = b.level(t);
-            ui.text(F_REG, 16, x + 4, y + 4, lv == unleashed.editor.Budget.Level.OK ? rgb(K_PALE) : b.colour(t), l, 0);
-            ui.rect(x + 4, y + 26, cw - 12, 4, rgb(K_INK));
-            ui.rect(x + 4, y + 26, Math.max(2, Math.round((cw - 12) * Math.min(1, b.fill(t)) / 2) * 2), 4, b.colour(t));
+            ui.text(F_REG, 16, x + 4, y + (b.hard ? 4 : 10), lv == unleashed.editor.Budget.Level.OK ? rgb(K_PALE) : b.colour(t), l, 0);
+            if (b.hard) {
+                // the 176x220 game's limits: a bar each (a 240x320 stage: the counts only)
+                ui.rect(x + 4, y + 26, cw - 12, 4, rgb(K_INK));
+                ui.rect(x + 4, y + 26, Math.max(2, Math.round((cw - 12) * Math.min(1, b.fill(t)) / 2) * 2), 4, b.colour(t));
+            }
             x += cw;
         }
         return used;
@@ -3003,7 +3006,7 @@ final class EditorView extends View {
             }
             case M_CHECK: {
                 heading(x + 30, y + 30, "CHECK");
-                ui.textWrap(F_REG, 16, x + 30, y + 54, w - 60, 20, rgb(K_INK), checkText, 0);
+                float used = ui.textWrap(F_REG, 16, x + 30, y + 54, w - 60, 20, rgb(K_INK), checkText, 0);
                 List<String> names = new ArrayList<>();
                 List<Validator.Issue> list = new ArrayList<>();
                 if (lastReport != null) {
@@ -3015,7 +3018,9 @@ final class EditorView extends View {
                     Validator.Issue is = list.get(k);
                     names.add((k >= nIssues ? "TIP: " : is.error ? "! " : "") + is.text.toUpperCase(Locale.ROOT));
                 }
-                int i = pagedList(x + 30, y + 120, w - 60, names, 5);
+                // the list under the summary (a summary of four lines or more: a row fewer a page)
+                float listY = Math.max(y + 120, y + 54 + used + 8);
+                int i = pagedList(x + 30, listY, w - 60, names, listY > y + 130 ? 4 : 5);
                 if (i >= 0) {
                     Validator.Issue is = list.get(i);
                     if (is.hasPlace()) centreOn(is.x, is.y);
@@ -3056,16 +3061,19 @@ final class EditorView extends View {
                 for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) {
                     ui.text(F_BOLD, 16, x + 30, ly + 6, rgb(K_INK), t.label, 1);
                     float bx0 = x + 200, bw0 = w - 200 - 190;
-                    ui.rect(bx0, ly, bw0, 28, rgb(K_NAVY));
-                    ui.rect(bx0 + 2, ly + 2, bw0 - 4, 24, rgb(0x0E1A40));
-                    if (b.known) ui.rect(bx0 + 2, ly + 2, Math.round((bw0 - 4) * Math.min(1, b.fill(t)) / 2) * 2, 24, b.colour(t));
-                    String n = b.known ? b.used(t) + " / " + t.limit : "? / " + t.limit;
+                    if (!b.known || b.hard) {
+                        ui.rect(bx0, ly, bw0, 28, rgb(K_NAVY));
+                        ui.rect(bx0 + 2, ly + 2, bw0 - 4, 24, rgb(0x0E1A40));
+                        if (b.known) ui.rect(bx0 + 2, ly + 2, Math.round((bw0 - 4) * Math.min(1, b.fill(t)) / 2) * 2, 24, b.colour(t));
+                    }
+                    String n = !b.known ? "? / " + t.limit : b.hard ? b.used(t) + " / " + t.limit : "" + b.used(t);
                     ui.text(F_BOLD, 16, x + w - 170, ly + 6, rgb(b.level(t) == unleashed.editor.Budget.Level.OVER ? K_RED : K_INK), n, 1);
                     ly += 44;
                 }
                 ui.textWrap(F_REG, 16, x + 30, ly + 8, w - 60, 20, rgb(K_INK), !b.known ? "The counts come once the stage can be made into the game's level."
-                        : (b.hard ? "A 176x220 stage over a limit won't load in the game. " : "") + "A bar turns yellow from " + unleashed.editor.Budget.NEAR_PERCENT
-                                + "% and red past the limit. Ring lines count every ring.", 0);
+                        : b.hard ? "A 176x220 stage over a limit won't load in the game. A bar turns yellow from " + unleashed.editor.Budget.NEAR_PERCENT
+                                + "% and red past the limit. Ring lines count every ring."
+                                : "A 240x320 stage isn't held to the 176x220 game's limits: these are its counts, for reference. Ring lines count every ring.", 0);
                 if (button(x + w - 150, y + h - 60, 120, 40, "OK", false)) modal = M_NONE;
                 break;
             }
@@ -3119,7 +3127,7 @@ final class EditorView extends View {
         float w = Math.min(620, ui.vw - TOOLS_W - 40), tx = 24 + 96 + 20, textW = w - (tx - 0) - 24;
         int n = 0;
         for (String l : lines) n += ui.textLines(F_REG, 16, textW, l, 0);
-        float h = Math.max(150, 60 + n * 20 + 64);
+        float h = Math.max(150, 60 + n * 20 + 64) + 24;
         boolean low = a == null || a[1] + a[3] / 2 < 270;
         float x = Math.round((ui.vw - w) / 4) * 2, y = low ? 540 - h - 24 : TOP + 20;
         if (a != null && a[0] + a[2] / 2 < ui.vw / 2 && x < a[0] + a[2] + 12) x = Math.min(ui.vw - w - 12, a[0] + a[2] + 24);
@@ -3131,6 +3139,9 @@ final class EditorView extends View {
         float ly = y + 52;
         for (String l : lines) ly += ui.textWrap(F_REG, 16, x + tx, ly, textW, 20, rgb(K_INK), l, 0);
         float by = y + h - 52;
+        String foot = unleashed.editor.Tour.footer(unleashed.editor.Tour.Host.PHONE);
+        float fw = ui.textW(F_REG, 16, foot, 0);
+        if (fw <= w - 48) ui.text(F_REG, 16, x + (w - fw) / 2, by - 26, rgb(K_INK), foot, 0);
         if (button(x + 24, by, 100, 36, "SKIP", false)) { endTour(); return; }
         if (tourCard > 0 && button(x + w - 260, by, 110, 36, "BACK", false)) tourCard--;
         boolean last = tourCard == tourCards.size() - 1;
@@ -3198,9 +3209,7 @@ final class EditorView extends View {
                     if (kind < 0) {
                         openDoc(JavaStages.open(lv), null);
                     } else {
-                        openDoc(unleashed.editor.Starters.make(unleashed.editor.Starters.Kind.values()[kind], lv), null);
-                        savedVersion = -1; // a new stage: SAVE keeps it
-                        toast(unleashed.editor.Starters.Kind.values()[kind].title + " IN " + javaStageName(lv) + "'S TILES: SAVE KEEPS IT");
+                        makeStarter(unleashed.editor.Starters.Kind.values()[kind], lv);
                     }
                 } catch (RuntimeException e) {
                     toast("COULDN'T OPEN: " + e.getMessage());
@@ -3211,6 +3220,39 @@ final class EditorView extends View {
                 : unleashed.editor.Starters.Kind.values()[newKind].help + ". Made from your own game file's tiles; the game file isn't changed.";
         ui.textWrap(F_REG, 16, x + 30, y + 114 + 3 * 52 + 6, w - 60, 20, rgb(K_INK), about, 0);
         if (button(x + w - 150, y + h - 60, 120, 40, "BACK", false)) modal = M_FILE;
+    }
+
+    /** A starter being made (a second NEW waits for it). */
+    boolean makingStarter;
+
+    /** Makes a starter stage off the UI thread (it takes a moment), then opens it unsaved. */
+    void makeStarter(unleashed.editor.Starters.Kind kind, int level) {
+        if (makingStarter) return;
+        makingStarter = true;
+        toast("MAKING A " + kind.title + " IN " + javaStageName(level) + "'S TILES...");
+        invalidate();
+        new Thread(() -> {
+            StageDoc d = null;
+            String why = null;
+            try {
+                d = unleashed.editor.Starters.make(kind, level);
+            } catch (Throwable e) {
+                why = String.valueOf(e.getMessage());
+            }
+            final StageDoc made = d;
+            final String err = why;
+            handler.post(() -> {
+                makingStarter = false;
+                if (made == null) {
+                    toast("COULDN'T MAKE IT: " + err);
+                } else {
+                    openDoc(made, null);
+                    savedVersion = -1; // a new stage: SAVE keeps it
+                    toast(kind.title + " IN " + javaStageName(level) + "'S TILES: SAVE KEEPS IT");
+                }
+                invalidate();
+            });
+        }, "editor-starter").start();
     }
 
     /** NEW: -1 the game's stage as it is, else a Starters.Kind's ordinal. */
@@ -3352,12 +3394,25 @@ final class EditorView extends View {
         b.append(r.issues.isEmpty() ? "No problems found." + tips : "Tap a problem to go there." + tips);
         checkText = b.toString();
         modal = M_CHECK;
-        // the flow strip from the same kind of run (a test-play's trail replaces it when you come back)
-        try {
-            flow = unleashed.editor.Flow.of(editor.doc());
-        } catch (RuntimeException e) {
-            flow = null;
-        }
+        // the flow strip from the same kind of run (a test-play's trail replaces it when you come back): a
+        // heavy run, so off the UI thread; kept only if the same stage is still open and unchanged
+        final StageDoc doc = editor.doc();
+        final int version = editor.version();
+        new Thread(() -> {
+            unleashed.editor.Flow f;
+            try {
+                f = unleashed.editor.Flow.of(doc);
+            } catch (Throwable e) {
+                return; // edited while it ran, or no stage to run: no strip this time
+            }
+            final unleashed.editor.Flow made = f;
+            handler.post(() -> {
+                if (editor.doc() == doc && editor.version() == version) {
+                    flow = made;
+                    invalidate();
+                }
+            });
+        }, "editor-flow").start();
     }
 
     // ---- thumbnails (drawn with the original tiles and sprites)

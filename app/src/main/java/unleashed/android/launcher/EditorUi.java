@@ -386,7 +386,8 @@ final class EditorUi {
         // a clause break is a mark followed by a space ("2917,47" is a number, not a break)
         String t = w + " ";
         int cut = Math.max(Math.max(t.lastIndexOf(", "), t.lastIndexOf(": ")), Math.max(t.lastIndexOf(" ("), t.lastIndexOf(". ")));
-        return cut > 0 ? w.substring(0, cut).trim() : w;
+        // only where the clause keeps most of what fits ("TIP: ..." is a label, not a clause to stop at)
+        return cut > 0 && cut * 2 >= w.length() ? w.substring(0, cut).trim() : w;
     }
 
     /**
