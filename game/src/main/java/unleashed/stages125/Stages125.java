@@ -196,7 +196,9 @@ public final class Stages125 {
 
     /** The option of extra level {@code level}: Mazuri act 1 {@code Extras.stages125}, Chun-Nan act 3 {@code Extras.chunnan3}. */
     private static boolean enabled(int level) {
-        return level == CHUNNAN_3 ? unleashed.port.Extras.chunnan3 : unleashed.port.Extras.stages125;
+        // PORT (stage editor): a stage file set for the level (test-play) plays it without its extra's switch
+        return (level == CHUNNAN_3 ? unleashed.port.Extras.chunnan3 : unleashed.port.Extras.stages125)
+                || unleashed.stages.pack.StageOverride.active(level);
     }
 
     /** True for a level index that is one of these stages. */
@@ -279,7 +281,10 @@ public final class Stages125 {
             return false;
         }
         try {
-            levelEntries = convertLevel(HdArt.packs(), HD_LEVEL_PACK[level - MAZURI_1], report = new LevelConvert.Report());
+            // PORT (stage editor, docs/STAGE-FORMAT.md): the player's stage file for this level, when one is set
+            byte[][] own = unleashed.stages.pack.StageOverride.mobileEntries(level);
+            levelEntries = own != null ? convertEntries(own, report = new LevelConvert.Report())
+                    : convertLevel(HdArt.packs(), HD_LEVEL_PACK[level - MAZURI_1], report = new LevelConvert.Report());
         } catch (IOException e) {
             System.out.println("stages125: level " + level + ": " + e);
             levelEntries = null;
@@ -630,18 +635,30 @@ public final class Stages125 {
         if (hd.size(p) < 9) {
             throw new IOException("pack " + p + " has " + hd.size(p) + " entries, not a 240x320 level");
         }
+        byte[][] in = new byte[9][];
+        for (int i = 0; i < 9; i++) {
+            in[i] = hd.entry(p, i);
+        }
+        return convertEntries(in, report);
+    }
+
+    /** The 176x220 layout (10 entries) of a 240x320 level pack's 9 entries (unpacked). */
+    static byte[][] convertEntries(byte[][] in, LevelConvert.Report report) throws IOException {
+        if (in.length < 9) {
+            throw new IOException(in.length + " entries, not a 240x320 level");
+        }
         byte[][] out = new byte[10][];
         for (int i = 0; i < 6; i++) {
-            out[i] = hd.entry(p, i);
+            out[i] = in[i];
         }
         byte[] header = out[3];
         if (header.length < 4) {
-            throw new IOException("pack " + p + ": no layer header");
+            throw new IOException("no layer header");
         }
         int cols = (header[0] & 0xFF) | (header[1] & 0xFF) << 8, rows = (header[2] & 0xFF) | (header[3] & 0xFF) << 8;
         out[6] = new byte[0];
-        out[7] = LevelConvert.packCollision(hd.entry(p, 6), cols * rows, report);
-        byte[] records = hd.entry(p, 7);
+        out[7] = LevelConvert.packCollision(in[6], cols * rows, report);
+        byte[] records = in[7];
         out[8] = LevelConvert.convertRecords(records, report);
         pathPoints.clear();
         actorPoints.clear();
@@ -654,7 +671,7 @@ public final class Stages125 {
                 actorRecords.put(Integer.valueOf(r[1]), r);
             }
         }
-        out[9] = LevelConvert.convertTasks(hd.entry(p, 8));
+        out[9] = LevelConvert.convertTasks(in[8]);
         return out;
     }
 

@@ -16,8 +16,11 @@ import unleashed.port.Port;
  * DesktopMain --jar game.jar | --data folder
  *             [--script file] [--out folder] [--offset seconds] [--size WxH]
  *             [--frames folder] [--storage folder] [--end seconds] [--window [--scale n]]
- *             [--status] [--fixed-clock] [--hashes file]
+ *             [--status] [--fixed-clock] [--hashes file] [--test-stage level file]
  * </pre>
+ * {@code --test-stage level file} plays game level {@code level} (0-9) from a stage file
+ * (unleashed.stages.pack.StageOverride.testPlay, docs/STAGE-FORMAT.md): the main menu starts it at
+ * once, and no save is written.
  *
  * Script lines (the format of the FreeJ2ME playtest script, play.sh), times in seconds from the
  * script's start:
@@ -132,6 +135,11 @@ public final class DesktopMain {
             String a = args[i];
             switch (a) {
                 case "--jar": jar = args[++i]; break;
+                case "--test-stage": { // PORT (stage editor): <level> <stage file>, docs/STAGE-FORMAT.md
+                    int level = Integer.parseInt(args[++i]);
+                    unleashed.stages.pack.StageOverride.testPlay(level, unleashed.stages.pack.PackFile.readFile(new File(args[++i])));
+                    break;
+                }
                 case "--data": data = args[++i]; break;
                 case "--script": script = args[++i]; break;
                 case "--out": out = args[++i]; break;
