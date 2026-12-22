@@ -226,6 +226,7 @@ final class GameWindow implements PcHost.Screen {
             if (prefs.getBoolean(PrefKeys.LAUNCHER, PcLauncher.PAUSE_INACTIVE, true)) {
                 if (!pausedByFocus) {
                     pausedByFocus = true;
+                    System.err.println("window in the background: game paused");
                     Port.pause();
                 }
             } else if (prefs.getBoolean(PrefKeys.LAUNCHER, PcLauncher.MUTE_INACTIVE, true)) {
@@ -235,6 +236,7 @@ final class GameWindow implements PcHost.Screen {
         } else {
             if (pausedByFocus) {
                 pausedByFocus = false;
+                System.err.println("window active again: game resumed");
                 Port.resume();
             }
             if (mutedByFocus) {
