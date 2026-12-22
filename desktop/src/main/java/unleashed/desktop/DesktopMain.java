@@ -231,6 +231,16 @@ public final class DesktopMain {
         System.exit(0);
     }
 
+    /**
+     * The index of one of the game's named array slots (Player.P_RINGS, Entity.BOX_LEFT, ...: the decomp's names, see
+     * docs/GAME-CHANGES.md), read from its class (the game is in the default package, which this code cannot name).
+     */
+    private static int slot(String owner, String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field f = Class.forName(owner).getDeclaredField(name);
+        f.setAccessible(true);
+        return f.getInt(null);
+    }
+
     /** The "hurt n" script command: Actor.player holds n rings and is hurt (Player.onActorInteraction, hit kind 0). */
     private static void hurtClassic(int rings) {
         try {
@@ -239,11 +249,13 @@ public final class DesktopMain {
             Object pl = pf.get(null);
             java.lang.reflect.Field params = Class.forName("Actor").getDeclaredField("params");
             params.setAccessible(true);
-            ((int[]) params.get(pl))[13] = rings; // Player.P_RINGS
+            int ringsSlot = slot("Player", "P_RINGS");
+            ((int[]) params.get(pl))[ringsSlot] = rings;
             java.lang.reflect.Method hit = pl.getClass().getDeclaredMethod("onActorInteraction", Class.forName("Actor"), int.class);
             hit.setAccessible(true);
             hit.invoke(pl, pl, 0);
-            // report the rings thrown (collectibles, type 65543, flying: params[2] == 1) and what one gives back
+            // report the rings thrown (collectibles, type 65543, flying: params[COLLECTIBLE_SCATTERED] == 1) and what one gives back
+            int scatteredSlot = slot("Actor", "COLLECTIBLE_SCATTERED");
             Class<?> game = Class.forName("Game");
             Object[] actors = (Object[]) game.getField("levelActors").get(null);
             java.lang.reflect.Field count = game.getDeclaredField("levelActorCount");
@@ -255,12 +267,12 @@ public final class DesktopMain {
             int thrown = 0, worthAll = 0;
             for (int i = 0, n = ((Number) count.get(null)).intValue(); i < n; i++) {
                 Object a = actors[i];
-                if (a == null || type.getInt(a) != 65543 || ((int[]) params.get(a))[2] != 1) continue;
+                if (a == null || type.getInt(a) != 65543 || ((int[]) params.get(a))[scatteredSlot] != 1) continue;
                 thrown++;
                 if (((Number) id.get(a)).intValue() == 29999) worthAll++; // the 176x220 build's ring that gives all back
             }
             System.out.println("hurt: " + rings + " rings held, " + thrown + " rings thrown, " + worthAll + " worth them all, "
-                    + ((int[]) params.get(pl))[13] + " left");
+                    + ((int[]) params.get(pl))[ringsSlot] + " left");
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("hurt", e);
         }
@@ -307,8 +319,9 @@ public final class DesktopMain {
                 return;
             }
             int[] r = rects[n];
-            double x = (r[0] + r[2]) / 2 / 256.0, y = r[1] / 256.0 + 16;
-            System.out.println("water: region " + n + " " + (r[0] >> 8) + "," + (r[1] >> 8) + " to " + (r[2] >> 8) + "," + (r[3] >> 8)
+            int left = slot("Entity", "BOX_LEFT"), top = slot("Entity", "BOX_TOP"), right = slot("Entity", "BOX_RIGHT"), bottom = slot("Entity", "BOX_BOTTOM");
+            double x = (r[left] + r[right]) / 2 / 256.0, y = r[top] / 256.0 + 16;
+            System.out.println("water: region " + n + " " + (r[left] >> 8) + "," + (r[top] >> 8) + " to " + (r[right] >> 8) + "," + (r[bottom] >> 8)
                     + "; player to " + x + "," + y);
             teleportClassic(x + "," + y);
         } catch (ReflectiveOperationException e) {
@@ -316,7 +329,7 @@ public final class DesktopMain {
         }
     }
 
-    /** The "air" script command: prints "air: <params[20]> warning: <the number drawn last frame, -1 none>". */
+    /** The "air" script command: prints "air: <params[P_AIR_LEFT]> warning: <the number drawn last frame, -1 none>". */
     private static void airClassic() {
         try {
             java.lang.reflect.Field pf = Class.forName("Actor").getDeclaredField("player");
@@ -326,7 +339,7 @@ public final class DesktopMain {
             params.setAccessible(true);
             java.lang.reflect.Field last = Class.forName("ExtrasHooks").getDeclaredField("lastDrownDigit");
             last.setAccessible(true);
-            System.out.println("air: " + ((int[]) params.get(pl))[20] + " warning: " + last.getInt(null));
+            System.out.println("air: " + ((int[]) params.get(pl))[slot("Player", "P_AIR_LEFT")] + " warning: " + last.getInt(null));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("air", e);
         }
@@ -356,7 +369,7 @@ public final class DesktopMain {
             case "water": // Classic: drop the original's player into the middle of level region n (water; desktop testing)
                 waterClassic(arg);
                 break;
-            case "air": // Classic: print the player's air (params[20], 20000 full) and the drown warning's number (-1 none)
+            case "air": // Classic: print the player's air (params[Player.P_AIR_LEFT], 20000 full) and the drown warning's number (-1 none)
                 airClassic();
                 break;
             case "options": // switch on unleashed.port.GameOptions while the game runs (ringScatter, drownWarning)

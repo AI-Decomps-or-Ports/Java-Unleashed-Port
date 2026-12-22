@@ -35,8 +35,8 @@ final class StatusReport {
       }
       s.timeMs = levelElapsedMs;
       if (p != null) {
-         s.rings = p.params[13];
-         s.lives = p.params[14];
+         s.rings = p.params[Player.P_RINGS];
+         s.lives = p.params[Player.P_LIVES];
          s.playerX = p.xFixed >> 8;
          s.playerY = p.yFixed >> 8;
       }

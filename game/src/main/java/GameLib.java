@@ -71,6 +71,49 @@ public abstract class GameLib extends Canvas implements Runnable {
    private static final int ARRAY_INT = 2;
    /** Packed array header bit: the length is a short, not a byte. */
    private static final int ARRAY_LONG_LENGTH = 8;
+   /** Packed array header: the low 3 bits give the type (ARRAY_BYTE, ARRAY_SHORT, ARRAY_INT, or 4 and up for an array of arrays). */
+   private static final int ARRAY_TYPE_MASK = 7;
+   /** Packed array of arrays: the low 2 bits of the type give the element type (ARRAY_BYTE, ARRAY_SHORT, else int). */
+   private static final int ARRAY_ELEMENT_TYPE_MASK = 3;
+   /** Packed array header: the size code is stored above this many bits. */
+   private static final int ARRAY_SIZE_SHIFT = 4;
+   /** Packed array size code: elements are stored as bytes. */
+   private static final int ARRAY_STORED_BYTES = 0;
+   /**
+    * Packed array size code: elements are stored as shorts. A short array stores shorts for any
+    * code but ARRAY_STORED_BYTES; an int array stores ints for codes above this one.
+    */
+   private static final int ARRAY_STORED_SHORTS = 1;
+   /** Packed array of arrays size code: two-dimensional (any other code: three-dimensional). */
+   private static final int ARRAY_NESTED_2D = 2;
+   /** Language index (getLanguageCode): EN. */
+   static final int LANGUAGE_EN = 0;
+   /** Language index (getLanguageCode): DE. */
+   private static final int LANGUAGE_DE = 1;
+   /** Language index (getLanguageCode): FR. */
+   private static final int LANGUAGE_FR = 2;
+   /** Language index (getLanguageCode): IT. */
+   private static final int LANGUAGE_IT = 3;
+   /** Language index (getLanguageCode): ES. */
+   private static final int LANGUAGE_ES = 4;
+   /** Language index (getLanguageCode): BR. */
+   private static final int LANGUAGE_BR = 5;
+   /** Language index (getLanguageCode): PT. */
+   private static final int LANGUAGE_PT = 6;
+   /** Language index (getLanguageCode): JP. */
+   private static final int LANGUAGE_JP = 7;
+   /** Language index (getLanguageCode): CN. */
+   private static final int LANGUAGE_CN = 8;
+   /** Language index (getLanguageCode): KR. */
+   private static final int LANGUAGE_KR = 9;
+   /** Language index (getLanguageCode): RU. */
+   private static final int LANGUAGE_RU = 10;
+   /** Language index (getLanguageCode): TR. */
+   private static final int LANGUAGE_TR = 11;
+   /** Language index (getLanguageCode): PL. */
+   private static final int LANGUAGE_PL = 12;
+   /** Language index (getLanguageCode): CZ. */
+   private static final int LANGUAGE_CZ = 13;
 
    public static Graphics graphics = null;
    private static Graphics paintGraphics = null;
@@ -1077,8 +1120,8 @@ public abstract class GameLib extends Canvas implements Runnable {
 
       try {
          int header;
-         int sizeCode = (header = readByteCounted(in)) >> 4;
-         int type = header & 7;
+         int sizeCode = (header = readByteCounted(in)) >> ARRAY_SIZE_SHIFT;
+         int type = header & ARRAY_TYPE_MASK;
          int length;
          if ((header & ARRAY_LONG_LENGTH) != 0) {
             length = readShortCounted(in);
@@ -1101,7 +1144,7 @@ public abstract class GameLib extends Canvas implements Runnable {
                short[] shorts = new short[length];
                int iByte;
                int iShort;
-               if (sizeCode == 0) {
+               if (sizeCode == ARRAY_STORED_BYTES) {
                   for (iByte = 0; iByte < length; iByte++) {
                      shorts[iByte] = (byte)readByteCounted(in);
                   }
@@ -1118,11 +1161,11 @@ public abstract class GameLib extends Canvas implements Runnable {
                int jByte;
                int jShort;
                int jInt;
-               if (sizeCode == 0) {
+               if (sizeCode == ARRAY_STORED_BYTES) {
                   for (jByte = 0; jByte < length; jByte++) {
                      ints[jByte] = (byte)readByteCounted(in);
                   }
-               } else if (sizeCode == 1) {
+               } else if (sizeCode == ARRAY_STORED_SHORTS) {
                   for (jShort = 0; jShort < length; jShort++) {
                      ints[jShort] = (short)readShortCounted(in);
                   }
@@ -1138,23 +1181,23 @@ public abstract class GameLib extends Canvas implements Runnable {
                // Array of arrays; the low 2 bits give the element type
                int elementType;
                Object[] arrays;
-               switch (elementType = type & 3) {
+               switch (elementType = type & ARRAY_ELEMENT_TYPE_MASK) {
                   case ARRAY_BYTE:
-                     if (sizeCode == 2) {
+                     if (sizeCode == ARRAY_NESTED_2D) {
                         arrays = (Object[])(new byte[length][]);
                      } else {
                         arrays = (Object[])(new byte[length][][]);
                      }
                      break;
                   case ARRAY_SHORT:
-                     if (sizeCode == 2) {
+                     if (sizeCode == ARRAY_NESTED_2D) {
                         arrays = (Object[])(new short[length][]);
                      } else {
                         arrays = (Object[])(new short[length][][]);
                      }
                      break;
                   default:
-                     if (sizeCode == 2) {
+                     if (sizeCode == ARRAY_NESTED_2D) {
                         arrays = (Object[])(new int[length][]);
                      } else {
                         arrays = (Object[])(new int[length][][]);
@@ -1216,33 +1259,33 @@ public abstract class GameLib extends Canvas implements Runnable {
    /** Returns the two-letter code of language {@code language} (the text resource is "/" + code), or null. */
    static String getLanguageCode(int language) {
       switch(language) {
-          case 0:
+          case LANGUAGE_EN:
               return LANG_EN;
-          case 1:
+          case LANGUAGE_DE:
               return LANG_DE;
-          case 2:
+          case LANGUAGE_FR:
               return LANG_FR;
-          case 3:
+          case LANGUAGE_IT:
               return LANG_IT;
-          case 4:
+          case LANGUAGE_ES:
               return LANG_ES;
-          case 5:
+          case LANGUAGE_BR:
               return LANG_BR;
-          case 6:
+          case LANGUAGE_PT:
               return LANG_PT;
-          case 7:
+          case LANGUAGE_JP:
               return LANG_JP;
-          case 8:
+          case LANGUAGE_CN:
               return LANG_CN;
-          case 9:
+          case LANGUAGE_KR:
               return LANG_KR;
-          case 10:
+          case LANGUAGE_RU:
               return LANG_RU;
-          case 12:
+          case LANGUAGE_PL:
               return LANG_PL;
-          case 11:
+          case LANGUAGE_TR:
               return LANG_TR;
-          case 13:
+          case LANGUAGE_CZ:
               return LANG_CZ;
           default:
               return null;

@@ -287,8 +287,8 @@ final class ExtrasHooks {
          return null;
       }
       sprite.getAFrameBounds(bounds, anim, aframe, 0, 0, flip);
-      int minX = bounds[0], minY = bounds[1];
-      int w = bounds[2] - minX, h = bounds[3] - minY;
+      int minX = bounds[Entity.BOX_LEFT], minY = bounds[Entity.BOX_TOP];
+      int w = bounds[Entity.BOX_RIGHT] - minX, h = bounds[Entity.BOX_BOTTOM] - minY;
       if (w <= 0 || h <= 0 || w > 256 || h > 256) {
          return null;
       }

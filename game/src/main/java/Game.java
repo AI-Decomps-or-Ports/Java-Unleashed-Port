@@ -175,12 +175,19 @@ public final class Game extends GameLib implements Constants {
    private static final int MENU_ITEM_DISABLED = 0x80000000;
    /** savedMenuSelectionIndices slot of the main menu. */
    private static final int MENU_SLOT_MAIN = 0;
+   /**
+    * savedMenuSelectionIndices slot of the options menu: reset when the main menu opens the
+    * options; no menu uses it in this build (the options screen keeps settingsSelectionIndex).
+    */
+   private static final int MENU_SLOT_OPTIONS = 2;
    /** savedMenuSelectionIndices slot of the pause menu. */
    private static final int MENU_SLOT_PAUSE = 5;
    /** savedMenuSelectionIndices slot of the stage selection. */
    private static final int MENU_SLOT_STAGE_SELECT = 8;
    /** savedMenuSelectionIndices slot of the time attack stage selection. */
    private static final int MENU_SLOT_TIME_ATTACK_SELECT = 9;
+   /** menuTextIds index of the pause menu's sound on/off entry (pauseMenuTextIds). */
+   private static final int PAUSE_ITEM_SOUND = 2;
    /** Number of menu rows shown at once. */
    private static final int MENU_VISIBLE_ROWS = 5;
    /** Light blue fill color of menu panels and dialogs (0xB4EDFF). */
@@ -212,6 +219,8 @@ public final class Game extends GameLib implements Constants {
    private static final int MUSIC_TILESET1 = 6;
    /** Music of the day stages with tileset 2. */
    private static final int MUSIC_TILESET2 = 5;
+   /** soundVolumeLevels index of full volume (100). */
+   private static final int VOLUME_LEVEL_FULL = 3;
    /** Number of sound ids (0 to 9). */
    private static final int SOUND_COUNT = 10;
    /** Primary sound channel (music). */
@@ -248,6 +257,9 @@ public final class Game extends GameLib implements Constants {
    /** "New time attack stage unlocked" message; the left soft key goes on. */
    private static final int REWARD_UNLOCK_MESSAGE = 4;
 
+   /** levelRewardAnimationIds[level] index of the stage's first emerald (-1 for none). */
+   private static final int STAGE_FIRST_EMERALD = 0;
+
    // ---- Where to go after the level results (nextStageRoute) ----
 
    /** Last stage done: unload the level and show the ending. */
@@ -258,6 +270,71 @@ public final class Game extends GameLib implements Constants {
    private static final int ROUTE_EMERALD_REWARD = 2;
 
    // ---- Level actor records (levelActorParams entries: [0] flags, [1] unique id, [2] kind, [4] x, [5] y, ...) ----
+
+   // Record slots (short[] records in levelActorParams / dynamic and region records; written by
+   // parseLevelActorData and Actor.createDynamicActor). Package-private, shared with Actor.
+   /** Record slot: RECORD_* flags. */
+   static final int REC_FLAGS = 0;
+   /** Record slot: unique id. */
+   static final int REC_UNIQUE_ID = 1;
+   /** Record slot: record kind (RECORD_KIND_*). */
+   static final int REC_KIND = 2;
+   /** Record slot: actor id. */
+   static final int REC_ACTOR_ID = 3;
+   /** Record slot: x (pixels). */
+   static final int REC_X = 4;
+   /** Record slot: y (pixels). */
+   static final int REC_Y = 5;
+   /** Record slot: activation word. */
+   static final int REC_ACTIVATION = 6;
+   /** Record slot: first authored param; record[REC_PARAMS + i] is the actor's levelParams[i]. */
+   static final int REC_PARAMS = 7;
+   /** Record slot of a RECORD_KIND_ITEM record: number of copies to make (0 once expanded). */
+   private static final int REC_ITEM_COPY_COUNT = REC_PARAMS + 3;
+   /** Record slot of a RECORD_KIND_ITEM record: x step (pixels) from one copy to the next. */
+   private static final int REC_ITEM_COPY_STEP_X = REC_PARAMS + 4;
+   /** Record slot of a RECORD_KIND_ITEM record: y step (pixels) from one copy to the next. */
+   private static final int REC_ITEM_COPY_STEP_Y = REC_PARAMS + 5;
+   /**
+    * Record slot of a RECORD_KIND_ENCOUNTER_ZONE record: box x offset; the loader adds half of it
+    * and half the width to x (Actor's encounter zone takes the same halves off again).
+    */
+   private static final int REC_ZONE_BOX_X = REC_PARAMS + 1;
+   /** Record slot of a RECORD_KIND_ENCOUNTER_ZONE record: box y offset (see REC_ZONE_BOX_X). */
+   private static final int REC_ZONE_BOX_Y = REC_PARAMS + 2;
+   /** Record slot of a RECORD_KIND_ENCOUNTER_ZONE record: box width (pixels). */
+   private static final int REC_ZONE_WIDTH = REC_PARAMS + 3;
+   /** Record slot of a RECORD_KIND_ENCOUNTER_ZONE record: box height (pixels). */
+   private static final int REC_ZONE_HEIGHT = REC_PARAMS + 4;
+   /** Record slot of a RECORD_KIND_CAMERA_REGION record: width (pixels) of the area that spawns it. */
+   private static final int REC_CAMERA_REGION_WIDTH = REC_PARAMS;
+   /** Record slot of a RECORD_KIND_CAMERA_REGION record: height (pixels) of that area. */
+   private static final int REC_CAMERA_REGION_HEIGHT = REC_PARAMS + 1;
+   /**
+    * Record slot of a checkpoint record (kind 26): its levelParams[1], the base animation. The
+    * checkpoint writes its activated animation here so it survives a restart.
+    */
+   private static final int REC_CHECKPOINT_ANIM = REC_PARAMS + 1;
+   /** Kind param (actorParams) of a water region record: width in pixels. */
+   private static final int WATER_REGION_WIDTH = 0;
+   /** Kind param (actorParams) of a water region record: height in pixels. */
+   private static final int WATER_REGION_HEIGHT = 1;
+   /** Kind param (actorParams) of a path header or path point record: the next point's id (-1 ends the path). */
+   private static final int PATH_RECORD_NEXT_ID = 0;
+
+   // Path records gathered by addRawPathSegment for buildPathSegments (rawPathSegmentRecords[i]).
+   /** Raw path record slot: the record's authored id. */
+   private static final int RAW_PATH_ID = 0;
+   /** Raw path record slot: 0 for a path header, 1 for a path point. */
+   private static final int RAW_PATH_TYPE = 1;
+   /** Raw path record slot: the activation word (path flags of a header, segment flags of a point). */
+   private static final int RAW_PATH_FLAGS = 2;
+   /** Raw path record slot: x (pixels). */
+   private static final int RAW_PATH_X = 3;
+   /** Raw path record slot: y (pixels). */
+   private static final int RAW_PATH_Y = 4;
+   /** Raw path record slot: the next point's id; buildPathSegments turns it into its index (-1 = end). */
+   private static final int RAW_PATH_NEXT = 5;
 
    /**
     * Record flag: the record has been processed by instantiateLevelActor (set on entry, also for
@@ -272,10 +349,28 @@ public final class Game extends GameLib implements Constants {
     * when the checkpoint was saved.
     */
    private static final int RECORD_REMOVED = 4;
-   /** Record kind of the player (Sonic). */
+   /** Record kind of the player start in Sonic (day) stages. */
    private static final int RECORD_KIND_PLAYER = 0;
-   /** Record kind of the player in Werehog stages. Probably; both kinds create the Player. */
-   private static final int RECORD_KIND_PLAYER_ALT = 19;
+   /**
+    * Record kind of the player start in Werehog (night) stages; both kinds create the Player,
+    * and Player.initPlayer gives this one a larger energy meter (60 instead of 30). Seen in the
+    * retail stage data: kind 19 is the player record of stages 1 and 6 exactly, the two
+    * STAGE_FLAG_WEREHOG stages, and kind 0 that of the others; the Android port's stage
+    * tools name it the same way (RecordKinds.PLAYER_WEREHOG).
+    */
+   private static final int RECORD_KIND_PLAYER_WEREHOG = 19;
+   /**
+    * Record kind of a ring or item box, or a row of them: parseLevelActorData expands
+    * record[REC_ITEM_COPY_COUNT] copies, each a step further on.
+    */
+   private static final int RECORD_KIND_ITEM = 6;
+   /** Record kind of the player link actor (Actor.playerLinkActor), spawned at load. */
+   private static final int RECORD_KIND_PLAYER_LINK = 17;
+   /**
+    * Record kind of an encounter zone (Actor.encounterZoneActor); the loader moves its position
+    * to the middle of its box.
+    */
+   private static final int RECORD_KIND_ENCOUNTER_ZONE = 20;
    /**
     * Record kind of a path header: its activation word becomes the path's flags (pathData[path][0],
     * Actor.getPathFlags) and its next-record id points to the first vertex. Its own x and y are
@@ -287,14 +382,71 @@ public final class Game extends GameLib implements Constants {
     * flags of the segment starting here (Actor.getSegmentFlags), except on the last vertex.
     */
    private static final int RECORD_KIND_PATH_POINT = 101;
-   /** Record kind of a level region rectangle (levelRegionRects). */
-   private static final int RECORD_KIND_LEVEL_REGION = 105;
+   /**
+    * Record kind of a water region (a levelRegionRects rectangle; kind params WATER_REGION_WIDTH
+    * and WATER_REGION_HEIGHT). Inside one (findContainingLevelRegion) the player falls with
+    * Player.GRAVITY_WATER, its air meter (Player.P_AIR_LEFT) runs down and the HUD shows the air
+    * gauge; entering one spawns a splash animation at its top edge. The Android port's notes
+    * on this code name kind 105 the same way ("level region (water)", docs/ADVANCE.md there).
+    */
+   private static final int RECORD_KIND_WATER_REGION = 105;
    /** Record kind of a camera region (actor type 40), spawned when the player enters it. */
    private static final int RECORD_KIND_CAMERA_REGION = 106;
    /** Actor drawFlags bit: the actor was removed for good (neither updated nor drawn). */
    private static final int DRAW_FLAG_REMOVED = 0x40000;
    /** Unique ids above this belong to dynamic actors (dynamicActorParams), not level records. */
    private static final int DYNAMIC_ID_BASE = 20000;
+
+   // ---- Level pack entries (GameLib.readPackEntry ids; docs/formats/tilemaps.md, levels.md) ----
+
+   /** Level pack entry: background layer header (size). */
+   private static final int LEVEL_ENTRY_BACKGROUND_HEADER = 0;
+   /** Level pack entry: background layer tile ids. */
+   private static final int LEVEL_ENTRY_BACKGROUND_TILES = 1;
+   /** Level pack entry: background layer tile flags. */
+   private static final int LEVEL_ENTRY_BACKGROUND_FLAGS = 2;
+   /** Level pack entry: main layer header (size). */
+   private static final int LEVEL_ENTRY_MAIN_HEADER = 3;
+   /** Level pack entry: main layer tile ids. */
+   private static final int LEVEL_ENTRY_MAIN_TILES = 4;
+   /** Level pack entry: main layer tile flags. */
+   private static final int LEVEL_ENTRY_MAIN_FLAGS = 5;
+   /** Level pack entry: collision tiles (collisionTileData). */
+   private static final int LEVEL_ENTRY_COLLISION = 7;
+   /** Level pack entry: actor records (parseLevelActorData). */
+   private static final int LEVEL_ENTRY_ACTORS = 8;
+   /** Level pack entry: level tasks (levelTaskData). */
+   private static final int LEVEL_ENTRY_TASKS = 9;
+
+   // ---- savedCameraState slots (saveCheckpointState, restartLevelState) ----
+
+   /** savedCameraState slot: cameraMode. */
+   private static final int CAMERA_SAVE_MODE = 0;
+   /** savedCameraState slot: cameraX. */
+   private static final int CAMERA_SAVE_X = 1;
+   /** savedCameraState slot: cameraY. */
+   private static final int CAMERA_SAVE_Y = 2;
+   /** savedCameraState slot: checkpointCameraSlot3Value (only saved and restored; nothing else sets it). */
+   private static final int CAMERA_SAVE_SLOT3 = 3;
+   /** savedCameraState slot: checkpointCameraSlot4Value (only saved and restored; nothing else sets it). */
+   private static final int CAMERA_SAVE_SLOT4 = 4;
+   /** savedCameraState slot: cameraMinX. */
+   private static final int CAMERA_SAVE_MIN_X = 5;
+   /** savedCameraState slot: cameraMaxX. */
+   private static final int CAMERA_SAVE_MAX_X = 6;
+   /** savedCameraState slot: cameraMinY. */
+   private static final int CAMERA_SAVE_MIN_Y = 7;
+   /** savedCameraState slot: cameraMaxY. */
+   private static final int CAMERA_SAVE_MAX_Y = 8;
+   /** Length of savedCameraState. */
+   private static final int CAMERA_SAVE_SIZE = 9;
+
+   // ---- timedIdSlots entries (queueTimedId) ----
+
+   /** timedIdSlots entry slot: the id (-1 = free). */
+   private static final int TIMED_SLOT_ID = 0;
+   /** timedIdSlots entry slot: milliseconds left. */
+   private static final int TIMED_SLOT_MS_LEFT = 1;
 
    // ---- restartLevelState modes ----
 
@@ -392,12 +544,16 @@ public final class Game extends GameLib implements Constants {
    private static final int TASK_EVENT_OVERLAY_FADE_OUT = 13;
    /** Fade the screen overlay in. */
    private static final int TASK_EVENT_OVERLAY_FADE_IN = 14;
-   /** Set (argument 0) or clear (1) the player's params[19]; meaning unsure. */
-   private static final int TASK_EVENT_PLAYER_PARAM19 = 18;
+   /**
+    * Keep the player inside the camera view (argument 0) or let it go (1): sets or clears
+    * Player.P_KEEP_IN_UPDATE_RECT, which makes Player.keepInsideUpdateRect clamp the player to
+    * updateRect; nothing else reads that slot.
+    */
+   private static final int TASK_EVENT_KEEP_PLAYER_IN_VIEW = 18;
    /** Disable (argument 0) or enable (1) skipping the task with the left soft key. */
    private static final int TASK_EVENT_ALLOW_SKIP = 19;
-   /** Resume (argument 0) or pause (1) the drain of the player's countdown gauge. */
-   private static final int TASK_EVENT_PAUSE_COUNTDOWN = 20;
+   /** Resume (argument 0) or pause (1) the drain of the player's air meter (Player.P_AIR_LEFT). */
+   private static final int TASK_EVENT_PAUSE_AIR_DRAIN = 20;
    /** Move the boss to the marker in the argument. */
    private static final int TASK_EVENT_BOSS_TO_MARKER = 21;
    /** Shake the camera for the argument's number of frames. */
@@ -1014,7 +1170,7 @@ public final class Game extends GameLib implements Constants {
          System.out.println("s_snd_maxNbSoundSlot : " + Entity.soundSlotCount);
          GameLib.loadStringTable("/0");
          Entity.initSound(SOUND_COUNT);
-         Entity.setSoundVolume(soundVolumeLevels[3]);
+         Entity.setSoundVolume(soundVolumeLevels[VOLUME_LEVEL_FULL]);
          System.out.println("s_snd_maxNbSoundSlot : " + Entity.soundSlotCount);
 
          for (int sound = 0; sound < SOUND_COUNT; sound++) {
@@ -1203,8 +1359,8 @@ public final class Game extends GameLib implements Constants {
    private void runStartupPhase(int phase) {
       if (phase == PHASE_ENTER) {
          Sprite.initImageCachePools(2);
-         Sprite.createImageCachePool(0, 40);
-         Sprite.createImageCachePool(1, 50);
+         Sprite.createImageCachePool(Sprite.CACHE_POOL_FONT, 40);
+         Sprite.createImageCachePool(Sprite.CACHE_POOL_SPRITES, 50);
          GameLib.loadMathTables("/1", 0, 1);
          GameLib.openPack("/1");
          GameLib.closePack();
@@ -1230,11 +1386,11 @@ public final class Game extends GameLib implements Constants {
             this.bootLoadStep = 0;
 
             try {
-               GameLib.loadText("/" + GameLib.getLanguageCode(0), 0);
+               GameLib.loadText("/" + GameLib.getLanguageCode(GameLib.LANGUAGE_EN), 0);
                startupTextLines = splitTextLines(GameLib.getText(TEXT_COPYRIGHT).toUpperCase());
                GameLib.openPack("/2");
                fontSprites[0] = loadSpriteFromPack(0, 7, false, false);
-               fontSprites[0].useImageCachePool(0);
+               fontSprites[0].useImageCachePool(Sprite.CACHE_POOL_FONT);
                short[] charMap = (short[]) (Object) GameLib.readPackArray(1); // (Object): one checkcast, as in the original
                fontSprites[0].setCharMap(charMap);
                GameLib.closePack();
@@ -1666,7 +1822,7 @@ public final class Game extends GameLib implements Constants {
                   pendingMenuAction = MENU_ACTION_CHANGE_STATE;
                   deferredGameState = STATE_OPTIONS;
                   menuReturnState = STATE_MAIN_MENU;
-                  savedMenuSelectionIndices[2] = 0;
+                  savedMenuSelectionIndices[MENU_SLOT_OPTIONS] = 0;
                } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_HELP) {
                   pendingMenuAction = MENU_ACTION_CHANGE_STATE;
                   deferredGameState = STATE_HELP;
@@ -1857,7 +2013,7 @@ public final class Game extends GameLib implements Constants {
       if (phase == PHASE_ENTER) {
          initializeMenuItems(MENU_SLOT_PAUSE, pauseMenuTextIds, MENU_VISIBLE_ROWS);
          if (soundEnabled) {
-            menuTextIds[2] = TEXT_SOUND_ON;
+            menuTextIds[PAUSE_ITEM_SOUND] = TEXT_SOUND_ON;
          }
 
          menusPauseEnter(); // PORT (settings in game): OPTIONS in place of SOUND; does nothing when off
@@ -1931,11 +2087,11 @@ public final class Game extends GameLib implements Constants {
                } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_SOUND_ON || (menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_SOUND_OFF) {
                   screenDirty = true;
                   if (soundEnabled = !soundEnabled) {
-                     menuTextIds[2] = TEXT_SOUND_ON;
+                     menuTextIds[PAUSE_ITEM_SOUND] = TEXT_SOUND_ON;
                      playGameSound(CHANNEL_EFFECTS, SOUND_MENU_CONFIRM, false);
                   } else {
                      stopGameSounds();
-                     menuTextIds[2] = TEXT_SOUND_OFF;
+                     menuTextIds[PAUSE_ITEM_SOUND] = TEXT_SOUND_OFF;
                   }
                } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_HELP) {
                   pendingMenuAction = MENU_ACTION_CHANGE_STATE;
@@ -2017,7 +2173,7 @@ public final class Game extends GameLib implements Constants {
             releasePrimarySound(CHANNEL_MUSIC);
             requestedLoadKind = LOAD_NONE;
             // PORT (advance): a day stage in Advance mode starts the Advance engine (does nothing in Classic)
-            AdvanceHooks.onLevelEnter(levelIndex, timeTrialMode, Actor.player != null ? Actor.player.params[14] : 3, soundEnabled);
+            AdvanceHooks.onLevelEnter(levelIndex, timeTrialMode, Actor.player != null ? Actor.player.params[Player.P_LIVES] : 3, soundEnabled);
             unleashed.hdart.HdArt.enterLevel(); // PORT (art): MOBILE JAVA animations follow level time
          }
 
@@ -2071,16 +2227,16 @@ public final class Game extends GameLib implements Constants {
 
       cameraY = clampInt(cameraY, cameraMinY, cameraMaxY);
       updateWideCamera();
-      Entity.setLayerScroll(0, cameraX, cameraY);
-      Entity.setLayerScroll(1, cameraX, cameraY);
-      updateRect[0] = cameraX << 8;
-      updateRect[1] = cameraY << 8;
-      updateRect[2] = cameraX + viewWidth << 8;
-      updateRect[3] = cameraY + viewHeight << 8;
-      nearRect[0] = cameraX - BASE_WIDTH * 70 / 100 << 8;
-      nearRect[1] = cameraY - BASE_WIDTH * 70 / 100 << 8;
-      nearRect[2] = cameraX + viewWidth + BASE_WIDTH * 70 / 100 << 8;
-      nearRect[3] = cameraY + viewHeight + BASE_WIDTH * 70 / 100 << 8;
+      Entity.setLayerScroll(Entity.MAP_LAYER_BACKGROUND, cameraX, cameraY);
+      Entity.setLayerScroll(Entity.MAP_LAYER_MAIN, cameraX, cameraY);
+      updateRect[Entity.BOX_LEFT] = cameraX << 8;
+      updateRect[Entity.BOX_TOP] = cameraY << 8;
+      updateRect[Entity.BOX_RIGHT] = cameraX + viewWidth << 8;
+      updateRect[Entity.BOX_BOTTOM] = cameraY + viewHeight << 8;
+      nearRect[Entity.BOX_LEFT] = cameraX - BASE_WIDTH * 70 / 100 << 8;
+      nearRect[Entity.BOX_TOP] = cameraY - BASE_WIDTH * 70 / 100 << 8;
+      nearRect[Entity.BOX_RIGHT] = cameraX + viewWidth + BASE_WIDTH * 70 / 100 << 8;
+      nearRect[Entity.BOX_BOTTOM] = cameraY + viewHeight + BASE_WIDTH * 70 / 100 << 8;
       if (unleashed.stages125.Stages125.playing(levelIndex)) {
          stages125UpdateRects();
       }
@@ -2128,21 +2284,21 @@ public final class Game extends GameLib implements Constants {
          stages125CameraX = logicCameraX - (S125_VIEW_W - BASE_WIDTH >> 1);
          stages125CameraY = cameraY - (S125_VIEW_H - viewHeight >> 1);
       }
-      updateRect[0] = stages125CameraX << 8;
-      updateRect[1] = stages125CameraY << 8;
-      updateRect[2] = stages125CameraX + S125_VIEW_W << 8;
-      updateRect[3] = stages125CameraY + S125_VIEW_H << 8;
-      nearRect[0] = stages125CameraX - S125_NEAR << 8;
-      nearRect[1] = stages125CameraY - S125_NEAR << 8;
-      nearRect[2] = stages125CameraX + S125_VIEW_W + S125_NEAR << 8;
-      nearRect[3] = stages125CameraY + S125_VIEW_H + S125_NEAR << 8;
+      updateRect[Entity.BOX_LEFT] = stages125CameraX << 8;
+      updateRect[Entity.BOX_TOP] = stages125CameraY << 8;
+      updateRect[Entity.BOX_RIGHT] = stages125CameraX + S125_VIEW_W << 8;
+      updateRect[Entity.BOX_BOTTOM] = stages125CameraY + S125_VIEW_H << 8;
+      nearRect[Entity.BOX_LEFT] = stages125CameraX - S125_NEAR << 8;
+      nearRect[Entity.BOX_TOP] = stages125CameraY - S125_NEAR << 8;
+      nearRect[Entity.BOX_RIGHT] = stages125CameraX + S125_VIEW_W + S125_NEAR << 8;
+      nearRect[Entity.BOX_BOTTOM] = stages125CameraY + S125_VIEW_H + S125_NEAR << 8;
       // widescreen: what the wider picture shows (its whole height, the MOBILE HUD's bands too) is drawn as
       // well; which actors move stays the 240x320 build's (updateRect, nearRect above)
       // (with a margin for the frames drawn between two updates, whose camera is between theirs)
-      stages125DrawRect[0] = Math.min(updateRect[0], cameraX - S125_DRAW_MARGIN << 8);
-      stages125DrawRect[1] = Math.min(updateRect[1], cameraY - viewOffsetY - S125_DRAW_MARGIN << 8);
-      stages125DrawRect[2] = Math.max(updateRect[2], cameraX + viewWidth + S125_DRAW_MARGIN << 8);
-      stages125DrawRect[3] = Math.max(updateRect[3], cameraY - viewOffsetY + GameLib.getScreenHeight() + S125_DRAW_MARGIN << 8);
+      stages125DrawRect[Entity.BOX_LEFT] = Math.min(updateRect[Entity.BOX_LEFT], cameraX - S125_DRAW_MARGIN << 8);
+      stages125DrawRect[Entity.BOX_TOP] = Math.min(updateRect[Entity.BOX_TOP], cameraY - viewOffsetY - S125_DRAW_MARGIN << 8);
+      stages125DrawRect[Entity.BOX_RIGHT] = Math.max(updateRect[Entity.BOX_RIGHT], cameraX + viewWidth + S125_DRAW_MARGIN << 8);
+      stages125DrawRect[Entity.BOX_BOTTOM] = Math.max(updateRect[Entity.BOX_BOTTOM], cameraY - viewOffsetY + GameLib.getScreenHeight() + S125_DRAW_MARGIN << 8);
    }
 
    /** PORT (stages125, widescreen): the 240x320 build's screen and the wider picture around it (stages125UpdateRects). */
@@ -2245,15 +2401,15 @@ public final class Game extends GameLib implements Constants {
             );
          }
 
-         // Ring bonus from the ring count (player params[13]).
-         if (Actor.player.params[13] > 120) {
+         // Ring bonus from the ring count (Player.P_RINGS).
+         if (Actor.player.params[Player.P_RINGS] > 120) {
             collectedItemScore = 5000;
-         } else if (Actor.player.params[13] > 100 && Actor.player.params[13] <= 120) {
+         } else if (Actor.player.params[Player.P_RINGS] > 100 && Actor.player.params[Player.P_RINGS] <= 120) {
             collectedItemScore = 4500;
-         } else if (Actor.player.params[13] > 90 && Actor.player.params[13] <= 100) {
+         } else if (Actor.player.params[Player.P_RINGS] > 90 && Actor.player.params[Player.P_RINGS] <= 100) {
             collectedItemScore = 4000;
          } else {
-            collectedItemScore = 4000 - ((90 - Actor.player.params[13]) / 10 + 1) * 500;
+            collectedItemScore = 4000 - ((90 - Actor.player.params[Player.P_RINGS]) / 10 + 1) * 500;
          }
 
          if (collectedItemScore < 0) {
@@ -2628,7 +2784,7 @@ public final class Game extends GameLib implements Constants {
             if (buildCache) {
                sprite.buildImageCache(palette, 0, -1, -1);
             } else {
-               sprite.useImageCachePool(1);
+               sprite.useImageCachePool(Sprite.CACHE_POOL_SPRITES);
             }
          }
       }
@@ -2949,10 +3105,10 @@ public final class Game extends GameLib implements Constants {
    private static void initializeStageSelectionMenu() {
       int highestLevel = extrasHighestUnlockedLevel(); // PORT (extras): highestUnlockedLevel unless unlock-all
       if (gameState == STATE_TIME_ATTACK_SELECT) {
-         initializeMenuItems(9, stageGroupTextIds[selectedStageGroup], 5);
+         initializeMenuItems(MENU_SLOT_TIME_ATTACK_SELECT, stageGroupTextIds[selectedStageGroup], MENU_VISIBLE_ROWS);
          highestLevel = highestTimeTrialLevel;
       } else {
-         initializeMenuItems(8, stages125GroupRows(stageGroupTextIds[selectedStageGroup]), 5); // PORT (stages125): ZONE1's ACT 3
+         initializeMenuItems(MENU_SLOT_STAGE_SELECT, stages125GroupRows(stageGroupTextIds[selectedStageGroup]), MENU_VISIBLE_ROWS); // PORT (stages125): ZONE1's ACT 3
       }
 
       for (int row = 0; row < stageGroupTextIds[selectedStageGroup].length; row++) {
@@ -3237,7 +3393,7 @@ public final class Game extends GameLib implements Constants {
    // "hudValuesDirty == true" below: the original compares the flag with 1 (iconst_1; if_icmpne).
    /**
     * Draws the level (tile layers and actors in draw order) and, during level play, the HUD: timer,
-    * lives, speed meter, rings, boost (or boss and player health) meter and the countdown gauge.
+    * lives, speed meter, rings, boost (or boss and player health) meter and the air gauge.
     * Then the camera shake, screen overlay, cutscene letterbox bars and the task dialog. Skips the
     * first two frames after a level starts.
     */
@@ -3274,16 +3430,16 @@ public final class Game extends GameLib implements Constants {
          // PORT (stages125, docs/STAGES125.md): the 240x320 build draws layer 0 first, under every actor
          boolean s125Layers = unleashed.stages125.Stages125.playing(levelIndex);
          if (s125Layers) {
-            Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+            Entity.drawLayer(GameLib.graphics, 0, 16, Entity.MAP_LAYER_BACKGROUND);
          }
 
          for (int i = 0; i < actorDrawCount; i++) {
             Actor actor = actorDrawList[i];
             if (!layersDrawn && actor.layer > -10) {
                if (!s125Layers) {
-                  Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+                  Entity.drawLayer(GameLib.graphics, 0, 16, Entity.MAP_LAYER_BACKGROUND);
                }
-               Entity.drawLayer(GameLib.graphics, 0, 16, 1);
+               Entity.drawLayer(GameLib.graphics, 0, 16, Entity.MAP_LAYER_MAIN);
                layersDrawn = true;
             }
 
@@ -3295,7 +3451,7 @@ public final class Game extends GameLib implements Constants {
          }
 
          if (!layersDrawn) {
-            Entity.drawLayer(GameLib.graphics, 0, 16, 1);
+            Entity.drawLayer(GameLib.graphics, 0, 16, Entity.MAP_LAYER_MAIN);
          }
 
          if (wideExtra() > 0) {
@@ -3348,11 +3504,11 @@ public final class Game extends GameLib implements Constants {
          GameLib.setColor(5524879);
          GameLib.fillRect((wideExtra() >> 1) + 70, 7, 45, 8);
          fontSprites[0].drawString(GameLib.graphics, levelTimerText, (wideExtra() >> 1) + 70, 7, 0);
-         if (lastHudLives != Actor.player.params[14] || hudValuesDirty == true) {
+         if (lastHudLives != Actor.player.params[Player.P_LIVES] || hudValuesDirty == true) {
             GameLib.setColor(5524879);
             GameLib.fillRect(30, 5, 5, 8);
-            fontSprites[0].drawString(GameLib.graphics, "" + Actor.player.params[14], 30, 5, 0);
-            lastHudLives = Actor.player.params[14];
+            fontSprites[0].drawString(GameLib.graphics, "" + Actor.player.params[Player.P_LIVES], 30, 5, 0);
+            lastHudLives = Actor.player.params[Player.P_LIVES];
          }
 
          // Speed meter.
@@ -3374,15 +3530,15 @@ public final class Game extends GameLib implements Constants {
             lastSpeedMeterWidth = hudBarWidthScratch;
          }
 
-         // Ring counter (player params[13]), three digits.
-         if (Actor.player.params[13] >= 999) {
-            Actor.player.params[13] = 999;
+         // Ring counter (Player.P_RINGS), three digits.
+         if (Actor.player.params[Player.P_RINGS] >= 999) {
+            Actor.player.params[Player.P_RINGS] = 999;
          }
 
          int[] ringDigits;
-         (ringDigits = new int[3])[0] = Actor.player.params[13] % 10;
-         ringDigits[1] = Actor.player.params[13] / 10 % 10;
-         ringDigits[2] = Actor.player.params[13] / 100;
+         (ringDigits = new int[3])[0] = Actor.player.params[Player.P_RINGS] % 10;
+         ringDigits[1] = Actor.player.params[Player.P_RINGS] / 10 % 10;
+         ringDigits[2] = Actor.player.params[Player.P_RINGS] / 100;
          String ringText = "" + ringDigits[2] + ringDigits[1] + ringDigits[0];
          if (!lastHudCounterText.equals(ringText) || hudValuesDirty == true) {
             GameLib.graphics.setClip(17, GameLib.getScreenHeight() - 9, 25, 8);
@@ -3392,11 +3548,11 @@ public final class Game extends GameLib implements Constants {
             lastHudCounterText = ringText;
          }
 
-         // Boss fight: boss health and player boost meters; otherwise the long boost meter (params[15]).
+         // Boss fight: boss health and player boost meters; otherwise the long boost meter (Player.P_ENERGY).
          if (Actor.bossActor != null) {
-            hudBarWidthScratch = (37 + wideExtra() - (wideExtra() >> 1)) * Actor.bossActor.params[1] / 8;
+            hudBarWidthScratch = (37 + wideExtra() - (wideExtra() >> 1)) * Actor.bossActor.params[Actor.BOSS_HEALTH] / 8;
             if (levelIndex == LAST_LEVEL_INDEX && isBossStage(levelIndex)) {
-               hudBarWidthScratch = (37 + wideExtra() - (wideExtra() >> 1)) * Actor.bossActor.params[1] / 6;
+               hudBarWidthScratch = (37 + wideExtra() - (wideExtra() >> 1)) * Actor.bossActor.params[Actor.BOSS_HEALTH] / 6;
             }
 
             if (hudBarWidthScratch != lastOtherActorMeterWidth || hudValuesDirty == true) {
@@ -3407,7 +3563,7 @@ public final class Game extends GameLib implements Constants {
                lastOtherActorMeterWidth = hudBarWidthScratch;
             }
 
-            if ((hudBarWidthScratch = (37 + (wideExtra() >> 1)) * Actor.player.params[15] / 100) != lastPlayerNarrowMeterWidth || hudValuesDirty == true) {
+            if ((hudBarWidthScratch = (37 + (wideExtra() >> 1)) * Actor.player.params[Player.P_ENERGY] / 100) != lastPlayerNarrowMeterWidth || hudValuesDirty == true) {
                GameLib.graphics.setClip(42, 207, 45 + (wideExtra() >> 1), 5);
                paintHud(GameLib.graphics, 5);
                GameLib.graphics.setClip(42, 207, hudBarWidthScratch, 5);
@@ -3415,7 +3571,7 @@ public final class Game extends GameLib implements Constants {
                lastPlayerNarrowMeterWidth = hudBarWidthScratch;
                hudValuesDirty = false;
             }
-         } else if ((hudBarWidthScratch = (122 + wideExtra()) * Actor.player.params[15] / 100) != lastPlayerMeterWidth || hudValuesDirty == true) {
+         } else if ((hudBarWidthScratch = (122 + wideExtra()) * Actor.player.params[Player.P_ENERGY] / 100) != lastPlayerMeterWidth || hudValuesDirty == true) {
             GameLib.graphics.setClip(42, GameLib.getScreenHeight() - 13, 125 + wideExtra(), 5);
             paintHud(GameLib.graphics, 12);
             GameLib.graphics.setClip(42, GameLib.getScreenHeight() - 13, hudBarWidthScratch, 5);
@@ -3424,12 +3580,12 @@ public final class Game extends GameLib implements Constants {
             hudValuesDirty = false;
          }
 
-         // Countdown gauge (player params[20], 20000 = full), shown while it runs down.
-         int countdownBarWidth = 53 * Actor.player.params[20] / 20000;
-         if (Actor.player.params[20] < 20000) {
+         // Air gauge (Player.P_AIR_LEFT, Player.AIR_FULL = full), shown while it runs down in a water region.
+         int airBarWidth = 53 * Actor.player.params[Player.P_AIR_LEFT] / Player.AIR_FULL;
+         if (Actor.player.params[Player.P_AIR_LEFT] < Player.AIR_FULL) {
             GameLib.graphics.setClip(0, 18, 55, 31);
             paintHud(GameLib.graphics, 3);
-            GameLib.graphics.setClip(0, 18, countdownBarWidth, 31);
+            GameLib.graphics.setClip(0, 18, airBarWidth, 31);
             paintHud(GameLib.graphics, 4);
          }
       }
@@ -3895,8 +4051,8 @@ public final class Game extends GameLib implements Constants {
          return;
       }
       if (nextStageRoute != ROUTE_EMERALD_REWARD
-         && levelRewardAnimationIds[levelIndex][0] > 0
-         && (unlockedRewardBits >> (levelRewardAnimationIds[levelIndex][0] - 17 >> 1) & 1) == 0) {
+         && levelRewardAnimationIds[levelIndex][STAGE_FIRST_EMERALD] > 0
+         && (unlockedRewardBits >> (levelRewardAnimationIds[levelIndex][STAGE_FIRST_EMERALD] - 17 >> 1) & 1) == 0) {
          nextStageRoute = ROUTE_EMERALD_REWARD;
          dispatchStageRoute();
          return;
@@ -3969,8 +4125,8 @@ public final class Game extends GameLib implements Constants {
          timeTrialMode = true;
 
          for (int level = 0; level <= extrasHighestUnlockedLevel(); level++) { // PORT (extras)
-            if (levelRewardAnimationIds[level][0] >= 0) {
-               if ((extrasUnlockedRewardBits() >> (levelRewardAnimationIds[level][0] - 17) / 2 & 1) == 0) { // PORT (extras)
+            if (levelRewardAnimationIds[level][STAGE_FIRST_EMERALD] >= 0) {
+               if ((extrasUnlockedRewardBits() >> (levelRewardAnimationIds[level][STAGE_FIRST_EMERALD] - 17) / 2 & 1) == 0) { // PORT (extras)
                   break;
                }
 
@@ -4293,8 +4449,8 @@ public final class Game extends GameLib implements Constants {
       // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
       if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
          unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim(),
-            Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed, Actor.player.pathSlopeAccelerationFixed, Actor.player.params[13], Actor.player.drawFlags);
-         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " flip=" + (Actor.player.drawFlags & 1) + " bb=" + Actor.player.bbox[0] + ":" + Actor.player.bbox[1] + ":" + Actor.player.bbox[2] + ":" + Actor.player.bbox[3] + " rings=" + Actor.player.params[13] + " en=" + Actor.player.params[15] + " cam=" + cameraX + "," + cameraY + " jcam=" + stages125CameraX + "," + stages125CameraY + " jjcam=" + stages125CameraJX + "," + stages125CameraJY + " lead=" + stages125LeadX + " p0=" + Actor.player.params[0]);
+            Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed, Actor.player.pathSlopeAccelerationFixed, Actor.player.params[Player.P_RINGS], Actor.player.drawFlags);
+         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " flip=" + (Actor.player.drawFlags & 1) + " bb=" + Actor.player.bbox[Entity.BOX_LEFT] + ":" + Actor.player.bbox[Entity.BOX_TOP] + ":" + Actor.player.bbox[Entity.BOX_RIGHT] + ":" + Actor.player.bbox[Entity.BOX_BOTTOM] + " rings=" + Actor.player.params[Player.P_RINGS] + " en=" + Actor.player.params[Player.P_ENERGY] + " cam=" + cameraX + "," + cameraY + " jcam=" + stages125CameraX + "," + stages125CameraY + " jjcam=" + stages125CameraJX + "," + stages125CameraJY + " lead=" + stages125LeadX + " p0=" + Actor.player.params[Player.P_PREV_VEL_X]);
          if (unleashed.stages125.Stages125.TRACE_ENEMIES) {
             StringBuilder enemies = new StringBuilder("s125enemies");
             for (int i = 0; i < levelActorCount; i++) {
@@ -4302,7 +4458,7 @@ public final class Game extends GameLib implements Constants {
                if (a != null && (a.type == 65542 || a.type == 65545 || a.type == 42)) {
                   enemies.append(' ').append(a.type).append(':').append(a.uniqueId).append(':').append(a.xFixed).append(',').append(a.yFixed).append(',').append(a.state); // 8.8
                   if (a.type == 42 && a.params != null && a.params.length > 9) {
-                     enemies.append(',').append(a.params[6]).append(',').append(a.params[9]);
+                     enemies.append(',').append(a.params[Actor.SWING_ANGLE]).append(',').append(a.params[Actor.SWING_DIRECTION]);
                   }
                }
             }
@@ -4621,8 +4777,8 @@ public final class Game extends GameLib implements Constants {
       Sprite.clearImageCachePool1(1);
       tilesetSprites = null;
       sprites = null;
-      Entity.clearLayer(0);
-      Entity.clearLayer(1);
+      Entity.clearLayer(Entity.MAP_LAYER_BACKGROUND);
+      Entity.clearLayer(Entity.MAP_LAYER_MAIN);
       Actor.clearStaticActors();
       Player.resetPlayerStatics();
       clearActiveCameraRegion();
@@ -4677,8 +4833,8 @@ public final class Game extends GameLib implements Constants {
          return;
       } else {
          if (screenStepOrScrollY == 4) {
-            Entity.clearLayer(0);
-            Entity.clearLayer(1);
+            Entity.clearLayer(Entity.MAP_LAYER_BACKGROUND);
+            Entity.clearLayer(Entity.MAP_LAYER_MAIN);
             tilesetSprites = null;
          }
       }
@@ -4837,10 +4993,10 @@ public final class Game extends GameLib implements Constants {
          saveProgressRecord();
          Sprite.clearImageCachePool1(1);
          if (isWerehogStage(levelIndex)) {
-            Sprite.createImageCachePool(1, 25);
+            Sprite.createImageCachePool(Sprite.CACHE_POOL_SPRITES, 25);
             return;
          } else {
-            Sprite.createImageCachePool(1, 50);
+            Sprite.createImageCachePool(Sprite.CACHE_POOL_SPRITES, 50);
             return;
          }
       } else if (screenStepOrScrollY == 2) {
@@ -4855,11 +5011,11 @@ public final class Game extends GameLib implements Constants {
          Actor.pathCount = 0;
          return;
       } else if (screenStepOrScrollY == 10) {
-         parseLevelActorData(levelActorData = GameLib.readPackEntry(8));
+         parseLevelActorData(levelActorData = GameLib.readPackEntry(LEVEL_ENTRY_ACTORS));
          buildPathSegments();
          return;
       } else if (screenStepOrScrollY == 11) {
-         levelTaskData = GameLib.readPackEntry(9);
+         levelTaskData = GameLib.readPackEntry(LEVEL_ENTRY_TASKS);
          requiredSpriteMask |= unleashed.stages125.Stages125.taskSprites(levelTaskData); // PORT (stages125): 0 unless a 240x320 stage is played
          return;
       } else if (screenStepOrScrollY == 12) {
@@ -4934,8 +5090,8 @@ public final class Game extends GameLib implements Constants {
          levelDrawWarmupCounter = 0;
          return;
       } else if (screenStepOrScrollY == 87) {
-         (tilesetSprites = new Sprite[2])[1] = new Sprite();
-         tilesetSprites[0] = new Sprite();
+         (tilesetSprites = new Sprite[2])[Entity.MAP_LAYER_MAIN] = new Sprite();
+         tilesetSprites[Entity.MAP_LAYER_BACKGROUND] = new Sprite();
          return;
       } else if (screenStepOrScrollY == 88) {
          loadStatusText = "Open TileSet PACK --";
@@ -4946,10 +5102,10 @@ public final class Game extends GameLib implements Constants {
       } else {
          if (screenStepOrScrollY != 89) {
             if (screenStepOrScrollY == 90) {
-               tilesetSprites[1] = loadSpriteFromPack(1, isWerehogStage(levelIndex) ? 2 : 1, true, true);
-               tilesetSprites[1].setPalette(isWerehogStage(levelIndex) ? 1 : 0);
-               tilesetSprites[0] = loadSpriteFromPack(0, isWerehogStage(levelIndex) ? 2 : 1, true, true);
-               tilesetSprites[0].setPalette(isWerehogStage(levelIndex) ? 1 : 0);
+               tilesetSprites[Entity.MAP_LAYER_MAIN] = loadSpriteFromPack(1, isWerehogStage(levelIndex) ? 2 : 1, true, true);
+               tilesetSprites[Entity.MAP_LAYER_MAIN].setPalette(isWerehogStage(levelIndex) ? 1 : 0);
+               tilesetSprites[Entity.MAP_LAYER_BACKGROUND] = loadSpriteFromPack(0, isWerehogStage(levelIndex) ? 2 : 1, true, true);
+               tilesetSprites[Entity.MAP_LAYER_BACKGROUND].setPalette(isWerehogStage(levelIndex) ? 1 : 0);
                return;
             }
 
@@ -4971,13 +5127,14 @@ public final class Game extends GameLib implements Constants {
                viewOffsetY = 16;
                tileLayerEntities = new Entity[3];
                Entity.initTilemap(viewWidth, viewHeight, 16, 16);
-               (layerEntryPayloads = new byte[6][])[0] = GameLib.readPackEntry(0);
-               layerEntryPayloads[1] = GameLib.readPackEntry(1);
-               layerEntryPayloads[2] = GameLib.readPackEntry(2);
-               layerEntryPayloads[3] = GameLib.readPackEntry(3);
-               layerEntryPayloads[4] = GameLib.readPackEntry(4);
-               layerEntryPayloads[5] = GameLib.readPackEntry(5);
-               collisionTileData = GameLib.readPackEntry(7);
+               // layerEntryPayloads[i] holds level pack entry i (LEVEL_ENTRY_BACKGROUND_HEADER to LEVEL_ENTRY_MAIN_FLAGS).
+               (layerEntryPayloads = new byte[6][])[LEVEL_ENTRY_BACKGROUND_HEADER] = GameLib.readPackEntry(LEVEL_ENTRY_BACKGROUND_HEADER);
+               layerEntryPayloads[LEVEL_ENTRY_BACKGROUND_TILES] = GameLib.readPackEntry(LEVEL_ENTRY_BACKGROUND_TILES);
+               layerEntryPayloads[LEVEL_ENTRY_BACKGROUND_FLAGS] = GameLib.readPackEntry(LEVEL_ENTRY_BACKGROUND_FLAGS);
+               layerEntryPayloads[LEVEL_ENTRY_MAIN_HEADER] = GameLib.readPackEntry(LEVEL_ENTRY_MAIN_HEADER);
+               layerEntryPayloads[LEVEL_ENTRY_MAIN_TILES] = GameLib.readPackEntry(LEVEL_ENTRY_MAIN_TILES);
+               layerEntryPayloads[LEVEL_ENTRY_MAIN_FLAGS] = GameLib.readPackEntry(LEVEL_ENTRY_MAIN_FLAGS);
+               collisionTileData = GameLib.readPackEntry(LEVEL_ENTRY_COLLISION);
                return;
             }
 
@@ -4988,14 +5145,28 @@ public final class Game extends GameLib implements Constants {
             }
 
             if (screenStepOrScrollY == 95) {
-               tileLayerEntities[0] = new Entity();
-               Entity.loadLayer(0, layerEntryPayloads[0], layerEntryPayloads[1], layerEntryPayloads[2], tilesetSprites[0], 0, 16, 1, 1);
-               Entity.setLayerScroll(0, 0, 0);
-               tileLayerEntities[1] = new Entity();
-               Entity.loadLayer(1, layerEntryPayloads[3], layerEntryPayloads[4], layerEntryPayloads[5], tilesetSprites[1], 0, 16, 0, 0);
-               Entity.setLayerScroll(1, 0, 0);
-               mapWidthTiles = Entity.getLayerWidth(1) / 16;
-               layerHeightTiles = Entity.getLayerHeight(1) / 16;
+               tileLayerEntities[Entity.MAP_LAYER_BACKGROUND] = new Entity();
+               Entity.loadLayer(
+                  Entity.MAP_LAYER_BACKGROUND,
+                  layerEntryPayloads[LEVEL_ENTRY_BACKGROUND_HEADER],
+                  layerEntryPayloads[LEVEL_ENTRY_BACKGROUND_TILES],
+                  layerEntryPayloads[LEVEL_ENTRY_BACKGROUND_FLAGS],
+                  tilesetSprites[Entity.MAP_LAYER_BACKGROUND],
+                  0, 16, 1, 1
+               );
+               Entity.setLayerScroll(Entity.MAP_LAYER_BACKGROUND, 0, 0);
+               tileLayerEntities[Entity.MAP_LAYER_MAIN] = new Entity();
+               Entity.loadLayer(
+                  Entity.MAP_LAYER_MAIN,
+                  layerEntryPayloads[LEVEL_ENTRY_MAIN_HEADER],
+                  layerEntryPayloads[LEVEL_ENTRY_MAIN_TILES],
+                  layerEntryPayloads[LEVEL_ENTRY_MAIN_FLAGS],
+                  tilesetSprites[Entity.MAP_LAYER_MAIN],
+                  0, 16, 0, 0
+               );
+               Entity.setLayerScroll(Entity.MAP_LAYER_MAIN, 0, 0);
+               mapWidthTiles = Entity.getLayerWidth(Entity.MAP_LAYER_MAIN) / 16;
+               layerHeightTiles = Entity.getLayerHeight(Entity.MAP_LAYER_MAIN) / 16;
                cameraMaxX = (mapWidthTiles << 4) - viewWidth;
                cameraMaxY = (layerHeightTiles << 4) - viewHeight;
                stages125ForgetCameraBounds(15); // PORT (stages125)
@@ -5057,7 +5228,7 @@ public final class Game extends GameLib implements Constants {
 
       actor.drawFlags |= DRAW_FLAG_REMOVED;
       if (actor.dynamicSlot != -1 && records[actor.dynamicSlot] != null) {
-         records[actor.dynamicSlot][0] |= RECORD_REMOVED;
+         records[actor.dynamicSlot][REC_FLAGS] |= RECORD_REMOVED;
       }
 
       removeLevelActor(actor);
@@ -5096,7 +5267,7 @@ public final class Game extends GameLib implements Constants {
       }
       levelActors[listIndex] = levelActors[levelActorCount - 1];
       if (actor.dynamicSlot != -1 && records[actor.dynamicSlot] != null) {
-         records[actor.dynamicSlot][0] &= ~RECORD_SPAWNED;
+         records[actor.dynamicSlot][REC_FLAGS] &= ~RECORD_SPAWNED;
       }
 
       usedActorSlot[levelActors[listIndex].poolIndex] = listIndex;
@@ -5140,8 +5311,8 @@ public final class Game extends GameLib implements Constants {
                && actor.type != 59
                && actor.type != 1073741824
                && actor.type != 49
-               && (actor.type != 37 || actor.params[2] != 3)
-               && (actor.type != 65543 || actor.params[2] != 1)
+               && (actor.type != 37 || actor.params[Actor.TRIGGER_ACTION] != 3)
+               && (actor.type != 65543 || actor.params[Actor.COLLECTIBLE_SCATTERED] != 1)
                && (actor.type != 45 || actor.stateFrameCounter <= 0)
                && !(actor.type == 43 && unleashed.stages125.Stages125.current() >= 0) // PORT (stages125): a dragon pillar stays
                && !(actor.type == 42 && unleashed.stages125.Stages125.scalesPlayer())) { // PORT (stages125): and a swing (see parseLevelActorData)
@@ -5229,13 +5400,13 @@ public final class Game extends GameLib implements Constants {
                record[j] = (short)(data[pos++] & 255 | (data[pos++] & 255) << 8);
             }
 
-            record[1] = (short)(nextDynamicActorId++);
-            record[0] = 0;
-            if (record[2] != RECORD_KIND_CAMERA_REGION) {
+            record[REC_UNIQUE_ID] = (short)(nextDynamicActorId++);
+            record[REC_FLAGS] = 0;
+            if (record[REC_KIND] != RECORD_KIND_CAMERA_REGION) {
                levelActorParams[levelActorParamCount++] = record;
             }
 
-            if ((kind = record[2]) == 19 || kind == RECORD_KIND_PLAYER) {
+            if ((kind = record[REC_KIND]) == RECORD_KIND_PLAYER_WEREHOG || kind == RECORD_KIND_PLAYER) {
                spawnLevelActor(record);
             } else if (kind == 107 && unleashed.stages125.Stages125.playing(levelIndex)) {
                // PORT (stages125): the 3D dragon pillar is there from the start (its box is far taller than the view)
@@ -5244,39 +5415,39 @@ public final class Game extends GameLib implements Constants {
                // PORT (stages125): the 240x320 build makes its swings at load and swings them every update from
                // the end of the opening task (measured on its jar: all of Chun-Nan act 3's swings in step)
                spawnLevelActor(record);
-            } else if (kind == 17) {
+            } else if (kind == RECORD_KIND_PLAYER_LINK) {
                spawnLevelActor(record);
-               record[1] = -1;
-            } else if (kind == RECORD_KIND_PATH_HEADER || kind == RECORD_KIND_PATH_POINT || kind == RECORD_KIND_LEVEL_REGION) {
-               record[0] |= RECORD_REMOVED;
+               record[REC_UNIQUE_ID] = -1;
+            } else if (kind == RECORD_KIND_PATH_HEADER || kind == RECORD_KIND_PATH_POINT || kind == RECORD_KIND_WATER_REGION) {
+               record[REC_FLAGS] |= RECORD_REMOVED;
                spawnLevelActor(record);
-               record[1] = -1;
+               record[REC_UNIQUE_ID] = -1;
             } else if (kind == RECORD_KIND_CAMERA_REGION) {
                regionActorParams[regionActorCount++] = record;
-            } else if (kind == 20) {
-               record[4] += (record[8] + record[10]) / 2;
-               record[5] += (record[9] + record[11]) / 2;
+            } else if (kind == RECORD_KIND_ENCOUNTER_ZONE) {
+               record[REC_X] += (record[REC_ZONE_BOX_X] + record[REC_ZONE_WIDTH]) / 2;
+               record[REC_Y] += (record[REC_ZONE_BOX_Y] + record[REC_ZONE_HEIGHT]) / 2;
                requiredSpriteMask |= 1L << kind;
             } else {
-               if (kind == 6 && record.length > 7 && record[10] > 0) {
+               if (kind == RECORD_KIND_ITEM && record.length > 7 && record[REC_ITEM_COPY_COUNT] > 0) {
                   int sourceIndex = levelActorParamCount - 1;
-                  short copyCount = record[10];
-                  record[10] = 0;
+                  short copyCount = record[REC_ITEM_COPY_COUNT];
+                  record[REC_ITEM_COPY_COUNT] = 0;
 
                   for (int copy = 0; copy < copyCount; copy++) {
                      short[] copyRecord = new short[record.length];
-                     short baseX = record[4];
-                     short baseY = record[5];
-                     short stepX = record[11];
-                     short stepY = record[12];
+                     short baseX = record[REC_X];
+                     short baseY = record[REC_Y];
+                     short stepX = record[REC_ITEM_COPY_STEP_X];
+                     short stepY = record[REC_ITEM_COPY_STEP_Y];
                      System.arraycopy(record, 0, copyRecord, 0, copyRecord.length);
-                     copyRecord[4] = (short)(baseX + (copy + 1) * stepX);
-                     copyRecord[5] = (short)(baseY + (copy + 1) * stepY);
-                     copyRecord[1] = (short)(nextDynamicActorId++);
+                     copyRecord[REC_X] = (short)(baseX + (copy + 1) * stepX);
+                     copyRecord[REC_Y] = (short)(baseY + (copy + 1) * stepY);
+                     copyRecord[REC_UNIQUE_ID] = (short)(nextDynamicActorId++);
                      levelActorParams[levelActorParamCount++] = copyRecord;
                   }
 
-                  levelActorParams[sourceIndex][10] = 0;
+                  levelActorParams[sourceIndex][REC_ITEM_COPY_COUNT] = 0;
                }
 
                if (kind < 64) {
@@ -5326,7 +5497,7 @@ public final class Game extends GameLib implements Constants {
     * return null. {@code dynamicSlot} is the record's index in its table, or -1.
     */
    private static Actor instantiateLevelActor(int dynamicSlot, short[] record) {
-      record[0] |= RECORD_SPAWNED;
+      record[REC_FLAGS] |= RECORD_SPAWNED;
       int pos = 2;
       short kind = record[pos++];
       int actorId = record[pos++];
@@ -5341,12 +5512,12 @@ public final class Game extends GameLib implements Constants {
 
       Actor actor = null;
       if (kind == RECORD_KIND_CAMERA_REGION && dynamicSlot != -1) {
-         record[0] &= ~RECORD_SPAWNED;
+         record[REC_FLAGS] &= ~RECORD_SPAWNED;
          return null;
       } else {
-         if ((record[0] & RECORD_REMOVED) == 0) {
+         if ((record[REC_FLAGS] & RECORD_REMOVED) == 0) {
             byte poolSlot = findFreeActorSlot();
-            if (kind == RECORD_KIND_PLAYER_ALT || kind == RECORD_KIND_PLAYER) {
+            if (kind == RECORD_KIND_PLAYER_WEREHOG || kind == RECORD_KIND_PLAYER) {
                poolSlot = 0;
             }
 
@@ -5354,11 +5525,11 @@ public final class Game extends GameLib implements Constants {
                (actor = actorPool[poolSlot]).resetActor();
                actor.poolIndex = poolSlot;
                actor.dynamicSlot = (short)dynamicSlot;
-               actor.uniqueId = record[1];
+               actor.uniqueId = record[REC_UNIQUE_ID];
             }
          }
 
-         if (actor == null && (record[0] & RECORD_REMOVED) == 0) {
+         if (actor == null && (record[REC_FLAGS] & RECORD_REMOVED) == 0) {
             System.out.println(" error no available actor");
             actor = new Actor();
          }
@@ -5366,15 +5537,15 @@ public final class Game extends GameLib implements Constants {
          // Record kind -> Actor runtime type (see docs/objects.md); kinds without a case create nothing.
          switch (kind) {
             case RECORD_KIND_PLAYER:
-            case RECORD_KIND_PLAYER_ALT:
-               (Actor.player = (Player)actor).initPlayer(196608, x, y, actorParams[0] != 0, kind);
+            case RECORD_KIND_PLAYER_WEREHOG:
+               (Actor.player = (Player)actor).initPlayer(196608, x, y, actorParams[Actor.LP_FACING] != 0, kind);
                break;
             // Path records: the activation word holds the path flags (header) or segment flags (vertex).
             case RECORD_KIND_PATH_HEADER:
-               addRawPathSegment(new int[]{actorId, 0, activationFlags & '\uffff', x, y, actorParams[0]});
+               addRawPathSegment(new int[]{actorId, 0, activationFlags & '\uffff', x, y, actorParams[PATH_RECORD_NEXT_ID]});
                return null;
             case RECORD_KIND_PATH_POINT:
-               addRawPathSegment(new int[]{actorId, 1, activationFlags & '\uffff', x, y, actorParams[0]});
+               addRawPathSegment(new int[]{actorId, 1, activationFlags & '\uffff', x, y, actorParams[PATH_RECORD_NEXT_ID]});
                return null;
             case 102:
                Actor.initActor(actor, 37, -1, x, y, actorParams);
@@ -5389,12 +5560,12 @@ public final class Game extends GameLib implements Constants {
             case 37:
                Actor.initActor(actor, 65537, kind, x, y, actorParams);
                break;
-            case RECORD_KIND_LEVEL_REGION:
+            case RECORD_KIND_WATER_REGION:
                levelRegionRects[levelRegionRectCount] = new int[4];
-               levelRegionRects[levelRegionRectCount][0] = (x + 8) / 16 << 4 << 8;
-               levelRegionRects[levelRegionRectCount][1] = (y + 8) / 16 << 4 << 8;
-               levelRegionRects[levelRegionRectCount][2] = (x + actorParams[0] + 8) / 16 << 4 << 8;
-               levelRegionRects[levelRegionRectCount][3] = (y + actorParams[1] + 8) / 16 << 4 << 8;
+               levelRegionRects[levelRegionRectCount][Entity.BOX_LEFT] = (x + 8) / 16 << 4 << 8;
+               levelRegionRects[levelRegionRectCount][Entity.BOX_TOP] = (y + 8) / 16 << 4 << 8;
+               levelRegionRects[levelRegionRectCount][Entity.BOX_RIGHT] = (x + actorParams[WATER_REGION_WIDTH] + 8) / 16 << 4 << 8;
+               levelRegionRects[levelRegionRectCount][Entity.BOX_BOTTOM] = (y + actorParams[WATER_REGION_HEIGHT] + 8) / 16 << 4 << 8;
                levelRegionRectCount++;
                return null;
             case RECORD_KIND_CAMERA_REGION:
@@ -5414,27 +5585,27 @@ public final class Game extends GameLib implements Constants {
             case 38:
                Actor.initActor(actor, 65545, kind, x, y, actorParams);
                break;
-            case 6:
+            case RECORD_KIND_ITEM:
                Actor.initActor(actor, 65543, kind, x, y, actorParams);
-               if (actor.params[7] > 0) {
-                  for (int copy = 0; copy < actor.params[7]; copy++) {
+               if (actor.params[Actor.COLLECTIBLE_COPY_COUNT] > 0) {
+                  for (int copy = 0; copy < actor.params[Actor.COLLECTIBLE_COPY_COUNT]; copy++) {
                      short[] copyParams;
-                     (copyParams = new short[6])[0] = (short)(actor.drawFlags & 1);
-                     copyParams[1] = (short)actor.params[0];
-                     copyParams[2] = actor.layer;
+                     (copyParams = new short[6])[Actor.LP_FACING] = (short)(actor.drawFlags & 1);
+                     copyParams[Actor.LP_VARIANT] = (short)actor.params[Actor.COLLECTIBLE_VARIANT];
+                     copyParams[Actor.LP_LAYER] = actor.layer;
                      Actor copyActor;
                      (copyActor = Actor.createDynamicActor(
-                           65543, 6, (actor.xFixed >> 8) + (copy + 1) * actor.params[8], (actor.yFixed >> 8) + (copy + 1) * actor.params[9], copyParams
+                           65543, 6, (actor.xFixed >> 8) + (copy + 1) * actor.params[Actor.COLLECTIBLE_COPY_STEP_X], (actor.yFixed >> 8) + (copy + 1) * actor.params[Actor.COLLECTIBLE_COPY_STEP_Y], copyParams
                         ))
                         .drawFlags = actor.drawFlags;
                      copyActor.setActivationFlags(activationFlags);
                   }
 
-                  levelActorParams[actor.dynamicSlot][10] = 0;
+                  levelActorParams[actor.dynamicSlot][REC_ITEM_COPY_COUNT] = 0;
                }
                break;
             case 11:
-               if (actorParams[1] == 20 || actorParams[1] == 21) {
+               if (actorParams[Actor.LP_VARIANT] == 20 || actorParams[Actor.LP_VARIANT] == 21) {
                   Actor.initActor(actor, Integer.MIN_VALUE, kind, x, y, actorParams);
                   actor.flags |= 270336;
                } else {
@@ -5453,13 +5624,13 @@ public final class Game extends GameLib implements Constants {
             case 24:
             case 32:
             case 33:
-               if (kind == 7 && actorParams[1] == 3) {
+               if (kind == 7 && actorParams[Actor.LP_VARIANT] == 3) {
                   Actor.initActor(actor, 52, kind, x, y, actorParams);
                } else {
                   Actor.initActor(actor, Integer.MIN_VALUE, kind, x, y, actorParams);
                }
 
-               if (kind == 5 && actorParams[1] == 2) {
+               if (kind == 5 && actorParams[Actor.LP_VARIANT] == 2) {
                   actor.flags |= 524704;
                }
                break;
@@ -5479,10 +5650,10 @@ public final class Game extends GameLib implements Constants {
             case 13:
                Actor.initActor(actor, 45, kind, x, y, actorParams);
                break;
-            case 17:
+            case RECORD_KIND_PLAYER_LINK:
                Actor.initActor(actor, 65547, kind, x, y, actorParams);
                break;
-            case 20:
+            case RECORD_KIND_ENCOUNTER_ZONE:
                Actor.initActor(actor, 48, kind, x, y, actorParams);
                break;
             case 25:
@@ -5505,7 +5676,7 @@ public final class Game extends GameLib implements Constants {
                Actor.bossActor = Actor.initActor(actor, 65539, kind, x, y, actorParams);
                break;
             case 30:
-               if (actorParams[1] == 25) {
+               if (actorParams[Actor.LP_VARIANT] == 25) {
                   Actor.initActor(actor, 61, kind, x, y, actorParams);
                } else {
                   (Actor.bossActor = Actor.initActor(actor, 55, kind, x, y, actorParams)).createBossAuxiliaryActor();
@@ -5613,10 +5784,10 @@ public final class Game extends GameLib implements Constants {
          if (patrol != null) {
             // PORT (stages125): an enemy's patrol rectangle exact as the 240x320 build has it (its 60 px inset)
             System.arraycopy(patrol, 0, actor.params, 0, 4);
-            boolean wide = patrol[0] + 12288 < patrol[2] - 12288;
-            actor.params[4] = wide ? patrol[0] + 12288 : patrol[0];
-            actor.params[5] = wide ? patrol[2] - 12288 : patrol[2];
-            actor.params[7] = actor.yFixed;
+            boolean wide = patrol[Entity.BOX_LEFT] + 12288 < patrol[Entity.BOX_RIGHT] - 12288;
+            actor.params[Actor.ENEMY_PATROL_LEFT] = wide ? patrol[Entity.BOX_LEFT] + 12288 : patrol[Entity.BOX_LEFT];
+            actor.params[Actor.ENEMY_PATROL_RIGHT] = wide ? patrol[Entity.BOX_RIGHT] - 12288 : patrol[Entity.BOX_RIGHT];
+            actor.params[Actor.ENEMY_HOME_Y] = actor.yFixed;
          }
          stages125RestoreActor(record, actor); // PORT (stages125)
          return actor;
@@ -5639,7 +5810,7 @@ public final class Game extends GameLib implements Constants {
    private static void sortActorParamsByX(int unused) {
       for (int i = 0; i < levelActorParamCount - 1; i++) {
          for (int j = i; j < levelActorParamCount; j++) {
-            if (levelActorParams[i][4] > levelActorParams[j][4]) {
+            if (levelActorParams[i][REC_X] > levelActorParams[j][REC_X]) {
                short[] swap = levelActorParams[i];
                levelActorParams[i] = levelActorParams[j];
                levelActorParams[j] = swap;
@@ -5795,7 +5966,7 @@ public final class Game extends GameLib implements Constants {
          probes++;
          if ((record = params[index]) != null) {
             if (foundIndex == -1) {
-               int recordX = record[4] << 8;
+               int recordX = record[REC_X] << 8;
                if (Actor.player.xFixed - recordX > spawnReachX() << 8) {
                   index = ((low = index) + high) / 2;
                } else if (Actor.player.xFixed - recordX < -(spawnReachX() << 8)) {
@@ -5805,20 +5976,20 @@ public final class Game extends GameLib implements Constants {
                   foundIndex = index;
                }
             } else {
-               int recordX2 = record[4] << 8;
-               int recordY = record[5] << 8;
+               int recordX2 = record[REC_X] << 8;
+               int recordY = record[REC_Y] << 8;
                boolean inRangeLeft = recordX2 - Actor.player.xFixed > -(spawnReachX() << 8);
                if (Actor.encounterZoneActor != null) {
                   int leftLimit = Actor.player.xFixed - (spawnReachX() << 8);
-                  inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit ? Actor.encounterZoneActor.params[0] : leftLimit);
+                  inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[Entity.BOX_LEFT] < leftLimit ? Actor.encounterZoneActor.params[Entity.BOX_LEFT] : leftLimit);
                }
 
                while (inRangeLeft) {
-                  if (record[2] != RECORD_KIND_CAMERA_REGION
+                  if (record[REC_KIND] != RECORD_KIND_CAMERA_REGION
                      && recordY - Actor.player.yFixed > -(spawnReachY() << 8)
                      && recordY - Actor.player.yFixed < spawnReachY() << 8
-                     && (record[0] & RECORD_REMOVED) == 0
-                     && (record[0] & RECORD_SPAWNED) == 0) {
+                     && (record[REC_FLAGS] & RECORD_REMOVED) == 0
+                     && (record[REC_FLAGS] & RECORD_SPAWNED) == 0) {
                      Actor spawned = instantiateLevelActor(index, record);
                      spawned = null;
                   }
@@ -5828,33 +5999,33 @@ public final class Game extends GameLib implements Constants {
                   }
 
                   if ((record = params[index]) != null) {
-                     recordX2 = record[4] << 8;
-                     recordY = record[5] << 8;
+                     recordX2 = record[REC_X] << 8;
+                     recordY = record[REC_Y] << 8;
                   }
 
                   inRangeLeft = recordX2 - Actor.player.xFixed > -(spawnReachX() << 8);
                   if (Actor.encounterZoneActor != null) {
                      int leftLimit2 = Actor.player.xFixed - (spawnReachX() << 8);
-                     inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit2 ? Actor.encounterZoneActor.params[0] : leftLimit2);
+                     inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[Entity.BOX_LEFT] < leftLimit2 ? Actor.encounterZoneActor.params[Entity.BOX_LEFT] : leftLimit2);
                   }
                }
 
                int index2 = foundIndex;
                short[] record2;
-               int recordX3 = (record2 = params[index2])[4] << 8;
-               int recordY2 = record2[5] << 8;
+               int recordX3 = (record2 = params[index2])[REC_X] << 8;
+               int recordY2 = record2[REC_Y] << 8;
                boolean inRangeRight = recordX3 - Actor.player.xFixed < spawnReachX() << 8;
                if (Actor.encounterZoneActor != null) {
                   int rightLimit = Actor.player.xFixed + (spawnReachX() << 8);
-                  inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit ? Actor.encounterZoneActor.params[2] : rightLimit);
+                  inRangeRight = recordX3 < (Actor.encounterZoneActor.params[Entity.BOX_RIGHT] > rightLimit ? Actor.encounterZoneActor.params[Entity.BOX_RIGHT] : rightLimit);
                }
 
                while (inRangeRight) {
-                  if (record2[2] != RECORD_KIND_CAMERA_REGION
+                  if (record2[REC_KIND] != RECORD_KIND_CAMERA_REGION
                      && recordY2 - Actor.player.yFixed > -(spawnReachY() << 8)
                      && recordY2 - Actor.player.yFixed < spawnReachY() << 8
-                     && (record2[0] & RECORD_REMOVED) == 0
-                     && (record2[0] & RECORD_SPAWNED) == 0) {
+                     && (record2[REC_FLAGS] & RECORD_REMOVED) == 0
+                     && (record2[REC_FLAGS] & RECORD_SPAWNED) == 0) {
                      Actor spawned = instantiateLevelActor(index2, record2);
                      spawned = null;
                   }
@@ -5864,14 +6035,14 @@ public final class Game extends GameLib implements Constants {
                   }
 
                   if ((record2 = params[index2]) != null) {
-                     recordX3 = record2[4] << 8;
-                     recordY2 = record2[5] << 8;
+                     recordX3 = record2[REC_X] << 8;
+                     recordY2 = record2[REC_Y] << 8;
                   }
 
                   inRangeRight = recordX3 - Actor.player.xFixed < spawnReachX() << 8;
                   if (Actor.encounterZoneActor != null) {
                      int rightLimit2 = Actor.player.xFixed + (spawnReachX() << 8);
-                     inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit2 ? Actor.encounterZoneActor.params[2] : rightLimit2);
+                     inRangeRight = recordX3 < (Actor.encounterZoneActor.params[Entity.BOX_RIGHT] > rightLimit2 ? Actor.encounterZoneActor.params[Entity.BOX_RIGHT] : rightLimit2);
                   }
                }
                break;
@@ -5918,16 +6089,16 @@ public final class Game extends GameLib implements Constants {
                for (int i = 0; i < regionActorCount; i++) {
                   short[] region;
                   if ((region = regionActorParams[i]) != null) {
-                     int regionX = region[4] << 8;
-                     int regionY = region[5] << 8;
-                     int regionWidth = region[7] << 8;
-                     int regionHeight = region[8] << 8;
+                     int regionX = region[REC_X] << 8;
+                     int regionY = region[REC_Y] << 8;
+                     int regionWidth = region[REC_CAMERA_REGION_WIDTH] << 8;
+                     int regionHeight = region[REC_CAMERA_REGION_HEIGHT] << 8;
                      if (Actor.player.xFixed < regionX + regionWidth
                         && Actor.player.xFixed > regionX
                         && Actor.player.yFixed < regionY + regionHeight
                         && Actor.player.yFixed > regionY
-                        && (region[0] & RECORD_REMOVED) == 0
-                        && (region[0] & RECORD_SPAWNED) == 0) {
+                        && (region[REC_FLAGS] & RECORD_REMOVED) == 0
+                        && (region[REC_FLAGS] & RECORD_SPAWNED) == 0) {
                         spawnLevelActor(region);
                      }
                   }
@@ -5940,13 +6111,13 @@ public final class Game extends GameLib implements Constants {
                for (int slot2 = 0; slot2 < 30; slot2++) {
                   short[] record;
                   if ((record = dynamicActorParams[slot2]) != null) {
-                     int recordX = record[4] << 8;
-                     int recordY = record[5] << 8;
+                     int recordX = record[REC_X] << 8;
+                     int recordY = record[REC_Y] << 8;
                      if (recordX - Actor.player.xFixed < spawnReachX() << 8
                         && recordY - Actor.player.yFixed > -(spawnReachY() << 8)
                         && recordY - Actor.player.yFixed < spawnReachY() << 8
-                        && (record[0] & RECORD_REMOVED) == 0
-                        && (record[0] & RECORD_SPAWNED) == 0) {
+                        && (record[REC_FLAGS] & RECORD_REMOVED) == 0
+                        && (record[REC_FLAGS] & RECORD_SPAWNED) == 0) {
                         instantiateLevelActor(slot2, record);
                      }
                   }
@@ -5961,7 +6132,7 @@ public final class Game extends GameLib implements Constants {
                Actor actor;
                if ((actor = levelActors[i2]) != null && actor != Actor.player) {
                   actor.updateVisibility();
-                  if (actor.type == 1073741824 || actor.type == 49 || actor.type == 58 || actor.type == 37 && actor.params[2] == 3) {
+                  if (actor.type == 1073741824 || actor.type == 49 || actor.type == 58 || actor.type == 37 && actor.params[Actor.TRIGGER_ACTION] == 3) {
                      actor.visibilityFlags |= 1;
                      actor.visibilityFlags |= 2;
                   }
@@ -5977,14 +6148,14 @@ public final class Game extends GameLib implements Constants {
                            || actor == activeCameraRegionActor
                            || actor == Actor.bossAuxiliaryActor
                            || actor.type == 40
-                           || actor.type == 65543 && actor.params[2] == 1
+                           || actor.type == 65543 && actor.params[Actor.COLLECTIBLE_SCATTERED] == 1
                            || actor.type == 45 && actor.stateFrameCounter > 0
                      )) {
                      if (actor == Actor.bossActor
                         || actor == activeCameraRegionActor
                         || actor == Actor.bossAuxiliaryActor
                         || actor.type == 40
-                        || actor.type == 65543 && actor.params[2] == 1
+                        || actor.type == 65543 && actor.params[Actor.COLLECTIBLE_SCATTERED] == 1
                         || actor.type == 45 && actor.stateFrameCounter > 0) {
                         actor.visibilityFlags |= 2;
                      }
@@ -6188,7 +6359,7 @@ public final class Game extends GameLib implements Constants {
 
       int leadTarget;
       if (Actor.player.state == 2) {
-         if (Actor.player.params[0] < 0) {
+         if (Actor.player.params[Player.P_PREV_VEL_X] < 0) {
             leadDistance = -32;
          }
 
@@ -6286,7 +6457,7 @@ public final class Game extends GameLib implements Constants {
          wantedY = jarY + (S125_VIEW_H - viewHeight >> 1);
       }
       if (isWerehogStage(levelIndex) && (Actor.player.getAnim() == 239 || Actor.player.getAnim() == 240)) {
-         wantedY += Actor.player.bbox[3] - Actor.player.bbox[1] >> 8;
+         wantedY += Actor.player.bbox[Entity.BOX_BOTTOM] - Actor.player.bbox[Entity.BOX_TOP] >> 8;
       }
 
       if ((
@@ -6554,12 +6725,12 @@ public final class Game extends GameLib implements Constants {
       }
       int[] game = Actor.pathData[path];
       int[] jar = game.clone();
-      int pointCount = game[1] + 1;
-      int pos = 6;
+      int pointCount = game[Actor.PATH_SEGMENT_COUNT] + 1;
+      int pos = Actor.PATH_VERTICES;
       int[][] points = new int[pointCount][];
       int k = 0;
-      for (int point = rawPathSegmentRecords[start][5]; point != -1 && k < pointCount; point = rawPathSegmentRecords[point][5]) {
-         int[] p = unleashed.stages125.Stages125.jarPathPoint(rawPathSegmentRecords[point][0]);
+      for (int point = rawPathSegmentRecords[start][RAW_PATH_NEXT]; point != -1 && k < pointCount; point = rawPathSegmentRecords[point][RAW_PATH_NEXT]) {
+         int[] p = unleashed.stages125.Stages125.jarPathPoint(rawPathSegmentRecords[point][RAW_PATH_ID]);
          if (p == null) {
             Actor.stages125JarPaths[path] = null;
             return;
@@ -6575,114 +6746,114 @@ public final class Game extends GameLib implements Constants {
       for (int i = 0; i + 1 < pointCount; i++) {
          jar[pos++] = Actor.approxDistance(points[i][0] - points[i + 1][0], points[i][1] - points[i + 1][1]) << 8;
       }
-      jar[2] = Integer.MAX_VALUE;
-      jar[3] = Integer.MAX_VALUE;
-      jar[4] = Integer.MIN_VALUE;
-      jar[5] = Integer.MIN_VALUE;
+      jar[Actor.PATH_LEFT] = Integer.MAX_VALUE;
+      jar[Actor.PATH_TOP] = Integer.MAX_VALUE;
+      jar[Actor.PATH_RIGHT] = Integer.MIN_VALUE;
+      jar[Actor.PATH_BOTTOM] = Integer.MIN_VALUE;
       for (int[] p : points) {
-         jar[2] = Math.min(jar[2], p[0] << 8);
-         jar[4] = Math.max(jar[4], p[0] << 8);
-         jar[3] = Math.min(jar[3], p[1] << 8);
-         jar[5] = Math.max(jar[5], p[1] << 8);
+         jar[Actor.PATH_LEFT] = Math.min(jar[Actor.PATH_LEFT], p[0] << 8);
+         jar[Actor.PATH_RIGHT] = Math.max(jar[Actor.PATH_RIGHT], p[0] << 8);
+         jar[Actor.PATH_TOP] = Math.min(jar[Actor.PATH_TOP], p[1] << 8);
+         jar[Actor.PATH_BOTTOM] = Math.max(jar[Actor.PATH_BOTTOM], p[1] << 8);
       }
-      jar[2] -= 15360;
-      jar[4] += 15360;
-      jar[3] -= 15360;
-      jar[5] += 15360;
+      jar[Actor.PATH_LEFT] -= 15360;
+      jar[Actor.PATH_RIGHT] += 15360;
+      jar[Actor.PATH_TOP] -= 15360;
+      jar[Actor.PATH_BOTTOM] += 15360;
       Actor.stages125JarPaths[path] = jar;
    }
 
    private static void buildPathSegments() {
       for (int i = 0; i < rawPathSegmentCount; i++) {
-         if (rawPathSegmentRecords[i][5] != -1) {
+         if (rawPathSegmentRecords[i][RAW_PATH_NEXT] != -1) {
             int nextIndex = -1;
 
             for (int j = 0; j < rawPathSegmentCount; j++) {
-               if (rawPathSegmentRecords[j][0] == rawPathSegmentRecords[i][5]) {
+               if (rawPathSegmentRecords[j][RAW_PATH_ID] == rawPathSegmentRecords[i][RAW_PATH_NEXT]) {
                   nextIndex = j;
                   break;
                }
             }
 
-            rawPathSegmentRecords[i][5] = nextIndex;
+            rawPathSegmentRecords[i][RAW_PATH_NEXT] = nextIndex;
          }
       }
 
       for (int start = 0; start < rawPathSegmentCount; start++) {
-         if (rawPathSegmentRecords[start][1] == 0) {
+         if (rawPathSegmentRecords[start][RAW_PATH_TYPE] == 0) {
             int pointCount = 0;
             int point = 0;
 
-            for (point = start; rawPathSegmentRecords[point][5] != -1; point = rawPathSegmentRecords[point][5]) {
+            for (point = start; rawPathSegmentRecords[point][RAW_PATH_NEXT] != -1; point = rawPathSegmentRecords[point][RAW_PATH_NEXT]) {
                pointCount++;
             }
 
-            int pathLength = 6 + (pointCount << 1) + (pointCount - 1) + (pointCount - 1);
+            int pathLength = Actor.PATH_VERTICES + (pointCount << 1) + (pointCount - 1) + (pointCount - 1);
             Actor.pathData[Actor.pathCount] = new int[pathLength];
             int[] path;
-            (path = Actor.pathData[Actor.pathCount])[0] = rawPathSegmentRecords[start][2];
-            path[1] = pointCount - 1;
-            int pos = 6;
-            int point2 = rawPathSegmentRecords[start][5];
+            (path = Actor.pathData[Actor.pathCount])[0] = rawPathSegmentRecords[start][RAW_PATH_FLAGS];
+            path[Actor.PATH_SEGMENT_COUNT] = pointCount - 1;
+            int pos = Actor.PATH_VERTICES;
+            int point2 = rawPathSegmentRecords[start][RAW_PATH_NEXT];
 
             for (int k = 0; k < pointCount; k++) {
                // PORT (stages125): on a 240x320 stage the exact 4/5 of its point (the game's own: << 8)
-               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][3], false);
-               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][4], true);
-               point2 = rawPathSegmentRecords[point2][5];
+               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][RAW_PATH_ID], rawPathSegmentRecords[point2][RAW_PATH_X], false);
+               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][RAW_PATH_ID], rawPathSegmentRecords[point2][RAW_PATH_Y], true);
+               point2 = rawPathSegmentRecords[point2][RAW_PATH_NEXT];
             }
 
-            for (int point3 = rawPathSegmentRecords[start][5]; point3 != -1 && rawPathSegmentRecords[point3][5] != -1; point3 = rawPathSegmentRecords[point3][5]) {
+            for (int point3 = rawPathSegmentRecords[start][RAW_PATH_NEXT]; point3 != -1 && rawPathSegmentRecords[point3][RAW_PATH_NEXT] != -1; point3 = rawPathSegmentRecords[point3][RAW_PATH_NEXT]) {
                int next;
-               if ((next = rawPathSegmentRecords[point3][5]) != -1) {
-                  int x1 = rawPathSegmentRecords[point3][3];
-                  int y1 = rawPathSegmentRecords[point3][4];
-                  int x2 = rawPathSegmentRecords[next][3];
-                  int y2 = rawPathSegmentRecords[next][4];
+               if ((next = rawPathSegmentRecords[point3][RAW_PATH_NEXT]) != -1) {
+                  int x1 = rawPathSegmentRecords[point3][RAW_PATH_X];
+                  int y1 = rawPathSegmentRecords[point3][RAW_PATH_Y];
+                  int x2 = rawPathSegmentRecords[next][RAW_PATH_X];
+                  int y2 = rawPathSegmentRecords[next][RAW_PATH_Y];
                   path[pos++] = unleashed.stages125.Stages125.pathLengthFixed( // PORT (stages125): the 240x320 length x 4/5 there
-                     rawPathSegmentRecords[point3][0], rawPathSegmentRecords[next][0], Actor.approxDistance(x1 - x2, y1 - y2) << 8);
+                     rawPathSegmentRecords[point3][RAW_PATH_ID], rawPathSegmentRecords[next][RAW_PATH_ID], Actor.approxDistance(x1 - x2, y1 - y2) << 8);
                }
             }
 
             int point4;
-            if ((point4 = rawPathSegmentRecords[start][5]) != -1) {
-               while (rawPathSegmentRecords[point4][5] != -1) {
-                  path[pos++] = rawPathSegmentRecords[point4][2];
-                  point4 = rawPathSegmentRecords[point4][5];
+            if ((point4 = rawPathSegmentRecords[start][RAW_PATH_NEXT]) != -1) {
+               while (rawPathSegmentRecords[point4][RAW_PATH_NEXT] != -1) {
+                  path[pos++] = rawPathSegmentRecords[point4][RAW_PATH_FLAGS];
+                  point4 = rawPathSegmentRecords[point4][RAW_PATH_NEXT];
                }
 
                int pathIndex = Actor.pathCount;
                int[] path2;
                (path2 = Actor.pathData[pathIndex])[2] = Integer.MAX_VALUE;
-               path2[3] = Integer.MAX_VALUE;
-               path2[4] = 0;
-               path2[5] = 0;
+               path2[Actor.PATH_TOP] = Integer.MAX_VALUE;
+               path2[Actor.PATH_RIGHT] = 0;
+               path2[Actor.PATH_BOTTOM] = 0;
                int segmentCount = Actor.getPathSegmentCount(pathIndex);
 
-               for (int p = 6; p < (segmentCount << 1) + 2 + 6; p += 2) {
+               for (int p = Actor.PATH_VERTICES; p < (segmentCount << 1) + 2 + Actor.PATH_VERTICES; p += 2) {
                   int px = path2[p];
                   int py = path2[p + 1];
-                  if (px < path2[2]) {
-                     path2[2] = px;
+                  if (px < path2[Actor.PATH_LEFT]) {
+                     path2[Actor.PATH_LEFT] = px;
                   }
 
-                  if (px > path2[4]) {
-                     path2[4] = px;
+                  if (px > path2[Actor.PATH_RIGHT]) {
+                     path2[Actor.PATH_RIGHT] = px;
                   }
 
-                  if (py < path2[3]) {
-                     path2[3] = py;
+                  if (py < path2[Actor.PATH_TOP]) {
+                     path2[Actor.PATH_TOP] = py;
                   }
 
-                  if (py > path2[5]) {
-                     path2[5] = py;
+                  if (py > path2[Actor.PATH_BOTTOM]) {
+                     path2[Actor.PATH_BOTTOM] = py;
                   }
                }
 
-               path2[2] -= 12288;
-               path2[4] += 12288;
-               path2[3] -= 12288;
-               path2[5] += 12288;
+               path2[Actor.PATH_LEFT] -= 12288;
+               path2[Actor.PATH_RIGHT] += 12288;
+               path2[Actor.PATH_TOP] -= 12288;
+               path2[Actor.PATH_BOTTOM] += 12288;
                stages125BuildJarPath(pathIndex, start); // PORT (stages125)
                Actor.pathCount++;
             }
@@ -6760,21 +6931,21 @@ public final class Game extends GameLib implements Constants {
       savedPlayerState = Actor.player.saveState();
 
       for (int i = 0; i < levelActorParams.length; i++) { // PORT (stages125): the table's size (360 in the original)
-         if (levelActorParams[i] != null && (levelActorParams[i][0] & RECORD_REMOVED) != 0) {
+         if (levelActorParams[i] != null && (levelActorParams[i][REC_FLAGS] & RECORD_REMOVED) != 0) {
             savedActorRemovedFlags[i] = 1;
          }
       }
 
       savedCameraState = null;
-      (savedCameraState = new int[9])[0] = cameraMode;
-      savedCameraState[1] = logicCameraX;
-      savedCameraState[2] = cameraY;
-      savedCameraState[3] = checkpointCameraSlot3Value;
-      savedCameraState[4] = checkpointCameraSlot4Value;
-      savedCameraState[6] = cameraMaxX;
-      savedCameraState[8] = cameraMaxY;
-      savedCameraState[5] = cameraMinX;
-      savedCameraState[7] = cameraMinY;
+      (savedCameraState = new int[CAMERA_SAVE_SIZE])[CAMERA_SAVE_MODE] = cameraMode;
+      savedCameraState[CAMERA_SAVE_X] = logicCameraX;
+      savedCameraState[CAMERA_SAVE_Y] = cameraY;
+      savedCameraState[CAMERA_SAVE_SLOT3] = checkpointCameraSlot3Value;
+      savedCameraState[CAMERA_SAVE_SLOT4] = checkpointCameraSlot4Value;
+      savedCameraState[CAMERA_SAVE_MAX_X] = cameraMaxX;
+      savedCameraState[CAMERA_SAVE_MAX_Y] = cameraMaxY;
+      savedCameraState[CAMERA_SAVE_MIN_X] = cameraMinX;
+      savedCameraState[CAMERA_SAVE_MIN_Y] = cameraMinY;
       playGameSound(CHANNEL_EFFECTS, SOUND_NONE, false);
    }
 
@@ -6862,7 +7033,7 @@ public final class Game extends GameLib implements Constants {
          if (savedLevelIndex == levelIndex) {
             if (Actor.player != null && savedPlayerState != null) {
                Actor.player.loadState(savedPlayerState);
-               Actor.player.params[20] = 20000;
+               Actor.player.params[Player.P_AIR_LEFT] = Player.AIR_FULL;
                Actor.player.state = 0;
                Actor.player.stateArg = 0;
                Actor.player.setAnim(0, 0);
@@ -6871,35 +7042,35 @@ public final class Game extends GameLib implements Constants {
 
             // Bring back the actors removed since the checkpoint, and reset the camera regions.
             if (Actor.updatedDynamicSlot != -1) {
-               levelActorParams[Actor.updatedDynamicSlot][8] = 0;
+               levelActorParams[Actor.updatedDynamicSlot][REC_CHECKPOINT_ANIM] = 0;
             }
 
             for (int i = 0; i < levelActorParams.length; i++) { // PORT (stages125): the table's size (360 in the original)
                short[] record;
-               if (levelActorParams[i] != null && ((record = levelActorParams[i])[0] & RECORD_REMOVED) != 0 && savedActorRemovedFlags[i] == 0) {
-                  record[0] &= ~RECORD_REMOVED;
+               if (levelActorParams[i] != null && ((record = levelActorParams[i])[REC_FLAGS] & RECORD_REMOVED) != 0 && savedActorRemovedFlags[i] == 0) {
+                  record[REC_FLAGS] &= ~RECORD_REMOVED;
                }
             }
 
             for (int j = 0; j < 10; j++) {
                if (regionActorParams[j] != null) {
                   short[] region;
-                  (region = regionActorParams[j])[0] = 0;
+                  (region = regionActorParams[j])[REC_FLAGS] = 0;
                }
             }
 
             if (savedCameraState == null) {
                System.out.println("error _savedParam = null");
             } else {
-               cameraMode = savedCameraState[0];
-               logicCameraX = savedCameraState[1];
-               cameraY = savedCameraState[2];
-               checkpointCameraSlot3Value = savedCameraState[3];
-               checkpointCameraSlot4Value = savedCameraState[4];
-               cameraMaxX = savedCameraState[6];
-               cameraMaxY = savedCameraState[8];
-               cameraMinX = savedCameraState[5];
-               cameraMinY = savedCameraState[7];
+               cameraMode = savedCameraState[CAMERA_SAVE_MODE];
+               logicCameraX = savedCameraState[CAMERA_SAVE_X];
+               cameraY = savedCameraState[CAMERA_SAVE_Y];
+               checkpointCameraSlot3Value = savedCameraState[CAMERA_SAVE_SLOT3];
+               checkpointCameraSlot4Value = savedCameraState[CAMERA_SAVE_SLOT4];
+               cameraMaxX = savedCameraState[CAMERA_SAVE_MAX_X];
+               cameraMaxY = savedCameraState[CAMERA_SAVE_MAX_Y];
+               cameraMinX = savedCameraState[CAMERA_SAVE_MIN_X];
+               cameraMinY = savedCameraState[CAMERA_SAVE_MIN_Y];
             }
          }
       }
@@ -7120,18 +7291,18 @@ public final class Game extends GameLib implements Constants {
             taskSkipEnabled = true;
             setSoftKeyLabels(-1, TEXT_SKIP_CUTSCENE, true);
          }
-      } else if (group == TASK_EVENT_PLAYER_PARAM19) {
+      } else if (group == TASK_EVENT_KEEP_PLAYER_IN_VIEW) {
          if (event == 0) {
-            Actor.player.params[19] = 1;
+            Actor.player.params[Player.P_KEEP_IN_UPDATE_RECT] = 1;
          } else if (event == 1) {
-            Actor.player.params[19] = 0;
+            Actor.player.params[Player.P_KEEP_IN_UPDATE_RECT] = 0;
          }
       } else if (group == TASK_EVENT_REMOVE_ACTOR) {
          Actor actor3;
          if ((actor3 = findLevelActorById(event)) != null) {
             removeActorPermanently(actor3);
          }
-      } else if (group == TASK_EVENT_PAUSE_COUNTDOWN) {
+      } else if (group == TASK_EVENT_PAUSE_AIR_DRAIN) {
          if (event == 0) {
             pausePlayerMeterDrain = false;
          } else if (event == 1) {
@@ -7374,8 +7545,8 @@ public final class Game extends GameLib implements Constants {
                         taskActors[paramSlot].params = new int[2];
                      }
 
-                     taskActors[paramSlot].params[0] = param0 << 8;
-                     taskActors[paramSlot].params[1] = param1 << 8;
+                     taskActors[paramSlot].params[Actor.TASK_STEP_X] = param0 << 8;
+                     taskActors[paramSlot].params[Actor.TASK_STEP_Y] = param1 << 8;
                      break;
                   case 12:
                   case 13:
@@ -7422,8 +7593,8 @@ public final class Game extends GameLib implements Constants {
       taskDialogVisible = true;
       taskDialogActorLeaving = false;
       if (dialogSpeakerSlot < 3 && taskActors[dialogSpeakerSlot] != null) {
-         taskDialogX = (taskActors[dialogSpeakerSlot].xFixed >> 8) - Entity.getScrollX(1);
-         taskDialogY = (taskActors[dialogSpeakerSlot].yFixed >> 8) - (Entity.getScrollY(1) - viewOffsetY) - 7;
+         taskDialogX = (taskActors[dialogSpeakerSlot].xFixed >> 8) - Entity.getScrollX(Entity.MAP_LAYER_MAIN);
+         taskDialogY = (taskActors[dialogSpeakerSlot].yFixed >> 8) - (Entity.getScrollY(Entity.MAP_LAYER_MAIN) - viewOffsetY) - 7;
          if (taskDialogX > GameLib.getScreenWidth() >> 1) {
             taskDialogX -= 48;
          }
@@ -7439,8 +7610,8 @@ public final class Game extends GameLib implements Constants {
             taskDialogActorFrames = 16;
          }
 
-         taskDialogX = (taskDialogActor.xFixed >> 8) - Entity.getScrollX(1);
-         taskDialogY = (taskDialogActor.yFixed >> 8) - (Entity.getScrollY(1) - viewOffsetY) - 7;
+         taskDialogX = (taskDialogActor.xFixed >> 8) - Entity.getScrollX(Entity.MAP_LAYER_MAIN);
+         taskDialogY = (taskDialogActor.yFixed >> 8) - (Entity.getScrollY(Entity.MAP_LAYER_MAIN) - viewOffsetY) - 7;
          if (taskDialogX > GameLib.getScreenWidth() >> 1) {
             taskDialogX -= 48;
          }
@@ -7555,7 +7726,7 @@ public final class Game extends GameLib implements Constants {
       int used = 0;
 
       for (int i = 0; i < timedIdSlots.length; i++) {
-         if (timedIdSlots[i][0] != -1) {
+         if (timedIdSlots[i][TIMED_SLOT_ID] != -1) {
             slots[used] = timedIdSlots[i];
             used++;
          }
@@ -7570,12 +7741,12 @@ public final class Game extends GameLib implements Constants {
             k++;
          }
 
-         slots[k][0] = id;
-         slots[k][1] = 3000;
+         slots[k][TIMED_SLOT_ID] = id;
+         slots[k][TIMED_SLOT_MS_LEFT] = 3000;
          timedIdSlots = slots;
       } else {
-         timedIdSlots[used][0] = id;
-         timedIdSlots[used][1] = 3000;
+         timedIdSlots[used][TIMED_SLOT_ID] = id;
+         timedIdSlots[used][TIMED_SLOT_MS_LEFT] = 3000;
       }
    }
 
@@ -7772,10 +7943,10 @@ public final class Game extends GameLib implements Constants {
          int mapMaxX = (mapWidthTiles << 4) - viewWidth;
          cameraX = mapMaxX < 0 ? mapMaxX >> 1 : clampInt(x, 0, mapMaxX);
       }
-      logicViewRect[0] = logicCameraX << 8;
-      logicViewRect[1] = cameraY << 8;
-      logicViewRect[2] = logicCameraX + BASE_WIDTH << 8;
-      logicViewRect[3] = cameraY + viewHeight << 8;
+      logicViewRect[Entity.BOX_LEFT] = logicCameraX << 8;
+      logicViewRect[Entity.BOX_TOP] = cameraY << 8;
+      logicViewRect[Entity.BOX_RIGHT] = logicCameraX + BASE_WIDTH << 8;
+      logicViewRect[Entity.BOX_BOTTOM] = cameraY + viewHeight << 8;
    }
 
    /**
@@ -7811,7 +7982,7 @@ public final class Game extends GameLib implements Constants {
       if (region == null || region.state != 1 || Actor.player == null) {
          return;
       }
-      int limits = region.params[2];
+      int limits = region.params[Actor.CAMERA_REGION_LIMITS];
       int leftEdge = cameraMinX;
       int rightEdge = cameraMaxX + viewWidth;
       int leftWidth = (limits & 1) != 0 ? Math.min(leftEdge - cameraX, viewWidth) : 0; // CAMERA_LIMIT_LEFT
@@ -8068,20 +8239,20 @@ public final class Game extends GameLib implements Constants {
             levelElapsedMs = 599000L;
          }
          levelTimerText = formatElapsedTime(levelElapsedMs);
-         if (player.params[13] >= 999) {
-            player.params[13] = 999;
+         if (player.params[Player.P_RINGS] >= 999) {
+            player.params[Player.P_RINGS] = 999;
          }
       }
-      int rings = Math.min(player.params[13], 999);
+      int rings = Math.min(player.params[Player.P_RINGS], 999);
       String ringText = "" + rings / 100 + rings / 10 % 10 + rings % 10;
       int speedX = Math.abs(player.velX >> 8);
       int speedY = Math.abs(player.velY >> 8);
       boolean boss = Actor.bossActor != null;
       int bossDen = levelIndex == LAST_LEVEL_INDEX && isBossStage(levelIndex) ? 6 : 8;
-      unleashed.hdart.MobileHud.paint(GameLib.graphics, GameLib.getScreenWidth(), GameLib.getScreenHeight(), player.params[14],
+      unleashed.hdart.MobileHud.paint(GameLib.graphics, GameLib.getScreenWidth(), GameLib.getScreenHeight(), player.params[Player.P_LIVES],
          unleashed.hdart.MobileHud.timeText(levelElapsedMs), ringText,
-         speedX * speedX + speedY * speedY, 484, player.params[15], 100, boss, boss ? Actor.bossActor.params[1] : 0, bossDen,
-         player.params[20], 20000, unleashed.hdart.HdArt.animClockMs());
+         speedX * speedX + speedY * speedY, 484, player.params[Player.P_ENERGY], 100, boss, boss ? Actor.bossActor.params[Actor.BOSS_HEALTH] : 0, bossDen,
+         player.params[Player.P_AIR_LEFT], 20000, unleashed.hdart.HdArt.animClockMs());
    }
 
    /**
@@ -8270,8 +8441,8 @@ public final class Game extends GameLib implements Constants {
       levelElapsedMs = Math.min(timeMs, 599000L);
       Player p = Actor.player;
       if (p != null) {
-         p.params[13] = Math.min(rings, 999);
-         p.params[14] = lives;
+         p.params[Player.P_RINGS] = Math.min(rings, 999);
+         p.params[Player.P_LIVES] = lives;
          p.xFixed = x << 8;
          p.yFixed = y << 8;
       }
@@ -8469,7 +8640,7 @@ public final class Game extends GameLib implements Constants {
    /** The pause menu opens: OPTIONS (QUICK OPTIONS) in place of SOUND: ON/OFF. */
    private static void menusPauseEnter() {
       if (menusOn()) {
-         menuTextIds[2] = TEXT_OPTIONS;
+         menuTextIds[PAUSE_ITEM_SOUND] = TEXT_OPTIONS;
          menusQuickOpen = false;
          menusNotice = null;
          if (menusStageBehind == null) {
@@ -8578,7 +8749,7 @@ public final class Game extends GameLib implements Constants {
       String title = levelIndex >= 0 && (levelIndex < levelTitleTextIds.length || unleashed.stages125.Stages125.isExtraLevel(levelIndex))
          ? GameLib.getText(stages125TitleTextId(levelIndex)).toUpperCase().replace('\n', ' ') : "";
       InGameMenus.text(g, title, cx, unleashed.menus.MenuStyle.PAUSE_TITLE_Y, unleashed.menus.MenuStyle.PAL_YELLOW);
-      int rings = Actor.player != null ? Math.min(Actor.player.params[13], 999) : 0;
+      int rings = Actor.player != null ? Math.min(Actor.player.params[Player.P_RINGS], 999) : 0;
       InGameMenus.text(g, unleashed.menus.MenuStyle.TIME + menusTime(levelElapsedMs) + unleashed.menus.MenuStyle.RINGS + rings, cx,
          unleashed.menus.MenuStyle.PAUSE_STATS_Y, unleashed.menus.MenuStyle.PAL_NORMAL);
       int shown = menuItemCount < menuVisibleItemLimit ? menuItemCount : menuVisibleItemLimit;
@@ -8831,8 +9002,8 @@ public final class Game extends GameLib implements Constants {
       }
       for (int i = 0; i < levelActorParamCount; i++) {
          short[] record = levelActorParams[i];
-         if (record != null && (record[2] == 107 || record[2] == 10 && unleashed.stages125.Stages125.scalesPlayer())) {
-            record[0] &= ~RECORD_SPAWNED;
+         if (record != null && (record[REC_KIND] == 107 || record[REC_KIND] == 10 && unleashed.stages125.Stages125.scalesPlayer())) {
+            record[REC_FLAGS] &= ~RECORD_SPAWNED;
             spawnLevelActor(record);
          }
       }

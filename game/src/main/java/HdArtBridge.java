@@ -87,16 +87,16 @@ public final class HdArtBridge implements HdArt.Factory {
                 return null;
             }
             // Measuring ignores rotation; leave room for it
-            int pad = (flipFlags & 4) != 0 || s.hdHasRotatedModules(frame) ? Math.max(b[2] - b[0], b[3] - b[1]) : 0;
-            return new int[] {b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad};
+            int pad = (flipFlags & 4) != 0 || s.hdHasRotatedModules(frame) ? Math.max(b[Entity.BOX_RIGHT] - b[Entity.BOX_LEFT], b[Entity.BOX_BOTTOM] - b[Entity.BOX_TOP]) : 0;
+            return new int[] {b[Entity.BOX_LEFT] - pad, b[Entity.BOX_TOP] - pad, b[Entity.BOX_RIGHT] + pad, b[Entity.BOX_BOTTOM] + pad};
         }
 
         @Override
         public synchronized int[] renderFrame(int frame, int palette, int dx, int dy, int flipFlags, int[] box) {
-            int w = box[2] - box[0], h = box[3] - box[1];
+            int w = box[Entity.BOX_RIGHT] - box[Entity.BOX_LEFT], h = box[Entity.BOX_BOTTOM] - box[Entity.BOX_TOP];
             // Drawn on black and on white: the difference gives each pixel's alpha exactly
-            int[] black = paint(frame, palette, dx - box[0], dy - box[1], flipFlags, w, h, 0xFF000000);
-            int[] white = paint(frame, palette, dx - box[0], dy - box[1], flipFlags, w, h, 0xFFFFFFFF);
+            int[] black = paint(frame, palette, dx - box[Entity.BOX_LEFT], dy - box[Entity.BOX_TOP], flipFlags, w, h, 0xFF000000);
+            int[] white = paint(frame, palette, dx - box[Entity.BOX_LEFT], dy - box[Entity.BOX_TOP], flipFlags, w, h, 0xFFFFFFFF);
             int[] out = new int[w * h];
             for (int i = 0; i < out.length; i++) {
                 int b = black[i], wt = white[i];

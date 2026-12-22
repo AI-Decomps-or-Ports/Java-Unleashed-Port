@@ -9,6 +9,73 @@ import javax.microedition.lcdui.Image;
  * text measuring, wrapping and drawing.
  */
 public final class Sprite {
+   /** Image cache pool 0: the font (Game creates it with 40 slots). Package-private, shared with Game. */
+   static final int CACHE_POOL_FONT = 0;
+   /** Image cache pool 1: sprites loaded without a prebuilt cache (50 slots; 25 on Werehog stages). */
+   static final int CACHE_POOL_SPRITES = 1;
+   /** Number of image cache pools (the size of the cache* tables). */
+   private static final int CACHE_POOL_COUNT = 2;
+   /** Image cache key: the palette is stored above this many bits. */
+   private static final int CACHE_KEY_PALETTE_SHIFT = 10;
+   /** Image cache key: the module number, in the low 10 bits. */
+   private static final int CACHE_KEY_MODULE_MASK = 1023;
+
+   /** Arc shape data (moduleShapeData, MODULE_ARC / MODULE_FILL_ARC): start angle in degrees, passed to Graphics.drawArc / fillArc. */
+   private static final int ARC_START_ANGLE = 0;
+   /** Arc shape data: arc angle in degrees, passed to Graphics.drawArc / fillArc. */
+   private static final int ARC_ANGLE = 1;
+   /** Shorts of shape data per arc. */
+   private static final int ARC_DATA_LENGTH = 2;
+   /** Triangle shape data (MODULE_TRIANGLE / MODULE_FILL_TRIANGLE): x of the second corner, relative to the first (the module position). */
+   private static final int TRIANGLE_DX2 = 0;
+   /** Triangle shape data: y of the second corner, relative to the first. */
+   private static final int TRIANGLE_DY2 = 1;
+   /** Triangle shape data: x of the third corner, relative to the first. */
+   private static final int TRIANGLE_DX3 = 2;
+   /** Triangle shape data: y of the third corner, relative to the first. */
+   private static final int TRIANGLE_DY3 = 3;
+   /** Shorts of shape data per triangle. */
+   private static final int TRIANGLE_DATA_LENGTH = 4;
+   /**
+    * {@code moduleShapeIndex} holds (module, data start) pairs: offset 0 is the module number
+    * (read as {@code moduleShapeIndex[i]}); this offset holds where its data starts in moduleShapeData.
+    */
+   private static final int SHAPE_INDEX_DATA = 1;
+
+   /**
+    * {@code charMap[bucket]} holds (character, frame) pairs; offset in a pair: the character.
+    * Offset 0, so a pair at index i is read as {@code charMap[bucket][i]}.
+    */
+   private static final int CHARMAP_CHAR = 0;
+   /** Offset in a {@code charMap[bucket]} pair: the font frame of the character. */
+   private static final int CHARMAP_FRAME = 1;
+   /** Shorts per (character, frame) pair. */
+   private static final int CHARMAP_PAIR_SIZE = 2;
+   /** Where a bucket's extra pairs (other characters in the same bucket) start: after its first pair. */
+   private static final int CHARMAP_EXTRA_PAIRS = 2;
+   /** setCharMap's table: slot 0 holds the bucket count. */
+   private static final int CHARMAP_TABLE_BUCKET_COUNT = 0;
+   /** setCharMap's table: the first bucket's (character, frame) pair starts here. */
+   private static final int CHARMAP_TABLE_FIRST_PAIR = 1;
+   /** Font metrics are module y offsets of frame 0: module 0 holds minus the height above the pen y (fontTop). */
+   private static final int FONT_MODULE_TOP = 0;
+   /** Font metrics: frame 0's module 1 holds the baseline (fontBaseline). */
+   private static final int FONT_MODULE_BASELINE = 1;
+   /** Font metrics: frame 0's module 2 holds the baseline plus the extra space between lines (lineSpacing = this - baseline). */
+   private static final int FONT_MODULE_LINE_END = 2;
+
+   /** {@code lineBreaks} slot 0: the number of lines. */
+   private static final int LINE_BREAKS_COUNT = 0;
+   /** {@code lineBreaks}: line n's end index (exclusive) is at (n << 1) + LINE_BREAK_END. */
+   private static final int LINE_BREAK_END = 1;
+   /** {@code lineBreaks}: line n's width in pixels is at (n << 1) + LINE_BREAK_WIDTH (written in order, never read by index). */
+   private static final int LINE_BREAK_WIDTH = 2;
+   /**
+    * findSeparators' bounds: slot 0 holds start - 1, as if a separator stood before the first
+    * segment; slot n holds the n-th separator and the last slot the end.
+    */
+   private static final int SEPARATORS_BEFORE_FIRST = 0;
+
    /** Sprite flag: the module table stores image x, y positions. */
    private static final int FLAG_MODULE_POSITIONS = 32;
    /** Sprite flag: module widths and heights are shorts, not bytes. */
@@ -363,13 +430,12 @@ public final class Sprite {
                   shapes = new short[this.moduleCount][];
                }
 
-               // Start angle, arc angle
                short[] arc;
-               (arc = new short[2])[0] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
-               arc[1] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
+               (arc = new short[ARC_DATA_LENGTH])[ARC_START_ANGLE] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
+               arc[ARC_ANGLE] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
                shapes[i] = arc;
                shapeCount++;
-               shapeDataLength += 2;
+               shapeDataLength += ARC_DATA_LENGTH;
             }
 
             if (hasTriangle) {
@@ -379,13 +445,13 @@ public final class Sprite {
 
                // Offsets of the second and third corners from the first
                short[] triangle;
-               (triangle = new short[4])[0] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
-               triangle[1] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
-               triangle[2] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
-               triangle[3] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
+               (triangle = new short[TRIANGLE_DATA_LENGTH])[TRIANGLE_DX2] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
+               triangle[TRIANGLE_DY2] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
+               triangle[TRIANGLE_DX3] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
+               triangle[TRIANGLE_DY3] = (short)((data[offset++] & 255) + ((data[offset++] & 255) << 8));
                shapes[i] = triangle;
                shapeCount++;
-               shapeDataLength += 4;
+               shapeDataLength += TRIANGLE_DATA_LENGTH;
             }
          }
 
@@ -399,16 +465,16 @@ public final class Sprite {
             for (short m = 0; m < this.moduleCount; m++) {
                byte length;
                if (this.moduleType[m] == MODULE_ARC || this.moduleType[m] == MODULE_FILL_ARC) {
-                  length = 2;
+                  length = ARC_DATA_LENGTH;
                } else if (this.moduleType[m] == MODULE_TRIANGLE || this.moduleType[m] == MODULE_FILL_TRIANGLE) {
-                  length = 4;
+                  length = TRIANGLE_DATA_LENGTH;
                } else {
                   length = -1;
                }
 
                if (length > 0) {
-                  this.moduleShapeIndex[shapeIndex << 1] = m;
-                  this.moduleShapeIndex[(shapeIndex << 1) + 1] = dataIndex;
+                  this.moduleShapeIndex[shapeIndex << 1] = m; // module number (offset 0)
+                  this.moduleShapeIndex[(shapeIndex << 1) + SHAPE_INDEX_DATA] = dataIndex;
 
                   for (int j = 0; j < length; j++) {
                      this.moduleShapeData[dataIndex] = shapes[m][j];
@@ -720,13 +786,13 @@ public final class Sprite {
    /** Returns the width of the area frame {@code frame} covers. */
    final int getFrameWidth(int frame) {
       this.getFrameBounds(tempRect, frame, 0, 0, 0);
-      return tempRect[2] - tempRect[0];
+      return tempRect[Entity.BOX_RIGHT] - tempRect[Entity.BOX_LEFT];
    }
 
    /** Returns the height of the area frame {@code frame} covers. */
    final int getFrameHeight(int frame) {
       this.getFrameBounds(tempRect, frame, 0, 0, 0);
-      return tempRect[3] - tempRect[1];
+      return tempRect[Entity.BOX_BOTTOM] - tempRect[Entity.BOX_TOP];
    }
 
    /**
@@ -784,10 +850,10 @@ public final class Sprite {
          this.aframeY = gameY;
       }
       boundsMode = 0;
-      out[0] = boundsMinX;
-      out[1] = boundsMinY;
-      out[2] = boundsMaxX;
-      out[3] = boundsMaxY;
+      out[Entity.BOX_LEFT] = boundsMinX;
+      out[Entity.BOX_TOP] = boundsMinY;
+      out[Entity.BOX_RIGHT] = boundsMaxX;
+      out[Entity.BOX_BOTTOM] = boundsMaxY;
       this.hdScaleBounds(out);
    }
 
@@ -817,10 +883,10 @@ public final class Sprite {
       boundsMode = BOUNDS_MEASURE;
       this.paintFrame((Graphics)null, frame, 0, 0, 0);
       boundsMode = 0;
-      out[0] = boundsMinX;
-      out[1] = boundsMinY;
-      out[2] = boundsMaxX;
-      out[3] = boundsMaxY;
+      out[Entity.BOX_LEFT] = boundsMinX;
+      out[Entity.BOX_TOP] = boundsMinY;
+      out[Entity.BOX_RIGHT] = boundsMaxX;
+      out[Entity.BOX_BOTTOM] = boundsMaxY;
       this.hdScaleBounds(out); // PORT (stages125): nothing for the game's own sprites
    }
 
@@ -864,24 +930,25 @@ public final class Sprite {
             offset = first + rect << 2;
             // Note: with FLAG_RECTS_SHORT (frameRectsShort) out is left as it was
             if (this.frameRects != null) {
-               out[0] = this.frameRects[offset];
-               out[1] = this.frameRects[offset + 1];
-               out[2] = this.frameRects[offset + 2] & 255;
-               out[3] = this.frameRects[offset + 3] & 255;
+               // A frame rect is 4 bytes in the Entity.RECT_* layout; frameRects[offset] is its RECT_X
+               out[Entity.RECT_X] = this.frameRects[offset];
+               out[Entity.RECT_Y] = this.frameRects[offset + Entity.RECT_Y];
+               out[Entity.RECT_WIDTH] = this.frameRects[offset + Entity.RECT_WIDTH] & 255;
+               out[Entity.RECT_HEIGHT] = this.frameRects[offset + Entity.RECT_HEIGHT] & 255;
             }
 
             if ((flipFlags & FLIP_X) != 0) {
-               out[0] = -out[0] - out[2];
+               out[Entity.RECT_X] = -out[Entity.RECT_X] - out[Entity.RECT_WIDTH];
             }
 
             if ((flipFlags & FLIP_Y) != 0) {
-               out[1] = -out[1] - out[3];
+               out[Entity.RECT_Y] = -out[Entity.RECT_Y] - out[Entity.RECT_HEIGHT];
             }
          } else {
-            out[0] = 0;
-            out[1] = 0;
-            out[2] = 0;
-            out[3] = 0;
+            out[Entity.RECT_X] = 0;
+            out[Entity.RECT_Y] = 0;
+            out[Entity.RECT_WIDTH] = 0;
+            out[Entity.RECT_HEIGHT] = 0;
          }
       }
    }
@@ -1069,8 +1136,8 @@ public final class Sprite {
    private int findModuleShape(int module) {
        if (this.moduleShapeIndex != null) {
            for (int i = 0; i < this.moduleShapeIndex.length; i += 2) {
-               if (this.moduleShapeIndex[i] == module) {
-                   return this.moduleShapeIndex[i + 1];
+               if (this.moduleShapeIndex[i] == module) { // the pair's module number (offset 0)
+                   return this.moduleShapeIndex[i + SHAPE_INDEX_DATA];
                }
            }
        }
@@ -1101,8 +1168,8 @@ public final class Sprite {
              case MODULE_FILL_ARC:
                  int arcShape;
                  if ((arcShape = this.findModuleShape(module)) != -1) {
-                     short startAngle = this.moduleShapeData[arcShape];
-                     short arcAngle = this.moduleShapeData[arcShape + 1];
+                     short startAngle = this.moduleShapeData[arcShape]; // ARC_START_ANGLE (offset 0)
+                     short arcAngle = this.moduleShapeData[arcShape + ARC_ANGLE];
                      if (this.moduleType[module] == MODULE_ARC) {
                          g.drawArc(x, y, this.getModuleWidth(module), this.getModuleHeight(module), startAngle, arcAngle);
                          return;
@@ -1115,10 +1182,10 @@ public final class Sprite {
              case MODULE_FILL_TRIANGLE:
                  int triangleShape;
                  if ((triangleShape = this.findModuleShape(module)) != -1) {
-                     short dx2 = this.moduleShapeData[triangleShape];
-                     short dy2 = this.moduleShapeData[triangleShape + 1];
-                     short dx3 = this.moduleShapeData[triangleShape + 2];
-                     short dy3 = this.moduleShapeData[triangleShape + 3];
+                     short dx2 = this.moduleShapeData[triangleShape]; // TRIANGLE_DX2 (offset 0)
+                     short dy2 = this.moduleShapeData[triangleShape + TRIANGLE_DY2];
+                     short dx3 = this.moduleShapeData[triangleShape + TRIANGLE_DX3];
+                     short dy3 = this.moduleShapeData[triangleShape + TRIANGLE_DY3];
                      if (this.moduleType[module] == MODULE_TRIANGLE) {
                          g.drawLine(x, y, x + dx2, y + dy2);
                          g.drawLine(x + dx2, y + dy2, x + dx3, y + dy3);
@@ -1213,15 +1280,15 @@ public final class Sprite {
          // Evict the image in the pool's next slot (round robin) from its owner
          int slot = cacheNextSlot[this.cachePool];
          short oldKey;
-         int oldPalette = (oldKey = cacheSlotKeys[this.cachePool][slot]) >> 10;
-         int oldModule = oldKey & 1023;
+         int oldPalette = (oldKey = cacheSlotKeys[this.cachePool][slot]) >> CACHE_KEY_PALETTE_SHIFT;
+         int oldModule = oldKey & CACHE_KEY_MODULE_MASK;
          Sprite owner;
          if (oldKey >= 0 && (owner = cacheSlotOwners[this.cachePool][slot]) != null) {
             owner.imageCache[oldPalette][oldModule] = null;
          }
 
          // Key: palette in the high bits, module in the low 10
-         short key = (short)((module & 1023) + (this.currentPalette << 10));
+         short key = (short)((module & CACHE_KEY_MODULE_MASK) + (this.currentPalette << CACHE_KEY_PALETTE_SHIFT));
          cacheSlotKeys[this.cachePool][slot] = key;
          cacheSlotOwners[this.cachePool][slot] = this;
          cacheNextSlot[this.cachePool] = (cacheNextSlot[this.cachePool] + 1) % cacheSlotCount[this.cachePool];
@@ -1251,10 +1318,10 @@ public final class Sprite {
     * images). {@code unused} is ignored (the game passes 2).
     */
    public static void initImageCachePools(int unused) {
-      cacheSlotKeys = new short[2][];
-      cacheSlotOwners = new Sprite[2][];
-      cacheNextSlot = new int[2];
-      cacheSlotCount = new int[2];
+      cacheSlotKeys = new short[CACHE_POOL_COUNT][];
+      cacheSlotOwners = new Sprite[CACHE_POOL_COUNT][];
+      cacheNextSlot = new int[CACHE_POOL_COUNT];
+      cacheSlotCount = new int[CACHE_POOL_COUNT];
    }
 
    /** Gives image cache pool {@code pool} room for {@code size} images, all empty. */
@@ -1268,12 +1335,12 @@ public final class Sprite {
       }
    }
 
-   /** Empties image cache pool 1 (its tables are dropped). {@code unused} is ignored. */
+   /** Empties image cache pool 1, {@link #CACHE_POOL_SPRITES} (its tables are dropped). {@code unused} is ignored. */
    public static void clearImageCachePool1(int unused) {
-      cacheSlotKeys[1] = null;
-      cacheSlotOwners[1] = null;
-      cacheNextSlot[1] = 0;
-      cacheSlotCount[1] = 0;
+      cacheSlotKeys[CACHE_POOL_SPRITES] = null;
+      cacheSlotOwners[CACHE_POOL_SPRITES] = null;
+      cacheNextSlot[CACHE_POOL_SPRITES] = 0;
+      cacheSlotCount[CACHE_POOL_SPRITES] = 0;
    }
 
    /** Makes this sprite keep the images it decodes in image cache pool {@code pool}. */
@@ -1418,14 +1485,14 @@ public final class Sprite {
     * frame 0's module offsets and the space width from the frame of ' '.
     */
    final void setCharMap(short[] table) {
-      this.charMapBuckets = table[0];
+      this.charMapBuckets = table[CHARMAP_TABLE_BUCKET_COUNT];
       this.charMap = new short[this.charMapBuckets][];
-      int index = 1;
+      int index = CHARMAP_TABLE_FIRST_PAIR;
 
       for (int bucket = 0; bucket < this.charMapBuckets; bucket++) {
-         this.charMap[bucket] = new short[2];
-         this.charMap[bucket][0] = table[index++];
-         this.charMap[bucket][1] = table[index++];
+         this.charMap[bucket] = new short[CHARMAP_PAIR_SIZE];
+         this.charMap[bucket][CHARMAP_CHAR] = table[index++];
+         this.charMap[bucket][CHARMAP_FRAME] = table[index++];
       }
 
       int pos = index;
@@ -1434,12 +1501,13 @@ public final class Sprite {
          short bucket = table[pos++];
          short extraCount;
          short[] pairs;
-         (pairs = new short[((extraCount = table[pos++]) << 1) + 2])[0] = this.charMap[bucket][0];
-         pairs[1] = this.charMap[bucket][1];
+         // The bucket's first pair, then its extra pairs
+         (pairs = new short[((extraCount = table[pos++]) << 1) + CHARMAP_EXTRA_PAIRS])[CHARMAP_CHAR] = this.charMap[bucket][CHARMAP_CHAR];
+         pairs[CHARMAP_FRAME] = this.charMap[bucket][CHARMAP_FRAME];
 
          for (int i = 0; i < extraCount; i++) {
-            pairs[(i << 1) + 2] = table[pos++];
-            pairs[(i << 1) + 3] = table[pos++];
+            pairs[(i << 1) + CHARMAP_EXTRA_PAIRS] = table[pos++]; // CHARMAP_CHAR (offset 0)
+            pairs[(i << 1) + (CHARMAP_EXTRA_PAIRS + CHARMAP_FRAME)] = table[pos++];
          }
 
          this.charMap[bucket] = pairs;
@@ -1447,10 +1515,10 @@ public final class Sprite {
 
       // (font, font2 and font3 are copies of this left by the original's inlining)
       Sprite font;
-      (font = this).fontTop = -font.getFrame0ModuleY(0, 0);
-      font.fontBaseline = font.getFrame0ModuleY(0, 1);
+      (font = this).fontTop = -font.getFrame0ModuleY(0, FONT_MODULE_TOP);
+      font.fontBaseline = font.getFrame0ModuleY(0, FONT_MODULE_BASELINE);
       Sprite font2;
-      (font2 = font).lineSpacing = font2.getFrame0ModuleY(0, 2) - font2.getFrame0ModuleY(0, 1);
+      (font2 = font).lineSpacing = font2.getFrame0ModuleY(0, FONT_MODULE_LINE_END) - font2.getFrame0ModuleY(0, FONT_MODULE_BASELINE);
       font.lineHeight = font.fontTop + font.fontBaseline;
       Sprite font3;
       (font3 = font).spaceWidth = font3.getFrameFirstModuleX(font3.getCharFrame(32), 0);
@@ -1459,18 +1527,18 @@ public final class Sprite {
    /** Returns the font frame for character {@code ch}, or frame 1 if it has none. */
    private int getCharFrame(int ch) {
        int bucket = ch % this.charMapBuckets;
-       if (this.charMap[bucket][0] == ch) {
-           return this.charMap[bucket][1];
+       if (this.charMap[bucket][CHARMAP_CHAR] == ch) {
+           return this.charMap[bucket][CHARMAP_FRAME];
        } else {
-           int i = 2;
+           int i = CHARMAP_EXTRA_PAIRS;
            int length = this.charMap[bucket].length;
-           while (i < length && this.charMap[bucket][i] != ch) {
-               i += 2;
+           while (i < length && this.charMap[bucket][i] != ch) { // the pair's CHARMAP_CHAR (offset 0)
+               i += CHARMAP_PAIR_SIZE;
            }
            if (i >= length) {
                return 1;
            } else {
-               return this.charMap[bucket][i + 1];
+               return this.charMap[bucket][i + CHARMAP_FRAME];
            }
        }
    }
@@ -1496,13 +1564,13 @@ public final class Sprite {
       short lineStart = 0;
       short[] breaks = this.computeLineBreaks(text, maxWidth);
 
-      for (int line = 0; line < breaks[0]; line++) {
+      for (int line = 0; line < breaks[LINE_BREAKS_COUNT]; line++) {
          if (lineStart != 0 && text.charAt(lineStart) != '\n') {
             result = result + "\n";
          }
 
-         result = result + text.substring(lineStart, breaks[(line << 1) + 1]);
-         lineStart = breaks[(line << 1) + 1];
+         result = result + text.substring(lineStart, breaks[(line << 1) + LINE_BREAK_END]);
+         lineStart = breaks[(line << 1) + LINE_BREAK_END];
       }
 
       return result;
@@ -1510,14 +1578,14 @@ public final class Sprite {
 
    /** Fills {@code lineBreaks} with the line breaks of {@code text} and returns it. Inlined by the original's optimizer. */
    private short[] computeLineBreaks(String text, int maxWidth) {
-      // lineBreaks[0] = line count, then per line: end index, width
+      // lineBreaks[LINE_BREAKS_COUNT] = line count, then per line: end index, width
       if (lineBreaks == null) {
          lineBreaks = new short[100];
       }
 
       int length = text.length();
       short lineWidth = 0;
-      short out = 1;
+      short out = LINE_BREAK_END; // line 0's end index slot
       short lastSpace = 0;
       boolean canBreak = false;
       short wordWidth = 0;
@@ -1613,7 +1681,7 @@ public final class Sprite {
          lineBreaks[out++] = lineWidth;
       }
 
-      lineBreaks[0] = (short)(out / 2);
+      lineBreaks[LINE_BREAKS_COUNT] = (short)(out / 2);
       return lineBreaks;
    }
 
@@ -1873,7 +1941,7 @@ public final class Sprite {
    /** Records the segment bounds of {@code text[start, end)} split at {@code separator}; returns the segment count. Inlined by the original's optimizer. */
    private static int findSeparators(String text, int start, int end, char separator, int[] bounds) {
       int count = 0;
-      bounds[0] = start - 1;
+      bounds[SEPARATORS_BEFORE_FIRST] = start - 1;
 
       for (int i = start; i < end; i++) {
          if (text.charAt(i) == separator) {
@@ -2122,10 +2190,10 @@ public final class Sprite {
          x += (drawFlags & FLIP_X) != 0 ? -this.hdAFrameX125[index] : this.hdAFrameX125[index];
          y += (drawFlags & FLIP_Y) != 0 ? -this.hdAFrameY125[index] : this.hdAFrameY125[index];
       }
-      out[0] = box125(x);
-      out[1] = box125(y);
-      out[2] = box125(x + w);
-      out[3] = box125(y + h);
+      out[Entity.BOX_LEFT] = box125(x);
+      out[Entity.BOX_TOP] = box125(y);
+      out[Entity.BOX_RIGHT] = box125(x + w);
+      out[Entity.BOX_BOTTOM] = box125(y + h);
       return true;
    }
 
@@ -2203,16 +2271,16 @@ public final class Sprite {
       if (boundsMaxX < boundsMinX) {
          return false;
       }
-      out[0] = box125(boundsMinX);
-      out[1] = box125(boundsMinY);
-      out[2] = box125(boundsMaxX);
-      out[3] = box125(boundsMaxY);
+      out[Entity.BOX_LEFT] = box125(boundsMinX);
+      out[Entity.BOX_TOP] = box125(boundsMinY);
+      out[Entity.BOX_RIGHT] = box125(boundsMaxX);
+      out[Entity.BOX_BOTTOM] = box125(boundsMaxY);
       return true;
    }
 
    /** Measured bounds (min x, min y, max x, max y) of a game-scale 240x320 sprite in game pixels; others unchanged. */
    private void hdScaleBounds(int[] out) {
-      if (this.hdGameScale && out[2] >= out[0]) {
+      if (this.hdGameScale && out[Entity.BOX_RIGHT] >= out[Entity.BOX_LEFT]) {
          for (int i = 0; i < 4; i++) {
             out[i] = unleashed.stages125.LevelConvert.pos(out[i]);
          }
