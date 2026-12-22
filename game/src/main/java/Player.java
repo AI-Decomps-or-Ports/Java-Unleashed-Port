@@ -640,6 +640,32 @@ final class Player extends Actor {
     */
    public final void advanceAlongPath() {
       int segmentKeyBefore = (super.pathIndex << 16) + super.pathSegmentIndex;
+      if (Actor.stages125HasJarPath(super.pathIndex) && !Actor.stages125InJarSpace) {
+         // PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar the path is followed
+         // in that build's own units (its path table, its pixels, its speed), as that build does
+         int[][] gamePaths = Actor.pathData;
+         int jx = this.s125JarX(), jy = this.s125JarY(), jpx = this.s125JarPathX(), jpy = this.s125JarPathY();
+         Actor.pathData = Actor.stages125JarPaths;
+         Actor.stages125InJarSpace = true;
+         super.xFixed = jx;
+         super.yFixed = jy;
+         super.pathXFixed = jpx;
+         super.pathYFixed = jpy;
+         try {
+            this.advanceAlongPath(super.pathSpeedFixed, 0);
+         } finally {
+            Actor.pathData = gamePaths;
+            Actor.stages125InJarSpace = false;
+            Actor.stages125MovedInJarSpace = true;
+            this.s125SetJarPosition(super.xFixed, super.yFixed);
+            this.s125SetJarPathPosition(super.pathXFixed, super.pathYFixed);
+         }
+         if (segmentKeyBefore == (super.pathIndex << 16) + super.pathSegmentIndex) {
+            this.setAnim(this.selectPathAnimation(this.getAnim()), ANIM_KEEP_MOTION);
+            super.drawFlags = Actor.scratchInts[0];
+         }
+         return;
+      }
       // PORT (stages125): on a 240x320 stage 4/5 of the path speed in game pixels (see Actor.moveWithCollisionChecks)
       this.advanceAlongPath(unleashed.stages125.Stages125.scalesPlayer() ? unleashed.stages125.Stages125.toGame(super.pathSpeedFixed) : super.pathSpeedFixed, 0);
       if (segmentKeyBefore == (super.pathIndex << 16) + super.pathSegmentIndex) {
@@ -1188,7 +1214,9 @@ final class Player extends Actor {
                   }
                }
             } else if (this.velX > MAX_SPEED_BOOST) {
-               this.adjustFacingRelativeVelocityX(OVERSPEED_DECEL, false, true, this.maxMoveSpeedFixed);
+               if (stages125SpinDashTimer <= 0) { // PORT (stages125): none just after a spin dash (only ever set on a 240x320 stage)
+                  this.adjustFacingRelativeVelocityX(OVERSPEED_DECEL, false, true, this.maxMoveSpeedFixed);
+               }
             } else if (this.getAnim() != ANIM_SPIN && (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_RUN)) {
                this.adjustFacingRelativeVelocityX(RUN_FRICTION, false, true, this.maxMoveSpeedFixed);
             } else {
@@ -1958,6 +1986,21 @@ final class Player extends Actor {
     * travel direction.
     */
    public final void updatePathSlopeAcceleration() {
+      if (Actor.stages125HasJarPath(super.pathIndex) && !Actor.stages125InJarSpace) {
+         // PORT (stages125): the slope worked out on the 240x320 path table (its integer maths depends on the scale)
+         int[][] gamePaths = Actor.pathData;
+         Actor.pathData = Actor.stages125JarPaths;
+         try {
+            this.updatePathSlopeAccelerationAsOriginal();
+         } finally {
+            Actor.pathData = gamePaths;
+         }
+         return;
+      }
+      this.updatePathSlopeAccelerationAsOriginal();
+   }
+
+   private void updatePathSlopeAccelerationAsOriginal() {
       short slopeGravity = SLOPE_GRAVITY;
       if (super.state == STATE_ON_KIND1_PATH) {
          slopeGravity = SLOPE_GRAVITY_KIND1;
@@ -1980,7 +2023,7 @@ final class Player extends Actor {
     */
    private static int computeSlopeAcceleration(int path, int segment, int acceleration, boolean forward) {
       // PORT (stages125): on a 240x320 stage on its path in its pixels (see Actor.adjustSpeedForSegmentTransition)
-      int[] p125 = unleashed.stages125.Stages125.path125(path);
+      int[] p125 = Actor.stages125JarPath(path);
       if (p125 == null || path < 0) {
          return computeSlopeAccelerationAsOriginal(path, segment, acceleration, forward);
       }
@@ -2637,8 +2680,11 @@ final class Player extends Actor {
     * Returns false to stop the rest of this frame's movement.
     */
    public final boolean resolveMovementStep() {
-      int tileX = super.xFixed / TILE_SIZE_FIXED;
-      int tileY = (super.yFixed + (stages125On ? 410 : 512)) / TILE_SIZE_FIXED; // PORT (stages125): its 2 px
+      // PORT (stages125): in the 240x320 build's units (Actor.stages125InJarSpace) the tiles are found in game
+      // pixels; the tile under the feet 2 of its pixels down there
+      boolean jarSpace = Actor.stages125InJarSpace;
+      int tileX = (jarSpace ? unleashed.stages125.Stages125.toGame(super.xFixed) : super.xFixed) / TILE_SIZE_FIXED;
+      int tileY = ((jarSpace ? unleashed.stages125.Stages125.toGame(super.yFixed) : super.yFixed) + (stages125On ? 410 : 512)) / TILE_SIZE_FIXED;
       if (this.isFollowingPath()) {
          // Passed the end of the segment: carry the speed over to the next one
          if (Actor.tryAdvancePathSegment(super.pathXFixed, super.pathYFixed, super.pathIndex, super.pathSegmentIndex, super.pathForward, false)) {
@@ -2661,6 +2707,28 @@ final class Player extends Actor {
             super.pathYFixed = Actor.scratchInts[2];
             super.xFixed = super.pathXFixed;
             super.yFixed = super.pathYFixed;
+            return false;
+         }
+      } else if (jarSpace) {
+         // PORT (stages125): off the path inside the 240x320 units: the tile tests in game pixels
+         int jx = super.xFixed, jy = super.yFixed;
+         int gx = unleashed.stages125.Stages125.toGame(jx), gy = unleashed.stages125.Stages125.toGame(jy);
+         super.xFixed = gx;
+         super.yFixed = gy;
+         boolean ground, lethal = false;
+         try {
+            ground = this.resolveGroundContact();
+            if (!ground) {
+               lethal = this.checkLethalTileContact();
+            }
+         } finally {
+            super.xFixed = super.xFixed == gx ? jx : unleashed.stages125.Stages125.jarPosition(super.xFixed);
+            super.yFixed = super.yFixed == gy ? jy : unleashed.stages125.Stages125.jarPosition(super.yFixed);
+         }
+         if (ground) {
+            return true;
+         }
+         if (lethal) {
             return false;
          }
       } else {
@@ -2694,6 +2762,9 @@ final class Player extends Actor {
                if (Actor.isSolidCollisionCode(Game.getCollisionTileCode(tileX, tileY))) {
                   this.setPlayerState(STATE_GROUND, 0);
                   super.yFixed = (tileY << 12) - (stages125On ? 205 : 256);
+                  if (jarSpace) {
+                     super.yFixed = unleashed.stages125.Stages125.jarPosition(super.yFixed); // PORT (stages125)
+                  }
                   super.velY = 0;
                }
 
@@ -2823,7 +2894,7 @@ final class Player extends Actor {
          boolean facingRight = (super.drawFlags & DRAW_FLIP_X) == 0;
          int segmentWidth = Math.abs(Actor.segmentStartXFixed - Actor.segmentEndXFixed) >> 8;
          int segmentHeight = Math.abs(Actor.segmentStartYFixed - Actor.segmentEndYFixed) >> 8;
-         int[] p125 = unleashed.stages125.Stages125.path125(super.pathIndex);
+         int[] p125 = Actor.stages125JarPath(super.pathIndex);
          if (p125 != null) {
             // PORT (stages125, docs/STAGES125.md): on any 240x320 stage the slope step (which sprite, which way
             // up) is read from its own segment in its pixels: a wall 1 of its px off vertical is a steep slope
@@ -3136,12 +3207,21 @@ final class Player extends Actor {
             super.pathSegmentIndex = (short)foundSegment;
             super.xFixed = Actor.scratchInts[0];
             super.yFixed = Actor.scratchInts[1];
-            super.pathForward = (super.drawFlags & DRAW_FLIP_X) == 0;
-            this.projectVelocityOntoPath(super.pathIndex, super.pathSegmentIndex, super.velX, super.velY, (super.drawFlags & DRAW_FLIP_X) == 0);
-            super.pathSpeedFixed = Actor.scratchInts[0];
-            if (Actor.stages125ScaledMove) { // PORT (stages125): projected from the game-pixel move: back to a speed
-               super.pathSpeedFixed = unleashed.stages125.Stages125.fromGame(super.pathSpeedFixed);
+            if (unleashed.stages125.Stages125.scalesPlayer() && super.xFixed == Actor.stages125CrossGameX && super.yFixed == Actor.stages125CrossGameY) {
+               this.s125SetJarPosition(Actor.stages125CrossJarX, Actor.stages125CrossJarY); // PORT (stages125): exact
             }
+            super.pathForward = (super.drawFlags & DRAW_FLIP_X) == 0;
+            if (Actor.stages125ScaledMove && Actor.stages125HasJarPath(super.pathIndex)) {
+               // PORT (stages125): the latch's speed from the move's 240x320 speeds on its path table
+               this.projectVelocityOntoPath(super.pathIndex, super.pathSegmentIndex, Actor.stages125MoveSpeedX, Actor.stages125MoveSpeedY, (super.drawFlags & DRAW_FLIP_X) == 0);
+               Actor.stages125LatchedInJarUnits = true;
+            } else {
+               this.projectVelocityOntoPath(super.pathIndex, super.pathSegmentIndex, super.velX, super.velY, (super.drawFlags & DRAW_FLIP_X) == 0);
+               if (Actor.stages125ScaledMove) { // PORT (stages125): projected from the game-pixel move: back to a speed
+                  Actor.scratchInts[0] = unleashed.stages125.Stages125.fromGame(Actor.scratchInts[0]);
+               }
+            }
+            super.pathSpeedFixed = Actor.scratchInts[0];
             this.updatePathSlopeAcceleration();
             Actor.loadSegmentEndpoints(foundPath, 0);
             if (Actor.segmentStartXFixed > Actor.segmentEndXFixed) {
@@ -3348,6 +3428,24 @@ final class Player extends Actor {
     * steer velX itself, and the loop also ends when velY stops being positive, not only on landing.
     * The argument is not used. Called by Actor's launcher contact code before it repositions the player.
     */
+   /**
+    * PORT (stages125, docs/STAGES125.md): the 240x320 build's drop after a dash panel or side spring
+    * (launchers): as {@link #dropUntilGroundContact}, but from any state (also on the ground or a path),
+    * from 20 of its pixels higher and falling at 20480 (its units, the player's on its stages).
+    */
+   public final void stages125DropUntilGroundContact() {
+      int animBefore = this.getAnim();
+      super.yFixed -= unleashed.stages125.Stages125.toGame(5120);
+      this.setPlayerState(STATE_AIRBORNE, 0);
+      this.setAnim(ANIM_FALL, 0);
+      super.velY = 20480;
+      for (int guard = 0; guard < 600 && super.state == STATE_AIRBORNE && super.velY > 0; guard++) { // (a cap the 240x320 build lacks)
+         this.moveWithCollisionChecks();
+         this.updateActor();
+      }
+      this.setAnim(animBefore, 0);
+   }
+
    public final void dropUntilGroundContact(int unusedDistance) {
       if (!(super.state != STATE_GROUND && !this.isFollowingPath())) {
           return;
@@ -3591,7 +3689,8 @@ final class Player extends Actor {
                   GameLib.graphics.setPortAlpha(255);
                }
             }
-            if (!hdAura && hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)) {
+            // PORT (stages125): no streak on a 240x320 stage (that build has its aura only; the streak frame count is this Sonic's)
+            if (!stages125On && !hdAura && hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)) {
                Player self = Actor.player;
                Game.sprites[3]
                   .paintAFrame(

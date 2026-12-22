@@ -428,3 +428,153 @@ like everything here):
 - `Stages125Test.textsAreReadFromATextPack` (invented data); `app/.../ExtrasSettingsTest` (the key, off by
   default, handed to the game); `ExtrasShotTest` (the EXTRAS screen with the new row).
 - `ClassicRegressionTest`: unchanged.
+
+# Chun-Nan act 3 (level 9) from the player's 240x320 jar
+
+**Status: playable from start to goal, checked against the player's 240x320 jar with the same keys.**
+Level 9 is the 240x320 build's Chun-Nan act 3 (pack 14, tileset pack 8), the second extra stage of this
+system after Mazuri act 1 (level 8). The main game stays the vanilla 176x220 game: everything below only
+happens with its own option on, MOBILE JAVA art on and the 240x320 jar installed.
+
+## Switch and gating
+
+- `unleashed.port.Extras.chunnan3` (off by default), separate from `stages125` (Mazuri). Desktop: script
+  `<t> extras chunnan3` or `-Dunleashed.extras=chunnan3`. Android: EXTRAS, STAGES, CHUN-NAN 3: OFF / ON
+  (key `chunnan3`), greyed "NO JAR" with the jar picker without the 240x320 jar; with ART: JAVA CLASSIC it
+  says "ZONE 1 ACT 3: NEEDS ART: MOBILE JAVA".
+- `Stages125.available(9)` = `Extras.chunnan3 && HdArt.active()`. With the option alone (no stage played)
+  no frame changes (`Stages125RunTest.theChunNanOptionAloneChangesNoFrame`).
+
+## Getting there
+
+- **Stage selection**: ZONE1 (CHUN-NAN) gets a third row, ACT 3, with its rank, as in the 240x320 build.
+  It opens once Apotos act 1 is unlocked (or with ALL STAGES).
+- **Story**: after Chun-Nan act 2 (night)'s results and emerald comes act 3, then Apotos act 1, as in the
+  240x320 build (`Stages125.storyAfter(9) = 1`, `storyBefore(9) = 2`). With "skip night stages" act 2 is
+  skipped and act 3 follows act 1. The save keeps Apotos act 1 meanwhile (the "sn" record keeps its 203
+  bytes and 8 ranks).
+- **Intro**: title text 143 of the 176x220 jar ("LV 3 - Chun-Nan", still in its text pack), story text 175
+  of the 240x320 jar's "EN" pack. Music: the game's own Chun-Nan day music.
+- **Results, game over, restart**: the game's own screens. The rank goes into the `x125` record (byte 2,
+  after Mazuri's byte 1; the record is only as long as the last rank written).
+
+## How it loads
+
+As Mazuri act 1 (virtual level pack "/21", tileset "/8", `LevelConvert` at 4/5), with these kinds:
+
+| kind | 240x320 | port |
+|---|---|---|
+| 1, 37 | springs, dash panels, drums, rainbow rings (launcher, type 65537) | the 240x320 contact rules (below); sprites 7/1 and 7/37 are the game's own |
+| 4 v5 | caterpillar robot | `stages125UpdateEnemy` (patrol, turn, pause), sprite 7/4 |
+| 4 v0 | leaping fish | 176x220 kind 38 (type 65545) with the 240x320 speeds |
+| 5 | scenery | generic sprite (7/5 own); anims 140-150 left out: the 240x320 loader makes nothing for them |
+| 8, 9 | water surface, weeds; lanterns, banners | generic / proximity-animated actors (7/8, 7/9 own) |
+| 11 | breakable | type 65538 |
+| 107 | 3D dragon pillar (ZhuZi.m3g / ZhuZI_Mirror.m3g) | type 43, `Pillar3D` (below) |
+| 108 | toppling column (rome.m3g) | left out (not in this stage) |
+
+The opening task (Eggman's Egg Mobile flying over, dialogs) needs sprite 7/20, added to the level's sprite
+mask from its task code (`Stages125.taskSprites`).
+
+## Behaviour notes (learnt from the 240x320 jar; port code written from these notes)
+
+- **Paths are followed in that build's own pixels**: the player moves along a copy of the path table in
+  240x320 pixels (`Actor.stages125JarPaths`) and keeps its exact 240x320 position next to the game one;
+  a step along a path is cut in 10 parts above 20 of its pixels (the 176x220 game: 8 above 16).
+  Swings are made at load and swing every update from the start.
+- **Contacts are in that build's own pixels.** It places actors, path vertices and the start where its
+  level says (whole 240x320 pixels): the port keeps them at 4/5 exactly (8.8), not rounded to game pixels
+  (`Stages125.exactPosition`, `exactPathPoint`), finds where a move crosses a path in 240x320 pixels
+  (`Actor.findMovementSegmentIntersection`), moves in steps of 15 of its pixels, snaps one of its pixels
+  away from a tile (no speed term at walls), and uses the 240x320 sprites' boxes unrounded: its player
+  sprite 7/0 for the player (the launch pose is 41 of its pixels high, 30 in the 176x220 sprite), 7/6 for
+  rings and item boxes, and the game's own 240x320 sprites' boxes and drawn bounds.
+- **Player**: keeps stopping at walls (its idle pose when running into one), has no fall-speed cap,
+  path constants 332 / 512 / 691 / 1152 / 768, overspeed decel 25, keeps a fast speed (4505 or more) at a
+  path vertex, swings with a step of 1661 and its swing frames.
+- **Launchers** (springs, dash panels, drums, rainbow rings): the box is where the frame is drawn; a player
+  that would pass through a rectangle in one update is caught in its middle; dash panels let a spinning
+  player through; variant 78 lets a player in the launch pose through; drums (variant 2) catch a falling
+  spinning player on their top; per variant the player leaves from a corner, the middle or the top; dash
+  panels and side springs drop the player onto the ground (from 20 of its pixels up, falling at 20480,
+  from any state); launch speeds are the record's x 95/100 (its units); the sound is not repeated for a
+  row of rainbow rings within 5 updates.
+- **Dragon pillar** (kind 107, type 43): a box the player runs through; the model turns with the player's
+  speed (radius 110 px); drawn with a parallel camera of the view's height, scale 2.5, unlit, nearest
+  texels (`M3g`, `Pillar3D`; the shim has no M3G and no PNG decoder, so both are small readers written from
+  the public specifications).
+- **Caterpillar robot**: walks 2 of its pixels per update, turns at its patrol limits (inset 1638),
+  pauses 2 updates at a turn; touching it knocks the player back (-3072, -1536).
+- **Leaping fish**: waits until the player is in its region, leaps at 25 of its pixels per update, 2 less
+  each update, lands when its speed reaches -6912 (moved 4/5 in game pixels: 20 px up, 1.6 less each
+  update, about 135 px high).
+- **Rings**: pulled within 30 of its pixels (24 game pixels).
+- **Level clock**: stops while a cutscene's bars are up (task events 4: 1, 2, 4, 5), so it starts after the
+  opening flyover and dialogs as in the walkthrough.
+- **Lists**: the 240x320 build makes every actor at load; the port's pooled lists are longer on this stage
+  (pool 120): with 40 the rainbow rings before the goal were never made.
+
+## Checked against the jar
+
+The player's jar runs headless on the port's shim with the fixed clock (a private harness, not in the
+repository); keys are pressed by update count after the first move in both games
+(`-Dunleashed.stages125.keys`), and each update's position, speeds, state and path are compared. Results
+(game pixels; speeds in the 240x320 build's units, 256 = 1 of its pixels per update):
+
+| measure | 240x320 jar | port |
+|---|---|---|
+| running acceleration (from standing) | +192 per update | +192 |
+| top running speed on flat ground | 6400 (6656 on paths) | 6400 (6656) |
+| jump: first speeds | -5376, -4672, -3968, -3264 | same |
+| full jump height on flat ground | 65.4 px | 65.4 px |
+| dash panel (variant 40) | 7680 | 7680 |
+| spring (variant 17) | 4864, -7680 | 4864, -7680 |
+| side spring (variant 16) | 8704 | 8704 |
+| diagonal springs (variant 1) | +-7680, -7680 | same, same positions every update |
+| drum from below (variant 2) | -8192 | -8192 |
+| rainbow ring (variant 34) | 0, -5120 | 0, -5120 |
+| dash panel before the goal (record 48) | 11520 | 11520 |
+| first loop: latch | update 70 at x 1257.6, path speed 7554 | update 70, x 1257.6, 7553 |
+| swing release | jump -5376, x speed 768 then 1536 | same |
+| caterpillar | 1.6 px/update, turn inset 1638, 2-update pause | same |
+| knockback | -3072, -1536 | same |
+| fish leap | 20, 18.4, 16.8 ... 0.8 px per update | same (from the trace) |
+| same keys from the stage start (first move 59 updates after the level starts in both) | | exact (0.01 px) to update 251, 1.9 px at 252; the runs part at 253 |
+| spring at update 186 | caught on update 186 | 186, same position |
+| swing grab / release | updates 203 / 233 | 203 / 233, same position |
+| drum pit (update 1166) to the goal (same keys; first round, not re-run) | goal at update 1405 | 1405, within 1.2 px |
+| rings, drum pit to goal | +12 | +12 (with the 24 px pull) |
+
+## Not matched yet
+
+- **Where the same-keys runs part (update 252)**: landing after the swing, the jar stops the player's x
+  speed for one update (a tile sample at the landing corner); the port keeps 1536. From there the
+  caterpillar robot is also out of step: the jar wakes it when it enters its update rectangle around the
+  jar camera (update 200), the port by nearness (update 248), and it hurts Sonic 4 updates later, knocked
+  the other way. Both are the shared 240x320 tile samples, camera, update rectangles and "turn to face the
+  enemy" rules the Mazuri act 1 work adds for every 240x320 stage; they are not repeated here.
+- **Ring counter**: on the same-keys stretch the count changes up to 5 updates apart (same total by
+  update 178): on the first loop the port picks rings 2 to 5 updates late, elsewhere 1 to 2 early. Ring
+  pull and boxes are part of the shared 240x320 rules above.
+- **Sonic down the wall after the dragon loop** (path 20, segments 14 and 15): the 240x320 build draws
+  its anim 41 (the run frames turned 180 degrees), the port its anim 36 (head up). Those segments are 1
+  of its pixels off vertical; at 4/5 they are under 1 px wide, so the port takes them as vertical and
+  skips the mirroring. The shared fix (sloped frames chosen from the 240x320 path table) comes with the
+  Mazuri act 1 work; every other segment of the stage already gives the jar's animation.
+- **Level clock**: the headless jar closes its dialogs at once (no text in the harness), so its clock
+  starts about 1.1 s earlier than the port's after the opening.
+- **Visual**: the walkthrough's speed effect (afterimages; the Mazuri branch adds it), the 240x320
+  build's cutscene bars are 35 of its pixels high (the game's 16).
+- Apotos act 1's card after act 3 reads "LV 3 - Chun-Nan": that is the 176x220 game's own title for
+  level 2 (its texts kept the 240x320 build's numbering); left as the vanilla game has it.
+
+## Tests (Chun-Nan act 3)
+
+- `Stages125Test`: its place (zone, story, title), off by default and its own option; 4/5 distances;
+  converting it from the player's jar (pillars, drums, robots, fish, task sprites, start).
+- `LevelConvertTest`: kinds 5, 8, 9, 11, 107; the task sprite mask; record positions (invented data).
+- `M3gTest`: matrices, non-M3G data refused, PNG decoding (invented data).
+- `ExtrasSettingsTest`: the `chunnan3` key.
+- `Stages125RunTest`: the option alone changes no frame; ZONE1 ACT 3 to the results and rank in `x125`
+  (after Mazuri's byte), "sn" keeps 203 bytes and holds no level 9, the save with the option off; story
+  after act 2, and after act 1 with night stages skipped.

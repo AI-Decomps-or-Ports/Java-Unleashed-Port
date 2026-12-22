@@ -86,6 +86,21 @@ final class LauncherExtras {
                 v.actions.chooseHdArtJar();
             }
         }
+        // CHUN-NAN 3: the 240x320 build's Chun-Nan act 3 (docs/STAGES125.md); same needs as MAZURI
+        boolean chunnan3 = prefs.getBoolean(KEY_CHUNNAN3, false);
+        if (v.jarChoice(rx2, ry, half, "CHUN-NAN 3", hasHd, chunnan3 ? "ON" : "OFF")) {
+            if (hasHd) {
+                prefs.edit().putBoolean(KEY_CHUNNAN3, !chunnan3).commit();
+                if (!chunnan3) {
+                    v.toast(unleashed.android.ArtSettings.load(v.getContext()).mobile
+                            ? "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2"
+                            : "ZONE 1 ACT 3: NEEDS ART: MOBILE JAVA");
+                }
+            } else {
+                v.toast("CHOOSE YOUR 240x320 JAR");
+                v.actions.chooseHdArtJar();
+            }
+        }
         ry += 48;
 
         v.heading(rx, ry, "SOUND");

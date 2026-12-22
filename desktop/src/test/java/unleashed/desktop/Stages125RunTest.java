@@ -23,7 +23,9 @@ import org.junit.Test;
  * unless a 240x320 stage is started); (2) Mazuri act 1 from the stage selection's fourth zone: played to
  * the goal, results, its rank in its own record store, then the final boss; the save never holds level 8,
  * and the same save with the option off opens without it; (3) story mode: after Spagonia act 2's results
- * and emerald comes Mazuri.
+ * and emerald comes Mazuri; (4) the same for Chun-Nan act 3 (its own option): no frame changes with it on,
+ * ZONE1's ACT 3 row to the results, its rank in the same record store after Mazuri's, the save without
+ * it; in story mode it comes after Chun-Nan act 2, or after act 1 when night stages are skipped.
  * Needs both of the player's jars (game-files/ or -Dunleashed.gameJar / -Dunleashed.hdJar); skipped
  * without them. Hashes and logs only: no frame is kept.
  */
@@ -156,6 +158,95 @@ public class Stages125RunTest {
         assertNoLevel8((File) r[2]);
     }
 
+    @Test
+    public void theChunNanOptionAloneChangesNoFrame() throws Exception {
+        Assume.assumeTrue("game jars not available", jar.isFile() && hdJar.isFile());
+        String lv1 = resource("lv1.txt");
+        ClassicRegressionTest.Summary off = (ClassicRegressionTest.Summary) run("cn3off", lv1)[0];
+        ClassicRegressionTest.Summary on = (ClassicRegressionTest.Summary) run("cn3on", "1 extras chunnan3\n" + lv1)[0];
+        if (!off.equals(on)) {
+            fail("Chun-Nan act 1 with the chunnan3 extra on differs: " + off.describeDifference(on));
+        }
+    }
+
+    /** Main menu (unlock-all extra), Continue, ZONE1's third row (ACT 3), its intro, then play. */
+    private static final String TO_CHUN_NAN_3 = "1 extras chunnan3,unlockAll\n13 key Down\n14 key q\n18 key Return\n22 key Return\n"
+            + "24 key Down\n25 key Down\n28 key Return\n32 key Return\n40 key q\n";
+
+    @Test
+    public void chunNanActThreeFromZoneOneToResultsAndRank() throws Exception {
+        Assume.assumeTrue("game jars not available", jar.isFile() && hdJar.isFile());
+        // into the air, then into the goal's region (desktop teleport): results, next: Apotos act 1
+        String script = TO_CHUN_NAN_3 + "42 down Right\n42.1 key Up\n42.25 teleport 10990,170\n" + pressOn(50, 70);
+        Object[] r = run("chunnan3", script);
+        String log = (String) r[1];
+        assertTrue(log, log.contains("stages125: level 9 from 240x320 pack 14"));
+        assertTrue(log, log.contains("stages125: level 9 cleared, next: level 2"));
+        assertFalse(log, log.contains("Exception"));
+        File rms = (File) r[2];
+        assertNoLevel(rms, 9);
+        byte[] ranks = record(new File(rms, "rms-x125.rs"));
+        assertTrue("Chun-Nan act 3's rank is kept after Mazuri's (none)", ranks != null && ranks.length == 3 && ranks[0] == 1 && ranks[1] == 0
+                && ranks[2] >= 1 && ranks[2] <= 4);
+
+        // the same save with the option off: the game's own menus, no exception, the save as it was
+        File copy = Files.createTempDirectory("stages125-cn3offsave").toFile();
+        for (File f : rms.listFiles()) {
+            Files.copy(f.toPath(), new File(copy, f.getName()).toPath());
+        }
+        Object[] r2 = run("cn3off", "13 key Down\n14 key q\n18 key Return\n22 key Return\n24 key Down\n25 key Down\n27 key q\n", copy);
+        assertFalse((String) r2[1], ((String) r2[1]).contains("Exception"));
+        assertFalse((String) r2[1], ((String) r2[1]).contains("stages125: level"));
+        assertNoLevel(copy, 9);
+        assertArrayEquals(ranks, record(new File(copy, "rms-x125.rs")));
+    }
+
+    @Test
+    public void storyModeGoesFromChunNanActTwoToActThree() throws Exception {
+        Assume.assumeTrue("game jars not available", jar.isFile() && hdJar.isFile());
+        // Chun-Nan act 2 (night; ZONE1, row 2), into its goal's region once the player moves, results, then act 3
+        String script = "1 extras chunnan3,unlockAll\n13 key Down\n14 key q\n18 key Return\n22 key Return\n24 key Down\n"
+                + "28 key Return\n32 key Return\n40 key q\n52 key Up\n52.15 teleport 3790,110\n";
+        StringBuilder q = new StringBuilder();
+        for (int t = 56; t < 76; t += 2) {
+            q.append(t).append(" key q\n");
+        }
+        Object[] r = run("cn3story", script + q + "77 key Return\n");
+        String log = (String) r[1];
+        assertTrue(log, log.contains("stages125: story: level 1 cleared, next: level 9"));
+        assertTrue(log, log.contains("stages125: level 9 from 240x320 pack 14"));
+        assertFalse(log, log.contains("Exception"));
+        assertNoLevel((File) r[2], 9);
+    }
+
+    @Test
+    public void storyModeWithoutNightStagesGoesFromChunNanActOneToActThree() throws Exception {
+        Assume.assumeTrue("game jars not available", jar.isFile() && hdJar.isFile());
+        // Chun-Nan act 1's goal and results; act 2 (night) is skipped (skip night stages extra): act 3 comes next
+        String script = "1 extras chunnan3,unlockAll,skipNight\n13 key Down\n14 key q\n18 key Return\n22 key Return\n"
+                + "28 key Return\n32 key Return\n40 key q\n42 key Up\n42.15 teleport 140,400\n";
+        StringBuilder q = new StringBuilder();
+        for (int t = 46; t < 66; t += 2) {
+            q.append(t).append(" key q\n");
+        }
+        Object[] r = run("cn3skip", script + q + "67 key Return\n");
+        String log = (String) r[1];
+        assertTrue(log, log.contains("stages125: story: level 1 skipped, next: level 9"));
+        assertTrue(log, log.contains("stages125: level 9 from 240x320 pack 14"));
+        assertFalse(log, log.contains("Exception"));
+        assertNoLevel((File) r[2], 9);
+    }
+
+    private static void assertNoLevel(File rms, int level) throws java.io.IOException {
+        File[] stores = rms.listFiles();
+        assertTrue(stores != null && stores.length > 0);
+        for (File f : stores) {
+            assertFalse("the save mentions level " + level, containsLevelProgress(Files.readAllBytes(f.toPath()), level));
+        }
+        byte[] sn = record(new File(rms, "rms-sn.rs"));
+        assertTrue("the game's record keeps its 203 bytes", sn != null && sn.length == 203);
+    }
+
     private static void assertNoLevel8(File rms) throws java.io.IOException {
         // the save holds no level 8 (byte 7 of record 1 = levelIndex, byte 8 = highest unlocked level)
         File[] stores = rms.listFiles();
@@ -199,6 +290,11 @@ public class Stages125RunTest {
      * record (203 bytes) with level 8 in it (levelIndex, byte 7, or highestUnlockedLevel, byte 8).
      */
     private static boolean containsLevel8Progress(byte[] file) throws java.io.IOException {
+        return containsLevelProgress(file, 8);
+    }
+
+    /** As containsLevel8Progress, for level {@code level}. */
+    private static boolean containsLevelProgress(byte[] file, int level) throws java.io.IOException {
         java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(file));
         in.readInt();
         in.readInt();
@@ -212,7 +308,7 @@ public class Stages125RunTest {
             in.readInt();
             byte[] data = new byte[in.readInt()];
             in.readFully(data);
-            if (data.length == 203 && (data[7] == 8 || data[8] == 8)) {
+            if (data.length == 203 && (data[7] == level || data[8] == level)) {
                 return true;
             }
         }

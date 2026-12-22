@@ -32,6 +32,72 @@ public class Stages125Test {
         HdArt.install(null);
     }
 
+    @After
+    public void resetChunNan3() {
+        unleashed.port.Extras.chunnan3 = false;
+    }
+
+    @Test
+    public void chunNanActThreeHasItsPlaceAndIsOffByDefault() {
+        assertTrue(Stages125.isExtraLevel(9));
+        assertFalse(Stages125.isExtraLevel(10));
+        assertEquals(143, Stages125.titleTextId(9)); // "LV 3 - Chun-Nan"
+        assertEquals(1, Stages125.storyAfter(9)); // after Chun-Nan act 2 (night)
+        assertEquals(2, Stages125.storyBefore(9)); // before Apotos act 1
+        assertEquals(0, Stages125.zone(9));
+        assertFalse(Stages125.available(9));
+        assertEquals(-1, Stages125.extraLevelAfter(1));
+        unleashed.port.Extras.chunnan3 = true;
+        assertFalse(Stages125.available(9)); // no MOBILE JAVA art, no 240x320 jar
+        assertFalse(Stages125.available(8)); // its own option
+        assertEquals(-1, Stages125.extraLevelAfter(1));
+        assertEquals(9, Stages125.stageTypeFlags(new int[] {0, 256, 1, 1, 513, 2, 258, 514}).length);
+        Stages125.requestStart(9);
+        assertEquals(-1, Stages125.takeStartRequest());
+        assertFalse(Stages125.scalesPlayer());
+        assertEquals(71 << 8, Stages125.actorPointFixed(6, 71, false)); // no stage played: the game's own place
+        assertEquals(null, Stages125.jarPathPoint(9));
+        assertEquals(0L, Stages125.taskSprites(new byte[] {1, 10, 0, 21, 2, 0, 20, 1, 0, 2, 0, 9, 42, 5}));
+        assertEquals("fallback", Stages125.storyText(9, "fallback"));
+    }
+
+    @Test
+    public void distancesScaleByFourFifths() {
+        assertEquals(1024, Stages125.toGame(1280));
+        assertEquals(1280, Stages125.fromGame(1024));
+        assertEquals(-4096, Stages125.toGame(-5120));
+    }
+
+    @Test
+    public void chunNanActThreeConvertsFromThePlayersJar() throws Exception {
+        File jar = hdJar();
+        Assume.assumeTrue("240x320 jar not available (" + jar + ")", jar.isFile());
+        HdPacks hd = new HdPacks(HdPacks.fileSource(jar));
+        LevelConvert.Report report = new LevelConvert.Report();
+        byte[][] e = Stages125.convertLevel(hd, 14, report);
+        assertEquals(10, e.length);
+        int cols = (e[3][0] & 0xFF) | (e[3][1] & 0xFF) << 8, rows = (e[3][2] & 0xFF) | (e[3][3] & 0xFF) << 8;
+        assertEquals(cols * rows, e[4].length);
+        assertEquals(0, report.badCollision);
+        List<short[]> recs = LevelConvert.parseRecords(e[8]);
+        assertEquals(report.kept + 1, recs.size()); // + Chip's sprite record
+        Map<Integer, Integer> kinds = new HashMap<Integer, Integer>();
+        for (short[] r : recs) {
+            kinds.merge((int) r[0], 1, Integer::sum);
+            if (r[0] == 5) {
+                assertFalse("scenery anims 140-150 are left out", r[6] >= 140 && r[6] <= 150);
+            }
+        }
+        assertEquals(Integer.valueOf(1), kinds.get(0));
+        assertEquals(Integer.valueOf(2), kinds.get(107)); // the two dragon pillars
+        assertEquals(Integer.valueOf(17), kinds.get(37)); // the drums
+        assertTrue(kinds.containsKey(38)); // the leaping fish (kind 4 variant 0)
+        assertTrue(kinds.containsKey(4)); // the caterpillar robots
+        assertTrue(report.skipped.size() > 0);
+        assertTrue((LevelConvert.taskSpriteMask(e[9]) & 1L << 20) != 0); // Eggman's Egg Mobile in the opening task
+        assertArrayEquals(new int[] {89, 1379}, LevelConvert.recordPositions(hd.entry("14", 7)).get(6)); // the start
+    }
+
     @Test
     public void hooksPassEverythingThroughWhenNoStageIsPlayed() {
         assertEquals(-1, Stages125.current());

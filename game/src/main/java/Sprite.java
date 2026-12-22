@@ -2005,8 +2005,24 @@ public final class Sprite {
     */
    boolean hdGameScale;
    private byte[] hdAFrameX125, hdAFrameY125;
-   /** The 240x320 collision rectangles (its pixels), for {@link #getAFrameBox125}. */
+   /** PORT (stages125): a game-scale 240x320 sprite's collision rectangles at its own size (before {@link #hdUseAsGameSprite}). */
    private byte[] hdFrameRects125;
+   private short[] hdFrameRectsShort125;
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the drawn bounds of a frame (as getAFrameBounds) in game pixels,
+    * 8.8 fixed point: for a game-scale 240x320 sprite exactly 4/5 of its own pixels (getAFrameBoundsFixed125),
+    * as the 240x320 build tests contacts in its own whole pixels; otherwise the game's whole pixels.
+    */
+   final void getAFrameBoundsFixed(int[] out, int anim, int aframe, int flipFlags) {
+      if (this.getAFrameBoundsFixed125(out, anim, aframe, flipFlags)) {
+         return;
+      }
+      this.getAFrameBounds(out, anim, aframe, 0, 0, flipFlags);
+      for (int i = 0; i < 4; i++) {
+         out[i] <<= 8;
+      }
+   }
 
    /**
     * PORT (stages125): for a game-scale 240x320 sprite ({@link #hdGameScale}), stores in {@code out}
@@ -2016,24 +2032,47 @@ public final class Sprite {
     * leaving {@code out} alone, for any other sprite or a frame without that rectangle.
     */
    final boolean getAFrameBox125(int anim, int aframe, int rect, int[] out, int flipFlags) {
-      if (!this.hdGameScale || this.hdFrameRects125 == null || this.frameFirstRect == null) {
+      return this.hdRectFixed(anim, aframe, rect, out, flipFlags, false);
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): as {@link #getAFrameBox125}, moved by the frame's own offset
+    * (flipped as an actor with {@code drawFlags} draws it) in the 240x320 build's pixels before the 4/5
+    * when {@code withOffset}: the box the game puts at the frame offset, exactly.
+    */
+   final boolean hdRectFixed(int anim, int aframe, int rect, int[] out, int drawFlags, boolean withOffset) {
+      if (!this.hdGameScale || this.hdAFrameX125 == null || this.frameFirstRect == null || this.hdFrameRects125 == null && this.hdFrameRectsShort125 == null) {
          return false;
       }
       int index = this.animFirstAFrame[anim] + aframe;
       int frame = this.aframeFrame[index] & 255 | (this.aframeFlags[index] & AFRAME_FRAME_HIGH_BITS) << 2;
-      int flips = flipFlags ^ this.aframeFlags[index] & FLIP_BITS;
+      int flip = drawFlags ^ this.aframeFlags[index] & FLIP_BITS;
       int first = this.frameFirstRect[frame];
       if (rect < 0 || rect >= this.frameFirstRect[frame + 1] - first) {
          return false;
       }
       int offset = first + rect << 2;
-      int x = this.hdFrameRects125[offset], y = this.hdFrameRects125[offset + 1];
-      int w = this.hdFrameRects125[offset + 2] & 255, h = this.hdFrameRects125[offset + 3] & 255;
-      if ((flips & FLIP_X) != 0) {
+      int x, y, w, h;
+      if (this.hdFrameRects125 != null) {
+         x = this.hdFrameRects125[offset];
+         y = this.hdFrameRects125[offset + 1];
+         w = this.hdFrameRects125[offset + 2] & 255;
+         h = this.hdFrameRects125[offset + 3] & 255;
+      } else {
+         x = this.hdFrameRectsShort125[offset];
+         y = this.hdFrameRectsShort125[offset + 1];
+         w = this.hdFrameRectsShort125[offset + 2];
+         h = this.hdFrameRectsShort125[offset + 3];
+      }
+      if ((flip & FLIP_X) != 0) {
          x = -x - w;
       }
-      if ((flips & FLIP_Y) != 0) {
+      if ((flip & FLIP_Y) != 0) {
          y = -y - h;
+      }
+      if (withOffset) {
+         x += (drawFlags & FLIP_X) != 0 ? -this.hdAFrameX125[index] : this.hdAFrameX125[index];
+         y += (drawFlags & FLIP_Y) != 0 ? -this.hdAFrameY125[index] : this.hdAFrameY125[index];
       }
       out[0] = box125(x);
       out[1] = box125(y);
@@ -2061,8 +2100,9 @@ public final class Sprite {
             this.aframeTime[i] = (byte) unleashed.stages125.LevelConvert.animTime(this.aframeTime[i] & 255);
          }
       }
+      this.hdFrameRects125 = this.frameRects != null ? this.frameRects.clone() : null;
+      this.hdFrameRectsShort125 = this.frameRectsShort != null ? this.frameRectsShort.clone() : null;
       if (this.frameRects != null) {
-         this.hdFrameRects125 = this.frameRects.clone();
          for (int r = 0; r + 3 < this.frameRects.length; r += 4) {
             int x0 = this.frameRects[r], y0 = this.frameRects[r + 1];
             int x1 = x0 + (this.frameRects[r + 2] & 255), y1 = y0 + (this.frameRects[r + 3] & 255);
