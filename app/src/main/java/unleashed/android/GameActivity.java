@@ -193,9 +193,9 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         int level = i.getIntExtra(unleashed.android.launcher.EditorActivity.EXTRA_LEVEL, -1);
         String path = i.getStringExtra(unleashed.android.launcher.EditorActivity.EXTRA_STAGE);
         if (level < 0 || path == null) throw new java.io.IOException("no stage to test-play");
-        byte[] stage = unleashed.android.launcher.EditorActivity.readFile(new java.io.File(path));
         unleashed.port.Gameplay.advance = false;
-        unleashed.stages.pack.StageOverride.testPlay(level, stage);
+        // the run's trail goes beside the stage, in files/editor/testplay (never the player's saves)
+        unleashed.stages.pack.StageOverride.testPlay(level, new java.io.File(path));
     }
 
     /**
