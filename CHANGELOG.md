@@ -19,6 +19,9 @@
   switching again mid-sweep goes straight to the new target. The new pictures are made before the sweep
   starts, so it doesn't stutter. Phone, Retroid Pocket Duo (both screens) and PC. See
   [docs/EDITOR.md](docs/EDITOR.md), "Style: CLASSIC / MOBILE".
+- **No freeze on the first STYLE switch**: the other jar is read and its counterparts worked out in the
+  background from when the editor opens, so the first switch is as quick as the rest. Pressed before that is
+  done, the STYLE button says LOADING... and the editor keeps working; the switch comes by itself once ready.
 
 ## 0.3.0
 

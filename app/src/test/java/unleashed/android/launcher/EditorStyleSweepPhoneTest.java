@@ -118,6 +118,17 @@ public class EditorStyleSweepPhoneTest {
         return n;
     }
 
+    /** Waits (the UI thread idle) until the other style is ready for the view's stage and its waiting tasks ran. */
+    static void warm(EditorView v) throws Exception {
+        v.styleWarm.start(v.editor.doc());
+        for (int i = 0; i < 1200 && (!v.styleWarm.ready(v.editor.doc()) || v.styleWarm.loading()); i++) {
+            Thread.sleep(25);
+            ShadowLooper.idleMainLooper();
+        }
+        ShadowLooper.idleMainLooper();
+        assertTrue("the other style got ready", v.styleWarm.ready(v.editor.doc()));
+    }
+
     static void idle(long ms) {
         ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS);
     }
@@ -134,6 +145,7 @@ public class EditorStyleSweepPhoneTest {
             StageDoc d = JavaStages.open(2);
             EditorView v = view(d, 1600, 720, zoom, Float.NaN, Float.NaN);
             float vx = v.viewX, vy = v.viewY, z = v.zoom;
+            warm(v);
             Bitmap before = EditorPhoneTest.frame(v);
             int[] box = stageBox(v);
 
@@ -174,6 +186,110 @@ public class EditorStyleSweepPhoneTest {
         }
     }
 
+    /** The 240x320 jar's files, noting which thread opens each. */
+    static final class Recording implements unleashed.port.Host {
+        final unleashed.port.Host files;
+        final java.util.concurrent.ConcurrentLinkedQueue<String> threads = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+        Recording(File jar) throws Exception {
+            files = new GameData.FileHost(jar);
+        }
+
+        @Override public java.io.InputStream openResource(String path) {
+            threads.add(Thread.currentThread().getName());
+            return files.openResource(path);
+        }
+
+        @Override public int screenWidth() { return 0; }
+        @Override public int screenHeight() { return 0; }
+        @Override public void present(int[] argb, int width, int height) {}
+        @Override public String appProperty(String key) { return null; }
+        @Override public File storageDir() { return null; }
+        @Override public unleashed.port.SoundPlayer createSoundPlayer(byte[] data, String mimeType) { return null; }
+        @Override public void exit() {}
+
+        int on(String thread) {
+            int n = 0;
+            for (String t : threads) if (t.equals(thread)) n++;
+            return n;
+        }
+    }
+
+    static File mobileJar() {
+        String m = System.getenv("UNLEASHED_MOBILE_JAR");
+        return new File(m == null || m.isEmpty() ? "/home/claude/gamefiles/game_240x320_v125.jar" : m);
+    }
+
+    /**
+     * The first STYLE press before the other style is ready: the editor keeps working (no jar read on the UI thread),
+     * the button says LOADING..., and the switch with its sweep comes once it is ready, ending as an instant switch.
+     */
+    @Test
+    public void firstSwitchBeforeReady() throws Exception {
+        Assume.assumeTrue("both jars", EditorPhoneTest.classic && EditorPhoneTest.mobile);
+        Recording rec = new Recording(mobileJar());
+        GameData.installAlternate(rec);
+        try {
+            StyleSwitch.clear();
+            StageDoc d = JavaStages.open(2);
+            EditorView v = view(d, 1600, 720, 3, Float.NaN, Float.NaN);
+            int[] box = stageBox(v);
+            String ui = Thread.currentThread().getName();
+            rec.threads.clear();
+            long t0 = System.nanoTime();
+            v.toggleStyle(GameVariant.CLASSIC);
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            assertTrue("the press waits for the other style", v.styleLoading);
+            assertNull("the style stays until it is ready", StyleSwitch.style());
+            assertTrue("the press is quick: " + ms + " ms", ms < 300);
+            // the editor goes on meanwhile: frames draw, a tool changes
+            EditorPhoneTest.frame(v);
+            v.setTool(EditorView.T_ERASE);
+            EditorPhoneTest.frame(v);
+            for (int i = 0; i < 1200 && v.styleLoading; i++) {
+                Thread.sleep(25);
+                ShadowLooper.idleMainLooper();
+            }
+            assertFalse("ready: the switch ran", v.styleLoading);
+            assertEquals(GameVariant.MOBILE, StyleSwitch.style());
+            ShadowLooper.idleMainLooper(); // the new pictures, then the sweep
+            assertTrue(v.sweep.active(android.os.SystemClock.uptimeMillis()));
+            idle(StyleSweep.SWEEP_MS / 2);
+            EditorPhoneTest.frame(v);
+            idle(StyleSweep.SWEEP_MS);
+            v.hintAt = android.os.SystemClock.uptimeMillis() - EditorView.HINT_MS - EditorView.HINT_SLIDE_MS - 1000;
+            Bitmap after = EditorPhoneTest.frame(v);
+            assertTrue("the other jar was read in the background", rec.on("style-warm") > 0);
+            assertEquals("never on the UI thread", 0, rec.on(ui));
+            EditorView inst = view(d, 1600, 720, 3, v.viewX, v.viewY);
+            inst.setTool(EditorView.T_ERASE);
+            inst.hintAt = v.hintAt;
+            assertEquals("the end: as an instant switch", 0, differ(EditorPhoneTest.frame(inst), after, box, 0, v.getWidth()));
+        } finally {
+            GameData.installAlternatePath(mobileJar());
+        }
+    }
+
+    /** Two presses before it is ready: the style stays as it was, as two instant switches would leave it. */
+    @Test
+    public void twoPressesBeforeReady() throws Exception {
+        Assume.assumeTrue("both jars", EditorPhoneTest.classic && EditorPhoneTest.mobile);
+        StyleSwitch.clear();
+        StageDoc d = JavaStages.open(2);
+        EditorView v = view(d, 1600, 720, 3, Float.NaN, Float.NaN);
+        v.toggleStyle(GameVariant.CLASSIC);
+        assertTrue(v.styleLoading);
+        v.toggleStyle(GameVariant.CLASSIC);
+        assertFalse(v.styleLoading);
+        for (int i = 0; i < 1200 && v.styleWarm.loading(); i++) {
+            Thread.sleep(25);
+            ShadowLooper.idleMainLooper();
+        }
+        ShadowLooper.idleMainLooper();
+        assertNull("still its own style", StyleSwitch.style());
+        assertFalse("no sweep", v.sweep.active(android.os.SystemClock.uptimeMillis()));
+    }
+
     /** A touch (or a key) ends it at once: the new style everywhere; editing isn't held up. */
     @Test
     public void inputEndsItAtOnce() throws Exception {
@@ -182,6 +298,7 @@ public class EditorStyleSweepPhoneTest {
         EditorView v = view(d, 1600, 720, 3, Float.NaN, Float.NaN);
         float vx = v.viewX, vy = v.viewY;
         int[] box = stageBox(v);
+        warm(v);
         v.toggleStyle(GameVariant.CLASSIC);
         ShadowLooper.idleMainLooper();
         idle(100);
@@ -212,6 +329,7 @@ public class EditorStyleSweepPhoneTest {
         StageDoc d = JavaStages.open(2);
         EditorView v = view(d, 1600, 720, 3, Float.NaN, Float.NaN);
         int[] box = stageBox(v);
+        warm(v);
         Bitmap own = EditorPhoneTest.frame(v);
         v.toggleStyle(GameVariant.CLASSIC);
         ShadowLooper.idleMainLooper();
@@ -247,6 +365,7 @@ public class EditorStyleSweepPhoneTest {
         EditorDuoScreen.MapView map = new EditorDuoScreen.MapView(act, ed);
         EditorPhoneTest.layout(map, 1080, 1240);
         ed.duoPanel = map;
+        warm(ed);
         Bitmap old = EditorPhoneTest.frame(map);
         ed.toggleStyle(GameVariant.CLASSIC);
         EditorPhoneTest.frame(map); // it keeps its old picture
@@ -289,6 +408,7 @@ public class EditorStyleSweepPhoneTest {
         EditorView v = view(d, 1600, 720, 3, Float.NaN, Float.NaN);
         int[] st = EditorPhoneTest.startOf(d);
         v.centreOn(st[0] + 200, st[1] - 24); // more of the stage than the start's left end
+        warm(v);
         int[] n = {0};
         hold(v, 30, n);
         v.toggleStyle(GameVariant.CLASSIC);

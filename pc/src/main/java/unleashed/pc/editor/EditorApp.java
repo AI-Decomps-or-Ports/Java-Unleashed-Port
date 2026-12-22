@@ -1170,6 +1170,10 @@ public final class EditorApp {
         frame.setLocationRelativeTo(null);
         if (!forShots && (screen.width < 1700 || screen.height < 960)) frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
+        // the window is up: get the other style ready while the player looks around (low priority, in the background)
+        javax.swing.Timer warm = new javax.swing.Timer(400, e -> styleWarm.start(editor.doc()));
+        warm.setRepeats(false);
+        warm.start();
         SwingUtilities.invokeLater(() -> {
             // the palettes take about a third of the room beside the sections (the stage view the rest),
             // so a 1366 px screen still has a wide stage view
@@ -2096,7 +2100,9 @@ public final class EditorApp {
 
     private void opened(StageDoc d, File f, String what) {
         canvas.endSweep();
+        styleLoading = false;
         editor.open(d);
+        SwingUtilities.invokeLater(() -> styleWarm.start(editor.doc())); // the other style for this stage's zone
         if (unleashed.editor.StyleSwitch.style() == d.variant) unleashed.editor.StyleSwitch.setStyle(null); // its own art
         if (styleButton != null) restyled();
         file = f;
@@ -2603,12 +2609,20 @@ public final class EditorApp {
     }
 
     private String styleLabel() {
+        if (styleLoading) return "STYLE: LOADING...";
         return "STYLE: " + (shownStyle() == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC");
     }
 
     /** STYLE: flips the art between the stage's own build and the other one (asks for the other jar first). */
     private void toggleStyle() {
         unleashed.advance.stage.GameVariant own = editor.doc().variant, to = otherBuild(shownStyle());
+        if (styleLoading) {
+            // STYLE again while the other style is still loading: it stays as it is (as two quick switches)
+            styleLoading = false;
+            styleButton.setText(styleLabel());
+            showStatus(styleLabel() + " (AS IT WAS)");
+            return;
+        }
         if (to != own && !GameData.available(to)) {
             JFileChooser fc = new JFileChooser();
             pixelText(fc);
@@ -2630,6 +2644,29 @@ public final class EditorApp {
             }
             otherJarPath = fc.getSelectedFile().getPath();
         }
+        if (to != own && !styleWarm.ready(editor.doc())) {
+            // the other jar isn't read yet: the editor goes on, the button says LOADING..., the switch comes when ready
+            styleLoading = true;
+            styleButton.setText(styleLabel());
+            showStatus("STYLE: LOADING THE " + (to == unleashed.advance.stage.GameVariant.MOBILE ? "240x320" : "176x220") + " ART (KEEP EDITING)");
+            StageDoc doc = editor.doc();
+            styleWarm.whenReady(doc, () -> {
+                if (!styleLoading || editor.doc() != doc) return; // pressed again, or another stage opened
+                styleLoading = false;
+                switchStyle(own, to);
+            });
+            return;
+        }
+        switchStyle(own, to);
+    }
+
+    /** True while a STYLE press waits for the other style to be ready (the button says LOADING...). */
+    private boolean styleLoading;
+    /** Gets the other style ready in the background (StyleSwitch.prepare), from when the window is shown. */
+    final unleashed.editor.StyleWarm styleWarm = new unleashed.editor.StyleWarm(SwingUtilities::invokeLater);
+
+    /** Switches the style now: the old picture kept, the style set, the new pictures made, then the sweep runs. */
+    private void switchStyle(unleashed.advance.stage.GameVariant own, unleashed.advance.stage.GameVariant to) {
         // the change-over: the old picture is kept, the style set, the new pictures made, then the sweep runs
         canvas.endSweep();
         canvas.keepOldPicture();

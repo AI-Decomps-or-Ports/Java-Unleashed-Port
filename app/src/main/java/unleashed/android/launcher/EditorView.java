@@ -1980,7 +1980,8 @@ final class EditorView extends View {
         if (button(8, 6, 64, 34, "BACK", false)) leave();
         if (button(78, 6, 64, 34, "FILE", false)) modal = M_FILE;
         unleashed.advance.stage.GameVariant shown = unleashed.editor.StyleSwitch.style() == null ? editor.doc().variant : unleashed.editor.StyleSwitch.style();
-        String[] names = {"UNDO", "REDO", "SAVE", shown == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC", "VIEW", "GO", "CHECK", "PLAY", "?"};
+        String styleName = styleLoading ? "LOADING..." : shown == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC";
+        String[] names = {"UNDO", "REDO", "SAVE", styleName, "VIEW", "GO", "CHECK", "PLAY", "?"};
         float gap = 4, total = 0;
         float[] bws = new float[names.length];
         for (int i = 0; i < names.length; i++) {
@@ -3387,12 +3388,49 @@ final class EditorView extends View {
      */
     void toggleStyle(unleashed.advance.stage.GameVariant shown) {
         unleashed.advance.stage.GameVariant own = editor.doc().variant;
+        if (styleLoading) {
+            // STYLE again while the other style is still loading: it stays as it is (as two quick switches)
+            styleLoading = false;
+            toast("STYLE: " + (own == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC") + " (AS IT WAS)");
+            invalidate();
+            return;
+        }
         unleashed.advance.stage.GameVariant to = shown == unleashed.advance.stage.GameVariant.MOBILE ? unleashed.advance.stage.GameVariant.CLASSIC
                 : unleashed.advance.stage.GameVariant.MOBILE;
         if (to != own && !GameData.available(to)) {
             toast(to == unleashed.advance.stage.GameVariant.MOBILE ? "NO 240x320 JAR: ADD IT ON THE MAIN MENU (ADD MY 240x320 JAR)" : "NO CLASSIC GAME FILES");
             return;
         }
+        if (to != own && !styleWarm.ready(editor.doc())) {
+            // the other jar isn't read yet: the editor goes on, the button says LOADING..., the switch comes when ready
+            styleLoading = true;
+            toast("STYLE: LOADING THE " + (to == unleashed.advance.stage.GameVariant.MOBILE ? "240x320" : "176x220") + " ART (KEEP EDITING)");
+            StageDoc doc = editor.doc();
+            styleWarm.whenReady(doc, () -> {
+                if (!styleLoading || editor.doc() != doc) return; // pressed again, or another stage opened
+                styleLoading = false;
+                switchStyle(own, to);
+            });
+            invalidate();
+            return;
+        }
+        switchStyle(own, to);
+    }
+
+    /** True while a STYLE press waits for the other style to be ready (the button says LOADING...). */
+    boolean styleLoading;
+    /** Gets the other style ready in the background (StyleSwitch.prepare), from when the editor is shown. */
+    final unleashed.editor.StyleWarm styleWarm = new unleashed.editor.StyleWarm(r -> handler.post(r));
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // the editor is up: get the other style ready while the player looks around (low priority)
+        handler.postDelayed(() -> styleWarm.start(editor.doc()), 400);
+    }
+
+    /** Switches the style now: the old picture kept, the style set, the new pictures made, then the sweep runs. */
+    private void switchStyle(unleashed.advance.stage.GameVariant own, unleashed.advance.stage.GameVariant to) {
         // the change-over: the old picture is kept, the style set, the new pictures made, then the sweep runs
         sweep.finish();
         keepOldPicture();
@@ -3451,7 +3489,7 @@ final class EditorView extends View {
         int cx0 = (int) Math.floor(viewX / s), cx1 = (int) Math.floor((viewX + w / zoom) / s);
         int cy0 = (int) Math.floor(viewY / s), cy1 = (int) Math.floor((viewY + h / zoom) / s);
         for (int cy = Math.max(0, cy0); cy <= cy1 && cy * s < sh; cy++) {
-            for (int cx = Math.max(0, cx0); cx <= cx1 && cx * s < sw; cx++) piece(ChunkRenderer.PICTURE, cx, cy);
+            for (int cx = Math.max(0, cx0); cx <= cx1 && cx * s < sw; cx++) renderer.piece(doc, ChunkRenderer.PICTURE, cx, cy, null);
         }
         drawBackdrop(new Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)), sw, sh);
         if (sweep.ready(n, SystemClock.uptimeMillis())) chime();
@@ -3518,7 +3556,9 @@ final class EditorView extends View {
 
     void openDoc(StageDoc d, String name) {
         sweep.finish();
+        styleLoading = false;
         editor.open(d);
+        handler.post(() -> styleWarm.start(editor.doc())); // the other style for this stage's zone, in the background
         if (unleashed.editor.StyleSwitch.style() == d.variant) unleashed.editor.StyleSwitch.setStyle(null); // its own art
         objectThumbs.clear();
         fileName = name;

@@ -236,13 +236,19 @@ in whole tiles and whole pixels, nothing fades or blurs.
 - Any input ends it at once (a tap or touch, a key, a click, the wheel, a controller button), on either of
   the Duo's screens too; the input then does what it always does.
 - STYLE again while it runs goes straight to the new target: one sweep from the style as it then is.
-- The new style's pictures of the view are made before the front moves, so it never stutters; while they
-  are being made (the first switch reads the other jar) the old picture stays.
+- The new style's pictures of the view are made before the front moves, so it never stutters.
+- The other jar is read and its counterparts worked out in the background, on a low-priority thread started
+  once the editor is shown (and again for a stage of another zone), so even the first switch doesn't freeze
+  the editor. Pressed before that is done, STYLE says LOADING... (PC: STYLE: LOADING...) and the editor goes on
+  working; the switch and its sweep come by themselves once it is ready, and STYLE again meanwhile keeps the
+  style as it was (`unleashed.editor.StyleWarm`, `StyleSwitch.prepare`; each picture is made whole before
+  drawing can find it).
 - The chime plays at the launcher's effects volume (EXTRAS: SFX VOLUME; 0 % is silent). There is no
   animation setting in the launcher, so the sweep always plays.
 - Same on the phone, on the Duo (the bottom panel's parts sweep along with the top screen) and on the PC.
 
-Code: `unleashed.editor.StyleSweep` (timing, the front, the edge and sparkle shapes, the chime); the hosts keep
+Code: `unleashed.editor.StyleSweep` (timing, the front, the edge and sparkle shapes, the chime), `StyleWarm`
+(the background loading); the hosts keep
 the old picture and draw it right of the front (`EditorView`, `EditorDuoScreen`, `EditorCanvas`).
 
 ## Icons
@@ -269,7 +275,7 @@ FULL BOOST starts). Deferred with it: F-ED1-4, F-ED6, F-ED7 (docs: EDITOR-PICKUP
 Module `editor` (pure Java): the document (`StageDoc`, `Section`, `DocObject`, `DocPath`), every edit
 (`Editor`, `History`), palettes, stamps, checks and tips (`Validator`, `Tips`), the limits meter (`Budget`),
 starters (`Starters`), the tour (`Tour`), pins (`Pins`), icons (`Icons`), the flow strip (`Flow`), drawing in pieces (`ChunkRenderer`), the
-style switch and its change-over (`StyleSwitch`, `StyleSweep`); `JavaStages` and
+style switch, its change-over and its background loading (`StyleSwitch`, `StyleSweep`, `StyleWarm`); `JavaStages` and
 `JavaStageSource` (load an original, save / read your file; `JarStageSource` is the reader / writer),
 `LevelEntries` (a level's entries as the game reads them). The PC window: `pc/unleashed.pc.editor`
 (`EditorApp`, `EditorCanvas`, `EditorPalettes`), started by `unleashed.pc.PcEditor`. The way in: the
