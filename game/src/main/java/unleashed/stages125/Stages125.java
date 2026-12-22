@@ -636,11 +636,13 @@ public final class Stages125 {
         out[8] = LevelConvert.convertRecords(records, report);
         pathPoints.clear();
         actorPoints.clear();
+        actorRecords.clear();
         for (short[] r : LevelConvert.parseRecords(records)) {
             if (r.length > 3 && (r[0] == 100 || r[0] == 101)) {
                 pathPoints.put(Integer.valueOf(r[1]), new int[] {r[2], r[3]});
             } else if (r.length > 3) {
                 actorPoints.put(Integer.valueOf(r[1]), new int[] {r[2], r[3]});
+                actorRecords.put(Integer.valueOf(r[1]), r);
             }
         }
         out[9] = LevelConvert.convertTasks(hd.entry(p, 8));
@@ -659,7 +661,25 @@ public final class Stages125 {
         if (v == null || LevelConvert.pos(v[y ? 1 : 0]) != px) {
             return px << 8;
         }
-        return Math.round(v[y ? 1 : 0] * 1024f / 5f);
+        return toGame(v[y ? 1 : 0] << 8);
+    }
+
+    /** The 240x320 records other than paths (record id -> record) of the stage being played. */
+    private static final Map<Integer, short[]> actorRecords = new HashMap<Integer, short[]>();
+
+    /**
+     * Game.instantiateLevelActor: an enemy's (record kind 4) patrol rectangle (its parameters 2-5: offset
+     * and size) as the 240x320 build has it, in game 8.8 without rounding ({left, top, right, bottom}), for
+     * record {@code id} placed at its exact 4/5; null when there is none. Rounded to game pixels it turned
+     * an update early (Chun-Nan act 3's caterpillar).
+     */
+    public static int[] enemyRectFixed(int id) {
+        short[] r = current >= 0 ? actorRecords.get(Integer.valueOf(id)) : null;
+        if (r == null || r[0] != 4 || r.length < 11) {
+            return null;
+        }
+        int x0 = r[2] + r[7], y0 = r[3] + r[8];
+        return new int[] {toGame(x0 << 8), toGame(y0 << 8), toGame(x0 + r[9] << 8), toGame(y0 + r[10] << 8)};
     }
 
     /** The 240x320 position of each path point (record id -> {x, y}) of the stage being played. */

@@ -4189,7 +4189,7 @@ public final class Game extends GameLib implements Constants {
             for (int i = 0; i < levelActorCount; i++) {
                Actor a = levelActors[i];
                if (a != null && (a.type == 65542 || a.type == 65545 || a.type == 42)) {
-                  enemies.append(' ').append(a.type).append(':').append(a.uniqueId).append(':').append(a.xFixed >> 8).append(',').append(a.yFixed >> 8).append(',').append(a.state);
+                  enemies.append(' ').append(a.type).append(':').append(a.uniqueId).append(':').append(a.xFixed).append(',').append(a.yFixed).append(',').append(a.state); // 8.8
                   if (a.type == 42 && a.params != null && a.params.length > 9) {
                      enemies.append(',').append(a.params[6]).append(',').append(a.params[9]);
                   }
@@ -5486,6 +5486,15 @@ public final class Game extends GameLib implements Constants {
             if (actor.yFixed == y << 8) {
                actor.yFixed = unleashed.stages125.Stages125.actorPointFixed(actorId, y, true);
             }
+         }
+         int[] patrol = actor.type == 65542 && actor.params != null && actor.params.length > 7 ? unleashed.stages125.Stages125.enemyRectFixed(actorId) : null;
+         if (patrol != null) {
+            // PORT (stages125): an enemy's patrol rectangle exact as the 240x320 build has it (its 60 px inset)
+            System.arraycopy(patrol, 0, actor.params, 0, 4);
+            boolean wide = patrol[0] + 12288 < patrol[2] - 12288;
+            actor.params[4] = wide ? patrol[0] + 12288 : patrol[0];
+            actor.params[5] = wide ? patrol[2] - 12288 : patrol[2];
+            actor.params[7] = actor.yFixed;
          }
          stages125RestoreActor(record, actor); // PORT (stages125)
          return actor;

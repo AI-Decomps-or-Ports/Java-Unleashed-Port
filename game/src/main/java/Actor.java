@@ -4353,6 +4353,12 @@ public class Actor extends Entity {
          boolean exact = !onPath;
          int jx = exact ? this.s125JarX() : 0, jy = exact ? this.s125JarY() : 0;
          int startX = this.xFixed, startY = this.yFixed;
+         if (exact) {
+            // the move ends where that build's does (its position plus its speed, in game pixels), so the tiles
+            // are tested there (4/5 of the speed alone could stop 1/256 short of a floor)
+            moveX = unleashed.stages125.Stages125.toGame(jx + speedX) - startX;
+            moveY = unleashed.stages125.Stages125.toGame(jy + speedY) - startY;
+         }
          this.velX = moveX;
          this.velY = moveY;
          stages125MoveSpeedX = speedX;
@@ -5146,7 +5152,7 @@ public class Actor extends Entity {
 
    /** A move in game pixels in the 240x320 units: the player's own speed when it is that speed's whole 4/5 (its scaled move). */
    private static int jarMove125(int v, int speed) {
-      return stages125ScaledMove && v == unleashed.stages125.Stages125.toGame(speed) ? speed : fromGame125(v);
+      return stages125ScaledMove && Math.abs(v - unleashed.stages125.Stages125.toGame(speed)) <= 1 ? speed : fromGame125(v);
    }
 
    private static int jarPosition125(int v) {
@@ -8810,13 +8816,16 @@ public class Actor extends Entity {
             this.setAnim(this.params[8], ANIM_KEEP_VEL_X | ANIM_KEEP_VEL_Y);
             this.flags |= FLAG_ATTACK_TARGET;
             this.velX = right ? S125_WALK : -S125_WALK;
-            int nx = this.xFixed + this.velX;
+            // its 2 px a tick in its own pixels (4/5 rounded drifted it an update off at the patrol's end)
+            int jx = this.s125JarX() + (right ? 512 : -512);
+            int nx = unleashed.stages125.Stages125.toGame(jx);
             if (nx > this.params[5] && right || nx < this.params[4] && !right) {
                this.setAnim(this.params[9], 0);
                this.state = ENEMY_STATE_TURN;
                break;
             }
-            this.xFixed += this.velX;
+            this.xFixed = this.s125SeenX = nx;
+            this.s125JarX = jx;
             // the attack: the player in the rectangle, the robot on screen, facing the player, the player within 100 px,
             // not just hurt, the robot inside the rectangle
             if (actorOverlapsRect(player, box) && this.xFixed > Game.updateRect[0] + 60 && this.xFixed < Game.updateRect[2] - 60
