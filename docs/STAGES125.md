@@ -276,13 +276,14 @@ player's speeds stay in 240x320 units (its movement is scaled by 4/5, "Pace" abo
 
 **Full-route replay.** The walkthrough's route is replayed with the same keys in both builds from the stage
 start (35 s on the fixed clock) and compared every update. Tolerance: 2 px (240x320 pixels) and 1 update.
-Result (after the merge with Chun-Nan act 3, "Both 240x320 stages" below): from the start to 108.6 s (1131
-updates from 38.3 s: the run, the first three loops, the boosts, springs, dash rings, slopes, enemies and a
-robot's hit) the two are at the same place on every update (0.00 px), show the same sprite, frame and flips
-on every update from 38.3 s (before it, standing, the idle animation runs a phase apart), and the camera is
-the same on every update, the boost's shake included. At 108.6 s, landing on a near-vertical path segment
-after the hit with Left still held, the port turns Sonic round and slides back; the jar stops him (cause not
-found yet) and the routes part. Short replays from standing (run, roll, boost) agree within 1 px to their
+Result (after the merge with Chun-Nan act 3, "Both 240x320 stages" below): from the start to the end of the
+jar's run (134.2 s, 1542 updates from 38.3 s: the run, the first three loops, the boosts, springs, dash rings,
+slopes, enemies, a robot's hit, the stop on a near-vertical slope at 108.6 s, a fall to Sonic's death at
+112.5 s and the restart, where both wait in the opening dialog to the end) the two are at the same place on
+every update (0.00 px), show the same sprite, frame and flips on every update from 38.3 s (before it,
+standing, the idle animation runs a phase apart), and the camera is the same on every update from 35.6 s,
+the boost's shake included. The walkthrough's keys do not reach the goal from there (they were made for a
+route without that death); later parts of the stage are compared with still drops (below). Short replays from standing (run, roll, boost) agree within 1 px to their
 ends; still drops next to every gadget and enemy (both builds drop Sonic on the same update, at rest in the
 air) agree within 2 px except where the table says.
 
@@ -331,6 +332,8 @@ air) agree within 2 px except where the table says.
 | Background (layer 0) | its background layer (the picture built from its level's layer 0), x = its camera x the layer's columns / the ground's, y = its camera x rows / rows, at most the layer's height less its 320 (here 20) | the same picture, placed by that rule from its camera and shown as the middle of its screen | fixed (read from the jar's layer table at run time; same picture in the loop and rail stills) |
 | Camera right after the first loop | | same | fixed (paths followed on its own path table, both stages) |
 | Corkscrews | | | not compared (not found by kind; the replay reaches them only after 108.4 s) |
+| Stopped on a near-vertical slope (path speed 0, Left held against the travel) | turns round and stays (no slide back, whatever is pressed); a pull the other way starts at 1024 | turned on the key, then slid back (the 176x220 rule) | fixed (`Player`, label793: the 240x320 rule) |
+| Restart after a death | the restart's actor pass tests against the camera at the restart place: the start region starts its task on the restart's update | one update later (the camera was still at the death place), Sonic ran one boosted update first | fixed (`Game.restartLevelState`, `stages125UpdateRects`) |
 
 ### What the port does like the jar now (both 240x320 stages)
 
@@ -465,8 +468,9 @@ of it runs otherwise (ClassicRegressionTest unchanged). One version of each rule
 - **Desktop test keys** (`-Dunleashed.stages125.keys`): a key the game lets go of itself (a side launcher
   pushing the other way) stays released, as in the jar harness.
 
-**Same keys against the jar (both stages, after the merge)**: Mazuri act 1 in step from the start to 108.6 s
-(0.00 px; sprite, frame and both flips equal on every update from 38.3 s; camera equal on every update);
+**Same keys against the jar (both stages, after the merge)**: Mazuri act 1 in step from the start to the end of
+the jar's run, 134.2 s (0.00 px; sprite, frame and both flips equal on every update from 38.3 s; camera equal on
+every update from 35.6 s; the slope stop at 108.6 s, the death and the restart included);
 Chun-Nan act 3 in step from the stage start through the goal (update 1405) to the dump's end (1444), within
 0.5 px, sprite, frame and flips equal on every update (the opening ramp, the wall down after the dragon loop
 (anim 41) and the protection item's pose 166 included). Where
