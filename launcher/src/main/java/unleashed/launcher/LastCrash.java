@@ -64,7 +64,13 @@ public final class LastCrash {
             }
             // Same directory and process-specific temp files. Android's Linux rename atomically
             // replaces the previous file; the last completed write wins across processes.
-            temp.renameTo(new File(directory, FILE_NAME));
+            File target = new File(directory, FILE_NAME);
+            if (!temp.renameTo(target)) {
+                // Windows: a rename never replaces an existing file, so the old one goes first (not atomic there;
+                // the last completed write still wins). java.nio.file is not on Android 7.
+                target.delete();
+                temp.renameTo(target);
+            }
         } catch (Throwable ignored) {
             // Best effort even if the original failure was an out-of-memory error.
         } finally {
