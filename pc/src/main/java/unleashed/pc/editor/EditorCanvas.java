@@ -1303,22 +1303,29 @@ final class EditorCanvas extends JPanel {
         }
     }
 
+    /** The trail's colours: an opaque cyan with a dark 1 px outline, so it reads on a light sky too. */
+    static final Color TRAIL = new Color(0x30FFFF), TRAIL_EDGE = new Color(0x020662), DEATH = new Color(0xFF3030);
+
     private void drawTrail(Graphics2D g) {
         if (trail.isEmpty()) return;
-        g.setColor(new Color(0x30, 0xFF, 0xFF, 200));
-        g.setStroke(new BasicStroke(2));
-        int[] prev = null;
-        for (int[] p : trail) {
-            if (p != null && prev != null && Math.abs(p[0] - prev[0]) < 64 && Math.abs(p[1] - prev[1]) < 64) {
-                g.drawLine(toScreenX(prev[0]), toScreenY(prev[1] - 12), toScreenX(p[0]), toScreenY(p[1] - 12));
+        // whole pixels, no blending: the dark edge (2 px wider) first, then the cyan on it
+        for (int pass = 0; pass < 2; pass++) {
+            g.setColor(pass == 0 ? TRAIL_EDGE : TRAIL);
+            g.setStroke(new BasicStroke(pass == 0 ? 4 : 2, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
+            int[] prev = null;
+            for (int[] p : trail) {
+                if (p != null && prev != null && Math.abs(p[0] - prev[0]) < 64 && Math.abs(p[1] - prev[1]) < 64) {
+                    g.drawLine(toScreenX(prev[0]), toScreenY(prev[1] - 12), toScreenX(p[0]), toScreenY(p[1] - 12));
+                }
+                prev = p;
             }
-            prev = p;
-        }
-        g.setColor(new Color(0xFF3030));
-        for (int[] d : deaths) {
-            int x = toScreenX(d[0]), y = toScreenY(d[1] - 12);
-            g.drawLine(x - 5, y - 5, x + 5, y + 5);
-            g.drawLine(x - 5, y + 5, x + 5, y - 5);
+            g.setColor(pass == 0 ? TRAIL_EDGE : DEATH);
+            g.setStroke(new BasicStroke(pass == 0 ? 4 : 2, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
+            for (int[] d : deaths) {
+                int x = toScreenX(d[0]), y = toScreenY(d[1] - 12);
+                g.drawLine(x - 5, y - 5, x + 5, y + 5);
+                g.drawLine(x - 5, y + 5, x + 5, y - 5);
+            }
         }
         g.setStroke(new BasicStroke(1));
     }

@@ -35,7 +35,7 @@ final class PcEditor {
             cmd.add(stage.getPath());
             cmd.add("--test-level");
             cmd.add(String.valueOf(level));
-            new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(testLog).start();
+            return new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(testLog).start();
         });
         if (prefs.getBoolean(PrefKeys.INPUT, PrefKeys.GAMEPAD, true)) {
             Gamepads.start(new Gamepads.Sink() {

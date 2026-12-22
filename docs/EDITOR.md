@@ -46,7 +46,7 @@ AGAIN in the PLAY dialog).
 The trail: during a test-play (and only then: the Classic game is unchanged otherwise) the game writes where
 Sonic went (every 4th frame), where he died and whether he reached the goal, into the throwaway test-play
 folder (`unleashed.stages.pack.TestPlayTrail`; the file's lines in docs/STAGE-FORMAT.md). The editor reads it
-when you come back (`unleashed.editor.TestPlayTrailFile`) and draws a cyan line with an X for each death, on the
+when you come back (on the PC once the game's process has ended: clicking the editor while the game still runs does nothing) (`unleashed.editor.TestPlayTrailFile`) and draws a cyan line with a dark edge (so it reads on a light sky) and an X for each death, on the
 stage and on the map, and the flow strip then follows the trail's speed. It is never saved with the stage.
 CLEAR THE TRAIL removes it (PC: PLAY > CLEAR THE TRAIL, the TRAIL toggle hides it; phone: in the PLAY dialog).
 
@@ -85,7 +85,7 @@ at whole-pixel sizes everywhere, lists and the inspector included, wrapped by wh
 smoothed.
 
 With nothing selected the inspector shows the stage at a glance, the limits meter and
-the tool's help; the meter's short form is on the status line too. The last slope, curve or loop drawn keeps
+the tool's help (FLIP, DELETE and PLAY HERE show only for a part; DELETE alone for several or a box); the meter's short form is on the status line too. The last slope, curve or loop drawn keeps
 handles: drag its ends, a curve's bow, a loop's size and place (Esc lets go of them); with edit points (V), a
 right-click on a point gives ROUND THIS CORNER. Before placing, the part under the pointer shows as a
 checkered ghost. The parts bar lists the PINNED parts first, then the recent ones. The flow strip sits right

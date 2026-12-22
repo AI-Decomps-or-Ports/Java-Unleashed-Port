@@ -107,7 +107,8 @@ public final class EditorApp {
 
     /** Starts the Java port with a stage file as level {@code level} (the PC app: its game process). */
     public interface GamePlayer {
-        void play(File stageFile, int level) throws Exception;
+        /** The game's process (the editor takes the test-play back when it ends), or null if not known. */
+        Process play(File stageFile, int level) throws Exception;
     }
 
     /** Test-play in the Java port itself; null: the editor's own quick test-play (Advance side only). */
@@ -205,6 +206,9 @@ public final class EditorApp {
     private final ParamModel params = new ParamModel();
     private final JTable paramTable = new JTable(params);
     private final JCheckBox flipBox = new JCheckBox("FLIP / FACE LEFT");
+    /** The part row under the inspector (FLIP, DELETE, PLAY HERE): hidden with nothing selected (InspectorRow). */
+    private JPanel partRow;
+    private JButton deleteButton, playHereButton;
     private final JPanel manyBar = new JPanel(new GridLayout(0, 4, 3, 3));
     private final JComboBox<String> addMode = new JComboBox<>(new String[] {"RUNWAY", "BLANK", "COPY"});
     private final JSpinner addWidth = new JSpinner(new SpinnerNumberModel(40, 4, 1000, 4));
@@ -224,7 +228,9 @@ public final class EditorApp {
     private int[] lastPlay;
     /** When the last test-play started (ms), and whether the editor waits for the player to come back. */
     private long playStarted;
-    private boolean playOut, justBack;
+    private boolean justBack;
+    /** The test-play's game: back (trail, PLAY AGAIN) only once it has ended. */
+    private final TestPlayWatch playWatch = new TestPlayWatch();
     /** The limits meter on the status line and in the inspector (nothing selected). */
     private EditorPalettes.Meter meterSmall, meterBig;
     private EditorHistoryList historyList;
@@ -994,12 +1000,13 @@ public final class EditorApp {
         inspector.add(inspectorBody, BorderLayout.CENTER);
         JPanel ib = new JPanel(new BorderLayout());
         JPanel one = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 2));
+        partRow = one;
         flipBox.setFont(font);
         flipBox.setFocusable(false);
         flipBox.addActionListener(e -> { if (editor.selectedObject != null && !refreshing) { editor.toggleFlip(editor.selectedObject); changed(); } });
         one.add(flipBox);
-        one.add(button("DELETE", this::deleteSelected));
-        one.add(button("PLAY HERE", () -> {
+        one.add(deleteButton = button("DELETE", this::deleteSelected));
+        one.add(playHereButton = button("PLAY HERE", () -> {
             DocObject o = editor.selectedObject;
             Section s = o == null ? null : editor.sectionOf(o);
             if (s != null) playFrom(s.px() + o.x, s.py() + o.y);
@@ -1233,6 +1240,20 @@ public final class EditorApp {
                 Math.floorDiv(canvas.mouseY, T()), s == null ? "OUTSIDE" : s.name, (int) (canvas.zoom() * 100)));
     }
 
+    /** FLIP / DELETE / PLAY HERE only where they act on something (none with nothing selected). */
+    private void showPartRow(int picked, boolean onePart, boolean box) {
+        if (partRow == null) return;
+        boolean part = InspectorRow.partButtons(picked, onePart);
+        flipBox.setVisible(part);
+        playHereButton.setVisible(part);
+        deleteButton.setVisible(InspectorRow.delete(picked, onePart, box));
+        boolean row = InspectorRow.row(picked, onePart, box);
+        if (partRow.isVisible() != row) {
+            partRow.setVisible(row);
+            partRow.revalidate();
+        }
+    }
+
     private void refreshInspector() {
         refreshing = true;
         try {
@@ -1243,6 +1264,7 @@ public final class EditorApp {
             Section s = o == null ? null : editor.sectionOf(o);
             // several parts all of one kind: the table edits them together (++16, --8, *2 change each one)
             boolean sameKind = s != null && many.size() >= 2 && sameKind(many, o);
+            showPartRow(many.size(), s != null && editor.selectedObject != null && many.size() < 2, editor.selection() != null);
             if (s == null || many.size() >= 2 && !sameKind) {
                 int[] r = editor.selection();
                 inspectorTitle.setText(many.size() >= 2 ? many.size() + " OBJECTS: ALIGN, SPREAD, DELETE"
@@ -1969,7 +1991,9 @@ public final class EditorApp {
      * selection are as they were: the editor stayed open.
      */
     private void backFromPlay() {
-        if (!playOut) return;
+        // the game still running (the editor clicked mid-play): nothing yet; its end brings this back
+        if (!playWatch.over()) return;
+        playWatch.takenBack();
         unleashed.editor.TestPlayTrailFile.Trail t = null;
         try {
             t = unleashed.editor.TestPlayTrailFile.read(testDir(), unleashed.editor.JavaStages.levelOf(editor.doc()), playStarted);
@@ -2009,7 +2033,24 @@ public final class EditorApp {
     private JFileChooser chooser() {
         JFileChooser fc = new JFileChooser(file != null ? file.getParentFile() : stagesDir != null ? stagesDir : new File(System.getProperty("user.home")));
         fc.setFileFilter(new FileNameExtensionFilter("Your stages (.stage.json, .level)", "json", "level"));
+        pixelText(fc);
         return fc;
+    }
+
+    /**
+     * The editor's pixel text (Silkscreen at its whole-pixel 16) on a file chooser's own parts: its lists,
+     * fields, labels and buttons; the rest of Swing keeps its look. Text smoothing is off for the whole
+     * editor (PcEditor: awt.useSystemAAFontSettings / swing.aatext).
+     */
+    private void pixelText(java.awt.Component c) {
+        if (!font.getFamily().equals(Font.MONOSPACED)) c.setFont(font); // no Silkscreen loaded: Swing's own
+        if (c instanceof java.awt.Container) {
+            for (java.awt.Component k : ((java.awt.Container) c).getComponents()) pixelText(k);
+        }
+        if (c instanceof javax.swing.JComboBox) {
+            javax.swing.ListCellRenderer<?> r = ((javax.swing.JComboBox<?>) c).getRenderer();
+            if (r instanceof java.awt.Component) pixelText((java.awt.Component) r);
+        }
     }
 
     /** Asks what to do with unsaved changes; false = cancel. */
@@ -2034,7 +2075,8 @@ public final class EditorApp {
         canvas.shaped = null;
         minimap.flow = checkFlow = null;
         lastPlay = null;
-        playOut = justBack = false;
+        justBack = false;
+        playWatch.takenBack();
         if (historyList != null) historyList.reset();
         lastReport = null;
         problemModel.clear();
@@ -2509,6 +2551,7 @@ public final class EditorApp {
         unleashed.advance.stage.GameVariant own = editor.doc().variant, to = otherBuild(shownStyle());
         if (to != own && !GameData.available(to)) {
             JFileChooser fc = new JFileChooser();
+            pixelText(fc);
             fc.setDialogTitle(to == unleashed.advance.stage.GameVariant.MOBILE ? "Your 240x320 Sonic Unleashed jar" : "Your 176x220 Sonic Unleashed jar");
             if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) {
                 showStatus(to == unleashed.advance.stage.GameVariant.MOBILE ? "NO 240x320 JAR: THE STYLE STAYS" : "NO CLASSIC JAR: THE STYLE STAYS");
@@ -2590,8 +2633,9 @@ public final class EditorApp {
             File f = new File(dir, "test" + LEVEL_EXT);
             java.nio.file.Files.write(f.toPath(), unleashed.editor.JavaStages.source().save(d));
             playStarted = System.currentTimeMillis();
-            gamePlayer.play(f, level);
-            playOut = true;
+            Process game = gamePlayer.play(f, level);
+            // when the game ends: back at once if the editor has the focus, else at its next focus gain
+            playWatch.started(game, () -> javax.swing.SwingUtilities.invokeLater(() -> { if (frame.isFocused()) backFromPlay(); }));
             showStatus("PLAYING IN THE GAME " + (x < 0 ? "FROM THE START" : "FROM " + x + "," + y)
                     + (unleashed.editor.JavaStages.isMobile(level) ? " (MOBILE JAVA ART)" : "") + ": CLOSE ITS WINDOW TO COME BACK (ENTER THEN PLAYS AGAIN)");
         } catch (Exception e) {

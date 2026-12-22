@@ -1793,21 +1793,28 @@ final class EditorView extends View {
 
     private void drawTrail(Canvas c, float u) {
         if (trail.isEmpty()) return;
-        line.setColor(0xD030FFFF);
-        line.setStrokeWidth(Math.max(2, u * 2));
-        int[] prev = null;
-        for (int[] p : trail) {
-            if (p != null && prev != null && Math.abs(p[0] - prev[0]) < 64 && Math.abs(p[1] - prev[1]) < 64) {
-                c.drawLine(screenX(prev[0]), screenY(prev[1] - 12), screenX(p[0]), screenY(p[1] - 12), line);
+        // opaque cyan on a dark edge one pixel wider each side (it reads on a light sky), no blending
+        float w = Math.max(2, u * 2), edge = Math.max(1, Math.round(u));
+        Paint.Cap cap = line.getStrokeCap();
+        line.setStrokeCap(Paint.Cap.SQUARE);
+        for (int pass = 0; pass < 2; pass++) {
+            line.setColor(pass == 0 ? 0xFF020662 : 0xFF30FFFF);
+            line.setStrokeWidth(pass == 0 ? w + 2 * edge : w);
+            int[] prev = null;
+            for (int[] p : trail) {
+                if (p != null && prev != null && Math.abs(p[0] - prev[0]) < 64 && Math.abs(p[1] - prev[1]) < 64) {
+                    c.drawLine(screenX(prev[0]), screenY(prev[1] - 12), screenX(p[0]), screenY(p[1] - 12), line);
+                }
+                prev = p;
             }
-            prev = p;
+            line.setColor(pass == 0 ? 0xFF020662 : 0xFFFF3030);
+            for (int[] d : deaths) {
+                float x = screenX(d[0]), y = screenY(d[1] - 12), k = 6 * u;
+                c.drawLine(x - k, y - k, x + k, y + k, line);
+                c.drawLine(x - k, y + k, x + k, y - k, line);
+            }
         }
-        line.setColor(0xFFFF3030);
-        for (int[] d : deaths) {
-            float x = screenX(d[0]), y = screenY(d[1] - 12), k = 6 * u;
-            c.drawLine(x - k, y - k, x + k, y + k, line);
-            c.drawLine(x - k, y + k, x + k, y - k, line);
-        }
+        line.setStrokeCap(cap);
     }
 
     /** The LINE tool's handles on the line just drawn: white squares at the ends, yellow ones for the bow and the loop's size. */

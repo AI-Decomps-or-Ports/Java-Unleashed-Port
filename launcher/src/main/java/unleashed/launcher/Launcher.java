@@ -621,9 +621,17 @@ public final class Launcher {
         if (can && button(ui.vw / 2 - 130, iy, 260, 52, "INSTALL", true, true) || sk == 1) startInstall();
         if (sk == 2) requestQuit();
         if (platform.desktop()) {
-            // the desktop's hint bar: the two shortcuts at its right end
-            if (footerButton("UPDATES")) updates.open();
-            if (footerButton("REPORT BUG")) bugReport.enter(S_SETUP);
+            // the desktop's hint bar: the two shortcuts at its right end, each only where it leaves the key
+            // hints clear ([Tab] INSTALL once a file is chosen); REPORT BUG that doesn't fit goes on the
+            // page, beside INSTALL (or under CHOOSE FILE), as on a touch screen
+            if (footerFits("UPDATES") && footerButton("UPDATES")) updates.open();
+            if (footerFits("REPORT BUG")) {
+                if (footerButton("REPORT BUG")) bugReport.enter(S_SETUP);
+            } else {
+                float rw = ui.textW(F_BOLD, 16, "REPORT BUG", 1) + 32;
+                float rx = can ? ui.vw / 2 - 130 - 16 - rw : ui.vw / 2 - rw / 2, ry = can ? iy + 12 : iy;
+                if (rx >= x + 16 && button(rx, ry, rw, 28, "REPORT BUG")) bugReport.enter(S_SETUP);
+            }
             return;
         }
         if (button(ui.vw / 2 - 100, 486, 200, 40, "REPORT BUG")) bugReport.enter(S_SETUP);

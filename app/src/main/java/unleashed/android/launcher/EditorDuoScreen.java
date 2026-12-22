@@ -417,24 +417,33 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         private void trail(float mx, float my, float k) {
             List<int[]> t = ed.trail;
             if (t == null || t.isEmpty()) return;
-            int c = rgb(0x30FFFF);
-            float lx = -99, ly = -99;
-            for (int[] p : t) {
-                if (p == null) continue;
-                float x = even(mx + p[0] * k), y = even(my + (p[1] - 12) * k);
-                if (Math.abs(x - lx) < 2 && Math.abs(y - ly) < 2) continue;
-                ui.rect(x, y, 2, 2, c);
-                lx = x;
-                ly = y;
-            }
+            int c = rgb(0x30FFFF), edge = rgb(K_NAVY);
             List<int[]> d = ed.deaths;
-            if (d == null) return;
-            int red = rgb(K_RED);
-            for (int[] p : d) {
-                float x = even(mx + p[0] * k), y = even(my + (p[1] - 12) * k);
-                for (int j = -2; j <= 2; j++) {
-                    ui.rect(x + 2 * j, y + 2 * j, 2, 2, red);
-                    ui.rect(x + 2 * j, y - 2 * j, 2, 2, red);
+            // a dark frame pixel round every dot first (it reads on a light map), then the dots on it
+            for (int pass = 0; pass < 2; pass++) {
+                float lx = -99, ly = -99;
+                for (int[] p : t) {
+                    if (p == null) continue;
+                    float x = even(mx + p[0] * k), y = even(my + (p[1] - 12) * k);
+                    if (Math.abs(x - lx) < 2 && Math.abs(y - ly) < 2) continue;
+                    if (pass == 0) ui.rect(x - 2, y - 2, 6, 6, edge);
+                    else ui.rect(x, y, 2, 2, c);
+                    lx = x;
+                    ly = y;
+                }
+                if (d == null) continue;
+                int red = rgb(K_RED);
+                for (int[] p : d) {
+                    float x = even(mx + p[0] * k), y = even(my + (p[1] - 12) * k);
+                    for (int j = -2; j <= 2; j++) {
+                        if (pass == 0) {
+                            ui.rect(x + 2 * j - 2, y + 2 * j - 2, 6, 6, edge);
+                            ui.rect(x + 2 * j - 2, y - 2 * j - 2, 6, 6, edge);
+                        } else {
+                            ui.rect(x + 2 * j, y + 2 * j, 2, 2, red);
+                            ui.rect(x + 2 * j, y - 2 * j, 2, 2, red);
+                        }
+                    }
                 }
             }
         }
