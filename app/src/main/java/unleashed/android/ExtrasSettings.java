@@ -16,6 +16,8 @@ import unleashed.launcher.PrefKeys;
  *   <li>"quick_restart" boolean [false]: Restart in the pause menu doesn't ask.</li>
  *   <li>"best_time" boolean [false], "ghost" boolean [false]: Time Attack best time and ghost run.</li>
  *   <li>"launcher_track" int [0]: the game's sound played in the launcher (see {@link #TRACKS}).</li>
+ *   <li>"music_sound" "phone" | "pc" ["phone"]: MUSIC SOUND, the synthesizer of the game's MIDI music:
+ *   Android's own (Sonivox EAS) or the PC version's (Gervill, {@code unleashed.android.pcsound}).</li>
  *   <li>"stages125" boolean [false]: the 240x320 build's Mazuri act 1 as a fourth zone and in the story
  *   (docs/STAGES125.md); needs the player's 240x320 jar and ART: MOBILE JAVA.</li>
  *   <li>"chunnan3" boolean [false]: the 240x320 build's Chun-Nan act 3 as ZONE1's third act and in the
@@ -55,6 +57,8 @@ public final class ExtrasSettings {
 
     public final boolean skipNight, unlockAll, sfx, aura, quickRestart, bestTime, ghost, stages125, chunnan3;
     public final int sfxVolume, musicVolume, launcherTrack;
+    /** MUSIC SOUND: PC (Gervill) instead of PHONE (Android's own MIDI synthesizer, the default). */
+    public final boolean pcMusicSound;
 
     ExtrasSettings(SharedPreferences p) {
         skipNight = p.getBoolean(KEY_SKIP_NIGHT, false);
@@ -69,6 +73,7 @@ public final class ExtrasSettings {
         sfxVolume = clampPercent(p.getInt(KEY_SFX_VOLUME, DEFAULT_SFX_VOLUME));
         musicVolume = clampPercent(p.getInt(KEY_MUSIC_VOLUME, DEFAULT_MUSIC_VOLUME));
         launcherTrack = validLauncherTrack(p.getInt(KEY_LAUNCHER_TRACK, 0));
+        pcMusicSound = PrefKeys.SOUND_PC.equals(p.getString(PrefKeys.MUSIC_SOUND, PrefKeys.SOUND_PHONE));
     }
 
     public static ExtrasSettings load(Context c) {

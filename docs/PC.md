@@ -222,10 +222,16 @@ long as it would (this is what happened on the headless test machine, which has 
 the music itself has not been heard on PC yet: a W2 check). The launcher plays the title music (or the EXTRAS choice) and the SOUND TEST from
 the unpacked data, as on Android. The port's own sound effects (EXTRAS) are synthesized by `ChipSfx`
 and mixed on one audio line. To compare by ear on Windows: Gervill's default instruments sound
-different from Android's MIDI synth; a small free SoundFont could be offered later (licence to check).
+different from Android's MIDI synth: SETTINGS > SOUND > MUSIC SOUND: PHONE (the default) loads Sonivox
+EAS's instruments (Android's synthesizer, a SoundFont made from AOSP's wavetable, Apache-2.0, in the jar
+under `unleashed/pc/sound/`) and runs Gervill as Android runs EAS: at 22050 Hz, so nothing sounds above
+11 kHz, with no reverb or chorus (`PcAudio.openAsPhone`, Gervill's `open(SourceDataLine, Map)`, which
+needs `--add-exports java.desktop/com.sun.media.sound`, set in the program's options; without it PHONE
+plays at 44100 Hz). PC keeps Gervill's own instruments at 44100 Hz. A change closes the synthesizer
+and the launcher restarts its music with the new one; the game reads the setting at its start. Details and licences: docs/EXTRAS.md, "Music sound".
 
 **Sound settings** (SETTINGS > SOUND): the same rows as Android's OPTIONS > SOUND (music volume,
-launcher music and MENU MUSIC, the extra sound effects and their volume), then the output. What
+MUSIC SOUND, launcher music and MENU MUSIC, the extra sound effects and their volume), then the output. What
 happens when the window isn't active (pause the game and mute the launcher, mute only, or keep
 playing) is on SETTINGS > GAME. The output list is Java Sound's
 mixers that can play sound; the choice is applied through Java Sound's documented default-line

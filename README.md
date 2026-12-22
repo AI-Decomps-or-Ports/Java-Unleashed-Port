@@ -189,7 +189,11 @@ tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs and FILES):
 | Gameplay | Classic (default), Advance (experimental) |
 | Menus | ORIGINAL (default), NEW (the port's settings in the game's own menus) |
 
-SOUND holds music volume, LAUNCHER MUSIC and MENU MUSIC, and the extra sound effects and their volume.
+SOUND holds music volume, MUSIC SOUND, LAUNCHER MUSIC and MENU MUSIC, and the extra sound effects and
+their volume. **MUSIC SOUND** picks the synthesizer that plays the game's MIDI music: PHONE (the
+default: Android's own, Sonivox EAS, closest to the phones of 2009) or PC (Gervill, the PC version's
+sound). On the PC the same choice is SETTINGS > SOUND > MUSIC SOUND, where PHONE plays the music with
+Sonivox EAS's instruments.
 The **EXTRAS** screen holds the optional additions listed under [Features](#features), in the tabs
 STAGES, PLAY and SOUND TEST.
 The **CONTROLS** screen shows the buttons.
@@ -275,6 +279,11 @@ AI-made work is published under the **AI-Decomps-or-Ports** organization.
   decompilation this port is built on.
 - **Silkscreen** font by Jason Kottke, SIL Open Font License 1.1
   ([app/src/main/assets/licenses/OFL-Silkscreen.txt](app/src/main/assets/licenses/OFL-Silkscreen.txt)).
+- **Sonivox EAS** (Sonic Network, Inc.; in Android, AOSP `platform/external/sonivox`): its instruments,
+  converted to a SoundFont, are the PC version's MUSIC SOUND: PHONE (Apache License 2.0,
+  [third_party/sonivox-eas](third_party/sonivox-eas)).
+- **Gervill** (Karl Helgason; Java's MIDI synthesizer, OpenJDK): the Android app's MUSIC SOUND: PC
+  (GPL 2.0 with the Classpath exception, [gervill](gervill)).
 - **LZMA**, the compression algorithm by Igor Pavlov: the port's own decoder, written from the
   published algorithm, reads the 240x320 build's files.
 - Behaviour references only, no code copied: the **Sonic Advance 2 decompilation** (SAT-R/sa2)
@@ -293,6 +302,10 @@ AI-made work is published under the **AI-Decomps-or-Ports** organization.
 - **These licenses cover only this project's own work, not the game.** Sonic Unleashed, its code,
   graphics, music, levels and text belong to their owners and are not included here.
 - The Silkscreen font keeps its own license (SIL OFL 1.1).
+- MUSIC SOUND's synthesizers keep theirs: `gervill/` (Gervill from OpenJDK, Android's PC sound) is
+  GNU GPL version 2 with the Classpath exception ([gervill/LICENSE](gervill/LICENSE)), and
+  `third_party/sonivox-eas/` (the Sonivox EAS instruments, the PC's PHONE sound) is Apache License
+  2.0 ([NOTICE](third_party/sonivox-eas/NOTICE)). Neither holds any game data.
 
 ## Disclaimer
 

@@ -75,6 +75,7 @@ final class PcGame {
         Extras.chunnan3 = prefs.getBoolean(X, PrefKeys.CHUNNAN3, false);
         Extras.musicVolume = PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME));
         PcAudio.useOutput(prefs.getString(PrefKeys.LAUNCHER, PcLauncher.OUTPUT, ""));
+        PcAudio.usePhoneSound(!PrefKeys.pcMusicSound(prefs)); // MUSIC SOUND: PHONE (default) or PC
         PcSfx sfx = PcSfx.startIfWanted(Extras.soundEffects,
                 PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME)));
         Gameplay.advance = PrefKeys.advance(prefs); // Classic (the original) unless Advance was chosen

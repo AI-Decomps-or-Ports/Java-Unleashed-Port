@@ -105,6 +105,9 @@ dependencies {
     }
     // The launcher's screens, shared with the PC version (docs/PC.md); plain Java 8.
     implementation project(':launcher')
+    // MUSIC SOUND: PC: Gervill, Java's MIDI synthesizer from OpenJDK (GPL-2.0 with the Classpath
+    // exception, gervill/LICENSE), for the PC version's music sound on Android
+    implementation project(':gervill')
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

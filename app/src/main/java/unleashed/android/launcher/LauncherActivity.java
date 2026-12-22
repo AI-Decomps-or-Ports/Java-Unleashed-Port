@@ -87,7 +87,7 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
         } else if (on && resumed) {
             // extras: the chosen launcher track and the music volume
             unleashed.android.ExtrasSettings x = unleashed.android.ExtrasSettings.load(this);
-            music.start(game, getCacheDir(), x.launcherTrack, true, 0.6f * x.musicVolume / 100f);
+            music.start(game, getCacheDir(), x.launcherTrack, true, 0.6f * x.musicVolume / 100f, x.pcMusicSound);
         } else {
             music.pause();
         }
@@ -180,7 +180,7 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
         }
         unleashed.android.ExtrasSettings x = unleashed.android.ExtrasSettings.load(this);
         float vol = Math.max(0.15f, 0.8f * x.musicVolume / 100f);
-        music.start(game, getCacheDir(), track, unleashed.android.ExtrasSettings.isMusic(track), vol);
+        music.start(game, getCacheDir(), track, unleashed.android.ExtrasSettings.isMusic(track), vol, x.pcMusicSound);
     }
 
     @Override

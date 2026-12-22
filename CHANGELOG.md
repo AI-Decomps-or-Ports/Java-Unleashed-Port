@@ -70,6 +70,12 @@ on the PC, the phone and the Retroid Pocket Duo:
   the 240x320 v1.2.5 look from your own 240x320 file). Your choice carries over. Android: OPTIONS >
   VERSION (VERSION, HUD, and the 240x320 STAGES under them). PC: SETTINGS has a VERSION tab (VERSION, HUD,
   240x320 STAGES).
+- **MUSIC SOUND: PHONE / PC** (Android: OPTIONS > SOUND; PC: SETTINGS > SOUND): the game's music is
+  MIDI, and each platform plays it with its own synthesizer, so it sounded different on Android and
+  on PC. PHONE (the default) is Android's synthesizer, Sonivox EAS, the closest to the phones of 2009;
+  PC is Java's, Gervill. Android plays PC with Gervill from OpenJDK built into the app; the PC plays
+  PHONE with Sonivox EAS's own instruments, made into a SoundFont. Both are in the launcher (its
+  music and the game's); the game takes a change the next time it starts. See docs/EXTRAS.md.
 - **OPTIONS and EXTRAS in tabs (Android)**, one roomy page each instead of one crowded panel:
   OPTIONS has DISPLAY, SOUND, CONTROLS, GAME and VERSION (the PC's SETTINGS tabs, in the same order);
   EXTRAS has STAGES, PLAY and SOUND TEST. Tap a tab, or move along the tab row, or press L1 / R1 on a

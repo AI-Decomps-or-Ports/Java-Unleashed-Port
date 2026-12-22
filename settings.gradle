@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = 'unleashed-port'
-include ':shim', ':game', ':advance', ':editor', ':desktop', ':app', ':launcher', ':pc'
+include ':shim', ':game', ':advance', ':editor', ':desktop', ':app', ':launcher', ':pc', ':gervill'

@@ -23,6 +23,14 @@ public class CreditsTest {
     }
 
     @Test
+    public void musicSoundCreditsTheOtherSynthesizerAndItsLicence() {
+        assertTrue(all(Texts.credits("phone", false)).contains("Gervill"));
+        assertTrue(all(Texts.credits("phone", false)).contains("Classpath Exception"));
+        assertTrue(all(Texts.credits("computer", false)).contains("Sonivox EAS"));
+        assertTrue(all(Texts.credits("computer", false)).contains("Apache License 2.0"));
+    }
+
+    @Test
     public void spritePackLineOnlyWhenOneIsLoaded() {
         assertFalse("no pack loader yet", Texts.spritePackLoaded);
         assertFalse(all(Texts.credits("phone", false)).contains("SPRITE PACK"));

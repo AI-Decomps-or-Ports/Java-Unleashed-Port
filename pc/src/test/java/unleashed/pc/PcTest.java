@@ -183,6 +183,18 @@ public class PcTest {
     }
 
     @Test
+    public void thePhoneSoundIsInTheJarWithItsLicence() throws Exception {
+        assertTrue("MUSIC SOUND shows on SETTINGS > SOUND", PcAudio.hasPhoneSound());
+        assertNotNull(PcAudio.class.getResource("/unleashed/pc/sound/NOTICE"));
+        assertNotNull(PcAudio.class.getResource("/unleashed/pc/sound/LICENSE-2.0.txt"));
+        try (java.io.InputStream in = PcAudio.class.getResourceAsStream(PcAudio.PHONE_BANK)) {
+            javax.sound.midi.Soundbank b = javax.sound.midi.MidiSystem.getSoundbank(new java.io.BufferedInputStream(in));
+            assertEquals("128 programs and the drum kit on every drum program", 256, b.getInstruments().length);
+            assertTrue(b.getDescription() + b.getName(), b.getName().contains("Sonivox"));
+        }
+    }
+
+    @Test
     public void launcherKeysAndTheGameCommand() {
         assertEquals(Ui.NAV_UP, PcLauncher.navKey(KeyEvent.VK_W));
         assertEquals(Ui.NAV_OK, PcLauncher.navKey(KeyEvent.VK_ENTER));

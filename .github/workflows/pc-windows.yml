@@ -85,6 +85,7 @@ jobs:
             --input "$LIB" --main-jar "$(cd $LIB && ls pc-*.jar)" --main-class unleashed.pc.PcMain \
             --add-modules "$MODULES" --java-options '-Dsun.java2d.uiScale=1' --java-options '-Dsun.java2d.dpiaware=true' \
             --java-options '--add-exports=java.desktop/sun.java2d.pipe.hw=ALL-UNNAMED' \
+            --java-options '--add-exports=java.desktop/com.sun.media.sound=ALL-UNNAMED' \
             --app-version "$APPVER" --vendor "AI-Decomps-or-Ports" \
             --description "Sonic Unleashed (Java Edition) port: needs your own game file"
           D=out/SonicUnleashed

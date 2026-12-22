@@ -43,6 +43,7 @@ command `<t> extras <names>`.
 | SOUND EFFECTS (EXTRA): OFF / ON (on OPTIONS > SOUND) | `sfx` false | `soundEffects` |
 | EFFECTS VOLUME (on OPTIONS > SOUND) | `sfx_volume` 70 (0-100, steps of 10) | (SfxPlayer) |
 | MUSIC VOLUME (on OPTIONS > SOUND) | `music_volume` 100 | `musicVolume` |
+| MUSIC SOUND: PHONE / PC (on OPTIONS > SOUND) | `music_sound` "phone" ("phone" / "pc") | (the platform's sound player) |
 | MENU MUSIC (on OPTIONS > SOUND) | `launcher_track` 0 (0, 7, 6, 5, 8, 4, 9) | (launcher) |
 | LAUNCHER MUSIC: ON / OFF (on OPTIONS > SOUND; for a while on EXTRAS, before that OPTIONS > LAUNCHER > MUSIC) | file `launcher`, `music` true | (launcher) |
 | PLAY: BOOST AURA | `aura` false | `boostAura` |
@@ -99,6 +100,38 @@ no to the game's "do you want sound?".
 | enemy | the stage's enemy counter goes up |
 | item | the stage's item counter goes up (item boxes, shield, 1-up...) |
 | spin dash | the spin dash charge is released |
+
+### Music sound: PHONE / PC
+
+The game's music is MIDI (its sound pack holds MIDI files), and each platform plays MIDI with its own
+synthesizer, so the same music sounded different on Android and on the PC. MUSIC SOUND picks the
+synthesizer, on both:
+
+| | PHONE (the default) | PC |
+| --- | --- | --- |
+| What it is | Sonivox EAS, Android's MIDI synthesizer (and many phones' of 2009): 22 kHz wavetable | Gervill, Java's software synthesizer, with its generated instruments |
+| Android | `MediaPlayer` (the system's Sonivox), as before | Gervill from OpenJDK, in the app (`gervill/`, `unleashed.android.pcsound`): one synthesizer for every sound, played with `AudioTrack`; its instruments are generated the first time (a few seconds) and kept in the app's cache |
+| PC | Gervill run as Android's synthesizer runs (22050 Hz, linear interpolation, no reverb or chorus) with Sonivox EAS's own instruments, converted to a SoundFont (`third_party/sonivox-eas`, made by `tools/eas-soundfont/Eas2Sf2.java`) | Gervill with its own instruments at 44100 Hz, as before |
+
+Both follow MUSIC VOLUME and the game's own volume the same way (channel volume), and the launcher's
+music and SOUND TEST play with the chosen sound at once. The game reads the setting when it starts,
+so a change made in the launcher applies to the next game; it is not in the game's own OPTIONS (the
+synthesizer can't change while the music plays without restarting it).
+
+How close they are (measured on 10 s of the Chun-Nan music, docs only, no audio in the repository):
+the PC's PHONE against Sonivox itself (AOSP's synthesizer built for 22050 Hz, as Android builds it)
+plays at the same loudness (within 0.1 dB), with the same balance from the bass up to 8 kHz, nothing
+above 11 kHz (as on the phone), and its notes within about 10 ms of Sonivox's; it lacks some of the
+fizz Sonivox adds between 8 and 11 kHz to its brightest leads (single-cycle waves through its filter
+at the top of its range). Android's PC is the PC's own code; Gervill
+makes its instruments with random phases, so every computer's (and phone's) copy differs a little
+(about 1 to 2 dB in loudness between two generated copies).
+
+Licences: Gervill is GNU GPL version 2 with the Classpath exception (`gervill/LICENSE`), which allows
+it in the MIT-licensed app as a library; its source, as changed, is `gervill/`. The Sonivox EAS
+instruments are Apache License 2.0 (`third_party/sonivox-eas/NOTICE`, `LICENSE-2.0.txt`), shipped in
+the PC jar with the NOTICE and listed in the PC download's THIRD-PARTY.txt. Both are credited on
+CREDITS (MUSIC SOUND).
 
 ### Music volume and the sound test
 

@@ -31,6 +31,8 @@ public final class AndroidHost implements Host {
     private final File savesDir;
     private final int width;
     private final AudioEngine audio;
+    /** MUSIC SOUND: PC: the game's MIDI music through Gervill, or null (PHONE: Android's MediaPlayer). */
+    private final unleashed.android.pcsound.AndroidPcMusic pcMusic;
     private ManifestProperties manifest;
     /** The port's own sound effects (extras), or null when they are off. */
     private volatile SfxPlayer sfx;
@@ -46,6 +48,7 @@ public final class AndroidHost implements Host {
         ExtrasSettings extras = ExtrasSettings.load(activity);
         extras.apply();
         this.sfx = SfxPlayer.startIfWanted(activity, extras);
+        this.pcMusic = extras.pcMusicSound ? new unleashed.android.pcsound.AndroidPcMusic(activity.getCacheDir()) : null;
         // Gameplay switch (docs/ADVANCE.md): Advance (default) or Classic
         GameplaySettings.load(activity).apply();
     }
@@ -83,6 +86,7 @@ public final class AndroidHost implements Host {
     /** SETTINGS IN GAME: the music volume changed; the playing music takes it. */
     void musicVolumeChanged() {
         audio.volumeChanged();
+        if (pcMusic != null) pcMusic.synth.volumeChanged();
     }
 
     /** SETTINGS IN GAME: the effects volume changed (the effects start if they were on at volume 0). */
@@ -183,6 +187,10 @@ public final class AndroidHost implements Host {
 
     @Override
     public SoundPlayer createSoundPlayer(byte[] data, String mimeType) {
+        boolean midi = data != null && data.length > 4 && data[0] == 'M' && data[1] == 'T' && data[2] == 'h' && data[3] == 'd';
+        if (pcMusic != null && midi) {
+            return new unleashed.android.pcsound.PcSoundPlayer(pcMusic.synth, data, () -> unleashed.port.Extras.musicVolume);
+        }
         return new MidiSoundPlayer(audio, data, mimeType);
     }
 
@@ -201,6 +209,7 @@ public final class AndroidHost implements Host {
     /** The activity went to the background: silence every sound. */
     void onPause() {
         audio.suspend();
+        if (pcMusic != null) pcMusic.suspend();
         if (sfx != null) {
             sfx.pause();
         }
@@ -209,6 +218,7 @@ public final class AndroidHost implements Host {
     /** The activity came back. */
     void onResume() {
         audio.resume();
+        if (pcMusic != null) pcMusic.resume();
         if (sfx != null) {
             sfx.resume();
         }
@@ -217,6 +227,7 @@ public final class AndroidHost implements Host {
     /** The activity is closing: free all sounds. */
     void onDestroy() {
         audio.shutdown();
+        if (pcMusic != null) pcMusic.shutdown();
         if (sfx != null) {
             sfx.release();
         }
