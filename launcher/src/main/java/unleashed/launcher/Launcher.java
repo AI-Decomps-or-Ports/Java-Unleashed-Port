@@ -1182,13 +1182,14 @@ public final class Launcher {
      */
     private void optionsTouch(float x, float y, float w, float h) {
         String I = PrefKeys.INPUT;
-        float lw = (float) Math.floor(w * 0.5f), sw = (lw - 10) / 2;
+        // the preview gets all the room the settings column leaves (it keeps the device's shape)
+        float rwMin = 270, lw = (float) Math.floor(Math.max(w * 0.4f, w - rwMin - 24)), sw = (lw - 10) / 2;
         // DAY / WEREHOG: which layout the preview shows and the buttons change
         for (int i = 0; i < 2; i++) {
             boolean on = touchWerehog == (i == 1);
             if (toggleButton(x + i * (sw + 10), y, sw, 34, i == 0 ? "DAY" : "WEREHOG", on)) touchWerehog = i == 1;
         }
-        float py = y + 46, ph = h - 46;
+        float py = y + 44, ph = h - 44;
         platform.drawTouchPreview(ui.g, x, py, lw, ph, touchWerehog);
         float rx = x + lw + 24, rw = w - lw - 24, pitch = Math.min(PAGE_ROW, (h + 6) / 6);
         String touch = prefs.getString(I, PrefKeys.TOUCH, "auto");
@@ -1216,8 +1217,7 @@ public final class Launcher {
                     + " stages go back to their first places and sizes.", "RESET", "NO", new Runnable() {
                         @Override
                         public void run() {
-                            platform.resetTouchLayout(were);
-                            toast(which(were) + " LAYOUT RESET");
+                            platform.resetTouchLayout(were); // the preview shows it at once
                         }
                     });
         }

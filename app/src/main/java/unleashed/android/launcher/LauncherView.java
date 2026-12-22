@@ -83,6 +83,9 @@ final class LauncherView extends View implements Platform {
     /** OPTIONS > CONTROLLER's buttons, and OPTIONS > TOUCH's preview. */
     final AndroidPadBinds padBinds;
     final unleashed.android.touch.TouchPreview touchPreview;
+    /** OPTIONS > TOUCH's preview box this frame (virtual units), drawn over the scaled picture; null if none. */
+    private float[] previewBox;
+    private boolean previewWerehog;
 
     // the half-resolution picture everything is drawn into, then scaled up with sharp pixels
     private Bitmap frame;
@@ -226,10 +229,18 @@ final class LauncherView extends View implements Platform {
             frameCanvas = new Canvas(frame);
         }
         float draw = fh / 540f;
+        previewBox = null;
         gfx.begin(frameCanvas, draw);
         launcher.frame(gfx, fw / draw, vh / 540f);
         gfx.end();
         canvas.drawBitmap(frame, new Rect(0, 0, fw, fh), new Rect(0, 0, vwPx, vh), blit);
+        if (previewBox != null) {
+            // OPTIONS > TOUCH: the preview at full resolution, its buttons as sharp as in the game
+            float sx = vwPx / (fw / draw), sy = vh / 540f;
+            float[] b = previewBox;
+            touchPreview.draw(canvas, b[0] * sx, b[1] * sy, b[2] * sx, b[3] * sy, Math.max(vwPx, vh), Math.min(vwPx, vh),
+                    previewWerehog);
+        }
         postInvalidateOnAnimation(); // the background moves
     }
 
@@ -272,6 +283,13 @@ final class LauncherView extends View implements Platform {
      */
     @Override
     public void drawTouchPreview(unleashed.launcher.Gfx g, float x, float y, float w, float h, boolean werehog) {
+        if (launcher.modal == Launcher.M_NONE) {
+            // drawn after the picture is scaled up, at the screen's own resolution (onDraw)
+            previewBox = new float[] {x, y, w, h};
+            previewWerehog = werehog;
+            return;
+        }
+        // a dialog is open over it: in the launcher picture, so the dialog's shade covers it
         android.graphics.Canvas c = gfx.canvas();
         if (c == null) return;
         float k = 270f / 540f; // the launcher picture: 270 pixels for 540 units

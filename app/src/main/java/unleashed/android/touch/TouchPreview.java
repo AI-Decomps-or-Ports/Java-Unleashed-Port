@@ -11,9 +11,10 @@ import unleashed.android.Viewport;
 /**
  * OPTIONS > TOUCH's preview of a touch layout (docs/KEYS.md, "Touch layouts"): a screen of the device's shape in a
  * plain phone frame, the game picture's place as a neutral stand-in (sky and ground bands, no game
- * pictures), and the touch buttons where that layout keeps them, in the chosen style and opacity, read
- * from the settings every time it is drawn (so a change of STYLE or OPACITY, or a saved edit, shows at
- * once). Drawn small with whole pixels, by the same painter as the real buttons.
+ * pictures), and the touch buttons where that layout keeps them, at their true size for that screen, in
+ * the chosen style and opacity, read from the settings every time it is drawn (so a change of STYLE or
+ * OPACITY, or a saved edit, shows at once). The launcher draws it at the screen's own resolution, by the
+ * same painter as the real buttons (whole pixels for CLASSIC, its shapes for ROUND).
  */
 public final class TouchPreview {
     private final Context context;
@@ -41,11 +42,12 @@ public final class TouchPreview {
         if (screenW <= 0 || screenH <= 0 || w < 8 || h < 8) return;
         Settings s = Settings.load(context);
         float aspect = screenW / (float) screenH;
-        int bezel = Math.max(2, Math.round(Math.min(w, h) * 0.05f));
+        int bezel = Math.max(2, Math.round(Math.min(w, h) * 0.03f));
         int pw = (int) Math.floor(Math.min(w - 2 * bezel, (h - 2 * bezel) * aspect));
         int ph = Math.round(pw / aspect);
         if (pw < 4 || ph < 4) return;
-        int left = Math.round(x + (w - pw) / 2f), top = Math.round(y + (h - ph) / 2f);
+        // as large as the box allows, at the top of it, centred across
+        int left = Math.round(x + (w - pw) / 2f), top = Math.round(y + bezel + 1);
         // the phone: a dark frame with a navy outline, the screen black
         fill.setColor(0xFF010333);
         r.set(left - bezel - 1, top - bezel - 1, left + pw + bezel + 1, top + ph + bezel + 1);

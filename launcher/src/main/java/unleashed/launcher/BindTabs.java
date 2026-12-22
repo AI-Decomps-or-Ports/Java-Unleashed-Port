@@ -82,6 +82,9 @@ public final class BindTabs {
     private int focusedRow = -1;
     private String focusedButton;
     private boolean madeInert;
+    /** A short notice ("Z MOVED FROM UP / JUMP"), its shorter form, and until when it shows. */
+    private String noteText, noteShort;
+    private long noteUntil;
     private int style = STYLE_XBOX;
 
     BindTabs(Launcher l) {
@@ -223,6 +226,40 @@ public final class BindTabs {
         return l.platform.uptimeMillis();
     }
 
+    /**
+     * Shows a notice for a few seconds in the place of the page's help line (and in the waiting panel),
+     * so it never covers a row: {@code shorter} is used where {@code text} doesn't fit (null: cut it).
+     */
+    void note(String text, String shorter) {
+        noteText = text;
+        noteShort = shorter;
+        noteUntil = now() + 3000;
+    }
+
+    /** The notice showing now, or null. */
+    public String note() {
+        return noteText != null && now() < noteUntil ? noteText : null;
+    }
+
+    /** An action's short name for its full one ("UP / JUMP" to "JUMP"). */
+    static String shortOf(String name) {
+        for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(name)) return SHORT[i];
+        return name;
+    }
+
+    /**
+     * Draws the notice (if one shows) in yellow on the line at {@code x, y}, {@code w} wide and {@code h}
+     * high, the shorter form or a cut one where the full one doesn't fit. True if it drew one.
+     */
+    private boolean drawNote(float x, float y, float w, float h) {
+        String n = note();
+        if (n == null) return false;
+        if (ui.textW(F_BOLD, 16, n, 0) > w && noteShort != null) n = noteShort;
+        while (n.length() > 1 && ui.textW(F_BOLD, 16, n, 0) > w) n = n.substring(0, n.length() - 1);
+        ui.outlined(F_BOLD, 16, x, mid(y, h), rgb(K_TEXT_Y), n, 0, 2, K_NAVY);
+        return true;
+    }
+
     // ---------------- raw input from the platform ----------------
 
     /**
@@ -237,15 +274,15 @@ public final class BindTabs {
         } else if (clear) {
             b.clear(midp);
             capture = -1;
-            l.toast("CLEARED " + NAMES[index(midp)]);
+            note("CLEARED " + NAMES[index(midp)], "CLEARED " + SHORT[index(midp)]);
         } else {
             String from = b.bind(code, midp);
             if (from == null) {
-                l.toast(b.keyName(code) + " IS KEPT FOR THE PROGRAM");
+                note(b.keyName(code) + " IS KEPT FOR THE PROGRAM", b.keyName(code) + " IS THE PROGRAM'S");
                 return true;
             }
             capture = -1;
-            if (!from.isEmpty()) l.toast(b.keyName(code) + " MOVED FROM " + from);
+            if (!from.isEmpty()) note(b.keyName(code) + " MOVED FROM " + from, b.keyName(code) + " MOVED FROM " + shortOf(from));
         }
         return true;
     }
@@ -263,7 +300,7 @@ public final class BindTabs {
         int midp = ACTIONS[capture];
         String from = bindButton(b, name, midp);
         capture = -1;
-        if (!from.isEmpty()) l.toast(name + " MOVED FROM " + from);
+        if (!from.isEmpty()) note(name + " MOVED FROM " + from, name + " MOVED FROM " + shortOf(from));
         return true;
     }
 
@@ -284,7 +321,7 @@ public final class BindTabs {
         int midp = ACTIONS[capture];
         if (captureKeys) kb.clear(midp);
         else clearButtons(pb, midp);
-        l.toast("CLEARED " + NAMES[capture]);
+        note("CLEARED " + NAMES[capture], "CLEARED " + SHORT[capture]);
         capture = -1;
     }
 
@@ -296,7 +333,7 @@ public final class BindTabs {
         if (capture >= 0) return false;
         if (pb != null && focusedButton != null) {
             pb.put(focusedButton, 0);
-            l.toast("CLEARED " + focusedButton);
+            note("CLEARED " + focusedButton, null);
             return true;
         }
         if (focusedRow < 0) return false;
@@ -304,7 +341,7 @@ public final class BindTabs {
         if (kb != null) kb.clear(midp);
         else if (pb != null) clearButtons(pb, midp);
         else return false;
-        l.toast("CLEARED " + NAMES[focusedRow]);
+        note("CLEARED " + NAMES[focusedRow], "CLEARED " + SHORT[focusedRow]);
         return true;
     }
 
@@ -364,7 +401,7 @@ public final class BindTabs {
             @Override
             public void run() {
                 b.reset();
-                l.toast("DEFAULT KEYS");
+                note("DEFAULT KEYS", null);
             }
         });
         if (capturingKey()) waitingPanel(true, b, null);
@@ -411,7 +448,7 @@ public final class BindTabs {
         float room = w - bw - 24;
         String both = help + ". " + help2;
         String shown = ui.textW(F_REG, 16, both, 0) <= room ? both : ui.textW(F_REG, 16, help, 0) <= room ? help : null;
-        if (shown != null) ui.text(F_REG, 16, x + 4, mid(y, bh), rgb(K_INK), shown, 0);
+        if (!drawNote(x + 4, y, room, bh) && shown != null) ui.text(F_REG, 16, x + 4, mid(y, bh), rgb(K_INK), shown, 0);
         if (l.button(x + w - bw - 4, y, bw, bh, label)) {
             l.confirm("RESET TO DEFAULTS?", "The " + (help.contains("KEY") ? "keys" : "controller buttons")
                     + " go back to how they were at first.", "RESET", "NO", reset);
@@ -431,9 +468,13 @@ public final class BindTabs {
         float bw = 150, by = y + h - 64;
         if (l.button(ui.vw / 2 - bw - 12, by, bw, 36, "CANCEL")) capture = -1;
         else if (l.button(ui.vw / 2 + 12, by, bw, 36, "CLEAR")) clearCapture(kb, pb);
-        if (l.platform.desktop()) {
+        String n = note();
+        if (n != null) {
+            float nw = Math.min(ui.textW(F_BOLD, 16, n, 0), w - 40);
+            drawNote((ui.vw - nw) / 2, y + 58, w - 40, 22);
+        } else if (l.platform.desktop()) {
             String t = keys ? "ESC: CANCEL   BACKSPACE: CLEAR" : "ESC: CANCEL";
-            ui.text(F_REG, 16, (ui.vw - ui.textW(F_REG, 16, t, 0)) / 2, y + 66, rgb(K_INK), t, 0);
+            ui.text(F_REG, 16, (ui.vw - ui.textW(F_REG, 16, t, 0)) / 2, mid(y + 58, 22), rgb(K_INK), t, 0);
         }
     }
 
@@ -592,7 +633,7 @@ public final class BindTabs {
             if ((s & 2) != 0 && capture < 0) {
                 if (pickFor != null) {
                     String from = bindButton(b, pickFor, ACTIONS[i]);
-                    l.toast(pickFor + " NOW " + SHORT[i] + (from.isEmpty() ? "" : " (WAS " + from + ")"));
+                    note(pickFor + " NOW " + SHORT[i] + (from.isEmpty() ? "" : " (WAS " + shortOf(from) + ")"), pickFor + " NOW " + SHORT[i]);
                     pickFor = null;
                 } else {
                     startCapture(i, false);
@@ -611,12 +652,13 @@ public final class BindTabs {
                         @Override
                         public void run() {
                             b.reset();
-                            l.toast("DEFAULT CONTROLLER BUTTONS");
+                            note("DEFAULT CONTROLLER BUTTONS", "DEFAULT BUTTONS");
                         }
                     });
         }
         float hy = ly0 + rows * pitch + 2;
-        if (y + h - hy >= 16) {
+        // the help line, or a notice in its place
+        if (y + h - hy >= 16 && !drawNote(x + 4, hy, w - 8, Math.min(22, y + h - hy))) {
             String help = pickFor != null ? "NOW CHOOSE WHAT " + pickFor + " DOES"
                     : "CHOOSE AN ACTION, THEN PRESS A BUTTON. OR CHOOSE A BUTTON ON THE PICTURE";
             if (ui.textW(F_REG, 16, help, 0) > w) help = "CHOOSE AN ACTION, THEN PRESS A BUTTON";

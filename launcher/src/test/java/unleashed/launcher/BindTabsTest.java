@@ -128,6 +128,20 @@ public class BindTabsTest {
     }
 
     @Test
+    public void aLongNoticeUsesItsShortFormAndShowsForAFewSeconds() {
+        LauncherTest.FakePlatform p = new LauncherTest.FakePlatform();
+        Launcher l = desktop(p);
+        assertEquals("JUMP", BindTabs.shortOf("UP / JUMP"));
+        assertEquals("KEYPAD 0", BindTabs.shortOf("KEYPAD 0"));
+        Keys k = new Keys();
+        l.binds.startCapture(4, true);
+        l.binds.keyPressed(k, ' ', false, false);
+        assertEquals("SPACE MOVED FROM UP / JUMP", l.binds.note());
+        p.now += 3100;
+        assertNull("gone after a few seconds", l.binds.note());
+    }
+
+    @Test
     public void artIsDrawnOnWholeLauncherPixels() {
         assertEquals(2f, PromptSheet.PX, 0);
         assertEquals(12f, PromptSheet.snap(12.9f), 0);
@@ -149,11 +163,12 @@ public class BindTabsTest {
         assertEquals("while waiting only the panel's CANCEL and CLEAR take the pointer", 2, l.ui.widgetCount());
         assertTrue("F11 stays the program's", l.binds.keyPressed(k, 1011, false, false));
         assertTrue("still waiting", l.binds.capturingKey());
-        assertTrue(l.toast.contains("KEPT FOR THE PROGRAM"));
+        assertTrue(l.binds.note().contains("KEPT FOR THE PROGRAM"));
         l.binds.keyPressed(k, 'Z', false, false);
         assertFalse(l.binds.capturing());
         assertEquals(Integer.valueOf(53), k.m.get((int) 'Z'));
-        assertEquals("Z MOVED FROM UP / JUMP", l.toast);
+        assertEquals("Z MOVED FROM UP / JUMP", l.binds.note());
+        assertEquals("the notice is the page's own, in the help line's place: no toast over the page", "", l.toast);
         assertFalse(k.keys(50).contains((int) 'Z'));
         // a new key: added, the old ones kept
         l.binds.startCapture(0, true);
@@ -204,7 +219,8 @@ public class BindTabsTest {
         assertTrue(l.binds.capturingButton());
         assertTrue("a press while waiting is bound, not used to move around", l.binds.buttonPressed(pad, "B"));
         assertEquals(53, pad.get("B"));
-        assertEquals("B MOVED FROM UP / JUMP", l.toast);
+        assertEquals("B MOVED FROM UP / JUMP", l.binds.note());
+        assertEquals("", l.toast);
         assertFalse(l.binds.capturing());
         // a button on the picture, then its action
         controller(l, pad);
@@ -217,6 +233,7 @@ public class BindTabsTest {
         tapWidget(l, labels + 9); // SELECT
         controller(l, pad);
         assertNull(l.binds.pickedButton());
+        assertEquals("Y NOW SELECT", l.binds.note());
         assertEquals(-6, pad.get("Y"));
         assertEquals("SELECT", l.binds.label(pad, "Y"));
         // outside a wait a press only lights the button up
