@@ -43,9 +43,18 @@ final class InGameMenus {
         text(g, label, cx, y, disabled ? MenuStyle.PAL_GREY : selected ? MenuStyle.PAL_SELECTED : MenuStyle.PAL_NORMAL);
     }
 
-    /** A two-part row: label in the blue part, value in the white part ("< value >" when selected). */
+    /**
+     * A two-part row: label in the blue part, value in the white part ("< value >" when selected). The
+     * selected row is drawn over a normal one, so its value part is solid in both art versions.
+     */
     static void row(Graphics g, String label, String value, int cx, int y, boolean selected, boolean disabled, boolean stepper) {
         int frame = disabled ? MenuStyle.ROW_DISABLED : selected ? MenuStyle.ROW_SELECTED : MenuStyle.ROW_NORMAL;
+        if (frame == MenuStyle.ROW_SELECTED) {
+            // the 240x320 build's selected row has no value box (its right part is see-through, the
+            // title art showed through it): the normal row under it gives the solid white part. With
+            // the 176x220 art the selected frame covers it whole (same picture).
+            menu.paintAFrame(g, MenuStyle.ROW_NORMAL, 0, cx, y - MenuStyle.FRAME_TOP, 0, 0, 0);
+        }
         menu.paintAFrame(g, frame, 0, cx, y - MenuStyle.FRAME_TOP, 0, 0, 0);
         text(g, label, cx + MenuStyle.ROW_LABEL_X, y, disabled ? MenuStyle.PAL_GREY : selected ? MenuStyle.PAL_SELECTED : MenuStyle.PAL_NORMAL);
         String shown = selected && stepper ? "<" + value + ">" : value;
