@@ -2023,20 +2023,7 @@ public final class Game extends GameLib implements Constants {
       nearRect[2] = cameraX + viewWidth + BASE_WIDTH * 70 / 100 << 8;
       nearRect[3] = cameraY + viewHeight + BASE_WIDTH * 70 / 100 << 8;
       if (unleashed.stages125.Stages125.playing(levelIndex)) {
-         // PORT (stages125, docs/STAGES125.md): the 240x320 build's rectangles: its camera (stages125CameraX,
-         // Y) and its whole 240x320 screen, 192 x 256 game pixels, with its margin of 70% of its width
-         if (cameraMode != CAMERA_FOLLOW) {
-            stages125CameraX = logicCameraX - (S125_VIEW_W - BASE_WIDTH >> 1);
-            stages125CameraY = cameraY - (S125_VIEW_H - viewHeight >> 1);
-         }
-         updateRect[0] = stages125CameraX << 8;
-         updateRect[1] = stages125CameraY << 8;
-         updateRect[2] = stages125CameraX + S125_VIEW_W << 8;
-         updateRect[3] = stages125CameraY + S125_VIEW_H << 8;
-         nearRect[0] = stages125CameraX - S125_NEAR << 8;
-         nearRect[1] = stages125CameraY - S125_NEAR << 8;
-         nearRect[2] = stages125CameraX + S125_VIEW_W + S125_NEAR << 8;
-         nearRect[3] = stages125CameraY + S125_VIEW_H + S125_NEAR << 8;
+         stages125UpdateRects();
       }
       updateActorListsAndActors();
       int scanPhase;
@@ -2049,6 +2036,25 @@ public final class Game extends GameLib implements Constants {
          clearKeyMask(KEYMASK_ALL);
          requestGameState(STATE_PAUSE_MENU);
       }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the 240x320 build's rectangles: its camera (stages125CameraX, Y) and
+    * its whole 240x320 screen, 192 x 256 game pixels, with its margin of 70% of its width.
+    */
+   private static void stages125UpdateRects() {
+      if (cameraMode != CAMERA_FOLLOW) {
+         stages125CameraX = logicCameraX - (S125_VIEW_W - BASE_WIDTH >> 1);
+         stages125CameraY = cameraY - (S125_VIEW_H - viewHeight >> 1);
+      }
+      updateRect[0] = stages125CameraX << 8;
+      updateRect[1] = stages125CameraY << 8;
+      updateRect[2] = stages125CameraX + S125_VIEW_W << 8;
+      updateRect[3] = stages125CameraY + S125_VIEW_H << 8;
+      nearRect[0] = stages125CameraX - S125_NEAR << 8;
+      nearRect[1] = stages125CameraY - S125_NEAR << 8;
+      nearRect[2] = stages125CameraX + S125_VIEW_W + S125_NEAR << 8;
+      nearRect[3] = stages125CameraY + S125_VIEW_H + S125_NEAR << 8;
    }
 
    /**
@@ -6752,6 +6758,12 @@ public final class Game extends GameLib implements Constants {
          }
       }
 
+      if (unleashed.stages125.Stages125.playing(levelIndex)) {
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build's restart tests its actors against its camera
+         // at the restart place (a region there starts its task on the restart's update)
+         updateFollowCamera(true);
+         stages125UpdateRects();
+      }
       updateActorListsAndActors();
       Player.clearInputBlock();
       updateFollowCamera(true);
