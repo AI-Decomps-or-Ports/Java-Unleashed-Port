@@ -562,8 +562,8 @@ public final class Stages125 {
      * kinds is the same in both builds; the sprite is scaled to game pixels and drawn at its own pixels
      * (Sprite.hdUseAsGameSprite).
      */
-    static final int[] OWN_SPRITES = {0, 1, 4, 6, 12, 18, 23, 28};
-    private static final int[][] OWN_SPRITES_OF = {OWN_SPRITES, {0, 1, 4, 5, 6, 8, 9, 20, 37}};
+    static final int[] OWN_SPRITES = {0, 1, 4, 6, 12, 18, 23, 26, 28};
+    private static final int[][] OWN_SPRITES_OF = {OWN_SPRITES, {0, 1, 4, 5, 6, 8, 9, 20, 26, 37}};
     /** The 240x320 payloads handed out for OWN_SPRITES while the stage is played -> their slot. */
     private static final Map<byte[], Integer> served = new java.util.IdentityHashMap<byte[], Integer>();
     private static final Map<Integer, unleashed.hdart.Binding> ownBindings = new HashMap<Integer, unleashed.hdart.Binding>();

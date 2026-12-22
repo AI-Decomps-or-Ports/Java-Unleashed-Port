@@ -302,7 +302,7 @@ air) agree within 2 px except where the table says.
 | Wall and ledge stops | at the tile, no pull-back, its 19 px move steps | same (was 5 px apart) | fixed |
 | Spring (launch, gravity) | -6400, then +512 a update | same | same |
 | Spring caught while falling onto it (still drop) | caught | same update | fixed (actors at their exact 4/5 place; edges that meet there meet here within 8/256 px) |
-| Rail dash (launcher 40) above a spring | caught while rising, onto the rail at 8704 | missed: its animation runs an update behind, and Sonic is 2 px short of its box | open |
+| Rail dash (launcher 40) above a spring (still drop at 493,660) | caught while rising, onto the rail at 8704 | same updates and places (0.00 px) | fixed (the shared launcher rules of the merge) |
 | Dash rings (launchers 32-39) | caught, centred, launched | same update and place | fixed (plain box tests) |
 | Chain bridge piece | crumbles 10 updates after landing, then empty until off screen | same | same |
 | Crumbling slabs over spikes (still drop) | fall, spikes, death, restart | same updates | same |
@@ -328,7 +328,8 @@ air) agree within 2 px except where the table says.
 | Sonic's sprite frame and facing over the route | | the same on all but 2 of 1126 updates (and the idle phase in the first 3 s) | |
 | Item boxes (rings, boost, life, shield, protection; still drops) | solid: Sonic lands and stands on them; a touch does not open them | opened on touch | fixed (same updates in all five drops) |
 | Item opened by jumping onto it | tested after every actor's update, before the moves: the ball's drawn frame swept by its move meets the item's; it opens and a falling ball bounces (speed after gravity turned round) | same update, same bounce | fixed (Chun-Nan act 3 replay at update 415) |
-| Checkpoints (walk through after a still drop) | | same until Sonic leaves the path's end; then it keeps 10 px less of that update's move | open (the leftover at a path's end, here) |
+| Checkpoints (walk through after a still drop) | | same, the path's end included (0.00 px) | fixed (paths on its own path table) |
+| Checkpoint touched, then a death (still drop at 4006,875) | saved where Sonic was on the update after the touch by the 176x220 box | saved an update earlier (7.75 px back): the checkpoint's box was the 176x220 sprite's | fixed: the checkpoint sprite (7/26) is the 240x320 one on both stages (its box and picture) |
 | Background (layer 0) | its background layer (the picture built from its level's layer 0), x = its camera x the layer's columns / the ground's, y = its camera x rows / rows, at most the layer's height less its 320 (here 20) | the same picture, placed by that rule from its camera and shown as the middle of its screen | fixed (read from the jar's layer table at run time; same picture in the loop and rail stills) |
 | Camera right after the first loop | | same | fixed (paths followed on its own path table, both stages) |
 | Corkscrews | | | not compared (not found by kind; the replay reaches them only after 108.4 s) |
@@ -453,7 +454,8 @@ of it runs otherwise (ClassicRegressionTest unchanged). One version of each rule
   1/256 each time and dropped a standing Sonic off the tile edge). The player's move off paths ends where
   that build's does, and the tiles are tested there; a path latch takes the move's own speed.
 - **Boxes**: the 240x320 sprites' rectangles exactly at 4/5, the frame offset included in its pixels where
-  the game adds it; Sonic (7/0) and the rings and items (7/6) are the 240x320 sprites on both stages.
+  the game adds it; Sonic (7/0), the rings and items (7/6) and the checkpoints (7/26) are the 240x320 sprites
+  on both stages.
 - **Tiles, steps, snaps** (Mazuri's: 19 px move steps, read in the jar's move), **launchers** (Chun-Nan
   act 3's contact: drawn box, catch in the middle, per-variant exits, side-launcher drop), the camera,
   update rectangles, kept actors, swings, hurt cooldown, enemy turn, items, after-images and aura: one
