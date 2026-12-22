@@ -1304,6 +1304,8 @@ final class EditorCanvas extends JPanel {
     }
 
     /** The trail's colours: an opaque cyan with a dark 1 px outline, so it reads on a light sky too. */
+    /** Two trail points farther apart than this (px, either way) aren't joined (a jump the file didn't mark). */
+    static final int TRAIL_JUMP = 256;
     static final Color TRAIL = new Color(0x30FFFF), TRAIL_EDGE = new Color(0x020662), DEATH = new Color(0xFF3030);
 
     private void drawTrail(Graphics2D g) {
@@ -1314,7 +1316,9 @@ final class EditorCanvas extends JPanel {
             g.setStroke(new BasicStroke(pass == 0 ? 4 : 2, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
             int[] prev = null;
             for (int[] p : trail) {
-                if (p != null && prev != null && Math.abs(p[0] - prev[0]) < 64 && Math.abs(p[1] - prev[1]) < 64) {
+                // the file marks a death's jump with a break (null); the distance is only a guard: at full speed
+                // the points (every TestPlayTrailFile.FRAME_STEP frames) are 90 px and more apart
+                if (p != null && prev != null && Math.abs(p[0] - prev[0]) < TRAIL_JUMP && Math.abs(p[1] - prev[1]) < TRAIL_JUMP) {
                     g.drawLine(toScreenX(prev[0]), toScreenY(prev[1] - 12), toScreenX(p[0]), toScreenY(p[1] - 12));
                 }
                 prev = p;

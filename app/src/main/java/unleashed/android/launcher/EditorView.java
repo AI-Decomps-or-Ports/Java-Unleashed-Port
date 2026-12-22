@@ -1791,6 +1791,9 @@ final class EditorView extends View {
         line.setPathEffect(null);
     }
 
+    /** Two trail points farther apart than this (px, either way) aren't joined (a jump the file didn't mark). */
+    static final int TRAIL_JUMP = 256;
+
     private void drawTrail(Canvas c, float u) {
         if (trail.isEmpty()) return;
         // opaque cyan on a dark edge one pixel wider each side (it reads on a light sky), no blending
@@ -1802,7 +1805,9 @@ final class EditorView extends View {
             line.setStrokeWidth(pass == 0 ? w + 2 * edge : w);
             int[] prev = null;
             for (int[] p : trail) {
-                if (p != null && prev != null && Math.abs(p[0] - prev[0]) < 64 && Math.abs(p[1] - prev[1]) < 64) {
+                // the file marks a death's jump with a break (null); the distance is only a guard: at full speed
+                // the points (every TestPlayTrailFile.FRAME_STEP frames) are 90 px and more apart
+                if (p != null && prev != null && Math.abs(p[0] - prev[0]) < TRAIL_JUMP && Math.abs(p[1] - prev[1]) < TRAIL_JUMP) {
                     c.drawLine(screenX(prev[0]), screenY(prev[1] - 12), screenX(p[0]), screenY(p[1] - 12), line);
                 }
                 prev = p;
