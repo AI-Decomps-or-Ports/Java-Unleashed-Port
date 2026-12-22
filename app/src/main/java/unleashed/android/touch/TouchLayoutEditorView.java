@@ -38,6 +38,9 @@ public final class TouchLayoutEditorView extends View {
     private static final String[] LABELS = {"-", "+", "RESET", "CANCEL", "SAVE"};
     private static final float STEP = 1.1f;
     private static final String TITLE = "TOUCH CONTROLS";
+    /** The layout edited: the Werehog stages' (with his 1 and 3) or the day stages' (without them). */
+    private boolean werehog = true;
+    private String title = TITLE;
     private static final String[] HINTS = {
         "DRAG A BUTTON TO MOVE IT",
         "PINCH OR TAP - + TO RESIZE IT",
@@ -81,6 +84,14 @@ public final class TouchLayoutEditorView extends View {
     private int pinchPointer = -1;
     private float pinchStartDist;
     private float pinchStartHeight;
+
+    /** Edits the Werehog stages' layout (his 1 and 3 shown) or the day stages' (without them). */
+    public void setWerehog(boolean on) {
+        werehog = on;
+        title = on ? "WEREHOG STAGES" : "DAY STAGES";
+        if (selected != null && !TouchLayouts.has(selected, on)) selected = null;
+        invalidate();
+    }
 
     /** Draws the controls in the Round touch style (the toolbar keeps the pixel-art buttons). */
     public void setRoundStyle(boolean on) {
@@ -204,9 +215,9 @@ public final class TouchLayoutEditorView extends View {
             longest = Math.max(longest, painter.art.textCells(s) + 2);
         }
         int tp = Math.max(1, Math.min(p, room / longest));
-        int titlePx = Math.max(1, Math.min(2 * p, room / (painter.art.textCells(TITLE) + 2)));
+        int titlePx = Math.max(1, Math.min(2 * p, room / (painter.art.textCells(title) + 2)));
         int y = Math.round(h * 0.36f);
-        pixelText(c, TITLE, midX, y, titlePx, TouchArt.WHITE);
+        pixelText(c, title, midX, y, titlePx, TouchArt.WHITE);
         y += titlePx * 5 + tp * 12;
         for (String s : HINTS) {
             pixelText(c, s, midX, y, tp, TouchArt.BEVEL);
@@ -215,6 +226,7 @@ public final class TouchLayoutEditorView extends View {
 
         TouchLayout.Bounds[] all = layout.resolve(w, h);
         for (TouchLayout.Bounds b : all) {
+            if (!TouchLayouts.has(b.control, werehog)) continue;
             int state = 0;
             if (b.control == selected) { // drawn pressed
                 state = b.control == TouchControl.DPAD
@@ -287,6 +299,7 @@ public final class TouchLayoutEditorView extends View {
         float bestD = Float.MAX_VALUE;
         float minHalf = TouchControlsView.MIN_HIT_DP * getResources().getDisplayMetrics().density / 2;
         for (TouchLayout.Bounds b : layout.resolve(getWidth(), getHeight())) {
+            if (!TouchLayouts.has(b.control, werehog)) continue;
             float hw = Math.max(b.halfW * 1.15f, minHalf);
             float hh = Math.max(b.halfH * 1.15f, minHalf);
             float d = Math.max(Math.abs(x - b.cx) / hw, Math.abs(y - b.cy) / hh);

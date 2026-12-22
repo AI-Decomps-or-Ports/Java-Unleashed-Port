@@ -36,6 +36,11 @@ final class LauncherView extends View implements Platform {
         /** Opens the touch controls' layout editor. */
         void editTouchLayout();
 
+        /** Opens the layout editor for the Werehog stages' layout or the day stages'. */
+        default void editTouchLayout(boolean werehog) {
+            editTouchLayout();
+        }
+
         /** Opens the stage editor (the main menu's EDITOR drawer, OPEN EDITOR). */
         default void openEditor() {}
 
@@ -75,8 +80,9 @@ final class LauncherView extends View implements Platform {
     /** Its input and widgets (the activity sets {@code ui.back}). */
     final Ui ui;
     private final AndroidGfx gfx;
-    /** OPTIONS > CONTROLLER's buttons. */
+    /** OPTIONS > CONTROLLER's buttons, and OPTIONS > TOUCH's preview. */
     final AndroidPadBinds padBinds;
+    final unleashed.android.touch.TouchPreview touchPreview;
 
     // the half-resolution picture everything is drawn into, then scaled up with sharp pixels
     private Bitmap frame;
@@ -91,6 +97,7 @@ final class LauncherView extends View implements Platform {
         gfx = new AndroidGfx(ctx.getAssets());
         prefs = new SharedPrefs(ctx);
         padBinds = new AndroidPadBinds(ctx);
+        touchPreview = new unleashed.android.touch.TouchPreview(ctx);
         launcher = new Launcher(this, prefs);
         ui = launcher.ui;
         setFocusable(true);
@@ -250,8 +257,31 @@ final class LauncherView extends View implements Platform {
     @Override public boolean musicSounds() { return true; }
     @Override public void displayChanged() {}
     @Override public void editTouchLayout() { actions.editTouchLayout(); }
+    @Override public void editTouchLayout(boolean werehog) { actions.editTouchLayout(werehog); }
     @Override public BindTabs.PadBinds padBinds() { return padBinds; }
 
+    @Override
+    public void resetTouchLayout(boolean werehog) {
+        unleashed.android.touch.TouchLayouts.store(getContext().getSharedPreferences(unleashed.android.Settings.INPUT,
+                Context.MODE_PRIVATE), werehog, null);
+    }
+
+    /**
+     * OPTIONS > TOUCH's preview, drawn in the launcher picture's own pixels for a game screen the shape
+     * of this one (the launcher fills the same screen the game uses; on the Retroid Pocket Duo the top one).
+     */
+    @Override
+    public void drawTouchPreview(unleashed.launcher.Gfx g, float x, float y, float w, float h, boolean werehog) {
+        android.graphics.Canvas c = gfx.canvas();
+        if (c == null) return;
+        float k = 270f / 540f; // the launcher picture: 270 pixels for 540 units
+        c.save();
+        c.scale(1 / k, 1 / k);
+        int sw = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int sh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+        touchPreview.draw(c, x * k, y * k, w * k, h * k, Math.max(sw, sh), Math.min(sw, sh), werehog);
+        c.restore();
+    }
     /** The stage editor (the main menu's EDITOR drawer): it needs the game file installed. */
     @Override public boolean hasEditor() { return unleashed.launcher.GameFile.installed(gameDir); }
     @Override public void openEditor() { actions.openEditor(); }

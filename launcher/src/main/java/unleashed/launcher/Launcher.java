@@ -30,10 +30,13 @@ public final class Launcher {
 
     /**
      * OPTIONS' categories on a touch screen, one roomy page each (the PC's SETTINGS has the same tabs,
-     * down its side, with KEYBOARD and FILES too). CONTROLLER: the controller's buttons ({@link BindTabs}).
+     * down its side, with KEYBOARD instead of TOUCH and FILES after them). CONTROLLER: the controller's
+     * buttons ({@link BindTabs}); TOUCH: the touch controls, their two layouts (day and Werehog stages)
+     * with a preview, and their settings.
      */
-    public static final String[] OPTIONS_TABS = {"DISPLAY", "SOUND", "CONTROLS", "CONTROLLER", "GAME", "VERSION"};
-    public static final int OT_DISPLAY = 0, OT_SOUND = 1, OT_CONTROLS = 2, OT_CONTROLLER = 3, OT_GAME = 4, OT_VERSION = 5;
+    public static final String[] OPTIONS_TABS = {"DISPLAY", "SOUND", "CONTROLS", "CONTROLLER", "TOUCH", "GAME", "VERSION"};
+    public static final int OT_DISPLAY = 0, OT_SOUND = 1, OT_CONTROLS = 2, OT_CONTROLLER = 3, OT_TOUCH = 4, OT_GAME = 5,
+            OT_VERSION = 6;
     /** EXTRAS' categories; SOUND TEST is the {@link #S_SOUND_TEST} screen (it stops the launcher's music). */
     public static final String[] EXTRAS_TABS = {"STAGES", "PLAY", "SOUND TEST"};
     public static final int ET_STAGES = 0, ET_PLAY = 1, ET_SOUND_TEST = 2;
@@ -61,6 +64,8 @@ public final class Launcher {
     public final EditorDrawer editorDrawer;
     /** The KEYBOARD and CONTROLLER pages (Android's OPTIONS > CONTROLLER, the PC's SETTINGS). */
     public final BindTabs binds;
+    /** OPTIONS > TOUCH: the layout shown and edited is the Werehog stages' (true) or the day stages'. */
+    public boolean touchWerehog;
 
     // the chosen file and what checking it said
     String fileName;
@@ -1079,11 +1084,12 @@ public final class Launcher {
         switch (optionsTab) {
             case OT_DISPLAY: optionsDisplay(rx, PAGE_TOP, rw); break;
             case OT_SOUND: soundRows(rx, PAGE_TOP, rw, PAGE_ROW); break;
-            case OT_CONTROLS: optionsTouch(rx, PAGE_TOP, rw); break;
+            case OT_CONTROLS: optionsControls(rx, PAGE_TOP, rw); break;
             case OT_CONTROLLER:
                 if (pad != null) binds.controllerPage(x + 20, TAB_PANEL_Y + 34, w - 40, TAB_PANEL_H - 52, pad);
                 else body(rx, PAGE_TOP, rw, "Controllers aren't read on this " + platform.device() + ".");
                 break;
+            case OT_TOUCH: optionsTouch(x + 20, TAB_PANEL_Y + 30, w - 40, TAB_PANEL_H - 48); break;
             case OT_GAME: optionsGame(rx, PAGE_TOP, rw); break;
             default: optionsVersion(rx, PAGE_TOP, rw); break;
         }
@@ -1149,26 +1155,89 @@ public final class Launcher {
     }
 
     /** CONTROLS on a touch screen: the touch controls' rows. */
-    private void optionsTouch(float x, float y, float w) {
+    /**
+     * CONTROLS on a touch screen: where the controls' settings are now (CONTROLLER and TOUCH have their
+     * own tabs); the rows open them.
+     */
+    private void optionsControls(float x, float y, float w) {
+        if (choice(x, y, w, "CONTROLLER BUTTONS", "OPEN")) {
+            optionsTab = OT_CONTROLLER;
+            ui.focus = OT_CONTROLLER;
+        }
+        y += PAGE_ROW;
+        if (choice(x, y, w, "TOUCH CONTROLS", "OPEN")) {
+            optionsTab = OT_TOUCH;
+            ui.focus = OT_TOUCH;
+        }
+        y += PAGE_ROW + 10;
+        body(x, y, w, "Change what each controller button does on CONTROLLER. The touch controls' layouts "
+                + "(day stages and Werehog stages), style and opacity are on TOUCH.");
+    }
+
+    /**
+     * TOUCH (a touch screen): DAY / WEREHOG, a preview of that layout as the game shows it (the platform
+     * draws it: style, opacity and the saved places at this screen's shape), and the touch settings
+     * beside it: SHOW, STYLE, OPACITY, VIBRATE, EDIT LAYOUT (the platform's layout editor, for the layout
+     * chosen) and RESET LAYOUT (that layout back to its first places; asks first).
+     */
+    private void optionsTouch(float x, float y, float w, float h) {
         String I = PrefKeys.INPUT;
+        float lw = (float) Math.floor(w * 0.5f), sw = (lw - 10) / 2;
+        // DAY / WEREHOG: which layout the preview shows and the buttons change
+        for (int i = 0; i < 2; i++) {
+            boolean on = touchWerehog == (i == 1);
+            if (toggleButton(x + i * (sw + 10), y, sw, 34, i == 0 ? "DAY" : "WEREHOG", on)) touchWerehog = i == 1;
+        }
+        float py = y + 46, ph = h - 46;
+        platform.drawTouchPreview(ui.g, x, py, lw, ph, touchWerehog);
+        float rx = x + lw + 24, rw = w - lw - 24, pitch = Math.min(PAGE_ROW, (h + 6) / 6);
         String touch = prefs.getString(I, PrefKeys.TOUCH, "auto");
         String tl = "on".equals(touch) ? "ALWAYS" : "off".equals(touch) ? "NEVER" : "AUTO";
-        if (choice(x, y, w, "TOUCH CONTROLS", tl)) {
+        if (choice(rx, y, rw, "SHOW", tl)) {
             prefs.putString(I, PrefKeys.TOUCH, "auto".equals(touch) ? "on" : "on".equals(touch) ? "off" : "auto");
         }
-        y += PAGE_ROW;
+        y += pitch;
         boolean round = "round".equals(prefs.getString(I, PrefKeys.TOUCH_STYLE, "classic"));
-        if (choice(x, y, w, "STYLE", round ? "ROUND" : "CLASSIC")) {
+        if (choice(rx, y, rw, "STYLE", round ? "ROUND" : "CLASSIC")) {
             prefs.putString(I, PrefKeys.TOUCH_STYLE, round ? "classic" : "round");
         }
-        y += PAGE_ROW;
-        if (choice(x, y, w, "LAYOUT", "EDIT")) platform.editTouchLayout();
-        y += PAGE_ROW;
+        y += pitch;
         int op = prefs.getInt(I, PrefKeys.TOUCH_OPACITY, 70);
-        if (choice(x, y, w, "OPACITY", op + "%")) prefs.putInt(I, PrefKeys.TOUCH_OPACITY, op >= 100 ? 30 : op + 10);
-        y += PAGE_ROW;
+        if (choice(rx, y, rw, "OPACITY", op + "%")) prefs.putInt(I, PrefKeys.TOUCH_OPACITY, op >= 100 ? 30 : op + 10);
+        y += pitch;
         boolean vib = prefs.getBoolean(I, PrefKeys.VIBRATE, true);
-        if (choice(x, y, w, "VIBRATE", vib ? "ON" : "OFF")) prefs.putBoolean(I, PrefKeys.VIBRATE, !vib);
+        if (choice(rx, y, rw, "VIBRATE", vib ? "ON" : "OFF")) prefs.putBoolean(I, PrefKeys.VIBRATE, !vib);
+        y += pitch;
+        final boolean were = touchWerehog;
+        if (choice(rx, y, rw, "LAYOUT", "EDIT")) platform.editTouchLayout(were);
+        y += pitch;
+        if (choice(rx, y, rw, "LAYOUT", "RESET")) {
+            confirm("RESET THE " + which(were) + " LAYOUT?", "The touch buttons of the " + (were ? "Werehog" : "day")
+                    + " stages go back to their first places and sizes.", "RESET", "NO", new Runnable() {
+                        @Override
+                        public void run() {
+                            platform.resetTouchLayout(were);
+                            toast(which(were) + " LAYOUT RESET");
+                        }
+                    });
+        }
+    }
+
+    private static String which(boolean werehog) {
+        return werehog ? "WEREHOG" : "DAY";
+    }
+
+    /** A small two-way switch button: the chosen one pressed in (dark, yellow lettering). */
+    private boolean toggleButton(float x, float y, float w, float h, String label, boolean on) {
+        int s = ui.widget(x, y, w, h);
+        boolean sel = (s & 1) != 0;
+        ui.rect(x - (sel ? 6 : 2), y - (sel ? 6 : 2), w + (sel ? 12 : 4), h + (sel ? 12 : 4), rgb(sel ? K_YELLOW : K_NAVY));
+        if (sel) ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
+        ui.rect(x, y, w, h, rgb(on ? K_NAVY : K_BEVEL));
+        ui.rect(x + 4, y + 4, w - 8, h - 8, rgb(on ? K_AZURE_DK2 : K_AZURE));
+        float tw = ui.textW(F_BOLD, 16, label, 1);
+        ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2 + 1, rgb(on ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+        return (s & 2) != 0;
     }
 
     /**

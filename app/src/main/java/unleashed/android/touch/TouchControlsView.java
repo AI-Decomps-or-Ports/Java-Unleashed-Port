@@ -26,7 +26,8 @@ public final class TouchControlsView extends View implements TouchTracker.Listen
     private TouchLayout.Bounds[] bounds = new TouchLayout.Bounds[0];
     private TouchLayout layout;
 
-    private String savedLayout;
+    /** The two layouts as stored ({@link TouchLayouts}): the day stages' and the Werehog stages'. */
+    private String savedDay, savedWerehog;
     private Viewport viewport = new Viewport(0, 0, 0, 0);
     private int alpha = 178;
     private boolean vibrate = true;
@@ -58,10 +59,23 @@ public final class TouchControlsView extends View implements TouchTracker.Listen
         vibrate = on;
     }
 
-    /** The saved layout ({@link TouchLayout#serialize}), or null for the defaults. */
-    public void setSavedLayout(String s) {
-        savedLayout = s;
+    /** The two saved layouts as stored ({@link TouchLayouts#DAY_KEY}, {@link TouchLayouts#WEREHOG_KEY}). */
+    public void setSavedLayouts(String day, String werehog) {
+        savedDay = day;
+        savedWerehog = werehog;
         relayout();
+    }
+
+    /** One layout changed (the editor's result): its stored value. */
+    public void setSavedLayout(boolean werehog, String stored) {
+        if (werehog) savedWerehog = stored;
+        else savedDay = stored;
+        relayout();
+    }
+
+    /** The layout in play: the Werehog stages' (true) or the day stages'. */
+    public boolean werehogLayout() {
+        return tracker.werehog();
     }
 
     /** Where the game picture is (the default layout uses the bars beside it). */
@@ -77,10 +91,14 @@ public final class TouchControlsView extends View implements TouchTracker.Listen
         return viewport;
     }
 
-    /** Shows the Werehog's 1 and 3 (while he is played) or hides them. */
+    /**
+     * The Werehog is played (or not): his layout with his 1 and 3, or the day stages' layout. Switches
+     * by itself as stages change (TouchControls reads unleashed.port.TouchHints each frame).
+     */
     public void setWerehog(boolean on) {
         if (on != tracker.werehog()) {
             tracker.setWerehog(on);
+            relayout();
             invalidate();
         }
     }
@@ -120,7 +138,7 @@ public final class TouchControlsView extends View implements TouchTracker.Listen
         }
         float density = getResources().getDisplayMetrics().density;
         TouchLayout def = TouchLayout.defaults(w, h, viewport, density);
-        TouchLayout saved = TouchLayout.parse(savedLayout, def);
+        TouchLayout saved = TouchLayout.parse(TouchLayouts.source(savedDay, savedWerehog, tracker.werehog()), def);
         layout = saved != null ? saved : def;
         bounds = layout.resolve(w, h);
         tracker.setBounds(bounds, MIN_HIT_DP * density);

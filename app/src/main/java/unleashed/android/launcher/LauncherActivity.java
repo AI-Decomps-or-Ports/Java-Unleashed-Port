@@ -199,8 +199,13 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
 
     @Override
     public void editTouchLayout() {
+        editTouchLayout(false);
+    }
+
+    @Override
+    public void editTouchLayout(boolean werehog) {
         try {
-            startActivity(unleashed.android.touch.TouchLayoutEditorActivity.intent(this));
+            startActivity(unleashed.android.touch.TouchLayoutEditorActivity.intent(this, werehog));
         } catch (RuntimeException e) {
             view.error("COULDN'T OPEN THE EDITOR", String.valueOf(e.getMessage()));
         }

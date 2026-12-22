@@ -22,13 +22,14 @@ import org.robolectric.annotation.GraphicsMode;
 import unleashed.android.Settings;
 import unleashed.android.input.KeyMap;
 import unleashed.android.input.MidpKeys;
+import unleashed.android.touch.TouchLayouts;
 import unleashed.launcher.Launcher;
 import unleashed.launcher.Ui;
 
 /**
- * OPTIONS' CONTROLLER tab on Android: the tab row fits every screen shape in the real font, a controller
- * button is bound from the page and saved in the game's key map. Stills go to build/launcher-shots
- * (bind-tabs-*).
+ * OPTIONS' CONTROLLER and TOUCH tabs on Android: the tab row fits every screen shape in the real font,
+ * a controller button is bound from the page and saved in the game's key map, TOUCH's buttons open the
+ * editor for the chosen layout and reset it. Stills go to build/launcher-shots (bind-tabs-*).
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,6 +40,7 @@ public class OptionsControlsTabsTest {
         public void chooseGameFile() {}
         public void musicChanged() {}
         public void editTouchLayout() { calls.add("edit"); }
+        public void editTouchLayout(boolean werehog) { calls.add("edit " + (werehog ? "werehog" : "day")); }
         public void play() {}
         public void quit() {}
     };
@@ -131,5 +133,44 @@ public class OptionsControlsTabsTest {
         v.padBinds.reset();
         assertEquals(KeyMap.defaults().get(KeyEvent.KEYCODE_BUTTON_A), v.padBinds.get("A"));
         assertEquals(KeyMap.defaults().get(KeyEvent.KEYCODE_BUTTON_L1), v.padBinds.get("LB"));
+    }
+
+    @Test
+    public void touchShowsThePreviewAndItsButtonsEditAndReset() throws Exception {
+        v.launcher.optionsTab = Launcher.OT_TOUCH;
+        int w = 2400, h = 1080, n = Launcher.OPTIONS_TABS.length;
+        draw(w, h);
+        // DAY, WEREHOG, SHOW, STYLE, OPACITY, VIBRATE, LAYOUT EDIT, LAYOUT RESET
+        assertTrue(v.ui.widgetCount() >= n + 8);
+        for (String style : new String[] {"classic", "round"}) {
+            in.edit().putString(Settings.KEY_TOUCH_STYLE, style).commit();
+            v.launcher.touchWerehog = false;
+            shot("bind-tabs-android-touch-day-" + style, w, h);
+            v.launcher.touchWerehog = true;
+            shot("bind-tabs-android-touch-werehog-" + style, w, h);
+        }
+        in.edit().remove(Settings.KEY_TOUCH_STYLE).commit();
+        v.launcher.touchWerehog = false;
+        shot("bind-tabs-android-touch-day-classic-1920x1080", 1920, 1080);
+        shot("bind-tabs-android-touch-day-classic-800x480", 800, 480);
+        shot("bind-tabs-android-touch-day-classic-1024x768", 1024, 768);
+        draw(w, h);
+        tap(n + 1, w, h); // WEREHOG
+        assertTrue(v.launcher.touchWerehog);
+        tap(n + 6, w, h); // LAYOUT: EDIT
+        assertEquals("edit werehog", calls.get(calls.size() - 1));
+        tap(n, w, h); // DAY
+        tap(n + 6, w, h);
+        assertEquals("edit day", calls.get(calls.size() - 1));
+        // STYLE changes the setting the preview reads
+        tap(n + 3, w, h);
+        assertEquals("round", in.getString(Settings.KEY_TOUCH_STYLE, null));
+        // RESET asks, then resets the chosen layout
+        TouchLayouts.store(in, false, "2;jump:R0.3000:B0.3000:0.2000");
+        tap(n + 7, w, h);
+        assertEquals(Launcher.M_CONFIRM, v.launcher.modal);
+        draw(w, h); // the dialog's buttons
+        tap(v.ui.widgetCount() - 1, w, h); // the dialog's RESET
+        assertNull(in.getString(TouchLayouts.DAY_KEY, null));
     }
 }

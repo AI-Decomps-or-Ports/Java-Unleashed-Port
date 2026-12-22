@@ -40,7 +40,8 @@ public final class TouchControls {
         view.setOpacity(settings.touchOpacity);
         view.setVibrate(settings.vibrate);
         view.setRoundStyle(settings.touchRound);
-        view.setSavedLayout(savedLayout(activity));
+        SharedPreferences in = activity.getSharedPreferences(Settings.INPUT, Context.MODE_PRIVATE);
+        view.setSavedLayouts(in.getString(TouchLayouts.DAY_KEY, null), in.getString(TouchLayouts.WEREHOG_KEY, null));
         view.setViewport(gameView.viewport());
         view.setOnEditRequested(this::openEditor);
         view.setVisibility(View.GONE);
@@ -58,10 +59,6 @@ public final class TouchControls {
         });
     }
 
-    /** The layout saved by the editor, or null for the defaults. */
-    static String savedLayout(Context c) {
-        return c.getSharedPreferences(Settings.INPUT, Context.MODE_PRIVATE).getString(TouchLayout.PREF_KEY, null);
-    }
 
     public TouchControlsView view() {
         return view;
@@ -91,9 +88,10 @@ public final class TouchControls {
         view.releaseAll();
     }
 
-    /** Opens the layout editor (held PAUSE, or the game's TOUCH row with SETTINGS IN GAME). */
+    /** Opens the layout editor (held PAUSE, or the game's TOUCH row with SETTINGS IN GAME) for the layout in play. */
     public void openEditor() {
-        Intent i = TouchLayoutEditorActivity.intent(activity, view.viewport(), view.getWidth(), view.getHeight());
+        Intent i = TouchLayoutEditorActivity.intent(activity, view.viewport(), view.getWidth(), view.getHeight(),
+                view.werehogLayout());
         activity.startActivityForResult(i, REQUEST_EDIT_LAYOUT);
     }
 
@@ -105,7 +103,12 @@ public final class TouchControls {
         if (resultCode == Activity.RESULT_OK && data != null) {
             // The editor runs in the launcher's process and saved the layout there; this process's
             // cached preferences don't see that, so the layout comes back in the result.
-            view.setSavedLayout(data.getStringExtra(TouchLayoutEditorActivity.EXTRA_LAYOUT));
+            boolean werehog = data.getBooleanExtra(TouchLayoutEditorActivity.EXTRA_WEREHOG, false);
+            view.setSavedLayout(werehog, data.getStringExtra(TouchLayoutEditorActivity.EXTRA_LAYOUT));
+            if (!werehog && data.hasExtra(TouchLayoutEditorActivity.EXTRA_WEREHOG_KEPT)) {
+                // the day layout's first change also kept the Werehog's places as they were
+                view.setSavedLayout(true, data.getStringExtra(TouchLayoutEditorActivity.EXTRA_WEREHOG_KEPT));
+            }
         }
         return true;
     }

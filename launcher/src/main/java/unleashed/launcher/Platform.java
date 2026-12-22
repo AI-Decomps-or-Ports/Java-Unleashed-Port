@@ -81,6 +81,21 @@ public interface Platform {
     /** Android: opens the touch controls' layout editor. */
     default void editTouchLayout() {}
 
+    /** Android: opens the layout editor for the Werehog stages' layout ({@code werehog}) or the day stages'. */
+    default void editTouchLayout(boolean werehog) {
+        editTouchLayout();
+    }
+
+    /** Android: that touch layout back to its first places and sizes. */
+    default void resetTouchLayout(boolean werehog) {}
+
+    /**
+     * Android (OPTIONS > TOUCH): draws a preview of a touch layout in the box {@code x, y, w, h} (virtual
+     * units): a screen of this device's shape with the buttons where they are saved, in the chosen style
+     * and opacity.
+     */
+    default void drawTouchPreview(Gfx g, float x, float y, float w, float h, boolean werehog) {}
+
     /**
      * The controller's buttons for OPTIONS > CONTROLLER (Android; the PC draws its own SETTINGS), or null
      * where controllers aren't read.
