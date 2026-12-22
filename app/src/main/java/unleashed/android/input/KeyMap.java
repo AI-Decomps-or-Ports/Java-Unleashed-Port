@@ -31,7 +31,7 @@ public final class KeyMap {
      * 5 (boost, homing attack, attacks; confirm in menus), so:
      * D-pad / stick → 2 8 4 6; A → 5 (confirm, boost); B, X and Y → 2 (jump; B also moves the cursor
      * up in menus); L1 / R1 → 7 / 9 (crouch left / right); Start → left soft key (select); Select →
-     * right soft key (pause / back). (Before 0.3.1 X / Y were the diagonal jumps 1 / 3; they can still
+     * right soft key (pause / back). (Before 0.3.5 X / Y were the diagonal jumps 1 / 3; they can still
      * be bound to them.)
      */
     public static KeyMap defaults() {
@@ -90,7 +90,7 @@ public final class KeyMap {
         return m;
     }
 
-    /** The defaults before 0.3.1: the same, but X / Y the diagonal jumps 1 / 3. */
+    /** The defaults before 0.3.5: the same, but X / Y the diagonal jumps 1 / 3. */
     static KeyMap legacyDefaults() {
         KeyMap m = defaults();
         m.put(KeyEvent.KEYCODE_BUTTON_X, MidpKeys.KEY_NUM1);

@@ -264,7 +264,7 @@ public class PcTest {
         assertEquals("-", Bindings.keysText(k, 56));
         PadMap p = PadMap.defaults();
         assertEquals("BOOST / ATTACK / OK", Bindings.bindButton(p, "A", 50));
-        assertEquals("A, B, X, Y, UP", Bindings.buttonsText(p, 50)); // X and Y jump too (the defaults since 0.3.1)
+        assertEquals("A, B, X, Y, UP", Bindings.buttonsText(p, 50)); // X and Y jump too (the defaults since 0.3.5)
         assertEquals("KEYPAD 0", Bindings.actionName(48));
     }
 

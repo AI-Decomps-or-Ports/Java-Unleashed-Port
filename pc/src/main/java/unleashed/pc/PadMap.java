@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Controller buttons to the game's MIDP key codes. Buttons by name: A B X Y LB RB LT RT START BACK and
  * the D-pad UP DOWN LEFT RIGHT (the left stick follows the D-pad's bindings). The defaults are the
- * Android app's controller defaults: X and Y jump (2) like B since 0.3.1 (they were the diagonal jumps 1
+ * Android app's controller defaults: X and Y jump (2) like B since 0.3.5 (they were the diagonal jumps 1
  * and 3 before; a saved map that is exactly the old defaults, never changed by the player, reads as the
  * new defaults). Saved in the "input" settings, key "padmap", as "NAME:code,..."; changed on
  * SETTINGS > CONTROLLER.
@@ -37,7 +37,7 @@ public final class PadMap {
         return m;
     }
 
-    /** The defaults before 0.3.1 (X / Y: the diagonal jumps 1 / 3), as saved. */
+    /** The defaults before 0.3.5 (X / Y: the diagonal jumps 1 / 3), as saved. */
     static final String LEGACY_DEFAULTS = "A:53,B:50,X:49,Y:51,LB:55,RB:57,LT:56,RT:53,START:-6,BACK:-7,UP:50,DOWN:56,LEFT:52,RIGHT:54";
 
     static boolean known(String button) {
