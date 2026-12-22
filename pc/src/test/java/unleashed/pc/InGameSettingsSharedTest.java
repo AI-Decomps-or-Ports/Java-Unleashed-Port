@@ -43,6 +43,26 @@ public class InGameSettingsSharedTest {
     }
 
     @Test
+    public void theMenusLookUsesTheLaunchersKeysAndNames() {
+        assertEquals(PrefKeys.DISPLAY, unleashed.port.MenuLook.FILE);
+        assertEquals(PrefKeys.MENU_BACKGROUND, unleashed.port.MenuLook.KEY_BACKGROUND);
+        assertEquals(PrefKeys.MENU_STAGE, unleashed.port.MenuLook.KEY_STAGE);
+        assertEquals(PrefKeys.MENU_STAGE_STYLE, unleashed.port.MenuLook.KEY_STAGE_STYLE);
+        assertEquals(PrefKeys.MENU_SPLIT_LINE, unleashed.port.MenuLook.KEY_SPLIT_LINE);
+        assertEquals(PrefKeys.MENU_EFFECTS, unleashed.port.MenuLook.KEY_EFFECTS);
+        org.junit.Assert.assertArrayEquals(PrefKeys.MENU_BACKGROUND_NAMES, unleashed.port.MenuLook.BACKGROUND_NAMES);
+        org.junit.Assert.assertArrayEquals(PrefKeys.MENU_BACKGROUND_LABELS, unleashed.port.MenuLook.BACKGROUND_LABELS);
+        org.junit.Assert.assertArrayEquals(PrefKeys.MENU_STAGE_NAMES, unleashed.port.MenuLook.STAGE_NAMES);
+        org.junit.Assert.assertArrayEquals(PrefKeys.MENU_STYLE_NAMES, unleashed.port.MenuLook.STYLE_NAMES);
+        org.junit.Assert.assertArrayEquals(PrefKeys.MENU_SPLIT_LINE_NAMES, unleashed.port.MenuLook.SPLIT_LINE_NAMES);
+        org.junit.Assert.assertArrayEquals(PrefKeys.MENU_EFFECT_NAMES, unleashed.port.MenuLook.EFFECT_NAMES);
+        org.junit.Assert.assertArrayEquals(PrefKeys.MENU_EFFECT_LABELS, unleashed.port.MenuLook.EFFECT_LABELS);
+        assertEquals(PrefKeys.MS_SPLIT, unleashed.port.MenuLook.SPLIT);
+        assertEquals(PrefKeys.MB_STAGE, unleashed.port.MenuLook.STAGE);
+        assertEquals(PrefKeys.DEFAULT_SPLIT_LINE, unleashed.port.MenuLook.DIAGONAL);
+    }
+
+    @Test
     public void aChangeInTheGameShowsInTheLauncherAndTheOtherWayRound() throws Exception {
         File dir = Files.createTempDirectory("ingame").toFile();
         PcPrefs launcher = new PcPrefs(dir);

@@ -8,6 +8,7 @@ import unleashed.port.Extras;
 import unleashed.port.GameOptions;
 import unleashed.port.Gameplay;
 import unleashed.port.InGameSettings;
+import unleashed.port.MenuLook;
 
 /**
  * PORT (SETTINGS IN GAME): the port's settings as the game's OPTIONS page and QUICK OPTIONS show
@@ -28,6 +29,8 @@ import unleashed.port.InGameSettings;
  *       picture (greyed out with SCALING SMOOTH or SOFT and the 176x220 art).</li>
  *   <li>STYLE: Classic or Advance from the next stage on.</li>
  *   <li>RINGS (RING LOSS), DROWN (DROWN WARNING), BG SCROLL (BACKGROUND SCROLL): at once (unleashed.port.GameOptions).</li>
+ *   <li>MENU BG, BG STAGE, BG TIME, BG LINE, MENU FX: at once (unleashed.port.MenuLook; the OPTIONS page
+ *       itself is drawn over the menu background).</li>
  * </ul>
  * SOUND (the game's own sound choice, kept in its save), TOUCH and RESET GAME are the game's to do.
  */
@@ -128,9 +131,48 @@ public final class PortSettings {
         return store.getInt(InGameSettings.FILE_ART, InGameSettings.KEY_BG_SCROLL, 0) != 0;
     }
 
+    // ---- the menus' look (unleashed.port.MenuLook; strings in "display", as the launcher's MENUS tab) ----
+
+    private int menuIndex(String key, String[] names, int def) {
+        return MenuLook.index(names, store.getString(MenuLook.FILE, key, null), def);
+    }
+
+    /** MENU BACKGROUND (MenuLook.ORIGINAL ...). */
+    public int menuBackground() {
+        return menuIndex(MenuLook.KEY_BACKGROUND, MenuLook.BACKGROUND_NAMES, MenuLook.ORIGINAL);
+    }
+
+    /** MENU STAGE (MenuLook.CYCLE or a zone; MAZURI only with MOBILE art, else CYCLE). */
+    public int menuStage() {
+        int st = menuIndex(MenuLook.KEY_STAGE, MenuLook.STAGE_NAMES, MenuLook.CYCLE);
+        return st == MenuLook.MAZURI && !HdArt.active() ? MenuLook.CYCLE : st;
+    }
+
+    /** The stage's STYLE (DAY, NIGHT, SPLIT). */
+    public int menuTime() {
+        return menuIndex(MenuLook.KEY_STAGE_STYLE, MenuLook.STYLE_NAMES, MenuLook.DAY);
+    }
+
+    /** SPLIT LINE (STRAIGHT, DIAGONAL). */
+    public int menuLine() {
+        return menuIndex(MenuLook.KEY_SPLIT_LINE, MenuLook.SPLIT_LINE_NAMES, MenuLook.DIAGONAL);
+    }
+
+    /** MENU EFFECTS (OFF ...). */
+    public int menuEffects() {
+        return menuIndex(MenuLook.KEY_EFFECTS, MenuLook.EFFECT_NAMES, MenuLook.OFF);
+    }
+
+    /** The short values the game's narrow rows show. */
+    static final String[] BG_VALUES = {"ORIGINAL", "NIGHT", "DAY/NIGHT", "STAGE"};
+    static final String[] STAGE_VALUES = {"CYCLE", "CHUN-NAN", "APOTOS", "SPAGONIA", "MAZURI"};
+    static final String[] TIME_VALUES = {"DAY", "NIGHT", "SPLIT"};
+    static final String[] LINE_VALUES = {"STRAIGHT", "DIAGONAL"};
+    static final String[] FX_VALUES = {"OFF", "DARKEN", "PATTERN", "MOSAIC", "BLUE"};
+
     /**
      * True if row {@code id} can be changed here (HUD, ART and BG SCROLL need the 240x320 jar, TOUCH the
-     * platform, PIXELS a sharp picture).
+     * platform, PIXELS a sharp picture, the MENUS rows the background or effects they go with).
      */
     public boolean available(int id) {
         switch (id) {
@@ -142,6 +184,14 @@ public final class PortSettings {
                 return sharpPicture();
             case OptionsPage.TOUCH:
                 return canEditTouch;
+            case OptionsPage.MENU_STAGE:
+            case OptionsPage.MENU_TIME:
+                return menuBackground() == MenuLook.STAGE;
+            case OptionsPage.MENU_LINE:
+                return menuBackground() == MenuLook.DAY_NIGHT || menuBackground() == MenuLook.STAGE && menuTime() == MenuLook.SPLIT;
+            case OptionsPage.MENU_FX:
+                // the sides of the menu art: widescreen (as the game runs now) with the ORIGINAL background
+                return menuBackground() == MenuLook.ORIGINAL && runningWidth > InGameSettings.ORIGINAL_WIDTH;
             default:
                 return true;
         }
@@ -179,6 +229,16 @@ public final class PortSettings {
                 return backgroundParallax() ? "PARALLAX" : "ORIGINAL";
             case OptionsPage.TOUCH:
                 return "EDIT";
+            case OptionsPage.MENU_BG:
+                return BG_VALUES[menuBackground()];
+            case OptionsPage.MENU_STAGE:
+                return STAGE_VALUES[menuStage()];
+            case OptionsPage.MENU_TIME:
+                return TIME_VALUES[menuTime()];
+            case OptionsPage.MENU_LINE:
+                return LINE_VALUES[menuLine()];
+            case OptionsPage.MENU_FX:
+                return FX_VALUES[menuEffects()];
             default:
                 return "";
         }
@@ -270,6 +330,49 @@ public final class PortSettings {
                 GameOptions.backgroundParallax = parallax;
                 return LIVE;
             }
+            case OptionsPage.MENU_BG: {
+                int bg = step(menuBackground(), dir, MenuLook.BACKGROUND_NAMES.length);
+                store.putString(MenuLook.FILE, MenuLook.KEY_BACKGROUND, MenuLook.BACKGROUND_NAMES[bg]);
+                MenuLook.background = bg;
+                return LIVE;
+            }
+            case OptionsPage.MENU_STAGE: {
+                if (!available(id)) {
+                    return NOTHING;
+                }
+                int n = HdArt.active() ? MenuLook.STAGE_NAMES.length : MenuLook.STAGE_NAMES.length - 1;
+                int st = step(menuStage(), dir, n);
+                store.putString(MenuLook.FILE, MenuLook.KEY_STAGE, MenuLook.STAGE_NAMES[st]);
+                MenuLook.stage = st;
+                return LIVE;
+            }
+            case OptionsPage.MENU_TIME: {
+                if (!available(id)) {
+                    return NOTHING;
+                }
+                int t = step(menuTime(), dir, MenuLook.STYLE_NAMES.length);
+                store.putString(MenuLook.FILE, MenuLook.KEY_STAGE_STYLE, MenuLook.STYLE_NAMES[t]);
+                MenuLook.stageStyle = t;
+                return LIVE;
+            }
+            case OptionsPage.MENU_LINE: {
+                if (!available(id)) {
+                    return NOTHING;
+                }
+                int l = 1 - menuLine();
+                store.putString(MenuLook.FILE, MenuLook.KEY_SPLIT_LINE, MenuLook.SPLIT_LINE_NAMES[l]);
+                MenuLook.splitLine = l;
+                return LIVE;
+            }
+            case OptionsPage.MENU_FX: {
+                if (!available(id)) {
+                    return NOTHING;
+                }
+                int e = step(menuEffects(), dir, MenuLook.EFFECT_NAMES.length);
+                store.putString(MenuLook.FILE, MenuLook.KEY_EFFECTS, MenuLook.EFFECT_NAMES[e]);
+                MenuLook.effects = e;
+                return LIVE;
+            }
             default:
                 return NOTHING;
         }
@@ -291,6 +394,11 @@ public final class PortSettings {
         HdArt.setMobile(art);
         MobileHud.setMobile(hud);
         return LIVE;
+    }
+
+    /** {@code v} one step left ({@code dir} &lt; 0) or right through {@code n} values, round. */
+    private static int step(int v, int dir, int n) {
+        return ((v + (dir < 0 ? -1 : 1)) % n + n) % n;
     }
 
     private static int steps(int percent) {
@@ -315,6 +423,11 @@ public final class PortSettings {
         values.put(InGameSettings.FILE_ENHANCE + "/" + InGameSettings.KEY_RING_SCATTER, GameOptions.ringScatter ? 1 : 0);
         values.put(InGameSettings.FILE_ENHANCE + "/" + InGameSettings.KEY_DROWN_WARNING, GameOptions.drownWarning ? 1 : 0);
         values.put(InGameSettings.FILE_ART + "/" + InGameSettings.KEY_BG_SCROLL, GameOptions.backgroundParallax ? 1 : 0);
+        values.put(MenuLook.FILE + "/" + MenuLook.KEY_BACKGROUND, MenuLook.BACKGROUND_NAMES[MenuLook.background]);
+        values.put(MenuLook.FILE + "/" + MenuLook.KEY_STAGE, MenuLook.STAGE_NAMES[MenuLook.stage]);
+        values.put(MenuLook.FILE + "/" + MenuLook.KEY_STAGE_STYLE, MenuLook.STYLE_NAMES[MenuLook.stageStyle]);
+        values.put(MenuLook.FILE + "/" + MenuLook.KEY_SPLIT_LINE, MenuLook.SPLIT_LINE_NAMES[MenuLook.splitLine]);
+        values.put(MenuLook.FILE + "/" + MenuLook.KEY_EFFECTS, MenuLook.EFFECT_NAMES[MenuLook.effects]);
         return new InGameSettings.Platform() {
             @Override
             public String getString(String file, String key, String def) {

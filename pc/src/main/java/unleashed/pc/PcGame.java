@@ -60,6 +60,10 @@ final class PcGame {
         GameOptions.ringScatter = PrefKeys.ringScatter(prefs);
         GameOptions.drownWarning = PrefKeys.drownWarning(prefs);
         GameOptions.backgroundParallax = PrefKeys.backgroundParallax(prefs);
+        // MENU BACKGROUND, MENU EFFECTS (tab MENUS; defaults: the original menus); CYCLE picks its stage now
+        unleashed.port.MenuLook.set(prefs.getString(D, PrefKeys.MENU_BACKGROUND, null), prefs.getString(D, PrefKeys.MENU_STAGE, null),
+                prefs.getString(D, PrefKeys.MENU_STAGE_STYLE, null), prefs.getString(D, PrefKeys.MENU_SPLIT_LINE, null),
+                prefs.getString(D, PrefKeys.MENU_EFFECTS, null));
         boolean hasJar = paths.hdJar.isFile();
         boolean mobileStage = testStage != null && testLevel >= unleashed.stages.pack.StageOverride.FIRST_MOBILE_LEVEL;
         HdJar.apply(paths.hdJar, mobileStage && hasJar || PrefKeys.mobileArt(prefs, hasJar), PrefKeys.mobileHud(prefs, hasJar));

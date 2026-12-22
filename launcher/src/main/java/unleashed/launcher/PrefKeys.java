@@ -30,6 +30,36 @@ public final class PrefKeys {
     /** PC: boolean [false]: borderless fullscreen (else a window). */
     public static final String FULLSCREEN = "fullscreen";
     public static final int DEFAULT_WIDTH = 176, MIN_WIDTH = 176, MAX_WIDTH = 528, HEIGHT = 220;
+    /**
+     * Strings, tab MENUS (unleashed.port.MenuLook reads the same names; a test in the pc module checks
+     * they match): MENU BACKGROUND [original], MENU STAGE [cycle], its STYLE [day], SPLIT LINE [diagonal],
+     * MENU EFFECTS [off]. The stored values are the *_NAMES below, by the index of their label.
+     */
+    public static final String MENU_BACKGROUND = "menu_background", MENU_STAGE = "menu_stage",
+            MENU_STAGE_STYLE = "menu_stage_style", MENU_SPLIT_LINE = "menu_split_line", MENU_EFFECTS = "menu_effects";
+    public static final String[] MENU_BACKGROUND_NAMES = {"original", "night_city", "day_night", "stage"},
+            MENU_BACKGROUND_LABELS = {"ORIGINAL", "NIGHT CITY", "DAY & NIGHT", "STAGE"};
+    public static final int MB_ORIGINAL = 0, MB_NIGHT_CITY = 1, MB_DAY_NIGHT = 2, MB_STAGE = 3;
+    /** MENU STAGE: CYCLE (a new stage each time the game starts) or a zone; MAZURI needs VERSION MOBILE and the 240x320 file. */
+    public static final String[] MENU_STAGE_NAMES = {"cycle", "chun_nan", "apotos", "spagonia", "mazuri"},
+            MENU_STAGE_LABELS = {"CYCLE", "CHUN-NAN", "APOTOS", "SPAGONIA", "MAZURI"};
+    public static final String[] MENU_STYLE_NAMES = {"day", "night", "split"}, MENU_STYLE_LABELS = {"DAY", "NIGHT", "SPLIT"};
+    public static final int MS_SPLIT = 2;
+    public static final String[] MENU_SPLIT_LINE_NAMES = {"straight", "diagonal"}, MENU_SPLIT_LINE_LABELS = {"STRAIGHT", "DIAGONAL"};
+    public static final int DEFAULT_SPLIT_LINE = 1;
+    public static final String[] MENU_EFFECT_NAMES = {"off", "darkened", "pattern", "mosaic", "blue_mosaic"},
+            MENU_EFFECT_LABELS = {"OFF", "DARKENED ART", "PIXEL PATTERN", "PIXEL MOSAIC", "BLUE MOSAIC"};
+
+    /** The index of the stored string {@code file}/{@code key} in {@code names}, or {@code def}. */
+    public static int choiceIndex(Prefs p, String file, String key, String[] names, int def) {
+        String v = p.getString(file, key, null);
+        if (v != null) {
+            for (int i = 0; i < names.length; i++) {
+                if (names[i].equals(v)) return i;
+            }
+        }
+        return def;
+    }
 
     // ---- "input" ----
     public static final String INPUT = "input";

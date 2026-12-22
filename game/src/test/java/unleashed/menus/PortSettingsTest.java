@@ -59,6 +59,49 @@ public class PortSettingsTest {
         GameOptions.ringScatter = false;
         GameOptions.drownWarning = false;
         GameOptions.backgroundParallax = false;
+        unleashed.port.MenuLook.reset();
+    }
+
+    @Test
+    public void menuRowsStartAtTheOriginalLookAndChangeItLive() {
+        unleashed.port.MenuLook.reset();
+        PortSettings s = PortSettings.load(store, 391);
+        OptionsPage page = OptionsPage.main(null);
+        for (int id : new int[] {OptionsPage.MENU_BG, OptionsPage.MENU_STAGE, OptionsPage.MENU_TIME, OptionsPage.MENU_LINE, OptionsPage.MENU_FX}) {
+            assertTrue("on the page: " + id, page.has(id));
+        }
+        assertEquals("ORIGINAL", s.value(OptionsPage.MENU_BG, true));
+        assertEquals("OFF", s.value(OptionsPage.MENU_FX, true));
+        assertTrue("effects: widescreen with ORIGINAL", s.available(OptionsPage.MENU_FX));
+        assertFalse(s.available(OptionsPage.MENU_STAGE));
+        assertFalse(s.available(OptionsPage.MENU_LINE));
+        assertEquals(PortSettings.LIVE, s.change(OptionsPage.MENU_FX, 1));
+        assertEquals(unleashed.port.MenuLook.DARKENED, unleashed.port.MenuLook.effects);
+        assertEquals("darkened", store.v.get("display/menu_effects"));
+        assertEquals(PortSettings.LIVE, s.change(OptionsPage.MENU_BG, -1));
+        assertEquals("left from ORIGINAL: STAGE", unleashed.port.MenuLook.STAGE, unleashed.port.MenuLook.background);
+        assertEquals("stage", store.v.get("display/menu_background"));
+        assertTrue(s.available(OptionsPage.MENU_STAGE));
+        assertTrue(s.available(OptionsPage.MENU_TIME));
+        assertFalse("effects only with ORIGINAL", s.available(OptionsPage.MENU_FX));
+        assertEquals(PortSettings.NOTHING, s.change(OptionsPage.MENU_FX, 1));
+        assertEquals("DAY", s.value(OptionsPage.MENU_TIME, true));
+        s.change(OptionsPage.MENU_TIME, -1);
+        assertEquals("SPLIT", s.value(OptionsPage.MENU_TIME, true));
+        assertEquals(unleashed.port.MenuLook.SPLIT, unleashed.port.MenuLook.stageStyle);
+        assertTrue("SPLIT LINE for a split stage", s.available(OptionsPage.MENU_LINE));
+        assertEquals("DIAGONAL", s.value(OptionsPage.MENU_LINE, true));
+        s.change(OptionsPage.MENU_LINE, 1);
+        assertEquals(unleashed.port.MenuLook.STRAIGHT, unleashed.port.MenuLook.splitLine);
+        s.change(OptionsPage.MENU_STAGE, 1);
+        s.change(OptionsPage.MENU_STAGE, 1);
+        assertEquals("APOTOS", s.value(OptionsPage.MENU_STAGE, true));
+        assertEquals(unleashed.port.MenuLook.APOTOS, unleashed.port.MenuLook.stage);
+        s.change(OptionsPage.MENU_STAGE, 1);
+        s.change(OptionsPage.MENU_STAGE, 1);
+        assertEquals("no MAZURI without the 240x320 art", "CYCLE", s.value(OptionsPage.MENU_STAGE, true));
+        store.v.put("display/menu_background", "original");
+        assertFalse("effects need widescreen", PortSettings.load(store, 176).available(OptionsPage.MENU_FX));
     }
 
     @Test

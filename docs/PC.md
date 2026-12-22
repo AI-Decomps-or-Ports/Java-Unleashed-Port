@@ -62,7 +62,7 @@ The PC launcher looks and works like the Android launcher: the same night sky wi
 light, azure bars, pale panels, yellow selection frame, Silkscreen lettering, and the same screens:
 first-run AI notice, SET UP (CHOOSE FILE and the game-file check, INSTALL, unpacking progress), MAIN
 MENU (PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS, REPORT BUG; ADD / FORGET MY 240x320 JAR, FORGET MY
-GAME DATA), OPTIONS (Android: the tabs DISPLAY, SOUND, CONTROLS, GAME, VERSION; the PC: SETTINGS, the same
+GAME DATA), OPTIONS (Android: the tabs DISPLAY, SOUND, CONTROLS, GAME, MENUS, VERSION; the PC: SETTINGS, the same
 tabs with FILES), EXTRAS (the tabs STAGES, PLAY, SOUND TEST), CONTROLS, CREDITS (with the AI note and AI INFO),
 and UPDATES.
 

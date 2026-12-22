@@ -20,8 +20,8 @@ import unleashed.launcher.Ui;
  * ones in the desktop style (a key-hint bar instead of soft keys).
  */
 final class PcScreens implements Screens {
-    static final int TAB_DISPLAY = 0, TAB_SOUND = 1, TAB_CONTROLS = 2, TAB_GAME = 3, TAB_VERSION = 4, TAB_FILES = 5;
-    static final String[] TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "VERSION", "FILES"};
+    static final int TAB_DISPLAY = 0, TAB_SOUND = 1, TAB_CONTROLS = 2, TAB_GAME = 3, TAB_MENUS = 4, TAB_VERSION = 5, TAB_FILES = 6;
+    static final String[] TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "MENUS", "VERSION", "FILES"};
 
     private final Launcher l;
     private final PcLauncher pc;
@@ -241,6 +241,7 @@ final class PcScreens implements Screens {
             case TAB_SOUND: sound(rx, ry, rw); break;
             case TAB_CONTROLS: controls(rx, ry, rw); break;
             case TAB_GAME: game(rx, ry, rw); break;
+            case TAB_MENUS: l.menuRows(rx, ry, rw, ROW); break; // MENUS, MENU BACKGROUND, MENU EFFECTS (the shared launcher's rows)
             case TAB_VERSION: version(rx, ry, rw); break;
             default: files(rx, ry, rw); break;
         }
@@ -356,12 +357,6 @@ final class PcScreens implements Screens {
         l.gameOptionRows(x, y, w, ROW); // RING LOSS, DROWN WARNING (the shared launcher's rows)
         y += 2 * ROW;
         if (l.choice(x, y, w, "EXTRAS", "OPEN")) l.screen = Launcher.S_EXTRAS;
-        y += ROW;
-        boolean inGame = PrefKeys.settingsInGame(prefs);
-        if (l.choice(x, y, w, "MENUS", inGame ? "NEW" : "ORIGINAL")) {
-            prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.SETTINGS_IN_GAME, !inGame);
-            l.toast(!inGame ? PrefKeys.MENUS_NEW_TOAST : PrefKeys.MENUS_ORIGINAL_TOAST);
-        }
         y += ROW;
         // (it was on SOUND, which now has the sound rows Android has)
         String L = PrefKeys.LAUNCHER;
