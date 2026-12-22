@@ -33,7 +33,9 @@ public final class DocBuilder {
         Map<String, Object> root = DocFormat.toMap(doc, true);
         if (start != null) moveStart(doc, root, start[0], start[1]);
         try {
-            return StageDescription.toLevel(root);
+            LevelData d = StageDescription.toLevel(root);
+            if (d.rawEntries == null) d.rawEntries = doc.rawEntries; // a player's own stage: its level tasks
+            return d;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

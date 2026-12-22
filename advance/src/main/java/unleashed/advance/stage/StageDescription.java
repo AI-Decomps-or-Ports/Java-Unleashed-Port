@@ -32,15 +32,25 @@ public final class StageDescription {
      * (the player's game data: keep such files out of git); otherwise it only imports the level.
      */
     public static Map<String, Object> describe(int level, boolean full) throws IOException {
-        LevelData d = LevelData.load(level);
+        return describe(LevelData.load(level), full, true);
+    }
+
+    /**
+     * Describes level data {@code d}: as an import of its original level plus (with {@code full}) all its
+     * data, or (without {@code imports}) as a section holding all its data and no import: a level read
+     * from a player's own stage file (the stage editor), which the original level doesn't describe.
+     */
+    public static Map<String, Object> describe(LevelData d, boolean full, boolean imports) throws IOException {
+        int level = d.levelIndex;
+        if (!imports) full = true;
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("format", FORMAT);
         GameVariant variant = d.variant;
         // describe() writes version 1, or 3 for the 240x320 build (it needs the "game" field)
         root.put("version", variant == GameVariant.MOBILE ? 3L : 1L);
         if (variant == GameVariant.MOBILE) root.put("game", variant.descriptionName());
-        Stage st = StageLoader.loadAny(level);
-        root.put("name", st.name());
+        Stage st = imports ? StageLoader.loadAny(level) : StageLoader.load(d);
+        root.put("name", d.name != null ? d.name : st.name());
         root.put("music", (long) st.musicId());
         root.put("tileset", (long) d.tileset);
         if (full) {
@@ -56,7 +66,7 @@ public final class StageDescription {
         sec.put("at", list(0, 0));
         Map<String, Object> imp = new LinkedHashMap<>();
         imp.put("level", (long) level);
-        sec.put("import", imp);
+        if (imports) sec.put("import", imp);
         if (full) {
             sec.put("cols", (long) d.cols[1]);
             sec.put("rows", (long) d.rows[1]);
@@ -279,6 +289,7 @@ public final class StageDescription {
                 new byte[][] {btiles, tiles}, new byte[][] {bflags, flags}, coll, records);
         Object name = root.get("name");
         d.name = name instanceof String ? (String) name : null;
+        d.rawEntries = first != null ? first.rawEntries : null; // what the description doesn't hold: the level tasks, entry 6, header bytes
         return d;
     }
 

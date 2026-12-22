@@ -43,6 +43,12 @@ public final class LevelData {
     public final List<short[]> records = new ArrayList<short[]>();
     /** Paths built like Game.buildPathSegments. */
     public final List<Path> paths = new ArrayList<Path>();
+    /**
+     * Every entry of the level pack this level was read from (payloads as {@link Pack#entry} gives them), so
+     * a writer keeps what isn't parsed here (layer header bytes past the size, entry 6, the level tasks);
+     * for a level made from a stage description, the first imported level's. Null for a blank stage.
+     */
+    public byte[][] rawEntries;
     /** The stage's name from a stage description (null: the original's zone and act). */
     public String name;
 
@@ -63,21 +69,44 @@ public final class LevelData {
     }
 
     private LevelData(GameVariant v, int levelIndex) throws IOException {
+        this(v, levelIndex, entries(Pack.open("/" + (LEVEL_PACK_BASE + levelIndex))));
+    }
+
+    private static byte[][] entries(Pack p) {
+        byte[][] e = new byte[p.size()][];
+        for (int i = 0; i < e.length; i++) e[i] = p.entry(i);
+        return e;
+    }
+
+    /**
+     * Level {@code levelIndex} of build {@code v} from its level pack's entries (payloads without the flag
+     * byte, as {@link Pack#entry} gives them): the 176x220 build's 10 (layers 0-5, 6 unused, collision 7,
+     * records 8, tasks 9) or the 240x320 build's 9 (collision 6, one byte per tile; records 7, tasks 8).
+     * For the stage editor's files (the player's own stages); the entries are kept in {@link #rawEntries}.
+     */
+    public static LevelData fromEntries(GameVariant v, int levelIndex, byte[][] entries) throws IOException {
+        if (v == null || levelIndex < 0 || levelIndex >= v.levelCount) throw new IllegalArgumentException("no level " + levelIndex);
+        if (entries == null || entries.length <= v.tasksEntry) throw new IOException("level " + levelIndex + ": " + (entries == null ? 0 : entries.length) + " entries");
+        return new LevelData(v, levelIndex, entries.clone());
+    }
+
+    private LevelData(GameVariant v, int levelIndex, byte[][] p) throws IOException {
         this.levelIndex = levelIndex;
         this.variant = v;
         this.tile = v.tile;
         this.tileset = v.tileset(levelIndex);
-        Pack p = Pack.open("/" + (LEVEL_PACK_BASE + levelIndex));
+        this.rawEntries = p;
         for (int layer = 0; layer < 2; layer++) {
-            byte[] header = p.entry(layer * 3);
+            byte[] header = p[layer * 3];
+            if (header == null || header.length < 4) throw new IOException("level " + levelIndex + ": no header for layer " + layer);
             cols[layer] = Pack.s16(header, 0);
             rows[layer] = Pack.s16(header, 2);
-            tiles[layer] = p.entry(layer * 3 + 1);
-            tileFlags[layer] = p.entry(layer * 3 + 2);
+            tiles[layer] = p[layer * 3 + 1];
+            tileFlags[layer] = p[layer * 3 + 2];
         }
         if (v == GameVariant.MOBILE) {
             // One byte per tile, the 176x220 code minus 1 (255 nothing, 0 solid, 1 deadly).
-            byte[] bytes = p.entry(v.collisionEntry);
+            byte[] bytes = p[v.collisionEntry];
             int n = cols[1] * rows[1];
             byte[] packed = new byte[(n + 3) / 4];
             for (int i = 0; i < n && i < bytes.length; i++) {
@@ -89,9 +118,9 @@ public final class LevelData {
             }
             collisionPacked = packed;
         } else {
-            collisionPacked = p.entry(v.collisionEntry);
+            collisionPacked = p[v.collisionEntry];
         }
-        byte[] data = p.entry(v.recordsEntry);
+        byte[] data = p[v.recordsEntry];
         int pos = 0;
         while (pos < data.length) {
             int n = data[pos++] & 0xFF;

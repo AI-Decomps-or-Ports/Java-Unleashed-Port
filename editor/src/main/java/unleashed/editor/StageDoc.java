@@ -36,6 +36,18 @@ public final class StageDoc {
     int bgFrom = -1;
     private int[] bgBaseTiles, bgBaseFlips;
     public final List<Section> sections = new ArrayList<Section>();
+    /**
+     * The Java port's level this stage is played as (its pack is replaced in test-play): 0-7 the 176x220
+     * game's levels, 8 Mazuri 1, 9 Chun-Nan 3 (the 240x320 stages, {@link JavaStages}); -1 not known
+     * (then the first import's level, or the first day stage of the tileset). Saved as the editor's own
+     * field "javaLevel".
+     */
+    public int javaLevel = -1;
+    /**
+     * Level pack entries the description doesn't hold (level tasks, entry 6, header bytes) of a stage read
+     * from a player's own file with no original to import ({@link #fromLevel}); null otherwise.
+     */
+    public byte[][] rawEntries;
 
     public int widthTiles() {
         int w = 0;
@@ -170,6 +182,13 @@ public final class StageDoc {
 
     static Section importSection(GameVariant v, String id, String name, int level) {
         LevelData d = level(v, level);
+        Section s = levelSection(d, id, name);
+        s.imported = new Section.Imported(level, s);
+        return s;
+    }
+
+    /** A section holding all of level {@code d} (no import). */
+    static Section levelSection(LevelData d, String id, String name) {
         Section s = new Section(id, name, d.widthTiles(), d.heightTiles(), d.tile);
         for (int y = 0; y < s.rows; y++) {
             for (int x = 0; x < s.cols; x++) {
@@ -189,8 +208,26 @@ public final class StageDoc {
             for (int i = 0; i < f.length; i++) f[i] = i < p.rawSegFlags.length ? p.rawSegFlags[i] : 0;
             s.paths.add(new DocPath(p.id, p.flags, p.xs.clone(), p.ys.clone(), f));
         }
-        s.imported = new Section.Imported(level, s);
         return s;
+    }
+
+    /**
+     * A stage read from a player's own file ({@link JavaStageSource#read}) as a document: one section with
+     * all of its data (it imports nothing), played as Java level {@code javaLevel}. The entries the
+     * description doesn't hold (the level tasks) are kept in {@link #rawEntries}.
+     */
+    public static StageDoc fromLevel(LevelData d, int javaLevel) {
+        use(d.variant);
+        StageDoc doc = new StageDoc();
+        doc.setVariant(d.variant);
+        doc.tileset = d.tileset;
+        doc.name = d.name != null ? d.name : StageLoader.load(d).name();
+        doc.music = StageLoader.load(d).musicId();
+        doc.setBackground(d, false);
+        doc.sections.add(levelSection(d, "stage", doc.name.toUpperCase(java.util.Locale.ROOT)));
+        doc.javaLevel = javaLevel;
+        doc.rawEntries = d.rawEntries;
+        return doc;
     }
 
     /** Sets the build (and with it the tile size). */
@@ -222,6 +259,7 @@ public final class StageDoc {
         doc.name = StageLoader.load(level).name();
         doc.setBackground(d, true);
         doc.sections.add(importSection(v, "original", doc.name.toUpperCase(java.util.Locale.ROOT), level));
+        doc.javaLevel = JavaStages.javaLevel(v, level);
         return doc;
     }
 
