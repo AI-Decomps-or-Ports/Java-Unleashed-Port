@@ -149,6 +149,35 @@ public class LevelConvertTest {
         assertArrayEquals(Arrays.copyOfRange(t, 24, t.length), Arrays.copyOfRange(out, 24, out.length));
     }
 
+    @Test
+    public void chunNanActThreeKindsConvert() {
+        // the 3D dragon pillar (kind 107 {w, h, -, mirror, layer}): position and box scaled, the rest kept
+        short[] pillar = LevelConvert.convertRecord(new short[] {107, 5, 100, 200, 1, 500, 300, 1, 1, 10}, null);
+        assertArrayEquals(new short[] {107, 5, 80, 160, 1, 400, 240, 1, 1, 10}, pillar);
+        // scenery anims 140-150 make nothing in the 240x320 build
+        LevelConvert.Report report = new LevelConvert.Report();
+        assertNull(LevelConvert.convertRecord(new short[] {5, 6, 100, 200, 1, 0, 145, 10}, report));
+        assertEquals(1, report.skipped.size());
+        assertArrayEquals(new short[] {5, 6, 80, 160, 1, 0, 139, 10}, LevelConvert.convertRecord(new short[] {5, 6, 100, 200, 1, 0, 139, 10}, null));
+        // water and weeds, lanterns and banners, breakables: only the position changes
+        for (short kind : new short[] {8, 9, 11}) {
+            assertArrayEquals(new short[] {kind, 7, -4, 4, 1, 0, 3, 10}, LevelConvert.convertRecord(new short[] {kind, 7, -5, 5, 1, 0, 3, 10}, null));
+        }
+    }
+
+    @Test
+    public void taskSpritesAndRecordPositionsAreRead() {
+        // one task: op 21 (sprite new: slot 2, -, sprite 20, x, y, layer), then op 42 (wait 5)
+        byte[] tasks = {1, 10, 0, 21, 2, 0, 20, 1, 0, 2, 0, 9, 42, 5};
+        assertEquals(1L << 20, LevelConvert.taskSpriteMask(tasks));
+        assertEquals(0L, LevelConvert.taskSpriteMask(null));
+        // record positions in the 240x320 build's pixels, by record id
+        byte[] records = LevelConvert.writeRecords(Arrays.asList(new short[] {0, 6, 89, 1379, 0, 0}, new short[] {101, 9, 3259, 988, 8192, -1}));
+        java.util.Map<Integer, int[]> at = LevelConvert.recordPositions(records);
+        assertArrayEquals(new int[] {89, 1379}, at.get(6));
+        assertArrayEquals(new int[] {3259, 988}, at.get(9));
+    }
+
     private static int s16(byte[] b, int at) {
         return (short) ((b[at] & 0xFF) | (b[at + 1] & 0xFF) << 8);
     }

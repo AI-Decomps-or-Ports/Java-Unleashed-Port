@@ -53,6 +53,21 @@ public class ExtrasSettingsTest {
     }
 
     @Test
+    public void chunNanActThreeIsItsOwnSwitchAndOffByDefault() {
+        ExtrasSettings s = ExtrasSettings.load(RuntimeEnvironment.getApplication());
+        assertFalse(s.chunnan3);
+        s.apply();
+        assertFalse(Extras.chunnan3);
+        prefs().edit().putBoolean("chunnan3", true).commit();
+        ExtrasSettings on = ExtrasSettings.load(RuntimeEnvironment.getApplication());
+        assertTrue(on.chunnan3);
+        assertFalse(on.stages125);
+        on.apply();
+        assertTrue(Extras.chunnan3);
+        assertFalse(Extras.stages125);
+    }
+
+    @Test
     public void badValuesAreKeptInRange() {
         prefs().edit().putInt("sfx_volume", 250).putInt("music_volume", -5).putInt("launcher_track", 2).commit();
         ExtrasSettings s = ExtrasSettings.load(RuntimeEnvironment.getApplication());
