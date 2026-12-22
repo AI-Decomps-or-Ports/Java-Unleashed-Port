@@ -6,3 +6,5 @@ java { sourceCompatibility = JavaVersion.VERSION_1_8; targetCompatibility = Java
 tasks.named('compileJava') { options.release = 8; options.encoding = 'UTF-8' }
 repositories { mavenCentral() }
 dependencies { testImplementation 'junit:junit:4.13.2' }
+// the port's button art (shim/src/main/resources/unleashed/port/prompts) for the KEYBOARD / CONTROLLER page tests
+dependencies { testRuntimeOnly files("$rootDir/shim/src/main/resources") }

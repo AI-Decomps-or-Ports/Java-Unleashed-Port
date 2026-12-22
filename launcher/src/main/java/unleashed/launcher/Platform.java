@@ -81,6 +81,14 @@ public interface Platform {
     /** Android: opens the touch controls' layout editor. */
     default void editTouchLayout() {}
 
+    /**
+     * The controller's buttons for OPTIONS > CONTROLLER (Android; the PC draws its own SETTINGS), or null
+     * where controllers aren't read.
+     */
+    default BindTabs.PadBinds padBinds() {
+        return null;
+    }
+
     // ---- REPORT BUG (nothing is sent unless the player chooses to) ----
 
     /** A freshly collected report: the platform's fixed diagnostics and the last crash. */

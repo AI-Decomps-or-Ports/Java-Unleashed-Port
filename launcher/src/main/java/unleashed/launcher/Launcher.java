@@ -30,10 +30,10 @@ public final class Launcher {
 
     /**
      * OPTIONS' categories on a touch screen, one roomy page each (the PC's SETTINGS has the same tabs,
-     * down its side, with FILES after them).
+     * down its side, with KEYBOARD and FILES too). CONTROLLER: the controller's buttons ({@link BindTabs}).
      */
-    public static final String[] OPTIONS_TABS = {"DISPLAY", "SOUND", "CONTROLS", "GAME", "VERSION"};
-    public static final int OT_DISPLAY = 0, OT_SOUND = 1, OT_CONTROLS = 2, OT_GAME = 3, OT_VERSION = 4;
+    public static final String[] OPTIONS_TABS = {"DISPLAY", "SOUND", "CONTROLS", "CONTROLLER", "GAME", "VERSION"};
+    public static final int OT_DISPLAY = 0, OT_SOUND = 1, OT_CONTROLS = 2, OT_CONTROLLER = 3, OT_GAME = 4, OT_VERSION = 5;
     /** EXTRAS' categories; SOUND TEST is the {@link #S_SOUND_TEST} screen (it stops the launcher's music). */
     public static final String[] EXTRAS_TABS = {"STAGES", "PLAY", "SOUND TEST"};
     public static final int ET_STAGES = 0, ET_PLAY = 1, ET_SOUND_TEST = 2;
@@ -59,6 +59,8 @@ public final class Launcher {
     public final LauncherBugReport bugReport;
     /** The main menu's STAGE EDITOR drawer (docs/EDITOR.md). */
     public final EditorDrawer editorDrawer;
+    /** The KEYBOARD and CONTROLLER pages (Android's OPTIONS > CONTROLLER, the PC's SETTINGS). */
+    public final BindTabs binds;
 
     // the chosen file and what checking it said
     String fileName;
@@ -79,6 +81,7 @@ public final class Launcher {
         updates = new LauncherUpdates(this);
         bugReport = new LauncherBugReport(this);
         editorDrawer = new EditorDrawer(this);
+        binds = new BindTabs(this);
     }
 
     private int initialMenu() {
@@ -206,6 +209,7 @@ public final class Launcher {
     private void handleBack() {
         Screens own = platform.screens();
         if (modal != M_NONE) modal = M_NONE;
+        else if (binds.back()) return; // a page waiting for a key or button: stop waiting
         else if (screen == S_HOME && editorDrawer.isOpen()) editorDrawer.close();
         else if (own != null && own.back(screen)) return;
         else if (screen == S_DISCLOSURE) leaveDisclosure();
@@ -954,48 +958,104 @@ public final class Launcher {
             if (ui.movedFrom >= base + n) ui.focus = base + open; // up from the page: the open tab
             else open = ui.focus - base; // along the row: that tab opens
         }
-        float gap = 10, tw = (w - gap * (n - 1)) / n;
+        // equal widths when the names fit (as they always were); else each as wide as its name needs,
+        // in bold, then in the regular lettering; a row that still doesn't fit (many tabs on a narrow
+        // screen, 4:3) becomes two shorter rows in the same room (TWO_ROW_Y), the pages unchanged
+        float gap = 10;
+        float[] ws = new float[n];
+        int font = F_BOLD;
+        float spacing = 1;
+        float equal = (w - gap * (n - 1)) / n;
+        boolean fitsEqual = true, oneRow = true;
+        for (String s : names) fitsEqual &= ui.textW(F_BOLD, 16, s, 0) + 16 <= equal;
+        if (fitsEqual) {
+            for (int i = 0; i < n; i++) ws[i] = equal;
+        } else {
+            float[][] tries = {{F_BOLD, 0, 20, 10}, {F_REG, 0, 16, 6}, {F_REG, 0, 12, 4}};
+            oneRow = false;
+            for (float[] t : tries) {
+                font = (int) t[0];
+                spacing = t[1];
+                gap = t[3];
+                float need = gap * (n - 1);
+                for (int i = 0; i < n; i++) need += ws[i] = ui.textW(font, 16, names[i], spacing) + t[2];
+                if (need <= w) {
+                    for (int i = 0; i < n; i++) ws[i] += (w - need) / n;
+                    oneRow = true;
+                    break;
+                }
+            }
+        }
         int shown = open;
+        if (!oneRow) {
+            int first = (n + 1) / 2;
+            for (int i = 0; i < n; i++) {
+                int row = i < first ? 0 : 1, k = row == 0 ? first : n - first, at = row == 0 ? i : i - first;
+                float tw = (w - 8 * (k - 1)) / k;
+                int f = F_BOLD;
+                for (int j = row == 0 ? 0 : first; j < (row == 0 ? first : n); j++) {
+                    if (ui.textW(F_BOLD, 16, names[j], 0) + 12 > tw) f = F_REG;
+                }
+                if ((tab(x + at * (tw + 8), TWO_ROW_Y[row], tw, TWO_ROW_H, names[i], i == open, -1, f) & 2) != 0) shown = i;
+            }
+            return shown;
+        }
+        float tx = x;
         for (int i = 0; i < n; i++) {
-            if ((tab(x + i * (tw + gap), TAB_Y, tw, TAB_H, names[i], i == open, TAB_PANEL_Y) & 2) != 0) shown = i;
+            if ((tab(tx, TAB_Y, ws[i], TAB_H, names[i], i == open, TAB_PANEL_Y, fitsEqual ? -1 : font) & 2) != 0) shown = i;
+            tx += ws[i] + gap;
         }
         return shown;
     }
 
+    /** Two rows of tabs: their tops and height (between the header and the panel, like one row). */
+    static final float[] TWO_ROW_Y = {66, 94};
+    static final float TWO_ROW_H = 24;
+
     /**
      * One tab: a menu button; the open one is drawn pressed in (dark, yellow lettering) and joined to
      * the panel below, as the PC's SETTINGS tabs are to theirs. The yellow frame stays the selection only.
+     * {@code font}: the lettering a crowded row uses, or -1 for the usual bold.
      */
-    private int tab(float x, float y, float w, float h, String label, boolean open, float panelY) {
+    private int tab(float x, float y, float w, float h, String label, boolean open, float panelY, int font) {
         int s = ui.widget(x, y, w, h);
         boolean sel = (s & 1) != 0;
+        float fr = panelY < 0 ? 4 : 8; // the yellow frame: thinner between two rows
         if (sel) {
-            ui.rect(x - 8, y - 8, w + 16, h + 16, rgb(K_YELLOW));
-            ui.rect(x - 4, y - 4, w + 8, h + 8, rgb(K_NAVY));
+            ui.rect(x - fr, y - fr, w + 2 * fr, h + 2 * fr, rgb(K_YELLOW));
+            ui.rect(x - fr / 2, y - fr / 2, w + fr, h + fr, rgb(K_NAVY));
         } else {
             ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
         }
-        float spacing = ui.textW(F_BOLD, 16, label, 1) + 16 <= w ? 1 : 0;
-        float tw = ui.textW(F_BOLD, 16, label, spacing);
-        if (open) {
+        int f = font < 0 ? F_BOLD : font;
+        float spacing = font < 0 && ui.textW(F_BOLD, 16, label, 1) + 16 <= w ? 1 : 0;
+        float tw = ui.textW(f, 16, label, spacing);
+        if (panelY < 0) {
+            // a tab of two rows: pressed in when open, not joined to the panel
+            float ty = y + (h - 10) / 2 - 5.7f;
+            ui.rect(x, y, w, h, rgb(open ? K_NAVY : K_BEVEL));
+            ui.rect(x + 3, y + 3, w - 6, h - 6, rgb(open ? K_AZURE_DK2 : K_AZURE));
+            if (!open) ui.rect(x + 3, y + h - 7, w - 6, 4, rgb(K_AZURE_DK));
+            ui.outlined(f, 16, x + (w - tw) / 2, ty, rgb(open ? K_TEXT_Y : 0xFFFFFF), label, spacing, 2, K_NAVY);
+        } else if (open) {
             // pressed in, and reaching down into the panel's top bar (the panel is drawn after it)
             float bottom = panelY + 2;
             ui.rect(x - 2, y + h, w + 4, bottom - y - h, rgb(K_NAVY));
             ui.rect(x, y, w, bottom - y, rgb(K_NAVY));
             ui.rect(x + 4, y + 4, w - 8, bottom - y - 4, rgb(K_AZURE_DK2));
-            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2 + 2, rgb(K_TEXT_Y), label, spacing, 2, K_NAVY);
+            ui.outlined(f, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2 + 2, rgb(K_TEXT_Y), label, spacing, 2, K_NAVY);
         } else {
             ui.rect(x, y, w, h, rgb(K_BEVEL));
             ui.rect(x + 4, y + 4, w - 8, h - 8, rgb(K_AZURE));
             ui.rect(x + 4, y + h - 10, w - 8, 6, rgb(K_AZURE_DK));
-            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2, rgb(0xFFFFFF), label, spacing, 2, K_NAVY);
+            ui.outlined(f, 16, x + (w - tw) / 2, y + (h - 16 * 1.1f) / 2, rgb(0xFFFFFF), label, spacing, 2, K_NAVY);
         }
         return s;
     }
 
     /** The panel width of a screen with tabs (as OPTIONS' and EXTRAS' always were). */
     private float tabPanelW() {
-        return Math.min(820, ui.vw - 80);
+        return Math.min(820, ui.vw - 40);
     }
 
     // ---------------- OPTIONS on a touch screen (Android) ----------------
@@ -1006,21 +1066,29 @@ public final class Launcher {
      * shared one crowded panel).
      */
     private void screenOptionsTouch() {
+        binds.beginScreen();
         background();
         header("OPTIONS");
         float w = tabPanelW(), x = (ui.vw - w) / 2;
+        int was = optionsTab;
         optionsTab = tabs(x, w, OPTIONS_TABS, optionsTab);
+        if (optionsTab != was) binds.cancel();
         panel(x, TAB_PANEL_Y, w, TAB_PANEL_H);
         float rx = x + 30, rw = w - 60;
+        BindTabs.PadBinds pad = platform.padBinds();
         switch (optionsTab) {
             case OT_DISPLAY: optionsDisplay(rx, PAGE_TOP, rw); break;
             case OT_SOUND: soundRows(rx, PAGE_TOP, rw, PAGE_ROW); break;
             case OT_CONTROLS: optionsTouch(rx, PAGE_TOP, rw); break;
+            case OT_CONTROLLER:
+                if (pad != null) binds.controllerPage(x + 20, TAB_PANEL_Y + 34, w - 40, TAB_PANEL_H - 52, pad);
+                else body(rx, PAGE_TOP, rw, "Controllers aren't read on this " + platform.device() + ".");
+                break;
             case OT_GAME: optionsGame(rx, PAGE_TOP, rw); break;
             default: optionsVersion(rx, PAGE_TOP, rw); break;
         }
-        if (softKeys(null, "BACK") == 2) screen = S_HOME;
-        if (updateShortcut(null, null, 0)) updates.open(); // in the middle of the bar
+        if (softKeys(null, binds.capturing() ? "CANCEL" : "BACK") == 2 && !binds.back()) screen = S_HOME;
+        if (!binds.capturing() && updateShortcut(null, null, 0)) updates.open(); // in the middle of the bar
     }
 
     private void optionsDisplay(float x, float y, float w) {
