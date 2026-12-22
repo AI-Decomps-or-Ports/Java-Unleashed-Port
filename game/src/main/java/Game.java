@@ -2131,6 +2131,26 @@ public final class Game extends GameLib implements Constants {
       nearRect[1] = stages125CameraY - S125_NEAR << 8;
       nearRect[2] = stages125CameraX + S125_VIEW_W + S125_NEAR << 8;
       nearRect[3] = stages125CameraY + S125_VIEW_H + S125_NEAR << 8;
+      // widescreen: what the wider picture shows (its whole height, the MOBILE HUD's bands too) is drawn as
+      // well; which actors move stays the 240x320 build's (updateRect, nearRect above)
+      // (with a margin for the frames drawn between two updates, whose camera is between theirs)
+      stages125DrawRect[0] = Math.min(updateRect[0], cameraX - S125_DRAW_MARGIN << 8);
+      stages125DrawRect[1] = Math.min(updateRect[1], cameraY - viewOffsetY - S125_DRAW_MARGIN << 8);
+      stages125DrawRect[2] = Math.max(updateRect[2], cameraX + viewWidth + S125_DRAW_MARGIN << 8);
+      stages125DrawRect[3] = Math.max(updateRect[3], cameraY - viewOffsetY + GameLib.getScreenHeight() + S125_DRAW_MARGIN << 8);
+   }
+
+   /** PORT (stages125, widescreen): the 240x320 build's screen and the wider picture around it (stages125UpdateRects). */
+   private static final int[] stages125DrawRect = new int[4];
+   private static final int S125_DRAW_MARGIN = 32;
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the rectangle an actor's drawn frame is tested against to be drawn
+    * (Actor.stages125DrawnInView): the 240x320 build's screen (updateRect); in widescreen also all the wider
+    * picture shows, so that no piece is left out at its sides (drawing only).
+    */
+   static int[] stages125DrawRect() {
+      return wideExtra() > 0 ? stages125DrawRect : updateRect;
    }
 
    /**
@@ -7672,7 +7692,9 @@ public final class Game extends GameLib implements Constants {
     * rectangle around its camera) is there.
     */
    static int spawnReachX() {
-      return unleashed.stages125.Stages125.playing(levelIndex) ? S125_VIEW_W + S125_NEAR + 64 : viewWidth;
+      // widescreen: and every actor the wider picture can show (the player can be near one side of it), so that
+      // it is drawn (Game.stages125DrawRect); out of that build's rectangles it does not move
+      return unleashed.stages125.Stages125.playing(levelIndex) ? Math.max(S125_VIEW_W + S125_NEAR + 64, viewWidth + 64) : viewWidth;
    }
 
    static int spawnReachY() {
