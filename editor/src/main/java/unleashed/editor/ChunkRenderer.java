@@ -47,13 +47,24 @@ public final class ChunkRenderer {
 
     /** Which parts the picture shows. */
     public boolean showBackground = true, showStage = true, showObjects = true;
+    /**
+     * The host draws the background itself, once behind the whole view as the game scrolls it
+     * ({@link Backdrop}): the picture then leaves the background out and its sky see-through. Off: the
+     * background is drawn into each piece (pieces repeat it per piece, F-ED5).
+     */
+    public boolean backdrop;
+
+    /** True when this piece's picture leaves the background to the host's backdrop. */
+    public boolean backdropShown(StageDoc doc) {
+        return backdrop && showBackground && !StyleSwitch.other();
+    }
 
     public void clear() {
         cache.clear();
     }
 
     /**
-     * Piece (cx, cy) (stage pixels cx * SIZE, cy * SIZE) of one view: PICTURE (opaque),
+     * Piece (cx, cy) (stage pixels cx * SIZE, cy * SIZE) of one view: PICTURE (opaque; with {@link #backdrop} its sky see-through),
      * COLLISION or LAYERS (see-through; LAYERS needs the built stage, else null). The array is
      * the renderer's own: copy it if it must be kept.
      */
@@ -76,7 +87,8 @@ public final class ChunkRenderer {
         long h = 1469598103934665603L ^ view;
         h = mix(h, doc.tileset);
         if (view == PICTURE) h = mix(h, (showBackground ? 1 : 0) | (showStage ? 2 : 0) | (showObjects ? 4 : 0)
-                | (unleashed.hdart.HdArt.active() ? 8 : 0) | (StyleSwitch.other() ? 16 + StyleSwitch.style().ordinal() * 32 : 0));
+                | (unleashed.hdart.HdArt.active() ? 8 : 0) | (StyleSwitch.other() ? 16 + StyleSwitch.style().ordinal() * 32 : 0)
+                | (backdrop ? 128 : 0));
         final int T = doc.tile;
         h = mix(h, T);
         int t0x = Math.floorDiv(cx * SIZE, T), t0y = Math.floorDiv(cy * SIZE, T);
@@ -141,26 +153,30 @@ public final class ChunkRenderer {
             g.fillRect(0, 0, SIZE, SIZE);
             // ART: MOBILE JAVA on a 176x220 stage: v1.2.5's painted background (the art switch); a 240x320
             // stage draws its own background layer below
-            javax.microedition.lcdui.Image hdBg = showBackground && doc.variant == unleashed.advance.stage.GameVariant.CLASSIC
-                    && !StyleSwitch.other() ? unleashed.hdart.MapObjects.backgroundImage(doc.sourceLevel()) : null;
-            if (showBackground && StyleSwitch.other() && StyleSwitch.paintBackground(g, doc, x0, y0, x1, y1, l, t)) {
-                // STYLE: the other build's background of the same zone, with its own scroll rule
-            } else if (hdBg != null) {
-                // repeated across, its top at the stage's top and its bottom row carried down (in play it scrolls with the camera)
-                int bw = hdBg.getWidth(), bh = hdBg.getHeight();
-                for (int x = Math.floorDiv(x0, bw) * bw; x < x1; x += bw) {
-                    g.drawImage(hdBg, x - l, -t, 0);
-                    if (y1 > bh) {
-                        for (int y = Math.max(bh, y0); y < y1; y++) g.drawRegion(hdBg, 0, bh - 1, bw, 1, 0, x - l, y - t, 0);
+            if (backdropShown(doc)) {
+                // the host's backdrop shows through the sky (the stage tiles below)
+            } else {
+                javax.microedition.lcdui.Image hdBg = showBackground && doc.variant == unleashed.advance.stage.GameVariant.CLASSIC
+                        && !StyleSwitch.other() ? unleashed.hdart.MapObjects.backgroundImage(doc.sourceLevel()) : null;
+                if (showBackground && StyleSwitch.other() && StyleSwitch.paintBackground(g, doc, x0, y0, x1, y1, l, t)) {
+                    // STYLE: the other build's background of the same zone, with its own scroll rule
+                } else if (hdBg != null) {
+                    // repeated across, its top at the stage's top and its bottom row carried down (in play it scrolls with the camera)
+                    int bw = hdBg.getWidth(), bh = hdBg.getHeight();
+                    for (int x = Math.floorDiv(x0, bw) * bw; x < x1; x += bw) {
+                        g.drawImage(hdBg, x - l, -t, 0);
+                        if (y1 > bh) {
+                            for (int y = Math.max(bh, y0); y < y1; y++) g.drawRegion(hdBg, 0, bh - 1, bw, 1, 0, x - l, y - t, 0);
+                        }
                     }
-                }
-            } else if (showBackground && doc.bgCols > 0 && doc.variant == unleashed.advance.stage.GameVariant.MOBILE) {
-                paintClampedBackground(g, doc, x0, y0, x1, y1, l, t);
-            } else if (showBackground && doc.bgCols > 0) {
-                for (int ty = Math.floorDiv(y0, T); ty <= Math.floorDiv(y1 - 1, T); ty++) {
-                    for (int tx = Math.floorDiv(x0, T); tx <= Math.floorDiv(x1 - 1, T); tx++) {
-                        int b = Math.floorMod(tx, doc.bgCols) + Math.floorMod(ty, doc.bgRows) * doc.bgCols;
-                        if (doc.bgTiles[b] >= 0) Art.paintTileStyled(g, doc.tileset, 0, doc.bgTiles[b], doc.bgFlips[b], tx * T - l, ty * T - t);
+                } else if (showBackground && doc.bgCols > 0 && doc.variant == unleashed.advance.stage.GameVariant.MOBILE) {
+                    paintClampedBackground(g, doc, x0, y0, x1, y1, l, t);
+                } else if (showBackground && doc.bgCols > 0) {
+                    for (int ty = Math.floorDiv(y0, T); ty <= Math.floorDiv(y1 - 1, T); ty++) {
+                        for (int tx = Math.floorDiv(x0, T); tx <= Math.floorDiv(x1 - 1, T); tx++) {
+                            int b = Math.floorMod(tx, doc.bgCols) + Math.floorMod(ty, doc.bgRows) * doc.bgCols;
+                            if (doc.bgTiles[b] >= 0) Art.paintTileStyled(g, doc.tileset, 0, doc.bgTiles[b], doc.bgFlips[b], tx * T - l, ty * T - t);
+                        }
                     }
                 }
             }
@@ -190,7 +206,11 @@ public final class ChunkRenderer {
         }
         scratch.getRGB(buf, 0, SIZE, 0, 0, SIZE, SIZE);
         int[] out = new int[SIZE * SIZE];
-        for (int i = 0; i < out.length; i++) out[i] = buf[i] | 0xFF000000;
+        boolean clearSky = backdropShown(doc);
+        for (int i = 0; i < out.length; i++) {
+            int c = buf[i] | 0xFF000000;
+            out[i] = clearSky && c == SKY ? 0 : c;
+        }
         return out;
     }
 
