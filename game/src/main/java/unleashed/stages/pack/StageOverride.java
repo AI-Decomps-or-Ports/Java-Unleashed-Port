@@ -33,6 +33,21 @@ public final class StageOverride {
     private static volatile int startRequest = -1;
     private static volatile boolean testing;
 
+    /** The jar's level pack of a game level: "12".."19" (176x220 jar), "20" and "14" (240x320 jar). */
+    public static String jarPack(int level) {
+        checkLevel(level);
+        return String.valueOf(level >= FIRST_MOBILE_LEVEL ? MOBILE_PACK[level - FIRST_MOBILE_LEVEL] : 12 + level);
+    }
+
+    /** The 240x320 build's own level number of game levels 8, 9 (its level pack - 12). */
+    public static int mobileBuildLevel(int level) {
+        checkLevel(level);
+        return level >= FIRST_MOBILE_LEVEL ? MOBILE_PACK[level - FIRST_MOBILE_LEVEL] - 12 : -1;
+    }
+
+    /** The 240x320 level packs of game levels 8 and 9 (Stages125.HD_LEVEL_PACK). */
+    private static final int[] MOBILE_PACK = {20, 14};
+
     /** The build a game level's stage is in. */
     public static StageFormat formatOf(int level) {
         checkLevel(level);
