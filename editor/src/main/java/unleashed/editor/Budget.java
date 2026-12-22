@@ -39,7 +39,11 @@ public final class Budget {
     private final int[] used;
     /** False if the counts could not be made (then every count is 0). */
     public final boolean known;
-    /** True for a 176x220 stage, where a table over its limit keeps the level from loading. */
+    /**
+     * True for a 176x220 stage, where a table over its limit keeps the level from loading. False for a
+     * 240x320 stage: the level check holds it to none of these limits (its originals have far more
+     * parts), so the meter shows the counts only, with no bars.
+     */
     public final boolean hard;
 
     Budget(int[] used, boolean known, boolean hard) {
@@ -56,7 +60,9 @@ public final class Budget {
         return t.limit;
     }
 
+    /** OVER past the limit, NEAR from {@link #NEAR_PERCENT}%; always OK when the limits aren't the game's ({@link #hard} false). */
     public Level level(Table t) {
+        if (!hard) return Level.OK;
         int u = used(t);
         if (u > t.limit) return Level.OVER;
         return u * 100 >= t.limit * NEAR_PERCENT ? Level.NEAR : Level.OK;
@@ -69,9 +75,9 @@ public final class Budget {
         return w;
     }
 
-    /** Share of the limit used, 0..1 (more when over). */
+    /** Share of the limit used, 0..1 (more when over); 0 when the limits aren't the game's ({@link #hard} false). */
     public float fill(Table t) {
-        return used(t) / (float) t.limit;
+        return hard ? used(t) / (float) t.limit : 0f;
     }
 
     /** The bar colour of a table. */
@@ -80,9 +86,9 @@ public final class Budget {
         return l == Level.OVER ? OVER_COLOUR : l == Level.NEAR ? NEAR_COLOUR : OK_COLOUR;
     }
 
-    /** "PARTS 212/360". */
+    /** "PARTS 212/360" ("PARTS 1310" where the 176x220 limits don't hold: a 240x320 stage). */
     public String line(Table t) {
-        return t.label + " " + used(t) + "/" + t.limit;
+        return t.label + " " + used(t) + (hard ? "/" + t.limit : "");
     }
 
     /** Every table on one line: "PARTS 212/360  PATH PTS 140/600  ...". */

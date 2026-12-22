@@ -89,17 +89,19 @@ Small bars for the Java game's tables, live while you edit: PARTS (records, ring
 (path records) of 600, PATHS of 100, CAM (camera regions) of 10 and AREAS (level regions) of 10. A bar turns yellow
 at 90% and red past the limit; a 176x220 stage over a limit can't load. The counts come from the level as it will
 be saved, by the same counting as the check (`unleashed.stages.pack.Stage.tableCounts`); the editor counts again
-only after a change, never in the middle of a brush stroke (`unleashed.editor.Budget`).
+only after a change, never in the middle of a brush stroke (`unleashed.editor.Budget`). The 240x320 stages
+aren't held to these limits by the level check (their originals have far more parts), so for them the meter
+shows the counts only, with no bars.
 
 ## Tips
 Under CHECK's TIPS heading: advice, never an error, and never in the way of PLAY. Each has GO TO and a FIX hint.
 - rings that lead into a pit with nothing to land on
 - springs and boost rings that hand Sonic on to each other 4 or more times (a stretch with nothing to do)
-- a ground spring or a touch hazard hanging in the air
+- a ground spring hanging in the air (touch hazards are left out: the originals hang some on purpose)
 - an enemy inside solid ground
 - 384 px or more with no floor (or only a deadly one)
 - more than two 1-ups
-- a loop with no flat run-up (about 96 px)
+- a loop with no flat (or downhill) run-up of about 96 px
 
 They reuse the arc prediction (`Trajectory`), the gap checks and the collision of the built stage (`unleashed.editor.Tips`).
 
@@ -123,11 +125,14 @@ the originals use it (`Palettes.TileGroup`, `Palettes.groundLine`).
 ## Starter stages
 NEW offers, besides an original stage of the game:
 - BLANK RUNWAY: a start, a goal, flat ground and one checkpoint in the zone's tiles.
-- SHORT COURSE: the runway with a hill, a loop and a spring gap (the gap is as wide as the spring's arc clears).
+- SHORT COURSE: the runway with a slope, a loop and a spring gap (the gap is as wide as the spring's arc clears).
 
 Both are built when you choose them from your own game files: the floor is the original's floor at its start,
-carried along; the loop and the hill are cut from the zone's original stages like the built-in stamps. Nothing
-of them is stored in this repository. Every table stays well under its limit (`unleashed.editor.Starters`).
+carried along. The slope is a hill or dip cut from the zone's original stages, or, where they have none
+(Apotos), a low bump of the editor's own slope shapes. The loop is cut from the originals like the built-in
+LOOP stamps; one that comes out higher or lower than it goes in moves the floor after it to that height, and
+a zone whose loops are all entered up a wall (Apotos) gets none. Nothing of them is stored in this repository.
+Every table stays well under its limit. Making one takes up to about a second (`unleashed.editor.Starters`).
 
 ## First-run tour
 Five cards with TOCK the first time the editor opens: paint ground, place a part, draw a slope or a loop, PLAY,
