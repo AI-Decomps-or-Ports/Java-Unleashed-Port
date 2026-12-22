@@ -1,0 +1,14 @@
+// Gervill, Java's software MIDI synthesizer (OpenJDK 21's com.sun.media.sound and the javax.sound.midi /
+// javax.sound.sampled classes it needs), moved to unleashed.gervill.* so the Android app can play the
+// game's music with the PC version's sound: MUSIC SOUND: PC (docs/EXTRAS.md, "Music sound").
+// GNU GPL version 2 with the Classpath exception (LICENSE), unlike the rest of the repository (MIT);
+// what was changed is in README.md. Used by :app only (the PC version has Gervill in its Java runtime).
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+tasks.named('compileJava') {
+    options.release = 17
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-nowarn', '-Xlint:none'] // OpenJDK's own code, as it is
+}
+repositories { mavenCentral() }
+dependencies { testImplementation 'junit:junit:4.13.2' }
