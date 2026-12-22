@@ -396,7 +396,8 @@ public final class AdvanceStage {
         stepPose();
         if (ghost != null) {
             if (goalFrames < 0) {
-                ghost.record(timeFrames, player.x(), player.y(), sonicAnim(), skin instanceof OriginalSonicSkin ? ((OriginalSonicSkin) skin).aframe() : 0,
+                ghost.record(timeFrames, player.x(), player.y() - (ride == RIDE_SWING ? SWING_FEET : 0), sonicAnim(), // drawn as Sonic is (see draw)
+                        skin instanceof OriginalSonicSkin ? ((OriginalSonicSkin) skin).aframe() : 0,
                         pose.facingLeft, pose.hidden || player.isDead());
             } else if (!ghostSaved) {
                 ghostSaved = true;
@@ -1203,7 +1204,7 @@ public final class AdvanceStage {
             case RIDE_SWING: {
                 Thing t = rideThing;
                 int[] end = swingEnd(t);
-                player.setAirborne(end[0] << 8, (end[1] + 30) << 8, 0, 0, false);
+                player.setAirborne(end[0] << 8, (end[1] + SWING_FEET) << 8, 0, 0, false);
                 if ((pressed & Buttons.JUMP) != 0) {
                     // the original: straight up, pushed by left / right, flung out near the ends of the swing
                     double vx = 0, ph = swingPhase(t);
@@ -1297,6 +1298,8 @@ public final class AdvanceStage {
     // turns back at once: a triangle wave, one swing each way in 24 ticks (1.49 s = 90 updates)
 
     private static final int SWING_PERIOD = 90;
+    /** How far below the swing's end the riding player's feet are (its box hangs from the hand). */
+    static final int SWING_FEET = 30;
     private static final double SWING_MAX = Math.toRadians(75);
     /** Release (Player.updateSwinging): up at 5600 (21.9 px per tick, under the jump's 4 px per tick squared gravity), 672 sideways with 1 / 3, 1792 out near the ends; scaled to keep heights and distances. */
     static final double SWING_JUMP = 21.875 * JUMP_SCALE, SWING_PUSH = 2.625 * JUMP_SCALE, SWING_FLING = 7.0 * JUMP_SCALE;
@@ -1311,7 +1314,7 @@ public final class AdvanceStage {
         return u < 0.5 ? -1 + 4 * u : 3 - 4 * u;
     }
 
-    private static double swingAngle(Thing t) {
+    static double swingAngle(Thing t) {
         return SWING_MAX * swingPhase(t);
     }
 
@@ -1327,6 +1330,35 @@ public final class AdvanceStage {
     private int[] swingEnd(Thing t) {
         double a = swingAngle(t), l = swingLength(t);
         return new int[] {t.px() + (int) Math.round(Math.sin(a) * l), t.py() + (int) Math.round(Math.cos(a) * l)};
+    }
+
+    /** One frame of a swing's drawing: animation, frame and screen position (tests record them). */
+    interface SwingPainter {
+        void paint(int anim, int frame, int x, int y);
+    }
+
+    /** The swing sprite's (pack 7 entry 10) flower head and chain bead. Its animation 2 is another object (night stages' blue hoop), never part of a swing. */
+    static final int SWING_HEAD_ANIM = 0, SWING_LINK_ANIM = 1;
+
+    /**
+     * Draws a swing as the original (Actor.drawChain, and the 240x320 build's own, the same code) does:
+     * the flower head, then the beads, the first 9 px straight below the head and each next one 9 px
+     * along the swing's angle, the steps bent down a little towards the middle of the chain (up to a
+     * quarter of a step). Nothing at the end: neither build has a handle, Sonic holds the last bead.
+     * The original's chain of {@code n} links has {@code n - 1} beads and the player at the last one;
+     * here the player hangs {@code n} links down ({@link #swingLength}), so {@code n} beads end at the hand.
+     */
+    static void drawSwing(int x, int y, double angle, int links, SwingPainter p) {
+        p.paint(SWING_HEAD_ANIM, 0, x, y);
+        double stepX = 9 * Math.sin(angle), stepY = 9 * Math.cos(angle);
+        double lx = x, ly = y + 9;
+        for (int k = 1; k <= links; k++) {
+            p.paint(SWING_LINK_ANIM, 0, (int) Math.floor(lx), (int) Math.floor(ly));
+            // the original's sin((k - 1 << 7) / links) >> 10 on its 256-unit circle: 0 .. 1/4 of a step
+            double bend = Math.sin(((k - 1) * 128 / links) * Math.PI / 128) / 4;
+            lx += stepX - stepX * bend;
+            ly += stepY + stepY * bend;
+        }
     }
 
     // ---------------------------------------------------------------- camera and pose
@@ -1436,6 +1468,9 @@ public final class AdvanceStage {
         if (ghost != null && skin instanceof OriginalSonicSkin) ghost.draw(g, ((OriginalSonicSkin) skin).sprite(), timeFrames, alpha, camX, camY);
         // Sonic
         int fx = lerp(prevPX, player.xSub(), alpha) >> 8, fy = lerp(prevPY, player.ySub(), alpha) >> 8;
+        // on a swing the player's feet are SWING_FEET below the hand, but the swing frames (the original's
+        // animation 81) are drawn from the hand, as the original draws them from its chain link
+        if (ride == RIDE_SWING) fy -= SWING_FEET;
         if (deadFrames < 0 || player.y() < camY + Hud.VIEW_HEIGHT + 64) {
             // ART: MOBILE JAVA: the 240x320 build's boost aura behind Sonic (docs/ART.md)
             if (player.isBoosting() && !player.isDead()) {
@@ -1528,13 +1563,10 @@ public final class AdvanceStage {
         if (x < l || x > r || y < tp || y > b) return;
         StageObject o = t.o;
         if (o.kind == Kind.OTHER && o.param(0, -1) == StageObject.BEHAVIOR_SWING) {
-            int[] end = swingEnd(t);
-            int n = Math.max(2, o.param(1, 5));
-            for (int i = 1; i < n; i++) {
-                t.sprite.paintAFrame(g, 1, 0, x + (end[0] - x) * i / n - camX, y + (end[1] - y) * i / n - camY, 0);
-            }
-            t.sprite.paintAFrame(g, 0, Math.min(t.aframe, t.sprite.aframeCount(0) - 1), x - camX, y - camY, 0);
-            t.sprite.paintAFrame(g, 2, 0, end[0] - camX, end[1] - camY, 0);
+            final OriginalSprite s = t.sprite;
+            final int headFrame = Math.min(t.aframe, s.aframeCount(0) - 1);
+            drawSwing(x - camX, y - camY, swingAngle(t), Math.max(2, o.param(1, 5)),
+                    (anim, frame, px, py) -> s.paintAFrame(g, anim, anim == SWING_HEAD_ANIM ? headFrame : frame, px, py, 0));
             return;
         }
         if (t.anim < 0 || t.anim >= art.animCount(o.originalKind)) return;

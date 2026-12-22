@@ -35,6 +35,10 @@
   zone 1's third act, after Chun-Nan act 2. Both need the 240x320 file and VERSION: MOBILE;
   without the file the rows are greyed out. On these stages Sonic shows that build's speed effect
   (after-images) when running fast. On Android and PC. See [docs/STAGES125.md](docs/STAGES125.md).
+- **Swings in Advance gameplay:** the flower swings of Apotos act 2 and Spagonia act 1 no longer
+  have a blue hoop hanging at the end of the chain (it is another object of the game, and looked
+  like an enemy on every swing), and Sonic now hangs from the chain itself instead of below it. The
+  chain is drawn as the original draws it. Classic gameplay was not affected.
 
 ## 0.2.5
 
