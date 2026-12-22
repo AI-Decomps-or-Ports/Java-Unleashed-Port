@@ -107,6 +107,7 @@ final class PcHost implements Host {
 
     @Override
     public void exit() {
+        unleashed.stages.pack.StageOverride.finishTestPlay(); // a test-play's trail complete before the editor reads it
         Screen s = screen;
         if (s != null) s.gameExited();
         else System.exit(0);

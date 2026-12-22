@@ -60,6 +60,23 @@ itself with your stage as that level, in a window of its own: Classic gameplay (
 the jar's levels, not your stage), your art settings, the stage started from the main menu, and no save
 written (`unleashed.stages.pack.StageOverride.testPlay`). A 240x320 stage plays with MOBILE JAVA art. Close the game window to come back; the editor stays open.
 
+Getting back to the editor: pause the game (PC: Esc, E or F2; phone: Back, the touch PAUSE, a controller's
+SELECT) and choose RETURN TO EDITOR. In a test-play (and only then) the pause menu has it in place of MAIN MENU,
+in both MENUS styles (ORIGINAL and NEW), in the game's own buttons and font (`unleashed.menus.TestPlayMenu`):
+the game's main menu would only lead to the game's own stages. It ends the game at once; EXIT (with its
+question) still does the same. For the first seconds of a test-play a small notice at the bottom of the view
+says PAUSE: RETURN TO EDITOR (once; `game/TestPlayHooks`). Back or Esc opens the pause menu rather than leaving
+at once, as in the game, so a stray press never throws the run away; the phone's other ways out stay: Back held
+or pressed twice, and the system back.
+
+Every way out ends the test-play's game in bounded time, and the editor takes the test-play back with the
+stage as it was. PC: the game's process ends without using the Swing thread (`unleashed.pc.PcExit`: the
+render thread and the controllers stop first, then System.exit, and Runtime.halt if the process is still there
+4 s later); closing the window asks the game to quit and ends the process after 3 s if it hasn't, on a plain
+thread. Phone: the game screen closes at once and its ":game" process ends 1.5 s later at the latest
+(`unleashed.android.TestPlayLeave`). The trail is flushed and closed as the game ends
+(`StageOverride.finishTestPlay`).
+
 Coming back keeps the view, zoom, tool and selection as they were, and PLAY AGAIN starts from the same place
 as the last test-play (PC: Enter, or R just after coming back, or PLAY > PLAY AGAIN; phone: hold PLAY, or
 AGAIN in the PLAY dialog).

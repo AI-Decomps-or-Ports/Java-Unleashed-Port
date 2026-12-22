@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Stage editor: leaving a test-play
+
+- **RETURN TO EDITOR** in the game's pause menu during a test-play (both MENUS styles, in the game's own
+  buttons and font), in place of MAIN MENU, which only led to the game's own stages. A small notice at the
+  start of the test-play says PAUSE: RETURN TO EDITOR. Esc / Back opens the pause menu, as in the game.
+  Outside a test-play the game's menus are the original's.
+- **No more "not responding" when leaving a test-play.** On the PC the game's end ran on the Swing thread
+  (closing the window, then exiting), and the "end anyway after 3 seconds" when the window was closed was a
+  timer on that same thread, so a stuck window teardown left the game hanging with the editor waiting for
+  it. The end is now bounded and off that thread: drawing and the controllers stop first, then the process
+  ends, forced after 4 seconds at most. On the phone the game screen closes at once and its process ends
+  within 1.5 seconds, whichever way you leave (RETURN TO EDITOR, EXIT, Back held or twice, the system back).
+  The test-play's trail is always written in full before the editor reads it. See
+  [docs/EDITOR.md](docs/EDITOR.md), "Test-play".
+
 ### Code
 
 - **Named array slots**: the game's code uses the decomp's new names for the numbered slots of its state

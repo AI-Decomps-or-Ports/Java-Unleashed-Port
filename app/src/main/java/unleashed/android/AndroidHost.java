@@ -196,6 +196,7 @@ public final class AndroidHost implements Host {
 
     @Override
     public void exit() {
+        unleashed.stages.pack.StageOverride.finishTestPlay(); // a test-play's trail complete before the editor reads it
         Activity a = activity;
         a.runOnUiThread(() -> {
             if (a instanceof GameActivity) {

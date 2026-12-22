@@ -2011,7 +2011,10 @@ public final class Game extends GameLib implements Constants {
    private void runPauseMenuPhase(int phase) {
       this.keepReceiver();
       if (phase == PHASE_ENTER) {
-         initializeMenuItems(MENU_SLOT_PAUSE, pauseMenuTextIds, MENU_VISIBLE_ROWS);
+         // PORT (stage editor): in a test-play RETURN TO EDITOR in place of MAIN MENU (unleashed.menus.TestPlayMenu);
+         // the original's rows otherwise
+         initializeMenuItems(MENU_SLOT_PAUSE, unleashed.menus.TestPlayMenu.pauseItems(pauseMenuTextIds, TEXT_MAIN_MENU,
+            unleashed.stages.pack.StageOverride.testing()), MENU_VISIBLE_ROWS);
          if (soundEnabled) {
             menuTextIds[PAUSE_ITEM_SOUND] = TEXT_SOUND_ON;
          }
@@ -2103,6 +2106,12 @@ public final class Game extends GameLib implements Constants {
                } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_EXIT) {
                   pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
                   prepareConfirmationDialog(TEXT_ASK_EXIT, 0, true);
+               } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == unleashed.menus.TestPlayMenu.RETURN_TO_EDITOR) {
+                  // PORT (stage editor): RETURN TO EDITOR (test-play only): the game ends as after EXIT's "yes",
+                  // and the editor takes the test-play back
+                  clearKeyMask(KEYMASK_ALL);
+                  GameLib.requestExit();
+                  return;
                }
             } else if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
                hudBackgroundDirty = true;
@@ -3029,7 +3038,7 @@ public final class Game extends GameLib implements Constants {
          int item;
          if ((item = (menuFirstVisibleIndex + row) % menuItemCount) >= 0) {
             String label = menuSourceTextIds != null
-               ? GameLib.getText(menuTextIds[item] & MENU_TEXT_ID_MASK).toUpperCase()
+               ? menuItemText(menuTextIds[item] & MENU_TEXT_ID_MASK).toUpperCase() // PORT (stage editor): RETURN TO EDITOR too
                : GameLib.getText(0).toUpperCase() + " " + (item + 1);
             fontSprites[0].measureText(label.toUpperCase());
             byte frameBase = 6;
@@ -3646,6 +3655,9 @@ public final class Game extends GameLib implements Constants {
 
       if (gameState == STATE_LEVEL) {
          ExtrasHooks.drawLevelOverlay(); // PORT (extras): Time Attack best time
+         if (unleashed.stages.pack.StageOverride.testing()) {
+            TestPlayHooks.drawHint(); // PORT (stage editor): test-play only, "PAUSE: RETURN TO EDITOR" at its start
+         }
       }
 
       // Cutscene dialog box: grows out of the speaker, or Chip flies in or out first.
@@ -8758,13 +8770,22 @@ public final class Game extends GameLib implements Constants {
          boolean selected = item == menuSelectionIndex;
          boolean disabled = (menuTextIds[item] & MENU_ITEM_DISABLED) == MENU_ITEM_DISABLED;
          boolean pressed = selected && frameCounter % 2 == 1 && pendingMenuAction != MENU_ACTION_NONE;
-         InGameMenus.button(g, GameLib.getText(menuTextIds[item] & MENU_TEXT_ID_MASK).toUpperCase(), cx,
+         InGameMenus.button(g, menuItemText(menuTextIds[item] & MENU_TEXT_ID_MASK).toUpperCase(), cx,
             unleashed.menus.MenuStyle.PAUSE_FIRST_Y + row * unleashed.menus.MenuStyle.PAUSE_PITCH, selected, disabled, pressed);
       }
       InGameMenus.arrows(g, cx, unleashed.menus.MenuStyle.PAUSE_ARROW_UP_Y, unleashed.menus.MenuStyle.PAUSE_ARROW_DOWN_Y,
          menuFirstVisibleIndex > 0, menuFirstVisibleIndex + shown < menuItemCount, isKeyMaskActive(KEYS_UP, false), isKeyMaskActive(KEYS_DOWN, false));
       GameLib.setClip(0, 0, width, height);
       return true;
+   }
+
+   /**
+    * PORT (stage editor): a menu row's text: the game's text {@code textId}, or the port's own row
+    * (RETURN TO EDITOR, which only a test-play's pause menu has: unleashed.menus.TestPlayMenu).
+    */
+   private static String menuItemText(int textId) {
+      String own = unleashed.menus.TestPlayMenu.text(textId);
+      return own != null ? own : GameLib.getText(textId);
    }
 
    /** The pause panel's time: "m:ss.hh". */
