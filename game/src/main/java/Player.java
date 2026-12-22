@@ -3594,6 +3594,10 @@ final class Player extends Actor {
                Game.playGameSound(1, -1, false);
                Actor.suppressRingSpawnSoundFlag = 0;
            }
+           if (stages125On) {
+               this.stages125ScatterRings(x, y, rewardRings); // PORT (stages125): the 240x320 build's rings
+               return true;
+           }
            int ringCount;
            if (rewardRings <= 0) {
                ringCount = super.params[P_RINGS];
@@ -3625,7 +3629,7 @@ final class Player extends Actor {
                int ringVelY = 10 * GameLib.cos((angleDegrees << 8) / 360);
                int spawnY;
                if (rewardRings <= 0) {
-                   spawnY = y - 5120;
+                   spawnY = y - (stages125On ? 4096 : 5120); // PORT (stages125): 20 of the 240x320 build's pixels there
                } else {
                    spawnY = y;
                }
@@ -3984,6 +3988,51 @@ final class Player extends Actor {
             this.setPlayerState(this.previousState, this.previousStateArg);
             this.setAnim(ANIM_IDLE, 0);
          }
+      }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md "Rings lost"): on a 240x320 stage the rings are lost as that build
+    * loses them (port code from the behaviour notes): every ring flies out on its own and is worth one when
+    * taken back, in rings of up to 18, 20 degrees apart (one ring when only 1 to 5 are left over, at most
+    * three rings of rings), the first at 10 of its pixels a tick and each next one faster (+4 per ring, as it
+    * counts); a single ring of rings goes up, more go every way. They start 20 of its pixels above the
+    * player (at the point given for a reward). Their speeds are in its pixels (moved 4/5 in game pixels).
+    */
+   private void stages125ScatterRings(int x, int y, int rewardRings) {
+      int left = rewardRings > 0 ? rewardRings : super.params[P_RINGS];
+      int perRing = 18;
+      int rounds = left / perRing;
+      if (left % perRing > 5) {
+         rounds++;
+      }
+      rounds = Math.max(1, Math.min(3, rounds));
+      int speed = 10;
+      for (int r = 0; r < rounds; r++) {
+         if (left < perRing) {
+            perRing = left;
+         }
+         for (int k = 0, angle = 0; k < perRing; k++, angle += 20) {
+            short[] ringParams = {0, 8, 10};
+            int vx = speed * GameLib.sin((angle << 8) / 360);
+            int vy = speed * GameLib.cos((angle << 8) / 360);
+            allocateCollisionResultsForNextActor = 1;
+            Actor ring = Actor.createDynamicActor(TYPE_COLLECTIBLE, 6, x >> 8, (rewardRings > 0 ? y : y - 4096) >> 8, ringParams);
+            if (ring == null) {
+               continue;
+            }
+            ring.params[2] = 1;
+            ring.tileCollisionFlags = 123;
+            ring.drawFlags |= 1073741824;
+            ring.velX = vx;
+            ring.velY = rounds == 1 ? -vy : vy;
+            ring.activate();
+         }
+         left -= perRing;
+         speed += r * 4;
+      }
+      if (rewardRings <= 0) {
+         super.params[P_RINGS] = 0;
       }
    }
 

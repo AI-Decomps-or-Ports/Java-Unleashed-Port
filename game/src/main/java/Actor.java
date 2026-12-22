@@ -6717,8 +6717,10 @@ public class Actor extends Entity {
           case 2:
               this.updateBoundingBoxFromRect(0);
               if (this.params[2] == 1) {
-                  this.xFixed += this.velX;
-                  this.yFixed += this.velY;
+                  // PORT (stages125): a scattered ring's speeds are the 240x320 build's pixels there: it moves 4/5 of them
+                  boolean s125 = unleashed.stages125.Stages125.scalesPlayer();
+                  this.xFixed += s125 ? unleashed.stages125.Stages125.toGame(this.velX) : this.velX;
+                  this.yFixed += s125 ? unleashed.stages125.Stages125.toGame(this.velY) : this.velY;
                   this.velY += this.params[4];
                   this.velX -= (this.velX >> 4);
                   this.tryAttachToPath();
