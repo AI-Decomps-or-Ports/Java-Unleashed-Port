@@ -130,7 +130,11 @@ public interface Platform {
         return null;
     }
 
-    /** True if this platform has the stage editor (EXTRAS > STAGE EDITOR, off by default). */
+    /**
+     * True if this platform has the stage editor and it can open now (the game file is installed): the
+     * main menu then shows the EDITOR drawer ({@link EditorDrawer}). The launcher is the only way in; the
+     * game never opens it.
+     */
     default boolean hasEditor() {
         return false;
     }

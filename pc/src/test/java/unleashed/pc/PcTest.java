@@ -219,6 +219,9 @@ public class PcTest {
         assertTrue(PcBugReport.allowedUrl("https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/tag/v1"));
         assertFalse(PcBugReport.allowedUrl("https://example.com/AI-Decomps-or-Ports/Java-Unleashed-Port/"));
         assertFalse(PcBugReport.allowedUrl("file:///C:/Windows"));
+        assertTrue("the Discord invite, exactly", PcBugReport.allowedUrl(unleashed.launcher.Links.DISCORD));
+        assertFalse(PcBugReport.allowedUrl(unleashed.launcher.Links.DISCORD + "/../x"));
+        assertFalse(PcBugReport.allowedUrl("https://discord.gg/another"));
     }
 
     @Test

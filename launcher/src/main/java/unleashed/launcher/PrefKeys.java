@@ -70,8 +70,6 @@ public final class PrefKeys {
 
     // ---- "extras" (docs/EXTRAS.md) ----
     public static final String EXTRAS = "extras";
-    /** EXTRAS: the stage editor's entry (docs/EDITOR.md); off by default, so nothing of it shows until turned on. */
-    public static final String STAGE_EDITOR = "stageEditor";
     public static final String SKIP_NIGHT = "skip_night", UNLOCK_ALL = "unlock_all", SFX = "sfx",
             SFX_VOLUME = "sfx_volume", MUSIC_VOLUME = "music_volume", AURA = "aura",
             QUICK_RESTART = "quick_restart", BEST_TIME = "best_time", GHOST = "ghost",

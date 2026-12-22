@@ -30,6 +30,8 @@ public final class Ui {
     public static final int NAV_ALT = 6;
     /** The previous / next category tab: a controller's L1 / R1 (LB / RB), Page Up / Page Down. */
     public static final int NAV_PREV_TAB = 7, NAV_NEXT_TAB = 8;
+    /** The main menu's STAGE EDITOR drawer (docs/EDITOR.md): E on a keyboard (a controller's Y is NAV_ALT). */
+    public static final int NAV_EDITOR = 9;
     /** Pointer actions. */
     public static final int P_DOWN = 0, P_UP = 1, P_MOVE = 2, P_CANCEL = 3;
 
@@ -64,6 +66,15 @@ public final class Ui {
     public boolean alt;      // the second action (NAV_ALT) pressed this frame
     /** NAV_PREV_TAB / NAV_NEXT_TAB pressed this frame (a screen with tabs takes them). */
     public boolean prevTab, nextTab;
+    /** NAV_EDITOR pressed this frame (the main menu's STAGE EDITOR drawer takes it). */
+    public boolean editorKey;
+    /**
+     * A swipe ended this frame: -1 up, 1 down, 0 none (a finger or the mouse moved mostly up or down
+     * by more than {@link #SWIPE} units), started at ({@link #swipeX}, {@link #swipeY}).
+     */
+    public int swipe;
+    public float swipeX, swipeY;
+    static final float SWIPE = 48;
     /** The focus before this frame's key move, or -1 when the focus didn't move by a key this frame. */
     public int movedFrom = -1;
     boolean usingPad;        // last input came from keys (show the focus ring)
@@ -110,6 +121,8 @@ public final class Ui {
         back = false;
         alt = false;
         prevTab = nextTab = false;
+        editorKey = false;
+        swipe = 0;
     }
 
     // ---- input from the platform ----
@@ -134,6 +147,10 @@ public final class Ui {
                 tapPending = true;
                 tapX = tx;
                 tapY = ty;
+            } else if (down && Math.abs(ty - downY) > SWIPE && Math.abs(ty - downY) > Math.abs(tx - downX) * 1.2f) {
+                swipe = ty < downY ? -1 : 1;
+                swipeX = downX;
+                swipeY = downY;
             }
             down = false;
         } else if (action == P_CANCEL) {
@@ -184,6 +201,10 @@ public final class Ui {
                 return true;
             case NAV_ALT:
                 alt = true;
+                return true;
+            case NAV_EDITOR:
+                usingPad = true;
+                editorKey = true;
                 return true;
             case NAV_PREV_TAB:
             case NAV_NEXT_TAB:

@@ -2,10 +2,22 @@
 
 ## Unreleased
 
-### Stage editor (off by default)
+### Launcher: the EDITOR drawer and DISCORD
 
-The stage editor stays hidden and off unless you turn it on (EXTRAS > STAGES > EDITOR: ON). See
-[docs/EDITOR.md](docs/EDITOR.md). This round's polish, on the PC, the phone and the Retroid Pocket Duo:
+- **▲ EDITOR** on the main menu (phone and PC, once your game file is installed): a tab in the middle of the
+  bottom bar slides up the STAGE EDITOR drawer with the Java port's card and OPEN EDITOR. Tap or click it,
+  swipe up, Y on a controller or E on a keyboard; BACK closes it. It replaces EXTRAS > STAGES > EDITOR:
+  ON / OFF and its STAGE EDITOR button. The editor opens only from the launcher, never from the game; the
+  game's stages are presets in it and your edits are always saved as your own files. See
+  [docs/EDITOR.md](docs/EDITOR.md).
+- **DISCORD**: a button with our own chat-bubble icon on the main menu (phone: by READY TO PLAY; PC: under
+  NEWS) and on REPORT BUG ("OR ASK ON OUR DISCORD"). It asks before opening the project's server in your
+  browser, and shows the address if there is no browser. See [docs/EXTRAS.md](docs/EXTRAS.md).
+
+### Stage editor
+
+Opened from the launcher's EDITOR drawer (above). See [docs/EDITOR.md](docs/EDITOR.md). This round's polish,
+on the PC, the phone and the Retroid Pocket Duo:
 
 - **Limits meter**: the Java game's tables (parts, path points, paths, camera and level regions) counted live
   while you edit, yellow near a limit and red past it. A 240x320 stage shows the counts only.

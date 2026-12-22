@@ -2,7 +2,7 @@
 
 Optional additions to the game, chosen from what players say they want from Sonic Unleashed and from
 fan ports of other Java/mobile Sonic games. They live on the launcher's **EXTRAS** screen (main menu:
-PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS), in the tabs STAGES (NIGHT STAGES, ALL STAGES, EDITOR), PLAY (BOOST
+PLAY, OPTIONS, EXTRAS, CONTROLS, CREDITS), in the tabs STAGES (NIGHT STAGES, ALL STAGES), PLAY (BOOST
 AURA, QUICK RESTART, BEST TIME, GHOST RUN) and SOUND TEST; the extras' sound settings are with the
 other sound settings, on OPTIONS > SOUND (PC: SETTINGS > SOUND). **Every extra is off by default**, and with all of them off
 the game plays exactly as without them. The game's hooks are listed in `docs/GAME-CHANGES.md` ("Extras").
@@ -40,7 +40,6 @@ command `<t> extras <names>`.
 | --- | --- | --- |
 | STAGES: NIGHT STAGES: PLAY / SKIP | `skip_night` false | `skipNightStages` |
 | STAGES: ALL STAGES: OFF / OPEN | `unlock_all` false | `unlockAllStages` |
-| STAGES: EDITOR: OFF / ON (then STAGE EDITOR in the bottom bar; docs/EDITOR.md) | `stageEditor` false | (launcher) |
 | SOUND EFFECTS (EXTRA): OFF / ON (on OPTIONS > SOUND) | `sfx` false | `soundEffects` |
 | EFFECTS VOLUME (on OPTIONS > SOUND) | `sfx_volume` 70 (0-100, steps of 10) | (SfxPlayer) |
 | MUSIC VOLUME (on OPTIONS > SOUND) | `music_volume` 100 | `musicVolume` |
@@ -165,13 +164,37 @@ then opens the jar picker. `chunnan3` is its own switch for the 240x320 build's 
 third act, and in story mode after Chun-Nan act 2), with the same needs. Details, what is converted and
 what is still missing: `docs/STAGES125.md`.
 
+### Not here: the stage editor
+
+The stage editor used to be an EXTRAS > STAGES row (EDITOR: OFF / ON, then a STAGE EDITOR button). It is now
+the main menu's **▲ EDITOR** drawer, shown whenever the game file is installed (docs/EDITOR.md); the old
+`stageEditor` key is no longer read.
+
+## Community: Discord
+
+The project's Discord server, `unleashed.launcher.Links.DISCORD` (https://discord.gg/H9gEXphVtw, a
+permanent invite; the website and README use the same address). Only in the launcher, never in the game:
+- **Main menu**: a small **DISCORD** button with our own chat-bubble icon (a blurple "typing" bubble with three white dots, the website's icon,
+  whole pixels; not Discord's logo). Phone: at the top right of the READY TO PLAY panel (under its heading
+  where that row is short; on its own where the panel doesn't fit). PC: at the foot of the NEWS panel, with
+  JOIN THE COMMUNITY beside it.
+- **REPORT BUG**: "OR ASK ON OUR DISCORD" and the same button at the heading row's right (OR ASK US, or the
+  button alone, where the row is short). The selection still starts on PREV.
+- Pressing it asks first, in the launcher's style: OPEN DISCORD IN YOUR BROWSER? NO / YES (NO selected; BACK,
+  B and Esc answer NO). YES opens the browser (Android `ACTION_VIEW`, PC `Desktop.browse`; the PC opens only
+  the project's GitHub pages and exactly this invite). With no browser, the launcher shows the address instead and copies it (the pixel font has capitals only, and the invite is case-sensitive).
+
+Tests: `launcher/src/test/.../CommunityTest` (the question, YES / NO, no browser, REPORT BUG);
+`pc/src/test/.../PcTest` (the addresses the PC opens).
+
 ## Tests
 
 - Unit tests: `game/src/test` (stage order with night stages skipped; which events make which sound),
   `shim/src/test/.../ChipSfxTest` (every effect is audible, as long as declared, starts and ends quietly,
   repeatable; WAV header), `app/src/test/.../ExtrasSettingsTest` (defaults off, apply, ranges, cycles).
 - Launcher shots: `app/src/test/.../ExtrasShotTest` (home with EXTRAS, the EXTRAS screen off and on,
-  16:9, the sound test) into `app/build/launcher-shots/`.
+  16:9, the sound test) and `DrawerShotTest` (the main menu's EDITOR drawer and DISCORD) into
+  `app/build/launcher-shots/`.
 - Desktop runner (screenshots in /tmp, never committed): all stages open with the night rows greyed;
   choosing a night stage with skipping on opened stage 2's intro and the save held level 2, progress 2,
   emerald bit 0; the same save without extras showed Continue and Time Attack with the night stage

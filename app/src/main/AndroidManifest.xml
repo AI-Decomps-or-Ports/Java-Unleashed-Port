@@ -57,7 +57,8 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.Unleashed.Game" />
 
-        <!-- The stage editor (docs/EDITOR.md): EXTRAS > STAGES > EDITOR (off by default), then STAGE EDITOR.
+        <!-- The stage editor (docs/EDITOR.md): the launcher's main menu, EDITOR drawer, OPEN EDITOR (not exported:
+             only the launcher opens it, never the game).
              Main process; test-play starts the game screen above it (its own process). -->
         <activity
             android:name="unleashed.android.launcher.EditorActivity"

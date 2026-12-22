@@ -1,10 +1,31 @@
 # Stage editor (Java port)
 
 An editor for the Java port's own stages: open a day stage of the game, change it, save it as your own
-stage file and play it in the Java port. It is optional and hidden: nothing of it shows until it is
-turned on (EXTRAS > STAGES > EDITOR: ON, then STAGE EDITOR on that tab's bottom bar: PC, a button by
-FULLSCREEN (EDITOR where the bar is short; in a window too narrow for it, OPEN THE STAGE EDITOR on the page);
-phone, the soft key in the middle of the bottom bar).
+stage file and play it in the Java port.
+
+## Where it opens: the launcher's EDITOR drawer
+The editor lives in the launcher, never in the game: the game's pause menu, its own OPTIONS and the
+port's in-game settings (Classic or Advance) have no way into it, so the game's levels can't be edited
+while it runs. On the launcher's main menu (phone and PC, once your game file is installed) a small
+**▲ EDITOR** tab sits in the middle of the bottom bar. Choosing it slides up the **STAGE EDITOR** drawer:
+the Java port's card ("MAKE YOUR OWN STAGES") and **OPEN EDITOR**; the tab turns to ▼ EDITOR while it is open.
+
+| To | Touch / mouse | Controller | Keyboard (PC) |
+| --- | --- | --- | --- |
+| open the drawer | tap or click the tab; swipe up from the bottom bar | Y; or down to the bottom bar, the tab, A | E (or Tab); or the arrows to the tab, Enter |
+| open the editor | OPEN EDITOR | A (OPEN EDITOR is selected first) | Enter |
+| close the drawer | BACK, the tab, a tap above the panel, a swipe down | B or Y | Esc or E |
+
+The tab shows its key (E, or Y with a controller) when keys are in use, and the drawer's footer says what
+Enter / A does. The bottom bar's hints never cover the tab: on the PC the key hints come first, the tab
+after them (centred where there is room), and FULLSCREEN shortens or goes if it would touch it. While the
+drawer is open the main menu behind it takes no input; OPEN EDITOR closes it at once, so coming back from
+the editor finds the main menu with the tab selected. The drawer slides in 200 ms in whole launcher
+pixels (`unleashed.launcher.EditorDrawer`; the card's phone and night are our own pixel drawing).
+
+The game's own stages are presets: NEW FROM AN ORIGINAL (and the starter courses) opens a copy of one, and
+SAVE always writes your own files (below), never the game's levels or the installed game data (the PC's
+SAVE AS refuses the game data's folder). The drawer says so in one line.
 
 Nothing of the game is in the editor or in this repository: tiles, sprites and stages are read at run
 time from your own game file (and your 240x320 jar for its stages). The editor never writes into a jar.
@@ -225,4 +246,7 @@ Module `editor` (pure Java): the document (`StageDoc`, `Section`, `DocObject`, `
 starters (`Starters`), the tour (`Tour`), pins (`Pins`), icons (`Icons`), the flow strip (`Flow`), drawing in pieces (`ChunkRenderer`); `JavaStages` and
 `JavaStageSource` (load an original, save / read your file; `JarStageSource` is the reader / writer),
 `LevelEntries` (a level's entries as the game reads them). The PC window: `pc/unleashed.pc.editor`
-(`EditorApp`, `EditorCanvas`, `EditorPalettes`), started by `unleashed.pc.PcEditor`.
+(`EditorApp`, `EditorCanvas`, `EditorPalettes`), started by `unleashed.pc.PcEditor`. The way in: the
+launcher's `unleashed.launcher.EditorDrawer` (tests: `launcher/src/test/.../EditorDrawerTest`, shots:
+`app/src/test/.../DrawerShotTest`), which calls `Platform.openEditor` (Android `EditorActivity`, not
+exported; PC `PcMain --editor`).

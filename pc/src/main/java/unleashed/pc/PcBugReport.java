@@ -61,9 +61,13 @@ final class PcBugReport {
                 + "\n";
     }
 
-    /** Only GitHub https addresses are opened from REPORT BUG and UPDATES. */
+    /**
+     * Only the project's GitHub https addresses (REPORT BUG and UPDATES) and its Discord invite
+     * (unleashed.launcher.Links.DISCORD, exactly) are opened in the browser.
+     */
     static boolean allowedUrl(String url) {
         if (url == null) return false;
+        if (url.equals(unleashed.launcher.Links.DISCORD)) return true;
         String u = url.toLowerCase(Locale.ROOT);
         return u.startsWith("https://github.com/" + unleashed.launcher.ReleaseUpdate.REPOSITORY.toLowerCase(Locale.ROOT) + "/");
     }
