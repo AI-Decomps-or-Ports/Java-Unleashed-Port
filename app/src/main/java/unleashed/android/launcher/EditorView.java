@@ -87,6 +87,16 @@ final class EditorView extends View {
 
         /** True the first time the editor opens (then false). */
         boolean firstRun();
+
+        /** A setting the editor keeps between runs (recent parts, TICKS), or {@code otherwise}. */
+        default String pref(String key, String otherwise) {
+            return otherwise;
+        }
+
+        default void setPref(String key, String value) {}
+
+        /** Forgets the last test-play's trail (CLEAR THE TRAIL). */
+        default void clearTrail() {}
     }
 
     final EditorUi ui;
@@ -174,9 +184,30 @@ final class EditorView extends View {
     boolean inspectorOpen;
     int paramStep = 1;
 
+    // ---- the polish round (docs/EDITOR.md: limits, tour, pins, history, starters, tile groups, flow)
+    /** The parts tray's pins (hold a part in the tray), kept in the editor's folder. */
+    final unleashed.editor.Pins pins;
+    /** The TILES tab's filter chip (what the tile's ground does). */
+    Palettes.TileGroup tileGroup = Palettes.TileGroup.ALL;
+    /** A light haptic tick on place, paint, erase and the finger taps (VIEW > TICKS; the system's touch feedback setting rules too). */
+    boolean haptics = true;
+    /** Where the last test-play started (null: the stage's own start); lastPlaySet false: none yet. */
+    int[] lastPlay;
+    boolean lastPlaySet;
+    /** The first-run tour's cards (M_TOUR) and the one shown. */
+    List<unleashed.editor.Tour.Card> tourCards = new ArrayList<>();
+    int tourCard;
+    /** The buttons the tour points at, as drawn this frame ({x, y, w, h}, virtual units). */
+    final Map<unleashed.editor.Tour.Target, float[]> anchors = new HashMap<>();
+    /** The flow strip under the map (from CHECK's run, or the last test-play's trail), or null. */
+    unleashed.editor.Flow flow;
+    /** A tile held in the tray: its ground line shows in the tray's caption until heldUntil. */
+    Palettes.TileEntry heldTile;
+    long heldUntil;
+
     // ---- dialogs
     static final int M_NONE = 0, M_FILE = 1, M_OPEN = 2, M_CHECK = 3, M_NEW = 4, M_VIEW = 5, M_GO = 6, M_PLAY = 7, M_HELP = 8, M_VERSIONS = 9,
-            M_UNSAVED = 10, M_STAMP = 11, M_GROUP = 12;
+            M_UNSAVED = 10, M_STAMP = 11, M_GROUP = 12, M_HISTORY = 13, M_LIMITS = 14, M_TOUR = 15;
     int modal;
     String checkText = "";
     List<String> fileList = new ArrayList<>();
@@ -226,7 +257,14 @@ final class EditorView extends View {
         controllers = new unleashed.android.input.ControllerInput(router, unleashed.android.input.KeyMap.defaults(), this::stopPlay);
         savedVersion = editor.version();
         stamps = loadStamps();
-        if (host.firstRun()) modal = M_HELP;
+        pins = new unleashed.editor.Pins(host.editorDir());
+        recentParts.load(host.pref("recentParts", ""));
+        haptics = !"off".equals(host.pref("haptics", "on"));
+        // the first time: TOCK's short tour (HELP has it again); after that the help card once, as before
+        if (host.firstRun()) {
+            if (!unleashed.editor.Tour.seen(host.editorDir())) startTour();
+            if (modal != M_TOUR) modal = M_HELP;
+        }
     }
 
     List<Stamp> loadStamps() {
@@ -250,10 +288,18 @@ final class EditorView extends View {
 
     // ======================================================================== layout (virtual units)
 
-    static final float TOP = 52, TRAY = 150, TOOLS_W = 100, MAP_H = 30;
+    static final float TOP = 52, TRAY = 150, TOOLS_W = 132, MAP_H = 38, TRAY_SLIM = 40;
 
     float trayTop() {
-        return 540 - TRAY;
+        return 540 - (trayCollapsed() ? TRAY_SLIM : TRAY);
+    }
+
+    /**
+     * On a Duo the bottom screen holds the tray's TILES, BG, OBJECTS and STAMPS: then the top screen keeps
+     * only the tray's tabs and the stage gets the room (SHAPES and SECTIONS still open here).
+     */
+    boolean trayCollapsed() {
+        return mapElsewhere && tab != TAB_SHAPES && tab != TAB_SECTIONS;
     }
 
     boolean inStage(float vx, float vy) {
@@ -350,6 +396,19 @@ final class EditorView extends View {
     private float trayDown;
     static final long LONG_PRESS_MS = 450;
     static final float SLOP = 10;
+    /** Two or three fingers down and up again within this, without a pan or pinch: undo / redo (as in drawing apps). */
+    static final long FINGER_TAP_MS = 320;
+    /** The most fingers down in this gesture, whether they panned or pinched, and the view before they came. */
+    int maxPointers;
+    private boolean multiMoved;
+    private float[] multiView;
+
+    /** The line just drawn with the LINE tool (its section's own path), kept with drag handles until another is drawn. */
+    DocPath lineMade;
+    /** Its shape (stage px): the kind (LINE_SLOPE / CURVE / LOOP); the ends and bow; or the loop's foot, floor, radius. */
+    int lineKind, lineX0, lineY0, lineX1, lineY1, lineBow, loopCx, loopFloor, loopR;
+    /** The handle being dragged: 0 none, 1 the start, 2 the end, 3 the bow, 4 the loop's radius. */
+    int handle;
 
     /** The main thread's handler (View.postDelayed waits until the view is attached). */
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -371,7 +430,7 @@ final class EditorView extends View {
             if (modal == M_NONE && !onWidget(vx, vy)) {
                 if (inMap(vx, vy)) gesture = G_MAP;
                 else if (inStage(vx, vy)) gesture = G_STAGE;
-                else if (!inspectorOpen && vy > trayTop() + 36 && tab != TAB_SECTIONS) gesture = G_TRAY;
+                else if (!inspectorOpen && vy > trayTop() + 36 && tab != TAB_SECTIONS && !trayCollapsed()) gesture = G_TRAY;
             }
             downX = lastX = e.getX();
             downY = lastY = e.getY();
@@ -380,10 +439,21 @@ final class EditorView extends View {
             dragObject = null;
             selAnchor = null;
             trayDown = trayScroll;
+            trayHeld = false;
+            maxPointers = 1;
+            multiMoved = false;
+            handler.removeCallbacks(longPress);
+            handler.removeCallbacks(uiHold);
+            handler.removeCallbacks(trayHold);
             if (gesture == G_STAGE) {
-                handler.removeCallbacks(longPress);
                 handler.postDelayed(longPress, LONG_PRESS_MS);
+                // the hint slides away at the first touch on the stage
+                if (hintOffset() == 0) hintAt = Math.min(hintAt, SystemClock.uptimeMillis() - HINT_MS);
                 stageDown(e.getX(), e.getY());
+            } else if (gesture == G_UI) {
+                handler.postDelayed(uiHold, LONG_PRESS_MS);
+            } else if (gesture == G_TRAY) {
+                handler.postDelayed(trayHold, LONG_PRESS_MS);
             }
         }
         switch (gesture) {
@@ -404,10 +474,36 @@ final class EditorView extends View {
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             handler.removeCallbacks(longPress);
+            handler.removeCallbacks(uiHold);
+            handler.removeCallbacks(trayHold);
             gesture = G_NONE;
         }
         invalidate();
         return true;
+    }
+
+    /** A finger held on a button: the button's hold (UNDO: the history list, PLAY: play again). */
+    private final Runnable uiHold = this::onUiHold;
+
+    private void onUiHold() {
+        if (gesture == G_UI && ui.hold()) invalidate();
+    }
+
+    /** A finger held on the tray: a part is pinned (or unpinned), a tile shows what its ground does. */
+    private final Runnable trayHold = this::onTrayHold;
+
+    private void onTrayHold() {
+        if (gesture == G_TRAY && !moved && !partDrag) {
+            trayHeld = true;
+            trayHoldAt(downX / ui.scale, downY / ui.scale);
+            invalidate();
+        }
+    }
+    private boolean trayHeld;
+
+    /** The light tick (VIEW > TICKS): the view's own haptic feedback, which the system's touch feedback setting rules. */
+    void tick() {
+        if (haptics) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
     }
 
     private boolean onWidget(float vx, float vy) {
@@ -420,6 +516,11 @@ final class EditorView extends View {
         dragFrom = dragTo = null;
         dragVertex = null;
         vertexMoved = false;
+        handle = 0;
+        if (tool == T_LINE && (handle = handleAt(x, y)) != 0) {
+            editor.history.begin("adjust line");
+            return;
+        }
         if (tool == T_RINGS || tool == T_LINE && lineMode != LINE_LOOP) {
             dragFrom = new int[] {snapped(sx), snapped(sy)};
             return;
@@ -454,6 +555,8 @@ final class EditorView extends View {
             }
             dragObject = null;
             multi = true;
+            maxPointers = 2;
+            multiView = new float[] {viewX, viewY, zoom};
             handler.removeCallbacks(longPress);
             pinchStart(e);
             return;
@@ -463,13 +566,24 @@ final class EditorView extends View {
                 editor.history.end();
                 vertexMoved = false;
             }
+            if (handle != 0) {
+                editor.history.end();
+                handle = 0;
+            }
             dragVertex = null;
             dragFrom = dragTo = null;
-            if (action == MotionEvent.ACTION_MOVE && e.getPointerCount() >= 2) pinchMove(e);
+            if (action == MotionEvent.ACTION_POINTER_DOWN) maxPointers = Math.max(maxPointers, e.getPointerCount());
+            if (action == MotionEvent.ACTION_MOVE && e.getPointerCount() >= 2) {
+                pinchMove(e);
+                // a pan or a pinch, not a tap
+                if (multiView != null && (Math.abs(zoom / multiView[2] - 1) > 0.08f
+                        || Math.hypot((viewX - multiView[0]) * zoom, (viewY - multiView[1]) * zoom) > 2 * SLOP * unit())) multiMoved = true;
+            }
             if (action == MotionEvent.ACTION_POINTER_UP) {
                 // keep panning with the finger that stays? stop instead: simpler and predictable
                 pinchDist = 0;
             }
+            if (action == MotionEvent.ACTION_UP && !multiMoved && SystemClock.uptimeMillis() - downTime < FINGER_TAP_MS) fingerTap();
             return;
         }
         float x = e.getX(), y = e.getY();
@@ -478,6 +592,10 @@ final class EditorView extends View {
             if (!moved && !longPressed) return;
             if (longPressed && selAnchor != null) {
                 editor.select(selAnchor[0], selAnchor[1], Math.floorDiv(stageX(x), T()), Math.floorDiv(stageY(y), T()));
+                return;
+            }
+            if (handle != 0) {
+                dragHandle(snapped(stageX(x)), snapped(stageY(y)));
                 return;
             }
             if (dragVertex != null) {
@@ -511,6 +629,7 @@ final class EditorView extends View {
                         editor.history.begin(tool == T_PAINT ? "paint" : "erase");
                         strokeStarted = true;
                         applyAt(downX, downY);
+                        tick();
                     }
                     // fill in the cells between the last point and this one
                     float d = (float) Math.hypot(x - lastX, y - lastY);
@@ -532,6 +651,11 @@ final class EditorView extends View {
             return;
         }
         if (action == MotionEvent.ACTION_UP) {
+            if (handle != 0) {
+                editor.history.end();
+                handle = 0;
+                return;
+            }
             if (strokeStarted) {
                 editor.history.end();
                 strokeStarted = false;
@@ -583,6 +707,7 @@ final class EditorView extends View {
                 }
                 boolean ok = tool == T_PAINT ? editor.paint(tx, ty) : editor.erase(tx, ty);
                 if (!ok) toast("OUTSIDE EVERY SECTION");
+                else tick();
                 break;
             }
             case T_FILL:
@@ -602,7 +727,10 @@ final class EditorView extends View {
             }
             case T_RINGS: {
                 Palettes.ObjectEntry ring = ringEntry();
-                if (ring != null && editor.place(ring, sx, sy) != null) toast("RING. DRAG FOR A LINE, AN ARC OR A CIRCLE");
+                if (ring != null && editor.place(ring, sx, sy) != null) {
+                    toast("RING. DRAG FOR A LINE, AN ARC OR A CIRCLE");
+                    tick();
+                }
                 editor.selectedObject = null;
                 break;
             }
@@ -628,6 +756,7 @@ final class EditorView extends View {
                     editor.pasteStamp(stampBrush, tx - stampBrush.cols() / 2, ty - stampBrush.rows() + 1);
                     editor.clearSelection();
                     toast("STAMPED " + stampBrush.name);
+                    tick();
                 }
                 break;
             case T_OBJECT: {
@@ -678,12 +807,27 @@ final class EditorView extends View {
         if (tool == T_RINGS) {
             List<int[]> pts = ringPreview();
             Palettes.ObjectEntry ring = ringEntry();
-            if (pts != null && ring != null) toast("PLACED " + editor.placeAll(ring, pts) + " RINGS");
+            if (pts != null && ring != null) {
+                toast("PLACED " + editor.placeAll(ring, pts) + " RINGS");
+                tick();
+            }
         } else if (tool == T_LINE) {
             DocPath p = linePreview();
             if (p != null) {
-                toast(editor.addPath(p) == null ? "OUTSIDE EVERY SECTION" : (lineMode == LINE_CURVE ? "CURVE" : "SLOPE") + " ADDED (POINTS TOOL EDITS IT)");
+                DocPath added = editor.addPath(p);
+                toast(added == null ? "OUTSIDE EVERY SECTION" : (lineMode == LINE_CURVE ? "CURVE" : "SLOPE") + " ADDED: DRAG ITS HANDLES TO SHAPE IT");
                 showCollision = true;
+                if (added != null) {
+                    tick();
+                    lineMade = added;
+                    lineKind = lineMode;
+                    boolean flip = dragTo[0] < dragFrom[0];
+                    lineX0 = flip ? dragTo[0] : dragFrom[0];
+                    lineY0 = flip ? dragTo[1] : dragFrom[1];
+                    lineX1 = flip ? dragFrom[0] : dragTo[0];
+                    lineY1 = flip ? dragFrom[1] : dragTo[1];
+                    lineBow = bow;
+                }
             }
         }
     }
@@ -694,8 +838,16 @@ final class EditorView extends View {
         for (int yy = Math.max(1, y); yy < m.height(); yy++) {
             if (m.solid(x, yy, 0) != 0 && m.solid(x, yy - 1, 0) == 0) {
                 DocPath p = editor.addPath(PathTools.loop(x, yy - 1, loopRadius, Math.max(96, loopRadius * 2)));
-                toast(p == null ? "OUTSIDE EVERY SECTION" : "LOOP ADDED WITH ITS LAYER SWITCHES (FOR ITS ART USE A LOOP STAMP)");
+                toast(p == null ? "OUTSIDE EVERY SECTION" : "LOOP ADDED: DRAG ITS TOP HANDLE TO SIZE IT (FOR ITS ART USE A LOOP STAMP)");
                 showCollision = true;
+                if (p != null) {
+                    tick();
+                    lineMade = p;
+                    lineKind = LINE_LOOP;
+                    loopCx = x;
+                    loopFloor = yy - 1;
+                    loopR = loopRadius;
+                }
                 return;
             }
         }
@@ -705,6 +857,176 @@ final class EditorView extends View {
     void selectObject(DocObject o) {
         editor.selectedObject = o;
         inspectorOpen = o != null;
+    }
+
+    /** A two-finger tap undoes, a three-finger tap redoes (the view goes back to where it was before the fingers came). */
+    void fingerTap() {
+        if (multiView != null) {
+            viewX = multiView[0];
+            viewY = multiView[1];
+            zoom = multiView[2];
+        }
+        long now = System.currentTimeMillis();
+        if (maxPointers >= 3) flash.redo(editor, now);
+        else if (!flash.undo(editor, now)) flash.at = now;
+        fixSelection();
+        tick();
+    }
+
+    // ---- the LINE tool's handles (item 17: shape a line after drawing it; still the game's path records)
+
+    /** The section the line just drawn is in, or null (undone, deleted, another stage). */
+    Section lineSection() {
+        if (lineMade == null) return null;
+        for (Section s : editor.doc().sections) if (s.paths.contains(lineMade)) return s;
+        return null;
+    }
+
+    /** The handles of the line just drawn: {which, stage x, stage y}. */
+    List<int[]> lineHandles() {
+        List<int[]> out = new ArrayList<>();
+        if (lineSection() == null) return out;
+        if (lineKind == LINE_LOOP) {
+            int r = Math.max(PathTools.MIN_RADIUS, Math.min(PathTools.MAX_RADIUS, loopR));
+            out.add(new int[] {4, loopCx, loopFloor - 2 * r});
+            return out;
+        }
+        out.add(new int[] {1, lineX0, lineY0});
+        out.add(new int[] {2, lineX1, lineY1});
+        if (lineKind == LINE_CURVE) {
+            double dx = lineX1 - lineX0, dy = lineY1 - lineY0, l = Math.max(1, Math.hypot(dx, dy));
+            double nx = dy / l, ny = -dx / l;
+            out.add(new int[] {3, (int) Math.round((lineX0 + lineX1) / 2.0 + nx * lineBow), (int) Math.round((lineY0 + lineY1) / 2.0 + ny * lineBow)});
+        }
+        return out;
+    }
+
+    /** The handle under screen point (x, y), or 0. */
+    int handleAt(float x, float y) {
+        float reach = 16 * unit();
+        int best = 0;
+        double bd = Double.MAX_VALUE;
+        for (int[] h : lineHandles()) {
+            double d = Math.hypot(screenX(h[1]) - x, screenY(h[2]) - y);
+            if (d < reach && d < bd) {
+                bd = d;
+                best = h[0];
+            }
+        }
+        return best;
+    }
+
+    /** Drags the held handle to stage px (x, y): the line is made again with its new shape (one undo step from grab to release). */
+    void dragHandle(int x, int y) {
+        Section s = lineSection();
+        if (s == null) {
+            handle = 0;
+            return;
+        }
+        int kx0 = lineX0, ky0 = lineY0, kx1 = lineX1, ky1 = lineY1, kb = lineBow, kr = loopR;
+        if (handle == 1) { lineX0 = x; lineY0 = y; }
+        else if (handle == 2) { lineX1 = x; lineY1 = y; }
+        else if (handle == 3) {
+            double dx = lineX1 - lineX0, dy = lineY1 - lineY0, l = Math.max(1, Math.hypot(dx, dy));
+            double nx = dy / l, ny = -dx / l;
+            lineBow = (int) Math.max(-256, Math.min(256, Math.round((x - (lineX0 + lineX1) / 2.0) * nx + (y - (lineY0 + lineY1) / 2.0) * ny)));
+        } else if (handle == 4) {
+            loopR = Math.max(PathTools.MIN_RADIUS, Math.min(PathTools.MAX_RADIUS, (loopFloor - y) / 2));
+        }
+        if (lineKind != LINE_LOOP && lineX1 < lineX0) {
+            // the ends crossed: keep the line left to right (as the game walks it)
+            int t = lineX0; lineX0 = lineX1; lineX1 = t;
+            t = lineY0; lineY0 = lineY1; lineY1 = t;
+            handle = handle == 1 ? 2 : handle == 2 ? 1 : handle;
+            lineBow = -lineBow;
+        }
+        DocPath np = lineKind == LINE_LOOP ? PathTools.loop(loopCx, loopFloor, loopR, Math.max(96, loopR * 2))
+                : lineKind == LINE_CURVE ? PathTools.curve(lineX0, lineY0, lineX1, lineY1, lineBow) : PathTools.slope(lineX0, lineY0, lineX1, lineY1);
+        StageDoc d = editor.doc();
+        int fx = np.xs[0], fy = np.ys[0];
+        boolean inside = np.points() >= 2 && (d.sectionAt(Math.floorDiv(fx, d.tile), Math.floorDiv(fy, d.tile)) != null || d.sectionAtColumn(Math.floorDiv(fx, d.tile)) != null);
+        if (!inside || lineX0 == lineX1 && lineY0 == lineY1 && lineKind != LINE_LOOP) {
+            lineX0 = kx0; lineY0 = ky0; lineX1 = kx1; lineY1 = ky1; lineBow = kb; loopR = kr;
+            return;
+        }
+        editor.removePath(s, lineMade);
+        DocPath added = editor.addPath(np);
+        if (added != null) lineMade = added;
+    }
+
+    /**
+     * ROUND THIS CORNER (POINTS tool, a point inside a line): the corner becomes a short curve, the point
+     * moved back along the line in and four more points added up to the same distance along the line out.
+     */
+    void roundCorner(Editor.PathHit h) {
+        DocPath p = h.path;
+        Section s = h.section;
+        int i = h.vertex, n = p.points();
+        if (i <= 0 || i >= n - 1) {
+            toast("ROUND WORKS ON A POINT INSIDE A LINE, NOT AN END");
+            return;
+        }
+        double cx = s.px() + p.xs[i], cy = s.py() + p.ys[i];
+        double ax = s.px() + p.xs[i - 1], ay = s.py() + p.ys[i - 1], bx = s.px() + p.xs[i + 1], by = s.py() + p.ys[i + 1];
+        double la = Math.hypot(ax - cx, ay - cy), lb = Math.hypot(bx - cx, by - cy);
+        double d = Math.min(32, Math.min(la, lb) / 2);
+        if (d < 4) {
+            toast("THE LINES BY THIS POINT ARE TOO SHORT TO ROUND");
+            return;
+        }
+        double a1x = cx + (ax - cx) / la * d, a1y = cy + (ay - cy) / la * d, b1x = cx + (bx - cx) / lb * d, b1y = cy + (by - cy) / lb * d;
+        editor.history.begin("round a corner");
+        try {
+            editor.moveVertex(s, p, i, (int) Math.round(a1x), (int) Math.round(a1y));
+            int seg = i;
+            for (int k = 1; k <= 5; k++) {
+                double t = k / 5.0, u = 1 - t;
+                int x = (int) Math.round(u * u * a1x + 2 * u * t * cx + t * t * b1x), y = (int) Math.round(u * u * a1y + 2 * u * t * cy + t * t * b1y);
+                seg = editor.insertVertex(s, p, seg, x, y);
+            }
+        } finally {
+            editor.history.end();
+        }
+        pickedVertex = null;
+        toast("CORNER ROUNDED (5 POINTS ADDED)");
+        tick();
+    }
+
+    // ---- options on a placed part (item 9)
+
+    /** COPY: the same part (params, flip, activation) two tiles beside it, picked so a drag puts it in place. */
+    void copyPart(DocObject o) {
+        Section s = editor.sectionOf(o);
+        if (s == null) return;
+        if (o.isStart() || o.isGoal()) {
+            toast("A STAGE HAS ONE START AND ONE GOAL: DRAG IT TO MOVE IT");
+            return;
+        }
+        final DocObject c = o.copy();
+        int dx = 2 * T();
+        if (o.x + dx > s.widthPx() - T()) dx = -dx;
+        c.x += dx;
+        c.id = s.nextObjectId();
+        final Section sec = s;
+        editor.history.apply("copy " + Palettes.name(o), new unleashed.editor.History.Change() {
+            @Override public void redo() { sec.objects.add(c); }
+            @Override public void undo() { sec.objects.remove(c); }
+        });
+        selectObject(c);
+        toast("A COPY BESIDE IT: HOLD AND DRAG IT WHERE IT GOES");
+        tick();
+    }
+
+    /** SAME KIND: every part of this kind is picked (SELECT tool: line them up, space them out, delete them). */
+    void pickSameKind(DocObject o) {
+        editor.picked.clear();
+        editor.clearSelection();
+        for (Section s : editor.doc().sections) for (DocObject x : s.objects) if (x.kind == o.kind) editor.picked.add(x);
+        int n = editor.picked.size();
+        inspectorOpen = false;
+        editor.selectedObject = null;
+        setTool(T_SELECT);
+        toast(n + " " + Palettes.name(o) + (n == 1 ? "" : " PARTS") + " PICKED: LINE UP, SPACE OR DELETE THEM");
     }
 
     private void onLongPress() {
@@ -755,6 +1077,11 @@ final class EditorView extends View {
 
     private void trayTouch(MotionEvent e, int action) {
         float vx = e.getX() / ui.scale, vy = e.getY() / ui.scale;
+        if (trayHeld) {
+            // a held part was pinned (or a tile looked at): the release does nothing more
+            partDrag = false;
+            return;
+        }
         if (action == MotionEvent.ACTION_MOVE) {
             float dx = e.getX() - downX, dy = e.getY() - downY;
             if (!moved && !partDrag && tab == TAB_OBJECTS && -dy > 2 * SLOP * unit() && -dy > Math.abs(dx)) {
@@ -797,6 +1124,8 @@ final class EditorView extends View {
         popEntry = e;
         popAt = System.currentTimeMillis();
         recentParts.used(e);
+        host.setPref("recentParts", recentParts.save());
+        tick();
         if (unleashed.editor.PlaceFeel.sound) blip();
         invalidate();
     }
@@ -947,6 +1276,7 @@ final class EditorView extends View {
     }
 
     void setTool(int t) {
+        if (t != tool) showHint();
         tool = t;
         if (t == T_OBJECT && tab != TAB_OBJECTS) tab = TAB_OBJECTS;
         if (t == T_STAMP && tab != TAB_STAMPS) tab = TAB_STAMPS;
@@ -1015,6 +1345,7 @@ final class EditorView extends View {
     /** Back: leaves play, closes a dialog or the inspector, or leaves the editor. */
     void back() {
         if (session != null) stopPlay();
+        else if (modal == M_TOUR) endTour();
         else if (modal != M_NONE) modal = M_NONE;
         else if (inspectorOpen) { inspectorOpen = false; editor.selectedObject = null; }
         else if (dragFrom != null) dragFrom = dragTo = null;
@@ -1093,9 +1424,22 @@ final class EditorView extends View {
     private void drawPartFeel(Canvas c) {
         int k = Math.max(1, Math.round(zoom));
         if (partDrag && objectBrush != null) {
-            Bitmap b = objectThumb(objectBrush);
-            c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()),
-                    new RectF(partX - b.getWidth() * k / 2f, partY - b.getHeight() * k, partX + b.getWidth() * k / 2f, partY), blit);
+            if (inStage(partX / ui.scale, partY / ui.scale)) {
+                // over the stage: the ghost where it will land
+                drawGhost(c, objectBrush, stageX(partX), stageY(partY));
+            } else {
+                Bitmap b = objectThumb(objectBrush);
+                c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()),
+                        new RectF(partX - b.getWidth() * k / 2f, partY - b.getHeight() * k, partX + b.getWidth() * k / 2f, partY), blit);
+            }
+        } else if (tool == T_OBJECT && objectBrush != null && modal == M_NONE && !inspectorOpen) {
+            // the finger held on an empty spot (a tap places on release), or the controller's cursor
+            if (gesture == G_STAGE && !multi && !moved && !longPressed && dragObject == null) {
+                int sx = stageX(downX), sy = stageY(downY);
+                if (editor.objectAt(sx, sy) == null) drawGhost(c, objectBrush, sx, sy);
+            } else if (cursorOn) {
+                drawGhost(c, objectBrush, cursorX, cursorY);
+            }
         }
         if (popObj == null || popEntry == null) return;
         int[] sq = unleashed.editor.PlaceFeel.squash(System.currentTimeMillis() - popAt);
@@ -1115,6 +1459,30 @@ final class EditorView extends View {
         float sw = size[0] * zoom, sh = size[1] * zoom;
         c.drawBitmap(q, new Rect(0, 0, size[0], size[1]), new RectF(cx - sw / 2, by - sh, cx + sw / 2, by), blit);
         postInvalidateDelayed(30);
+    }
+
+    private final Map<String, Bitmap> ghosts = new HashMap<>();
+
+    /**
+     * The ghost of a part before it is placed (item 19): its picture with every other pixel left out (a
+     * dithered checker, whole pixels, no see-through blending) where it would land at stage px (x, y).
+     */
+    private void drawGhost(Canvas c, Palettes.ObjectEntry e, int x, int y) {
+        Bitmap g = ghosts.get(e.name);
+        if (g == null) {
+            Bitmap b = objectThumb(e);
+            int w = b.getWidth(), h = b.getHeight();
+            int[] px = new int[w * h];
+            b.getPixels(px, 0, w, 0, 0, w, h);
+            for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) if (((xx + yy) & 1) != 0) px[xx + yy * w] = 0;
+            g = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+            if (ghosts.size() > 64) ghosts.clear();
+            ghosts.put(e.name, g);
+        }
+        int[] bd = Art.bounds(e.template);
+        int ox = snapped(x), oy = snapped(y);
+        float l = screenX(ox + bd[0]), t = screenY(oy + bd[1]);
+        c.drawBitmap(g, new Rect(0, 0, g.getWidth(), g.getHeight()), new RectF(l, t, l + g.getWidth() * zoom, t + g.getHeight() * zoom), blit);
     }
 
     private Bitmap piece(int view, int cx, int cy) {
@@ -1230,6 +1598,7 @@ final class EditorView extends View {
         }
         if (showTrail) drawTrail(c, u);
         drawPreview(c, u);
+        drawHandles(c, u);
         line.setStrokeWidth(Math.max(2, u * 1.5f));
         for (Section sec : doc.sections) {
             line.setColor(0xFF03A1FB);
@@ -1344,7 +1713,7 @@ final class EditorView extends View {
             for (int[] r : flash.rects) c.drawRect(screenX(r[0]), screenY(r[1]), Math.max(screenX(r[0]) + 2, screenX(r[2])), Math.max(screenY(r[1]) + 2, screenY(r[3])), f);
             int sz = unleashed.editor.Mascot.SIZE, k = unleashed.editor.Mascot.scaleFor((int) (48 * u));
             Bitmap m = Bitmap.createBitmap(unleashed.editor.Mascot.frame(flash.direction, now - flash.at), sz, sz, Bitmap.Config.ARGB_8888);
-            float mx = getWidth() - sz * k - 16, my = getHeight() - sz * k - 16 - (TRAY + (mapStrip() ? MAP_H : 0)) * u;
+            float mx = getWidth() - sz * k - 16, my = getHeight() - sz * k - 16 - (540 - stageBottom()) * u;
             mascotTop = my / u;
             mascotLeft = mx / u;
             c.drawBitmap(m, new Rect(0, 0, sz, sz), new RectF(mx, my, mx + sz * k, my + sz * k), blit); // whole-number scale, no filtering
@@ -1426,6 +1795,33 @@ final class EditorView extends View {
         }
     }
 
+    /** The LINE tool's handles on the line just drawn: white squares at the ends, yellow ones for the bow and the loop's size. */
+    private void drawHandles(Canvas c, float u) {
+        if (tool != T_LINE) return;
+        List<int[]> hs = lineHandles();
+        if (hs.isEmpty()) return;
+        float r = 7 * u;
+        fillPaint.setStyle(Paint.Style.FILL);
+        for (int[] h : hs) {
+            float x = screenX(h[1]), y = screenY(h[2]);
+            if (h[0] >= 3) {
+                // a thin line from the line's middle (or the loop's foot) to the shape handle
+                float mx = h[0] == 4 ? screenX(loopCx) : screenX((lineX0 + lineX1) / 2f), my = h[0] == 4 ? screenY(loopFloor) : screenY((lineY0 + lineY1) / 2f);
+                line.setColor(0xFFF8EA04);
+                line.setStrokeWidth(Math.max(2, u));
+                c.drawLine(mx, my, x, y, line);
+            }
+            fillPaint.setColor(0xFF020662);
+            c.drawRect(x - r - 2, y - r - 2, x + r + 2, y + r + 2, fillPaint);
+            fillPaint.setColor(h[0] >= 3 ? 0xFFF8EA04 : 0xFFFFFFFF);
+            c.drawRect(x - r, y - r, x + r, y + r, fillPaint);
+            if (handle == h[0]) {
+                fillPaint.setColor(0xFF020662);
+                c.drawRect(x - r / 2, y - r / 2, x + r / 2, y + r / 2, fillPaint);
+            }
+        }
+    }
+
     /** The RINGS, LINE and STAMP tools' preview. */
     private void drawPreview(Canvas c, float u) {
         line.setColor(0xFFF8EA04);
@@ -1451,6 +1847,49 @@ final class EditorView extends View {
     }
 
     boolean button(float x, float y, float w, float h, String label, boolean on) {
+        return (buttonState(x, y, w, h, label, on) & 2) != 0;
+    }
+
+    /** A button with an icon of ours left of its name (Icons: 12 x 12, whole pixels). */
+    boolean iconButton(float x, float y, float w, float h, String label, unleashed.editor.Icons.Icon icon, boolean on) {
+        boolean hit = button(x, y, w, h, "", on);
+        int k = 2; // one bitmap pixel per icon pixel
+        float iw = unleashed.editor.Icons.SIZE * k, tw = ui.textW(F_BOLD, 16, label, 1);
+        float gap = 6, total = iw + gap + tw;
+        if (total > w - 8) {
+            // too narrow for both: the name alone
+            ui.outlined(F_BOLD, 16, x + (w - tw) / 2, y + (h - 17.6f) / 2, rgb(on ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+            return hit;
+        }
+        float x0 = Math.round((x + (w - total) / 2) / 2) * 2, iy = Math.round((y + (h - iw) / 2 - 1) / 2) * 2;
+        ui.pixels(unleashed.editor.Icons.mono(icon, 0xFF000000 | K_NAVY), unleashed.editor.Icons.SIZE, unleashed.editor.Icons.SIZE, x0 + k, iy + k, k);
+        ui.pixels(unleashed.editor.Icons.mono(icon, 0xFF000000 | (on ? K_TEXT_Y : 0xFFFFFF)), unleashed.editor.Icons.SIZE, unleashed.editor.Icons.SIZE, x0, iy, k);
+        ui.outlined(F_BOLD, 16, x0 + iw + gap, y + (h - 17.6f) / 2, rgb(on ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+        return hit;
+    }
+
+    /** A tool's icon (LINE shows its mode's). */
+    unleashed.editor.Icons.Icon toolIcon(int t) {
+        switch (t) {
+            case T_PAINT: return unleashed.editor.Icons.Icon.BRUSH;
+            case T_ERASE: return unleashed.editor.Icons.Icon.ERASER;
+            case T_FILL: return unleashed.editor.Icons.Icon.BUCKET;
+            case T_SELECT: return unleashed.editor.Icons.Icon.BOX;
+            case T_OBJECT: return unleashed.editor.Icons.Icon.PART;
+            case T_RINGS: return unleashed.editor.Icons.Icon.RING;
+            case T_LINE: return lineMode == LINE_CURVE ? unleashed.editor.Icons.Icon.CURVE : lineMode == LINE_LOOP ? unleashed.editor.Icons.Icon.LOOP : unleashed.editor.Icons.Icon.LINE;
+            case T_POINTS: return unleashed.editor.Icons.Icon.POINTS;
+            default: return unleashed.editor.Icons.Icon.STAMP;
+        }
+    }
+
+    /** Where a button the tour points at was drawn this frame. */
+    void anchor(unleashed.editor.Tour.Target t, float x, float y, float w, float h) {
+        anchors.put(t, new float[] {x, y, w, h});
+    }
+
+    /** A button's state bits (EditorUi.widget: 2 tapped, 4 held). */
+    int buttonState(float x, float y, float w, float h, String label, boolean on) {
         int s = ui.widget(x, y, w, h);
         boolean sel = (s & 1) != 0;
         if (sel || on) {
@@ -1464,8 +1903,8 @@ final class EditorView extends View {
         ui.rect(x + 2, y + h - 8, w - 4, 6, rgb(on ? K_NAVY : K_AZURE_DK));
         float fs = 16;
         float tw = ui.textW(F_BOLD, fs, label, 1);
-        ui.outlined(F_BOLD, fs, x + (w - tw) / 2, y + (h - fs * 1.1f) / 2, rgb(on ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
-        return (s & 2) != 0;
+        if (!label.isEmpty()) ui.outlined(F_BOLD, fs, x + (w - tw) / 2, y + (h - fs * 1.1f) / 2, rgb(on ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+        return s;
     }
 
     void panel(float x, float y, float w, float h) {
@@ -1481,6 +1920,7 @@ final class EditorView extends View {
 
     private void chrome() {
         float W = ui.vw;
+        anchors.clear();
         // top bar
         bar(-4, 0, W + 8, TOP - 6);
         if (button(8, 6, 64, 34, "BACK", false)) leave();
@@ -1494,18 +1934,30 @@ final class EditorView extends View {
             total += bws[i] + gap;
         }
         float bx = W - total - 4;
-        String title = editor.doc().name.toUpperCase(Locale.ROOT) + (editor.version() != savedVersion ? " *" : "");
-        if (bx - 156 >= 90) {
-            // the stage's name where the bar has room for it (a narrow screen: the DUO map and FILE show it)
-            ui.clip(150, 0, bx - 156, TOP);
-            ui.outlined(F_BOLD, 16, 152, 14, rgb(K_TEXT_Y), title, 1, 2, K_NAVY);
-            ui.noclip();
+        String dirty = editor.version() != savedVersion ? " *" : "";
+        float room = bx - 156 - ui.textW(F_BOLD, 16, dirty, 1);
+        if (room >= 60) {
+            // the stage's name in the whole words that fit (a narrow screen: the DUO map and FILE show it all)
+            String title = ui.fitWords(F_BOLD, 16, String.valueOf(editor.doc().name).toUpperCase(Locale.ROOT), 1, room);
+            if (!title.isEmpty()) ui.outlined(F_BOLD, 16, 152, 14, rgb(K_TEXT_Y), title + dirty, 1, 2, K_NAVY);
         }
         float at = bx;
         for (int i = 0; i < names.length; i++) {
             float x0 = at;
             at += bws[i] + gap;
-            if (!button(x0, 6, bws[i], 34, names[i], false)) continue;
+            if (i == 2) anchor(unleashed.editor.Tour.Target.SAVE, x0, 6, bws[i], 34);
+            if (i == 7) anchor(unleashed.editor.Tour.Target.PLAY, x0, 6, bws[i], 34);
+            if (i == 4 && !toolShown(T_LINE)) anchor(unleashed.editor.Tour.Target.LINE, x0, 6, bws[i], 34);
+            int st = buttonState(x0, 6, bws[i], 34, names[i], false);
+            if ((st & 4) != 0 && (i == 0 || i == 1 || i == 7)) {
+                // held: UNDO / REDO open the list of steps, PLAY plays again from the same place
+                ui.useHold();
+                tick();
+                if (i == 7) playAgain();
+                else openHistory();
+                continue;
+            }
+            if ((st & 2) == 0) continue;
             switch (i) {
                 case 0: if (!flash.undo(editor, System.currentTimeMillis())) flash.at = System.currentTimeMillis(); fixSelection(); break;
                 case 1: flash.redo(editor, System.currentTimeMillis()); fixSelection(); break;
@@ -1515,16 +1967,20 @@ final class EditorView extends View {
                 case 5: targets = Navigator.targets(editor.doc(), lastReport); listPage = 0; modal = M_GO; break;
                 case 6: check(); break;
                 case 7: modal = M_PLAY; break;
-                default: modal = M_HELP; break;
+                default: modal = M_HELP; showHint(); break;
             }
         }
-        // tools on the left: big, the chosen one yellow
+        // tools on the left: big, with our icons, the chosen one yellow
         ui.rect(0, TOP - 4, TOOLS_W, trayTop() - TOP + 4, rgba(K_NAVY, 220));
         for (int i = 0, row = 0; i < 8; i++) {
             if (!toolShown(i)) continue;
-            if (button(6, TOP + 4 + row * 41, TOOLS_W - 12, 35, TOOL_NAMES[i], tool == i)) {
+            float by = TOP + 4 + row * 41;
+            if (i == T_PAINT) anchor(unleashed.editor.Tour.Target.PAINT, 6, by, TOOLS_W - 12, 35);
+            if (i == T_LINE) anchor(unleashed.editor.Tour.Target.LINE, 6, by, TOOLS_W - 12, 35);
+            if (iconButton(6, by, TOOLS_W - 12, 35, TOOL_NAMES[i], toolIcon(i), tool == i)) {
+                // the hint strip at the top of the stage says what it does (no toast as well)
+                if (tool == i) showHint();
                 setTool(i);
-                toast(TOOL_NAMES[i] + ": " + TOOL_HELP[i]);
             }
             row++;
         }
@@ -1540,27 +1996,73 @@ final class EditorView extends View {
         }
     }
 
-    /** The strip at the top of the stage: the tool's name, what to do, and its options. */
+    // ---- the hint strip (item 3: it slides away after a few seconds or at the first touch, and never covers the stage while drawing)
+
+    static final long HINT_MS = 4000, HINT_SLIDE_MS = 240;
+    /** When the tool's hint was last shown. */
+    long hintAt = SystemClock.uptimeMillis();
+
+    void showHint() {
+        hintAt = SystemClock.uptimeMillis();
+    }
+
+    /** 0 while the hint shows, rising to 1 as it slides away, 1 when gone. */
+    float hintOffset() {
+        long t = SystemClock.uptimeMillis() - hintAt - HINT_MS;
+        if (t <= 0) return 0;
+        return Math.min(1, t / (float) HINT_SLIDE_MS);
+    }
+
+    /** The width the tool's options take in the strip (0: none). */
+    float toolOptionsWidth() {
+        if (tool == T_RINGS) return 3 * 124;
+        if (tool == T_LINE) return lineMode == LINE_SLOPE ? 124 : 2 * 124;
+        if (tool == T_POINTS && pickedVertex != null) return 3 * 124;
+        return 0;
+    }
+
+    /** The strip at the top of the stage: what the tool does (for a few seconds), "?" to see it again, and the tool's options. */
     private void toolStrip() {
+        if (gesture == G_STAGE) return; // drawing: nothing over the stage
         float x = TOOLS_W + 8, y = TOP + 4;
+        float opts = toolOptionsWidth();
+        float ox = ui.vw - 8 - opts;
+        if (opts > 0) {
+            bar(ox - 6, y - 2, opts + 6, 38);
+            toolOptions(ox, y);
+        }
+        float off = hintOffset();
+        float maxW = (opts > 0 ? ox - 14 : ui.vw - 8) - x;
+        if (off >= 1) {
+            // gone: a small "?" brings it back
+            if (button(x, y + 2, 34, 30, "?", false)) showHint();
+            return;
+        }
         String help = TOOL_NAMES[tool] + ": " + TOOL_HELP[tool];
-        float opts = 0;
-        if (tool == T_RINGS) opts = 3 * 124;
-        else if (tool == T_LINE) opts = lineMode == LINE_SLOPE ? 124 : 2 * 124;
-        else if (tool == T_POINTS && pickedVertex != null) opts = 3 * 124;
-        float tw = ui.textW(F_BOLD, 16, help, 1) + 20;
-        float w = Math.min(ui.vw - x - 8, tw + opts + 8);
-        bar(x - 4, y - 2, w + 4, 38);
-        ui.clip(x, y, w - opts - 4, 36);
-        ui.outlined(F_BOLD, 16, x + 6, y + 9, rgb(K_TEXT_Y), help, 1, 2, K_NAVY);
+        float textW = ui.textW(F_BOLD, 16, help, 1);
+        int lines = textW + 24 <= maxW ? 1 : ui.textLines(F_BOLD, 16, maxW - 24, help, 1);
+        float w = lines == 1 ? textW + 24 : maxW, h = 18 + lines * 20;
+        // slides up under the top bar, in whole bitmap pixels
+        float dy = Math.round(off * (h + 8) / 2) * 2;
+        ui.clip(TOOLS_W, TOP - 2, maxW + 16, h + 8);
+        bar(x - 4, y - 2 - dy, w + 4, h);
+        if (lines == 1) ui.outlined(F_BOLD, 16, x + 8, y + 7 - dy, rgb(K_TEXT_Y), help, 1, 2, K_NAVY);
+        else ui.textWrap(F_BOLD, 16, x + 8, y + 7 - dy, w - 20, 20, rgb(K_TEXT_Y), help, 1);
         ui.noclip();
-        float ox = x + w - opts;
+        postInvalidateDelayed(off > 0 ? 30 : Math.max(30, HINT_MS - (SystemClock.uptimeMillis() - hintAt)));
+    }
+
+    /** The tool's options (RINGS: shape, spacing, bow; LINE: mode, bow or radius; POINTS: add / round / delete). */
+    private void toolOptions(float ox, float y) {
         if (tool == T_RINGS) {
             if (button(ox, y + 2, 118, 30, ringShape.name(), false)) ringShape = RingTool.Shape.values()[(ringShape.ordinal() + 1) % 3];
             if (button(ox + 124, y + 2, 118, 30, "APART " + ringSpacing, false)) ringSpacing = ringSpacing >= 48 ? 16 : ringSpacing == 16 ? 24 : ringSpacing == 24 ? 32 : 48;
             if (button(ox + 248, y + 2, 118, 30, "BOW " + bow, false)) bow = bow >= 128 ? 16 : bow * 2;
         } else if (tool == T_LINE) {
-            if (button(ox, y + 2, 118, 30, lineMode == LINE_SLOPE ? "SLOPE" : lineMode == LINE_CURVE ? "CURVE" : "LOOP", false)) lineMode = (lineMode + 1) % 3;
+            if (button(ox, y + 2, 118, 30, lineMode == LINE_SLOPE ? "SLOPE" : lineMode == LINE_CURVE ? "CURVE" : "LOOP", false)) {
+                lineMode = (lineMode + 1) % 3;
+                showHint();
+            }
             if (lineMode == LINE_CURVE && button(ox + 124, y + 2, 118, 30, "BOW " + bow, false)) bow = bow >= 128 ? -128 : bow == -16 ? 16 : bow < 0 ? bow / 2 : bow * 2;
             if (lineMode == LINE_LOOP && button(ox + 124, y + 2, 118, 30, "RADIUS " + loopRadius, false)) loopRadius = loopRadius >= 96 ? 48 : loopRadius + 12;
         } else if (tool == T_POINTS && pickedVertex != null) {
@@ -1571,6 +2073,10 @@ final class EditorView extends View {
                 pickedVertex = editor.pathAt(sx, sy, 1);
                 toast("POINT " + v + " ADDED: DRAG IT");
             }
+            if (h.vertex > 0 && h.vertex < h.path.points() - 1 && button(ox, y + 2, 118, 30, "ROUND", false)) {
+                roundCorner(h);
+                return;
+            }
             if (h.vertex >= 0 && button(ox + 124, y + 2, 118, 30, "DELETE", false)) {
                 editor.deleteVertex(h.section, h.path, h.vertex);
                 pickedVertex = null;
@@ -1579,30 +2085,83 @@ final class EditorView extends View {
         }
     }
 
-    /** The map strip: the whole stage small, the view's box; tap or drag to go there. */
+    /**
+     * The map row: the whole stage small with the view's box (tap or drag it to go there), the flow strip
+     * under it, and the limits meter on the right (tap it for every table). A wide screen gives the map
+     * the row's room (stretched across, never more than 3 to 1).
+     */
     private void mapStrip(float y) {
         float x = TOOLS_W, w = ui.vw - TOOLS_W;
         ui.rect(x, y, w, MAP_H, rgb(K_NAVY));
+        float meterW = meter(x + w - 6, y, w * 0.5f);
+        float mapW = w - 12 - (meterW > 0 ? meterW + 12 : 0);
         Minimap m = minimap();
-        float s = Math.min((w - 8) / m.width, (MAP_H - 4) / (float) m.height);
-        float mw = m.width * s, mh = m.height * s, mx = x + 4, my = y + 2 + (MAP_H - 4 - mh) / 2;
+        float mh0 = MAP_H - 12; // the flow strip goes under it
+        float sy = mh0 / m.height, sx = Math.min((mapW - 4) / m.width, sy * 3);
+        if (sx >= 2) sx = (float) Math.floor(sx / 2) * 2; // whole bitmap pixels per tile where it can
+        sx = Math.max(sx, Math.min(sy, (mapW - 4) / m.width));
+        float mw = m.width * sx, mh = m.height * sy, mx = x + 6, my = y + 2 + (mh0 - mh) / 2;
         ui.c.drawBitmap(mapBitmap, new Rect(0, 0, m.width, m.height), new RectF(mx, my, mx + mw, my + mh), blit);
         for (Section sec : editor.doc().sections) {
             for (DocObject o : sec.objects) {
                 int col = Minimap.dot(o);
                 if (col == 0) continue;
-                float px = mx + (sec.px() + o.x) / (float) T() * s, py = my + (sec.py() + o.y) / (float) T() * s;
+                float px = mx + (sec.px() + o.x) / (float) T() * sx, py = my + (sec.py() + o.y) / (float) T() * sy;
                 ui.rect(px - 1, py - 2, o.isStart() || o.isGoal() ? 4 : 2, o.isStart() || o.isGoal() ? 4 : 2, col);
             }
         }
         float tp = T();
-        float vx0 = viewX / tp * s, vw = getWidth() / zoom / tp * s, vh = getHeight() / zoom / tp * s, vy0 = viewY / tp * s;
-        ui.rect(mx + vx0, my + Math.max(0, vy0), Math.max(2, vw), 1, rgb(K_YELLOW));
-        ui.rect(mx + vx0, my + Math.min(mh, vy0 + vh) - 1, Math.max(2, vw), 1, rgb(K_YELLOW));
-        ui.rect(mx + vx0, my, 1, mh, rgb(K_YELLOW));
-        ui.rect(mx + vx0 + vw, my, 1, mh, rgb(K_YELLOW));
-        mapScale = s;
+        float vx0 = viewX / tp * sx, vw = getWidth() / zoom / tp * sx, vh = getHeight() / zoom / tp * sy, vy0 = viewY / tp * sy;
+        ui.rect(mx + vx0, my + Math.max(0, vy0), Math.max(2, vw), 2, rgb(K_YELLOW));
+        ui.rect(mx + vx0, my + Math.min(mh, vy0 + vh) - 2, Math.max(2, vw), 2, rgb(K_YELLOW));
+        ui.rect(mx + vx0, my, 2, mh, rgb(K_YELLOW));
+        ui.rect(mx + vx0 + vw - 2, my, 2, mh, rgb(K_YELLOW));
+        // the flow strip: how fast Sonic goes along the stage (CHECK's run, or the last test-play)
+        float fy = y + MAP_H - 8;
+        if (flow != null && flow.bins.length > 0) {
+            for (int i = 0; i < flow.bins.length; i++) {
+                int c = unleashed.editor.Flow.colour(flow.bins[i]);
+                if (c == 0) continue;
+                float bx0 = mx + i * unleashed.editor.Flow.BIN_PX / tp * sx, bx1 = mx + (i + 1) * unleashed.editor.Flow.BIN_PX / tp * sx;
+                ui.rect(bx0, fy, Math.max(2, bx1 - bx0), 4, c);
+            }
+        }
+        mapScale = sx;
         mapX0 = mx;
+    }
+
+    /**
+     * The limits meter (item 1), right-aligned at {@code right}: the fullest tables first, as many as fit
+     * in {@code maxW}; each a "PARTS 212/360" line over a bar (yellow from 90%, red over). A tap opens
+     * every table (LIMITS). Returns the width it took (0 while the counts aren't known).
+     */
+    private float meter(float right, float y, float maxW) {
+        unleashed.editor.Budget b = unleashed.editor.Budget.of(editor);
+        if (!b.known) return 0;
+        List<unleashed.editor.Budget.Table> order = new ArrayList<>(java.util.Arrays.asList(unleashed.editor.Budget.Table.values()));
+        java.util.Collections.sort(order, (p1, p2) -> Float.compare(b.fill(p2), b.fill(p1)));
+        List<unleashed.editor.Budget.Table> shown = new ArrayList<>();
+        float used = 0;
+        for (unleashed.editor.Budget.Table t : order) {
+            float cw = ui.textW(F_REG, 16, b.line(t), 0) + 14;
+            if (used + cw > maxW && !shown.isEmpty()) break;
+            shown.add(t);
+            used += cw;
+        }
+        // in the meter's order, left to right
+        java.util.Collections.sort(shown);
+        float x = right - used;
+        if ((ui.widget(x - 4, y, used + 8, MAP_H) & 2) != 0) modal = M_LIMITS;
+        for (unleashed.editor.Budget.Table t : shown) {
+            String l = b.line(t);
+            float cw = ui.textW(F_REG, 16, l, 0) + 14;
+            unleashed.editor.Budget.Level lv = b.level(t);
+            ui.text(F_REG, 16, x + 4, y + 4, lv == unleashed.editor.Budget.Level.OK ? rgb(K_PALE) : b.colour(t), l, 0);
+            ui.rect(x + 4, y + 26, cw - 12, 4, rgb(K_INK));
+            ui.rect(x + 4, y + 26, Math.max(2, Math.round((cw - 12) * Math.min(1, b.fill(t)) / 2) * 2), 4, b.colour(t));
+            x += cw;
+        }
+        return used;
     }
 
     private float mapScale = 1, mapX0;
@@ -1701,11 +2260,12 @@ final class EditorView extends View {
     // ---- the tray
 
     float cellW() {
-        return tab == TAB_OBJECTS ? 150 : tab == TAB_STAMPS ? 176 : tab == TAB_SHAPES ? 112 : 44;
+        return tab == TAB_OBJECTS ? 150 : tab == TAB_STAMPS ? 176 : tab == TAB_SHAPES ? 112 : tab == TAB_TILES && T() > 16 ? 48 : 44;
     }
 
     int rowsInTray() {
-        return tab == TAB_OBJECTS || tab == TAB_SHAPES || tab == TAB_STAMPS ? 1 : 2;
+        // the TILES tab's chips leave room for one row of the 240x320 build's 20 px tiles at twice their size
+        return tab == TAB_OBJECTS || tab == TAB_SHAPES || tab == TAB_STAMPS || tab == TAB_TILES && T() > 16 ? 1 : 2;
     }
 
     static final String[] GROUP_CHIPS = {"ALL", "PLAYER", "RINGS", "SPRINGS", "ENEMIES", "HAZARDS", "PLATFORMS", "TRIGGERS", "GOAL", "DECOR"};
@@ -1714,24 +2274,34 @@ final class EditorView extends View {
     List<Palettes.ObjectEntry> shownObjects() {
         List<Palettes.ObjectEntry> out = new ArrayList<>();
         if (view == unleashed.editor.EditorViews.View.BUILD && objectQuery.isEmpty()) {
-            // BUILD: the recent parts, then the chosen group's (Mario Maker-style groups)
-            if (buildGroup < 0) out.addAll(recentParts.recent());
+            // BUILD: the pinned parts and the recent ones, then the chosen group's
+            if (buildGroup < 0) out.addAll(pins.withRecent(recentParts.recent()));
             for (unleashed.editor.BuildParts.Group g : unleashed.editor.BuildParts.groups()) {
                 if (buildGroup >= 0 && g.ordinal() != buildGroup) continue;
                 for (Palettes.ObjectEntry e : unleashed.editor.BuildParts.parts(g)) if (!out.contains(e)) out.add(e);
             }
             return out;
         }
+        // PRO: the pinned parts first when every group shows
+        if (objectGroup < 0 && objectQuery.isEmpty()) out.addAll(pins.list());
         for (Palettes.ObjectEntry e : Palettes.filter(objectQuery)) {
-            if (objectGroup < 0 || e.category.ordinal() == objectGroup) out.add(e);
+            if ((objectGroup < 0 || e.category.ordinal() == objectGroup) && !out.contains(e)) out.add(e);
         }
         return out;
     }
 
+    /**
+     * The tiles a tile tab shows: the TILES tab through its filter chip (ALL / SOLID / SLOPES / DEADLY /
+     * DECOR), the BG tab all of them. The Duo's bottom panel uses this too, so both screens agree.
+     */
+    List<Palettes.TileEntry> shownTiles(int layer) {
+        return Palettes.tiles(editor.doc().tileset, layer, layer == 1 ? tileGroup : Palettes.TileGroup.ALL);
+    }
+
     int itemCount() {
         switch (tab) {
-            case TAB_TILES: return Palettes.tiles(editor.doc().tileset, 1).size();
-            case TAB_BG: return Palettes.tiles(editor.doc().tileset, 0).size();
+            case TAB_TILES: return shownTiles(1).size();
+            case TAB_BG: return shownTiles(0).size();
             case TAB_SHAPES: return Shapes.LIST.length;
             case TAB_OBJECTS: return shownObjects().size();
             case TAB_STAMPS: return stamps.size();
@@ -1741,7 +2311,7 @@ final class EditorView extends View {
 
     /** The top of the tray's items (below the tabs, and the group chips on OBJECTS). */
     float itemsTop() {
-        return trayTop() + (tab == TAB_OBJECTS ? 68 : 40);
+        return trayTop() + (tab == TAB_OBJECTS ? 68 : tab == TAB_TILES ? 62 : 40);
     }
 
     private void tray() {
@@ -1752,12 +2322,18 @@ final class EditorView extends View {
         for (int i = 0; i < TAB_NAMES.length; i++) {
             if (button(8 + i * (tw + 8), y + 6, tw, 26, TAB_NAMES[i], tab == i)) chooseTab(i);
         }
-        String hint = brushText();
+        anchor(unleashed.editor.Tour.Target.PARTS, 8 + TAB_OBJECTS * (tw + 8), y + 6, tw, 26);
+        // the caption: what the brush is, in the whole words that fit (a held tile: what its ground does)
+        String hint = heldTile != null && SystemClock.uptimeMillis() < heldUntil ? Palettes.groundLine(editor.doc().tileset, heldTile)
+                : trayCollapsed() ? brushText() + "  (PARTS ON THE BOTTOM SCREEN)" : brushText();
         float hx = 8 + TAB_NAMES.length * (tw + 8) + 8;
-        ui.clip(hx, y + 4, W - hx - 8, 30);
-        float hw = ui.textW(F_REG, 16, hint, 0);
-        ui.text(F_REG, 16, Math.max(hx, W - hw - 12), y + 12, rgb(K_PALE), hint, 0);
-        ui.noclip();
+        String fit = ui.fitWords(F_REG, 16, hint, 0, W - hx - 16);
+        if (fit.isEmpty() || trayCollapsed() && !fit.equals(hint)) fit = ui.fitWords(F_REG, 16, brushText(), 0, W - hx - 16);
+        float hw = ui.textW(F_REG, 16, fit, 0);
+        ui.text(F_REG, 16, Math.max(hx, W - hw - 12), y + 12, rgb(K_PALE), fit, 0);
+        if (heldTile != null && SystemClock.uptimeMillis() < heldUntil) postInvalidateDelayed(300);
+        if (trayCollapsed()) return;
+        if (tab == TAB_TILES) tileChips(y + 36);
         if (tab == TAB_SECTIONS) {
             sectionsTray(y + 40);
             return;
@@ -1810,6 +2386,33 @@ final class EditorView extends View {
         }
     }
 
+    /**
+     * The TILES tab's filter chips, which are also the legend of the tiles' corner marks: each chip but ALL
+     * and DECOR carries its mark's colour (red solid, cyan shaped ground, pink deadly; no mark: no ground).
+     */
+    private void tileChips(float cy) {
+        float cx = 8;
+        for (Palettes.TileGroup g : Palettes.TileGroup.values()) {
+            int mark = g == Palettes.TileGroup.SOLID ? Palettes.markColour(Shapes.SOLID) : g == Palettes.TileGroup.DEADLY ? Palettes.markColour(Shapes.DEADLY)
+                    : g == Palettes.TileGroup.SLOPES ? 0xFF30E0FF : 0;
+            String label = g.title;
+            float cw = ui.textW(F_BOLD, 16, label, 1) + 22 + (mark != 0 ? 14 : 0);
+            if (button(cx, cy, cw, 22, mark != 0 ? "" : label, tileGroup == g)) {
+                tileGroup = g;
+                trayScroll = 0;
+            }
+            if (mark != 0) {
+                ui.rect(cx + 10, cy + 6, 8, 8, rgb(K_NAVY));
+                ui.rect(cx + 10, cy + 6, 6, 6, mark);
+                ui.outlined(F_BOLD, 16, cx + 24, cy + (22 - 17.6f) / 2, rgb(tileGroup == g ? K_TEXT_Y : 0xFFFFFF), label, 1, 2, K_NAVY);
+            }
+            cx += cw + 8;
+        }
+        // the rest of the line: the marks in words, where they fit
+        String legend = ui.fitWords(F_REG, 16, "HOLD A TILE: WHAT ITS GROUND DOES", 0, ui.vw - cx - 16);
+        if (!legend.isEmpty()) ui.text(F_REG, 16, cx + 4, cy + 3, rgb(K_PALE), legend, 0);
+    }
+
     /** The tray shows tab i (the tool follows: OBJECTS places, STAMPS stamps, the tile tabs paint). */
     void chooseTab(int i) {
         tab = i;
@@ -1833,8 +2436,8 @@ final class EditorView extends View {
 
     boolean itemSelected(int i) {
         switch (tab) {
-            case TAB_TILES: return editor.brushTile == Palettes.tiles(editor.doc().tileset, 1).get(i).tile && editor.layer == Editor.Layer.STAGE;
-            case TAB_BG: return editor.brushTile == Palettes.tiles(editor.doc().tileset, 0).get(i).tile && editor.layer == Editor.Layer.BACKGROUND;
+            case TAB_TILES: return editor.brushTile == shownTiles(1).get(i).tile && editor.layer == Editor.Layer.STAGE;
+            case TAB_BG: return editor.brushTile == shownTiles(0).get(i).tile && editor.layer == Editor.Layer.BACKGROUND;
             case TAB_SHAPES: return editor.collisionShape == Shapes.LIST[i] && editor.layer == Editor.Layer.COLLISION;
             case TAB_OBJECTS: return shownObjects().get(i) == objectBrush;
             case TAB_STAMPS: return stamps.get(i) == stampBrush;
@@ -1848,14 +2451,13 @@ final class EditorView extends View {
             case TAB_TILES:
             case TAB_BG: {
                 int layer = tab == TAB_TILES ? 1 : 0;
-                Palettes.TileEntry t = Palettes.tiles(editor.doc().tileset, layer).get(i);
+                Palettes.TileEntry t = shownTiles(layer).get(i);
                 Bitmap b = tileThumb(layer, t.tile);
                 // twice the tile's size (whole-number scale: sharp, even pixels), or 1:1 if that doesn't fit the cell
                 int ds = Math.min(w, h) - 4 >= b.getWidth() * 2 ? b.getWidth() * 2 : b.getWidth();
                 ui.c.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), new RectF(x + (w - ds) / 2, y + (h - ds) / 2, x + (w + ds) / 2, y + (h + ds) / 2), blit);
-                if (layer == 1 && t.shape != Shapes.EMPTY) {
-                    ui.rect(x + w - 8, y + 2, 6, 6, rgb(t.shape == Shapes.DEADLY ? 0xF030F0 : t.shape == Shapes.SOLID ? 0xE03030 : 0x30E0FF));
-                }
+                int mark = layer == 1 ? Palettes.markColour(t.shape) : 0;
+                if (mark != 0) ui.rect(x + w - 8, y + 2, 6, 6, mark);
                 break;
             }
             case TAB_SHAPES:
@@ -1874,6 +2476,12 @@ final class EditorView extends View {
             }
             default: {
                 Palettes.ObjectEntry e = objs.get(i);
+                if (pins.pinned(e)) {
+                    // pinned: a yellow corner and our pin icon
+                    ui.rect(x, y, 26, 26, rgb(K_NAVY));
+                    ui.rect(x, y, 24, 24, rgb(K_YELLOW));
+                    ui.pixels(unleashed.editor.Icons.mono(unleashed.editor.Icons.Icon.PIN, 0xFF000000 | K_NAVY), unleashed.editor.Icons.SIZE, unleashed.editor.Icons.SIZE, x, y, 2);
+                }
                 Bitmap b = objectThumb(e);
                 boolean two = ui.textW(F_REG, 16, e.name, 0) > w - 6;
                 float lab = two ? 38 : 20;
@@ -1911,14 +2519,37 @@ final class EditorView extends View {
     }
 
     private void trayPick(float vx, float vy) {
+        int i = trayIndexAt(vx, vy);
+        if (i >= 0) pickItem(i);
+    }
+
+    /** The tray item under virtual point (vx, vy), or -1. */
+    int trayIndexAt(float vx, float vy) {
         float top = itemsTop(), cw = cellW();
         int rows = rowsInTray();
         float rh = (trayTop() + TRAY - 4 - top) / rows;
         int col = (int) ((vx - 8 + trayScroll) / cw), row = (int) ((vy - top) / rh);
-        if (row < 0 || row >= rows || vx < 8 || vy < top) return;
+        if (row < 0 || row >= rows || vx < 8 || vy < top) return -1;
         int i = col * rows + row;
-        if (i < 0 || i >= itemCount()) return;
-        pickItem(i);
+        return i < 0 || i >= itemCount() ? -1 : i;
+    }
+
+    /** A long press on the tray: a part is pinned or unpinned (pinned ones come first); a tile becomes the brush and says what its ground does. */
+    void trayHoldAt(float vx, float vy) {
+        int i = trayIndexAt(vx, vy);
+        if (i < 0) return;
+        if (tab == TAB_OBJECTS) {
+            Palettes.ObjectEntry e = shownObjects().get(i);
+            pickItem(i); // it is the brush as well
+            boolean on = pins.toggle(e);
+            toast(on ? "PINNED " + e.name + ": IT COMES FIRST IN THE TRAY" : "UNPINNED " + e.name);
+            tick();
+        } else if (tab == TAB_TILES || tab == TAB_BG) {
+            heldTile = shownTiles(tab == TAB_TILES ? 1 : 0).get(i);
+            heldUntil = SystemClock.uptimeMillis() + 4000;
+            pickItem(i);
+            tick();
+        }
     }
 
     /** Item i of the tray becomes the brush (the tool follows). */
@@ -1926,12 +2557,12 @@ final class EditorView extends View {
         switch (tab) {
             case TAB_TILES:
                 editor.layer = Editor.Layer.STAGE;
-                editor.brushTile = Palettes.tiles(editor.doc().tileset, 1).get(i).tile;
+                editor.brushTile = shownTiles(1).get(i).tile;
                 if (tool != T_FILL) tool = T_PAINT;
                 break;
             case TAB_BG:
                 editor.layer = Editor.Layer.BACKGROUND;
-                editor.brushTile = Palettes.tiles(editor.doc().tileset, 0).get(i).tile;
+                editor.brushTile = shownTiles(0).get(i).tile;
                 if (tool != T_FILL) tool = T_PAINT;
                 break;
             case TAB_SHAPES:
@@ -2004,7 +2635,8 @@ final class EditorView extends View {
         Section s = editor.sectionOf(o);
         float W = ui.vw, y = inspectorTop();
         panel(8, y, W - 16, 540 - y - 8);
-        heading(24, y + 22, Palettes.name(o) + "   AT " + (s.px() + o.x) + "," + (s.py() + o.y) + "   IN " + s.name);
+        heading(24, y + 22, ui.fitWords(F_BOLD, 16, Palettes.name(o) + "   AT " + (s.px() + o.x) + "," + (s.py() + o.y) + "   IN " + s.name, 0.5f, W - 200));
+        if (button(W - 160, y + 18, 128, 30, "STEP " + paramStep, false)) paramStep = paramStep == 1 ? 8 : paramStep == 8 ? 64 : 1;
         String[] names = Palettes.paramNames(o);
         int n = Math.max(names.length, o.params.length);
         float colW = (W - 64) / 2, rx = 24, ry = y + 48;
@@ -2030,11 +2662,25 @@ final class EditorView extends View {
                 else editor.setParam(o, i, v + delta);
             }
         }
-        float by = 540 - 58;
-        if (button(24, by, 120, 36, "STEP " + paramStep, false)) paramStep = paramStep == 1 ? 8 : paramStep == 8 ? 64 : 1;
-        if (button(152, by, 100, 36, "FLIP", false)) editor.toggleFlip(o);
-        if (button(260, by, 120, 36, "DELETE", false)) { editor.delete(o); inspectorOpen = false; }
-        if (button(388, by, 150, 36, "PLAY HERE", false)) startPlay(s.px() + o.x, s.py() + o.y);
+        // the part's options (item 9): what a long press on a placed part offers, the PARAMS above
+        float by = 540 - 58, bx = 24;
+        String[] opt = {"PLAY HERE", "COPY", "FLIP", "DELETE", "SAME KIND"};
+        for (int i = 0; i < opt.length; i++) {
+            float bw = ui.textW(F_BOLD, 16, opt[i], 1) + 28;
+            if (bx + bw > W - 150) break;
+            float b0 = bx;
+            bx += bw + 8;
+            if (i == 2 && !o.canFlip()) continue;
+            if (!button(b0, by, bw, 36, opt[i], false)) continue;
+            switch (i) {
+                case 0: startPlay(s.px() + o.x, s.py() + o.y); break;
+                case 1: copyPart(o); break;
+                case 2: editor.toggleFlip(o); break;
+                case 3: editor.delete(o); inspectorOpen = false; tick(); break;
+                default: pickSameKind(o); break;
+            }
+            return;
+        }
         if (button(W - 140, by, 108, 36, "CLOSE", false)) { inspectorOpen = false; editor.selectedObject = null; }
     }
 
@@ -2060,6 +2706,10 @@ final class EditorView extends View {
     }
 
     private void drawModal() {
+        if (modal == M_TOUR) {
+            drawTour();
+            return;
+        }
         ui.rect(0, 0, ui.vw, 540, rgba(K_NIGHT, 170));
         float w = Math.min(820, ui.vw - 60), h = 460, x = (ui.vw - w) / 2, y = 40;
         panel(x, y, w, h);
@@ -2216,9 +2866,9 @@ final class EditorView extends View {
             }
             case M_VIEW: {
                 heading(x + 30, y + 30, "VIEW");
-                String[] lab = {"COLLISION", "LAYERS", "WHAT THEY DO", "GRID", "TRAIL", "MAP", "SNAP 8", "BG", "TILES", "OBJECTS"};
+                String[] lab = {"COLLISION", "LAYERS", "WHAT THEY DO", "GRID", "TRAIL", "MAP", "SNAP 8", "BG", "TILES", "OBJECTS", "TICKS"};
                 boolean[] on = {showCollision, showLayers, showBehaviour, showGrid, showTrail, showMap, editor.snap > 1, renderer.showBackground, renderer.showStage,
-                    renderer.showObjects};
+                    renderer.showObjects, haptics};
                 float cw = (w - 60 - 20) / 3;
                 for (int i = 0; i < lab.length; i++) {
                     float cx = x + 30 + (i % 3) * (cw + 10), cy = y + 60 + (i / 3) * 52;
@@ -2233,7 +2883,12 @@ final class EditorView extends View {
                         case 6: editor.snap = editor.snap > 1 ? 1 : 8; break;
                         case 7: renderer.showBackground = !renderer.showBackground; break;
                         case 8: renderer.showStage = !renderer.showStage; break;
-                        default: renderer.showObjects = !renderer.showObjects; break;
+                        case 9: renderer.showObjects = !renderer.showObjects; break;
+                        default:
+                            haptics = !haptics;
+                            host.setPref("haptics", haptics ? "on" : "off");
+                            tick();
+                            break;
                     }
                 }
                 float vy = y + 60 + 3 * 52; // the row under the toggles
@@ -2326,7 +2981,8 @@ final class EditorView extends View {
                     "ONE FINGER: USE THE TOOL (THE YELLOW ONE ON THE LEFT)",
                     "TWO FINGERS: MOVE AND PINCH TO ZOOM",
                     "HOLD ON AN OBJECT: OPEN IT (DRAG TO MOVE IT)",
-                    "HOLD ON EMPTY SPACE: SELECT A BOX",
+                    "HOLD ON EMPTY SPACE: SELECT A BOX. TWO-FINGER TAP: UNDO, THREE: REDO",
+                    "HOLD UNDO: EVERY STEP. HOLD PLAY: PLAY AGAIN. HOLD A PART IN THE TRAY: PIN IT",
                     "TRAY AT THE BOTTOM: TILES, OBJECTS (BY GROUP), STAMPS, SECTIONS",
                     "MAKE IT LONGER: SECTIONS > + AFTER (RUNWAY), THEN STAMPS AND RINGS",
                     "BUILD: SHAKE THE PHONE OR VIEW > TIDY TO TIDY THE PARTS IN VIEW",
@@ -2334,16 +2990,25 @@ final class EditorView extends View {
                     "CONTROLLER: D-PAD CURSOR, A USE, B CANCEL, L1 / R1 TOOLS, Y PLAY",
                 };
                 float ly = y + 62;
-                for (String l : lines) ly += ui.textWrap(F_BOLD, 16, x + 30, ly, w - 60, 20, rgb(K_INK), l, 1) + 12;
-                if (button(x + w - 190, y + h - 60, 160, 40, "GOT IT", false)) modal = M_NONE;
+                for (String l : lines) ly += ui.textWrap(F_BOLD, 16, x + 30, ly, w - 60, 20, rgb(K_INK), l, 1) + 6;
+                if (button(x + 30, y + h - 60, 160, 40, "TOUR", false)) startTour();
+                else if (button(x + w - 190, y + h - 60, 160, 40, "GOT IT", false)) { modal = M_NONE; showHint(); }
                 break;
             }
             case M_CHECK: {
                 heading(x + 30, y + 30, "CHECK");
                 ui.textWrap(F_REG, 16, x + 30, y + 54, w - 60, 20, rgb(K_INK), checkText, 0);
                 List<String> names = new ArrayList<>();
-                List<Validator.Issue> list = lastReport == null ? new ArrayList<>() : lastReport.issues;
-                for (Validator.Issue is : list) names.add((is.error ? "! " : "") + is.text.toUpperCase(Locale.ROOT));
+                List<Validator.Issue> list = new ArrayList<>();
+                if (lastReport != null) {
+                    list.addAll(lastReport.issues);
+                    list.addAll(lastReport.tips);
+                }
+                int nIssues = lastReport == null ? 0 : lastReport.issues.size();
+                for (int k = 0; k < list.size(); k++) {
+                    Validator.Issue is = list.get(k);
+                    names.add((k >= nIssues ? "TIP: " : is.error ? "! " : "") + is.text.toUpperCase(Locale.ROOT));
+                }
                 int i = pagedList(x + 30, y + 120, w - 60, names, 5);
                 if (i >= 0) {
                     Validator.Issue is = list.get(i);
@@ -2351,12 +3016,141 @@ final class EditorView extends View {
                     toast(is.hint.isEmpty() ? is.text : "FIX: " + is.hint.toUpperCase(Locale.ROOT));
                     modal = M_NONE;
                 }
+                if (button(x + w - 290, y + h - 60, 120, 40, "LIMITS", false)) modal = M_LIMITS;
+                if (button(x + w - 150, y + h - 60, 120, 40, "OK", false)) modal = M_NONE;
+                break;
+            }
+            case M_HISTORY: {
+                // the steps, newest first; the one the stage is at is marked NOW; a tap goes back (or forward) to it
+                heading(x + 30, y + 30, "STEPS: TAP ONE TO GO BACK TO IT");
+                List<String> labels = editor.history.labels();
+                int cur = editor.history.current();
+                List<String> names = new ArrayList<>();
+                for (int k = labels.size() - 1; k >= -1; k--) {
+                    String l = k < 0 ? "AS IT WAS OPENED" : labels.get(k);
+                    names.add(k == cur ? "NOW: " + l : k > cur ? "(UNDONE) " + l : l);
+                }
+                int i = pagedList(x + 30, y + 60, w - 60, names, 6);
+                if (i >= 0) {
+                    int to = labels.size() - 1 - i;
+                    if (to != cur) {
+                        flash.jumpTo(editor, to, System.currentTimeMillis());
+                        fixSelection();
+                        tick();
+                    }
+                    modal = M_NONE;
+                }
+                if (button(x + w - 150, y + h - 60, 120, 40, "CLOSE", false)) modal = M_NONE;
+                break;
+            }
+            case M_LIMITS: {
+                heading(x + 30, y + 30, "LIMITS: WHAT THE GAME CAN HOLD");
+                unleashed.editor.Budget b = unleashed.editor.Budget.of(editor);
+                float ly = y + 70;
+                for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) {
+                    ui.text(F_BOLD, 16, x + 30, ly + 6, rgb(K_INK), t.label, 1);
+                    float bx0 = x + 200, bw0 = w - 200 - 190;
+                    ui.rect(bx0, ly, bw0, 28, rgb(K_NAVY));
+                    ui.rect(bx0 + 2, ly + 2, bw0 - 4, 24, rgb(0x0E1A40));
+                    if (b.known) ui.rect(bx0 + 2, ly + 2, Math.round((bw0 - 4) * Math.min(1, b.fill(t)) / 2) * 2, 24, b.colour(t));
+                    String n = b.known ? b.used(t) + " / " + t.limit : "? / " + t.limit;
+                    ui.text(F_BOLD, 16, x + w - 170, ly + 6, rgb(b.level(t) == unleashed.editor.Budget.Level.OVER ? K_RED : K_INK), n, 1);
+                    ly += 44;
+                }
+                ui.textWrap(F_REG, 16, x + 30, ly + 8, w - 60, 20, rgb(K_INK), !b.known ? "The counts come once the stage can be made into the game's level."
+                        : (b.hard ? "A 176x220 stage over a limit won't load in the game. " : "") + "A bar turns yellow from " + unleashed.editor.Budget.NEAR_PERCENT
+                                + "% and red past the limit. Ring lines count every ring.", 0);
                 if (button(x + w - 150, y + h - 60, 120, 40, "OK", false)) modal = M_NONE;
                 break;
             }
             default:
                 break;
         }
+    }
+
+    // ---- the first-run tour with TOCK (item 6)
+
+    /** Starts the tour at its first card (nothing happens if there are no cards). */
+    void startTour() {
+        tourCards = unleashed.editor.Tour.cards(unleashed.editor.Tour.Host.PHONE);
+        if (tourCards.isEmpty()) return;
+        tourCard = 0;
+        modal = M_TOUR;
+    }
+
+    void endTour() {
+        unleashed.editor.Tour.markSeen(host.editorDir());
+        modal = M_NONE;
+        showHint();
+    }
+
+    /** A card: the editor dimmed but for the real button it is about (framed in yellow), TOCK and the words, SKIP / BACK / NEXT. */
+    private void drawTour() {
+        if (tourCards.isEmpty()) {
+            modal = M_NONE;
+            return;
+        }
+        tourCard = Math.max(0, Math.min(tourCard, tourCards.size() - 1));
+        unleashed.editor.Tour.Card card = tourCards.get(tourCard);
+        float[] a = anchors.get(card.target);
+        int dim = rgba(K_NIGHT, 190);
+        if (a == null) {
+            ui.rect(0, 0, ui.vw, 540, dim);
+        } else {
+            float l = a[0] - 6, t = a[1] - 6, r = a[0] + a[2] + 6, b = a[1] + a[3] + 6;
+            ui.rect(0, 0, ui.vw, t, dim);
+            ui.rect(0, b, ui.vw, 540 - b, dim);
+            ui.rect(0, t, l, b - t, dim);
+            ui.rect(r, t, ui.vw - r, b - t, dim);
+            int yel = rgb(K_YELLOW);
+            ui.rect(l, t, r - l, 4, yel);
+            ui.rect(l, b - 4, r - l, 4, yel);
+            ui.rect(l, t, 4, b - t, yel);
+            ui.rect(r - 4, t, 4, b - t, yel);
+        }
+        List<String> lines = new ArrayList<>(java.util.Arrays.asList(card.lines));
+        if (card.target == unleashed.editor.Tour.Target.LINE && !toolShown(T_LINE)) lines.add("IN BUILD IT IS UNDER VIEW: SWITCH TO PRO TO SEE THE LINE TOOL.");
+        float w = Math.min(620, ui.vw - TOOLS_W - 40), tx = 24 + 96 + 20, textW = w - (tx - 0) - 24;
+        int n = 0;
+        for (String l : lines) n += ui.textLines(F_REG, 16, textW, l, 0);
+        float h = Math.max(150, 60 + n * 20 + 64);
+        boolean low = a == null || a[1] + a[3] / 2 < 270;
+        float x = Math.round((ui.vw - w) / 4) * 2, y = low ? 540 - h - 24 : TOP + 20;
+        if (a != null && a[0] + a[2] / 2 < ui.vw / 2 && x < a[0] + a[2] + 12) x = Math.min(ui.vw - w - 12, a[0] + a[2] + 24);
+        panel(x, y, w, h);
+        // TOCK, at a whole-number size
+        long now = System.currentTimeMillis();
+        ui.pixels(unleashed.editor.Mascot.frame(1, now % 1400), unleashed.editor.Mascot.SIZE, unleashed.editor.Mascot.SIZE, x + 24, y + 28, 4);
+        heading(x + tx, y + 24, (tourCard + 1) + "/" + tourCards.size() + "  " + card.title.toUpperCase(Locale.ROOT));
+        float ly = y + 52;
+        for (String l : lines) ly += ui.textWrap(F_REG, 16, x + tx, ly, textW, 20, rgb(K_INK), l, 0);
+        float by = y + h - 52;
+        if (button(x + 24, by, 100, 36, "SKIP", false)) { endTour(); return; }
+        if (tourCard > 0 && button(x + w - 260, by, 110, 36, "BACK", false)) tourCard--;
+        boolean last = tourCard == tourCards.size() - 1;
+        if (button(x + w - 140, by, 116, 36, last ? "DONE" : "NEXT", true)) {
+            if (last) endTour();
+            else tourCard++;
+        }
+        postInvalidateDelayed(100);
+    }
+
+    /** The list of steps (a long press on UNDO or REDO). */
+    void openHistory() {
+        listPage = 0;
+        int n = editor.history.labels().size(), cur = editor.history.current();
+        listPage = Math.max(0, (n - 1 - cur) / 6);
+        modal = M_HISTORY;
+    }
+
+    /** PLAY AGAIN (a long press on PLAY): the same start as the last test-play. */
+    void playAgain() {
+        if (!lastPlaySet) {
+            toast("NOTHING PLAYED YET: TAP PLAY");
+            return;
+        }
+        if (lastPlay == null) startPlay(-2, -2);
+        else startPlay(lastPlay[0], lastPlay[1]);
     }
 
     /** The Java port's stages in the stage selection's order (JavaStages.LEVELS). */
@@ -2374,12 +3168,16 @@ final class EditorView extends View {
 
     /** NEW FROM ORIGINAL on the Java side: the port's day stages, the 240x320 ones with that jar. */
     private void newJavaStage(float x, float y, float w, float h) {
-        heading(x + 30, y + 30, "OPEN A STAGE OF THE GAME (IT BECOMES SECTION 1)");
+        heading(x + 30, y + 30, newKind < 0 ? "OPEN A STAGE OF THE GAME (IT BECOMES SECTION 1)" : "A NEW " + unleashed.editor.Starters.Kind.values()[newKind].title + ": WHICH ZONE?");
+        // what to start from (item 11): the game's stage as it is, or a starter in that stage's zone
+        String[] kinds = {"THE GAME'S STAGE", unleashed.editor.Starters.Kind.BLANK_RUNWAY.title, unleashed.editor.Starters.Kind.SHORT_COURSE.title};
+        float kw = (w - 60 - 20) / 3;
+        for (int k = 0; k < kinds.length; k++) if (button(x + 30 + k * (kw + 10), y + 60, kw, 40, kinds[k], newKind == k - 1)) newKind = k - 1;
         int[] levels = JavaStages.LEVELS;
         float colW = (w - 90) / 2f;
         for (int i = 0; i < levels.length; i++) {
             final int lv = levels[i];
-            float cx = x + 30 + (i % 2) * (colW + 30), cy = y + 66 + (i / 2) * 56;
+            float cx = x + 30 + (i % 2) * (colW + 30), cy = y + 114 + (i / 2) * 52;
             boolean have = JavaStages.available(lv);
             String label = javaStageName(lv) + (have ? "" : " (NO JAR)");
             if (!button(cx, cy, colW, 44, label, false)) continue;
@@ -2388,18 +3186,29 @@ final class EditorView extends View {
                 continue;
             }
             modal = M_NONE;
+            final int kind = newKind;
             unsavedThen(() -> {
                 try {
-                    openDoc(JavaStages.open(lv), null);
+                    if (kind < 0) {
+                        openDoc(JavaStages.open(lv), null);
+                    } else {
+                        openDoc(unleashed.editor.Starters.make(unleashed.editor.Starters.Kind.values()[kind], lv), null);
+                        savedVersion = -1; // a new stage: SAVE keeps it
+                        toast(unleashed.editor.Starters.Kind.values()[kind].title + " IN " + javaStageName(lv) + "'S TILES: SAVE KEEPS IT");
+                    }
                 } catch (RuntimeException e) {
                     toast("COULDN'T OPEN: " + e.getMessage());
                 }
             });
         }
-        ui.textWrap(F_REG, 16, x + 30, y + 66 + 3 * 56 + 10, w - 60, 20, rgb(K_INK),
-                "The stage is read from your own game file and saved as a new file of yours: the game file isn't changed.", 0);
+        String about = newKind < 0 ? "The stage is read from your own game file and saved as a new file of yours: the game file isn't changed."
+                : unleashed.editor.Starters.Kind.values()[newKind].help + ". Made from your own game file's tiles; the game file isn't changed.";
+        ui.textWrap(F_REG, 16, x + 30, y + 114 + 3 * 52 + 6, w - 60, 20, rgb(K_INK), about, 0);
         if (button(x + w - 150, y + h - 60, 120, 40, "BACK", false)) modal = M_FILE;
     }
+
+    /** NEW: -1 the game's stage as it is, else a Starters.Kind's ordinal. */
+    int newKind = -1;
 
     int countCheckpoints() {
         int n = 0;
@@ -2420,9 +3229,11 @@ final class EditorView extends View {
         }
         if (cp != null && button(bx + bw + 20, by + 60, bw, 48, "NEXT CHECKPOINT", false)) checkpointTurn++;
         if (cursorOn && button(bx, by + 120, bw, 48, "THE CURSOR", false)) { modal = M_NONE; startPlay(cursorX, cursorY); }
-        ui.textWrap(F_REG, 16, bx, by + 186, w - 60, 20, rgb(K_INK),
+        if (lastPlaySet && button(bx + bw + 20, by + 120, bw, 48, "AGAIN (SAME PLACE)", false)) { modal = M_NONE; playAgain(); }
+        if (!trail.isEmpty() && button(bx, by + 180, bw, 40, "CLEAR THE TRAIL", false)) { clearTrail(); modal = M_NONE; }
+        ui.textWrap(F_REG, 16, bx, by + 232, w - 60, 20, rgb(K_INK),
                 "The game starts straight into your stage. Your saves aren't touched: nothing you do in a test-play is kept. "
-                        + "Leave the game to come back here.", 0);
+                        + "Leave the game to come back here, where a cyan line shows where Sonic went. Hold PLAY to play again from the same place.", 0);
         if (button(x + w - 150, y + h - 60, 120, 40, "CLOSE", false)) modal = M_NONE;
     }
 
@@ -2441,10 +3252,18 @@ final class EditorView extends View {
             postInvalidateDelayed(300);
             return;
         }
-        float tw = ui.textW(F_BOLD, 16, toast, 1);
-        float x = (ui.vw - tw - 48) / 2, y = stageBottom() - 46;
-        bar(x, y, tw + 48, 36);
-        ui.outlined(F_BOLD, 16, x + 24, y + 10, rgb(K_TEXT_Y), toast, 1, 2, K_NAVY);
+        float tw = ui.textW(F_BOLD, 16, toast, 1), maxW = ui.vw - TOOLS_W - 32;
+        if (tw + 48 <= maxW) {
+            float x = (ui.vw - tw - 48) / 2, y = stageBottom() - 46;
+            bar(x, y, tw + 48, 36);
+            ui.outlined(F_BOLD, 16, x + 24, y + 10, rgb(K_TEXT_Y), toast, 1, 2, K_NAVY);
+        } else {
+            // too long for one line: whole words on two or more (never cut off at the screen's edge)
+            int lines = ui.textLines(F_BOLD, 16, maxW - 48, toast, 1);
+            float h = 16 + lines * 20, x = TOOLS_W + 16, y = stageBottom() - h - 10;
+            bar(x, y, maxW, h);
+            ui.textWrap(F_BOLD, 16, x + 24, y + 9, maxW - 48, 20, rgb(K_TEXT_Y), toast, 1);
+        }
         postInvalidateDelayed(300);
     }
 
@@ -2490,6 +3309,11 @@ final class EditorView extends View {
         trail.clear();
         deaths.clear();
         lastReport = null;
+        lineMade = null;
+        flow = null;
+        heldTile = null;
+        lastPlaySet = false;
+        lastPlay = null;
         stamps = loadStamps();
         stampBrush = null;
         fit();
@@ -2518,9 +3342,16 @@ final class EditorView extends View {
             b.append(String.format(Locale.ROOT, "%d x %d px.", r.widthPx, r.heightPx)).append('\n');
         }
         if (r.walk != null) b.append(r.goalReached ? "The walker reaches the goal." : "The walker doesn't reach the goal.").append('\n');
-        b.append(r.issues.isEmpty() ? "No problems found." : "Tap a problem to go there:");
+        String tips = r.tips.isEmpty() ? "" : " " + r.tips.size() + (r.tips.size() == 1 ? " tip" : " tips") + " (advice: they never stop PLAY).";
+        b.append(r.issues.isEmpty() ? "No problems found." + tips : "Tap a problem to go there." + tips);
         checkText = b.toString();
         modal = M_CHECK;
+        // the flow strip from the same kind of run (a test-play's trail replaces it when you come back)
+        try {
+            flow = unleashed.editor.Flow.of(editor.doc());
+        } catch (RuntimeException e) {
+            flow = null;
+        }
     }
 
     // ---- thumbnails (drawn with the original tiles and sprites)
@@ -2640,7 +3471,99 @@ final class EditorView extends View {
         }
         keepVersion();
         String why = host.testPlay(editor.doc(), start);
-        if (why != null) toast(why);
+        if (why != null) {
+            toast(why);
+            return;
+        }
+        // PLAY AGAIN (hold PLAY) starts from here too
+        lastPlaySet = true;
+        lastPlay = start == null ? null : start.clone();
+    }
+
+    /**
+     * Back from a test-play in the game (item 5): the view, zoom, tool and selection are as they were;
+     * the trail of where Sonic went (feet, stage px), where he died and whether he reached the goal, or null.
+     */
+    void backFromPlay(unleashed.editor.TestPlayTrailFile.Trail t) {
+        if (t == null || t.isEmpty()) {
+            toast("BACK FROM THE TEST: HOLD PLAY TO PLAY AGAIN FROM THE SAME PLACE");
+            invalidate();
+            return;
+        }
+        trail = new ArrayList<>(t.points);
+        deaths = new ArrayList<>(t.deaths);
+        showTrail = true;
+        try {
+            flow = unleashed.editor.Flow.fromTrail(t.pointsOnly(), unleashed.editor.TestPlayTrailFile.FRAME_STEP, editor.doc().widthTiles() * T());
+        } catch (RuntimeException e) {
+            // keep the strip there was
+        }
+        toast(t.summary() + ": THE CYAN LINE IS WHERE SONIC WENT. HOLD PLAY TO GO AGAIN");
+        invalidate();
+    }
+
+    /** CLEAR THE TRAIL: the cyan line and the death marks go (the flow strip from the trail too). */
+    void clearTrail() {
+        trail.clear();
+        deaths.clear();
+        if (flow != null && flow.fromTrail) flow = null;
+        host.clearTrail();
+    }
+
+    // ---- what a recreated screen gets back (item 5: back from test-play exactly where you were)
+
+    void saveState(android.os.Bundle b) {
+        b.putFloatArray("ed.view", new float[] {viewX, viewY, zoom, trayScroll});
+        b.putIntArray("ed.ints", new int[] {tool, tab, view.ordinal(), lineMode, objectGroup, buildGroup, tileGroup.ordinal(), editor.brushTile, editor.layer.ordinal(),
+            editor.collisionShape, editor.snap});
+        b.putBoolean("ed.inspector", inspectorOpen);
+        if (objectBrush != null) b.putString("ed.brush", objectBrush.name);
+        DocObject o = editor.selectedObject;
+        Section s = o == null ? null : editor.sectionOf(o);
+        if (s != null) b.putIntArray("ed.selected", new int[] {editor.doc().sections.indexOf(s), s.objects.indexOf(o)});
+        b.putBoolean("ed.playSet", lastPlaySet);
+        if (lastPlay != null) b.putIntArray("ed.play", lastPlay);
+    }
+
+    void restoreState(android.os.Bundle b) {
+        float[] v = b.getFloatArray("ed.view");
+        int[] in = b.getIntArray("ed.ints");
+        if (v == null || in == null || in.length < 11) {
+            fit();
+            return;
+        }
+        viewX = v[0];
+        viewY = v[1];
+        zoom = Math.max(0.1f, Math.min(16, v[2]));
+        trayScroll = v[3];
+        unleashed.editor.EditorViews.View[] views = unleashed.editor.EditorViews.View.values();
+        view = views[Math.max(0, Math.min(views.length - 1, in[2]))];
+        tab = Math.max(0, Math.min(TAB_NAMES.length - 1, in[1]));
+        tool = Math.max(0, Math.min(TOOL_NAMES.length - 1, in[0]));
+        if (!toolShown(tool)) tool = T_PAINT;
+        lineMode = Math.floorMod(in[3], 3);
+        objectGroup = in[4];
+        buildGroup = in[5];
+        Palettes.TileGroup[] gs = Palettes.TileGroup.values();
+        tileGroup = gs[Math.max(0, Math.min(gs.length - 1, in[6]))];
+        editor.brushTile = in[7];
+        Editor.Layer[] ls = Editor.Layer.values();
+        editor.layer = ls[Math.max(0, Math.min(ls.length - 1, in[8]))];
+        editor.collisionShape = in[9];
+        editor.snap = Math.max(1, in[10]);
+        String brush = b.getString("ed.brush");
+        if (brush != null) objectBrush = unleashed.editor.BuildParts.entry(brush);
+        int[] sel = b.getIntArray("ed.selected");
+        if (sel != null && sel[0] >= 0 && sel[0] < editor.doc().sections.size()) {
+            Section s = editor.doc().sections.get(sel[0]);
+            if (sel[1] >= 0 && sel[1] < s.objects.size()) {
+                editor.selectedObject = s.objects.get(sel[1]);
+                inspectorOpen = b.getBoolean("ed.inspector");
+            }
+        }
+        lastPlaySet = b.getBoolean("ed.playSet");
+        lastPlay = b.getIntArray("ed.play");
+        invalidate();
     }
 
     /** Test-play from (x, y) already moving (PRO: TEST FROM HERE WITH SPEED). */
