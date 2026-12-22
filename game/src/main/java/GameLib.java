@@ -744,7 +744,9 @@ public abstract class GameLib extends Canvas implements Runnable {
    static void openPack(String name) {
        // PORT (stages125, docs/STAGES125.md): while a 240x320 stage is played, its level and tileset
        // packs come from the player's 240x320 jar (converted); never otherwise
-       if (unleashed.stages125.Stages125.servesPack(name)) {
+       // PORT (stage editor, docs/STAGE-FORMAT.md): a level with a player's stage file set for it
+       // (unleashed.stages.pack.StageOverride, test-play) is read from that file; never otherwise
+       if (unleashed.stages125.Stages125.servesPack(name) || unleashed.stages.pack.StageOverride.servesPack(name)) {
            closePack();
            packName = name;
            packVirtual = true;
@@ -870,6 +872,9 @@ public abstract class GameLib extends Canvas implements Runnable {
    /** Reads entry {@code entry} of the open pack (after its first byte, see seekPackEntry) as raw bytes. */
    static byte[] readPackEntry(int entry) {
        if (packVirtual) { // PORT (stages125): a pack served by unleashed.stages125.Stages125
+           if (unleashed.stages.pack.StageOverride.servesPack(packName)) { // PORT (stage editor): or by the stage file
+               return unleashed.stages.pack.StageOverride.packEntry(packName, entry);
+           }
            return unleashed.stages125.Stages125.packEntry(packName, entry);
        }
        int size = seekPackEntry(entry);

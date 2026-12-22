@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The stage description format, version 1:
- * an editable JSON description of a stage made of sections on one 16 x 16 tile grid, using the
+ * The stage description format, version 1 (docs/STAGE-FORMAT.md in Unleashed-Advance-2-Redux):
+ * an editable JSON description of a stage made of sections on one tile grid (16 px; 20 px for the 240x320 build), using the
  * original's level model (tile ids, per-tile collision codes, ground paths, actor records).
  * {@link #describe} writes an original level as one section; {@link #toLevel} resolves imports
  * from the player's jar, applies edits, merges the sections and gives a {@link LevelData} that
@@ -16,8 +16,12 @@ import java.util.Map;
  */
 public final class StageDescription {
     public static final String FORMAT = "unleashed-stage";
-    /** Newest version this code reads: 1, and 2 (v1 plus a section's {@code addObjects} / {@code addPaths}, paths joined at seams). */
-    public static final int VERSION = 2;
+    /**
+     * Newest version this code reads: 1, 2 (v1 plus a section's {@code addObjects} / {@code addPaths},
+     * paths joined at seams) and 3 (v2 plus the top-level {@code "game"}: "176x220" or "240x320", the
+     * build whose levels and tilesets the description uses; 240x320 stages are on a 20 px tile grid).
+     */
+    public static final int VERSION = 3;
 
     private StageDescription() {}
 
@@ -28,12 +32,25 @@ public final class StageDescription {
      * (the player's game data: keep such files out of git); otherwise it only imports the level.
      */
     public static Map<String, Object> describe(int level, boolean full) throws IOException {
-        LevelData d = LevelData.load(level);
+        return describe(LevelData.load(level), full, true);
+    }
+
+    /**
+     * Describes level data {@code d}: as an import of its original level plus (with {@code full}) all its
+     * data, or (without {@code imports}) as a section holding all its data and no import: a level read
+     * from a player's own stage file (the stage editor), which the original level doesn't describe.
+     */
+    public static Map<String, Object> describe(LevelData d, boolean full, boolean imports) throws IOException {
+        int level = d.levelIndex;
+        if (!imports) full = true;
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("format", FORMAT);
-        root.put("version", 1L); // describe() writes nothing newer than version 1
-        Stage st = StageLoader.loadAny(level);
-        root.put("name", st.name());
+        GameVariant variant = d.variant;
+        // describe() writes version 1, or 3 for the 240x320 build (it needs the "game" field)
+        root.put("version", variant == GameVariant.MOBILE ? 3L : 1L);
+        if (variant == GameVariant.MOBILE) root.put("game", variant.descriptionName());
+        Stage st = imports ? StageLoader.loadAny(level) : StageLoader.load(d);
+        root.put("name", d.name != null ? d.name : st.name());
         root.put("music", (long) st.musicId());
         root.put("tileset", (long) d.tileset);
         if (full) {
@@ -49,7 +66,7 @@ public final class StageDescription {
         sec.put("at", list(0, 0));
         Map<String, Object> imp = new LinkedHashMap<>();
         imp.put("level", (long) level);
-        sec.put("import", imp);
+        if (imports) sec.put("import", imp);
         if (full) {
             sec.put("cols", (long) d.cols[1]);
             sec.put("rows", (long) d.rows[1]);
@@ -125,6 +142,34 @@ public final class StageDescription {
 
     // ---------------------------------------------------------------- reading
 
+    /**
+     * Record fields that hold another record's id, by kind, as {first, last} record index ({kind, id, x, y,
+     * activation, p0, p1, ...}: p<n> is index 5 + n): region trigger 102 p3-p5 conditions (usually the player
+     * record) and p6-p8 targets; task trigger 103 p3-p5 conditions (its p6-p8 are task numbers, not ids);
+     * logic trigger 104 p1-p3 conditions and p4-p6 targets; kind 4 p7 its kind-20 arena (p8 is a group number);
+     * breaking window 31 p3 its pane.
+     */
+    static int[] idFields(int kind) {
+        switch (kind) {
+            case 102: return new int[] {8, 13};
+            case 103: return new int[] {8, 10};
+            case 104: return new int[] {6, 11};
+            case 4: return new int[] {12, 12};
+            case 31: return new int[] {8, 8};
+            default: return null;
+        }
+    }
+
+    /** Renumbers a record's id fields (idFields) by its section's old id -> new id map; -1 and unknown ids stay. */
+    static void relinkIds(short[] c, java.util.Map<Integer, Integer> newId) {
+        int[] f = idFields(c[0]);
+        if (f == null) return;
+        for (int k = f[0]; k <= f[1] && k < c.length; k++) {
+            Integer n = c[k] >= 0 ? newId.get((int) c[k]) : null;
+            if (n != null) c[k] = (short) (int) n;
+        }
+    }
+
     /** One merged level from a description (imports read from the installed jar). */
     @SuppressWarnings("unchecked")
     public static LevelData toLevel(Map<String, Object> root) throws IOException {
@@ -133,6 +178,12 @@ public final class StageDescription {
         if (version > VERSION) {
             System.err.println("stage description version " + version + " is newer than this reader (" + VERSION + "): unknown fields are ignored");
         }
+        GameVariant variant = GameVariant.fromDescriptionName(root.get("game") instanceof String ? (String) root.get("game") : null);
+        if (variant != GameVariant.current()) {
+            throw new IllegalArgumentException("this stage is made of the " + variant.descriptionName() + " build's levels, but the installed game files are the "
+                    + GameVariant.current().descriptionName() + " build's");
+        }
+        final int t = variant.tile;
         List<Object> secs = (List<Object>) root.get("sections");
         if (secs == null || secs.isEmpty()) throw new IllegalArgumentException("no sections");
         List<Sec> list = new ArrayList<>();
@@ -168,14 +219,21 @@ public final class StageDescription {
                     coll[i / 4] |= (byte) (code << ((i % 4) * 2));
                 }
             }
-            int ox = s.atX * 16, oy = s.atY * 16;
+            int ox = s.atX * t, oy = s.atY * t;
+            // ids are renumbered across the sections; the fields that name another record by its id (the game
+            // finds actors by record id) are renumbered with them (relinkIds)
+            java.util.Map<Integer, Integer> newId = new java.util.HashMap<>();
+            List<short[]> added = new ArrayList<>();
             for (short[] r : s.objects) {
                 short[] c = r.clone();
+                newId.put((int) r[1], nextId);
                 c[1] = (short) nextId++;
                 c[2] += ox;
                 c[3] += oy;
                 records.add(c);
+                added.add(c);
             }
+            for (short[] c : added) relinkIds(c, newId);
             for (int[][] p : s.paths) {
                 int[][] q = new int[p.length][];
                 q[0] = p[0].clone();
@@ -226,25 +284,26 @@ public final class StageDescription {
         } else {
             throw new IllegalArgumentException("no background and no imported level");
         }
-        int levelIndex = first != null ? first.levelIndex : tilesetLevel(tileset);
-        LevelData d = new LevelData(levelIndex, tileset, new int[] {bcols, cols}, new int[] {brows, rows},
+        int levelIndex = first != null ? first.levelIndex : tilesetLevel(variant, tileset);
+        LevelData d = new LevelData(variant, levelIndex, tileset, new int[] {bcols, cols}, new int[] {brows, rows},
                 new byte[][] {btiles, tiles}, new byte[][] {bflags, flags}, coll, records);
         Object name = root.get("name");
         d.name = name instanceof String ? (String) name : null;
+        d.rawEntries = first != null ? first.rawEntries : null; // what the description doesn't hold: the level tasks, entry 6, header bytes
         return d;
     }
 
-    private static int tilesetLevel(int tileset) {
-        for (int l = 0; l < LevelData.LEVEL_COUNT; l++) {
-            if (LevelData.isDayStage(l) && (LevelData.STAGE_TYPE_FLAGS[l] & 0xFF) == tileset) return l;
+    private static int tilesetLevel(GameVariant v, int tileset) {
+        for (int l = 0; l < v.levelCount; l++) {
+            if (v.isDayStage(l) && v.tileset(l) == tileset) return l;
         }
         return 0;
     }
 
     /**
      * One section resolved on its own: imports read, fields and edits applied, everything
-     * section-local. Public so tools can work on sections one by one; {@link #toLevel} merges
-     * them.
+     * section-local. Public for the stage editor (module {@code editor}), which edits sections
+     * one by one; {@link #toLevel} merges them.
      */
     public static final class Sec {
         public String id;

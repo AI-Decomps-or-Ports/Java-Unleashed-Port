@@ -7,7 +7,6 @@ import unleashed.advance.stage.OriginalSprite;
  * Found by name from {@link OriginalSprite#load}.
  */
 public final class AdvanceSpriteBridge implements OriginalSprite.Factory {
-    private static final int TILE_SIZE = 16;
     private static final int FLIP_X = 1;
     private static final int FLIP_Y = 2;
 
@@ -75,11 +74,13 @@ public final class AdvanceSpriteBridge implements OriginalSprite.Factory {
             if (s.getFrameCount() == 0) {
                 s.paintModule(g, tile, x, y, flip);
             } else {
+                // 16 px in the 176x220 build, 20 px in the 240x320 one
+                int size = unleashed.advance.stage.GameVariant.current().tile;
                 if ((flip & FLIP_X) != 0) {
-                    x += TILE_SIZE;
+                    x += size;
                 }
                 if ((flip & FLIP_Y) != 0) {
-                    y += TILE_SIZE;
+                    y += size;
                 }
                 s.paintFrame(g, tile, x, y, flip);
             }
@@ -148,6 +149,11 @@ public final class AdvanceSpriteBridge implements OriginalSprite.Factory {
         @Override
         public void aframeRect(int anim, int aframe, int rect, int flip, int[] out4) {
             s.getAFrameRect(anim, aframe, rect, out4, flip);
+        }
+
+        @Override
+        public void aframeOffset(int anim, int aframe, int[] out2) {
+            s.getAFrameOffset(anim, aframe, out2);
         }
     }
 }

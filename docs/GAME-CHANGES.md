@@ -475,3 +475,16 @@ The code is in `unleashed.stages125` (`Stages125`: switch, packs, drawing; `Leve
 | `Player.java` | `scatterRingsOrUseProtection`; new `stages125ScatterRings`, `stages125DropUntilGroundContact` | On a 240x320 stage the rings lost to a hit fly out one by one, each worth one (the 176x220 game: one ring for all). | Same. |
 | `Game.java` | `updateFollowCamera` (240x320 camera from the player's exact place), the level clock (cutscene bars), stage selection (ZONE1 ACT 3), story, actor lists | On a 240x320 stage, or with Chun-Nan act 3's option on (its stage row): as that build. | Same. |
 | `Actor.java` | `isPlayerAboveSpeedThreshold` | On a 240x320 stage "more than" its top speed on paths too, as that build tests. | Same. |
+
+## Stage editor test-play (docs/STAGE-FORMAT.md, "The override hook")
+
+The stage editor plays a level from a player's own stage file (`unleashed.stages.pack.StageOverride`).
+With no stage file set (always, outside test-play) every hook below answers "no" and the game reads its
+jar as before; the Classic regression hashes are unchanged.
+
+| File | Method | What | Why |
+| --- | --- | --- | --- |
+| `GameLib.java` | `openPack`, `readPackEntry` | Level pack `/12+n` (n 0-7) with a stage file set for level n is a virtual pack (as the 240x320 stages' packs are): its entries come from the file, with the level fixes the jar's entry would get (`LevelPatches.apply`, which matches only the original bytes). | Test-play of an edited 176x220 level. |
+| `Game.java` | `runMainMenuPhase` (update), new `stageOverrideStartIfRequested` | A test-play start (`StageOverride.startWhenReady`) starts the level from the main menu, as `stages125StartIfRequested` does (levels 8, 9 through `stages125Enter`). | The editor's PLAY goes straight into the level. |
+| `unleashed/stages125/Stages125.java` | `enabled`, `begin`, `convertLevel` (new `convertEntries`) | A stage file set for level 8 or 9 is converted in place of the 240x320 jar's pack (same conversion); a set file counts as the extra's switch. | Test-play of an edited 240x320 stage. |
+| `shim: javax/microedition/rms/RecordStore.java` | new `keepChangesInMemory` (not MIDP) | After `StageOverride.testPlay`, no record store file is written or deleted for the rest of the process; changes live in memory. | Test-play never touches the player's saves. |

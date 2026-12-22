@@ -317,6 +317,33 @@ public final class Binding {
         return hd;
     }
 
+    /** PORT (stage editor, read only): the v1.2.5 pack this binding draws from ("7", "5", ...). */
+    public String hdPack() {
+        return hdPack;
+    }
+
+    /** PORT (stage editor, read only): the entry of {@link #hdPack()} this binding draws from. */
+    public int hdEntry() {
+        return hdEntry;
+    }
+
+    /**
+     * PORT (stage editor, read only): the v1.2.5 animation Classic animation {@code classicAnim} is drawn with
+     * by the table: a number, {@link #CLASSIC} (no counterpart) or {@link #AUTO} (the same number).
+     */
+    public int hdAnim(int classicAnim) {
+        if (animsOff) return CLASSIC;
+        if (animTable == null || classicAnim < 0 || classicAnim >= animTable.length) return AUTO;
+        return animTable[classicAnim];
+    }
+
+    /** PORT (stage editor, read only): the extra offset of a Classic animation in Classic pixels, {dx, dy}. */
+    public int[] offsetOf(int classicAnim) {
+        int ax = animDx != null && classicAnim >= 0 && classicAnim < 256 ? animDx[classicAnim] : 0;
+        int ay = animDy != null && classicAnim >= 0 && classicAnim < 256 ? animDy[classicAnim] : 0;
+        return new int[] {dx + ax, dy + ay};
+    }
+
     /** The v1.2.5 animation drawn for Classic animation {@code anim}, or CLASSIC. */
     public int mapAnim(SpriteView classic, int anim) {
         SpriteView h = hd();

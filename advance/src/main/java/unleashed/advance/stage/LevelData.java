@@ -15,8 +15,9 @@ public final class LevelData {
     static final int LEVEL_PACK_BASE = 12;
     /** Tileset pack base: tileset t is pack "/" + (8 + t) (Game.tilesetPackBaseId). */
     static final int TILESET_PACK_BASE = 8;
-    /** Game.stageTypeFlags: low byte tileset, 256 Werehog (night), 512 boss. */
-    static final int[] STAGE_TYPE_FLAGS = {0, 256, 1, 1, 512 | 1, 2, 256 | 2, 512 | 2};
+    /** Game.stageTypeFlags of the 176x220 build (GameVariant.CLASSIC): low byte tileset, 256 Werehog (night), 512 boss. */
+    static final int[] STAGE_TYPE_FLAGS = GameVariant.CLASSIC.stageTypeFlags;
+    /** Levels of the 176x220 build; the installed build's count is {@code GameVariant.current().levelCount}. */
     public static final int LEVEL_COUNT = 8;
 
     /** Record kinds of path data (Game.RECORD_KIND_PATH_HEADER / _POINT). */
@@ -27,15 +28,27 @@ public final class LevelData {
 
     public final int levelIndex;
     public final int tileset;
+    /** The build the level comes from, and its tile size in pixels (16 for the 176x220 build, 20 for the 240x320 one). */
+    public final GameVariant variant;
+    public final int tile;
     /** Layer dimensions in tiles, tile ids (255 = empty) and per-tile flip flags. */
     public final int[] cols = new int[2], rows = new int[2];
     public final byte[][] tiles = new byte[2][], tileFlags = new byte[2][];
-    /** Entry 7: 2-bit collision codes for layer 1's grid. */
+    /**
+     * 2-bit collision codes for layer 1's grid, 4 tiles per byte, low bits first (the 176x220 build's
+     * entry 7; the 240x320 build's one byte per tile, entry 6, is packed into the same form on load).
+     */
     public final byte[] collisionPacked;
     /** Entry 8 records: [kind, id, x, y, activation, params...] (no runtime prefix words). */
     public final List<short[]> records = new ArrayList<short[]>();
     /** Paths built like Game.buildPathSegments. */
     public final List<Path> paths = new ArrayList<Path>();
+    /**
+     * Every entry of the level pack this level was read from (payloads as {@link Pack#entry} gives them), so
+     * a writer keeps what isn't parsed here (layer header bytes past the size, entry 6, the level tasks);
+     * for a level made from a stage description, the first imported level's. Null for a blank stage.
+     */
+    public byte[][] rawEntries;
     /** The stage's name from a stage description (null: the original's zone and act). */
     public String name;
 
@@ -55,19 +68,59 @@ public final class LevelData {
         }
     }
 
-    private LevelData(int levelIndex) throws IOException {
+    private LevelData(GameVariant v, int levelIndex) throws IOException {
+        this(v, levelIndex, entries(Pack.open("/" + (LEVEL_PACK_BASE + levelIndex))));
+    }
+
+    private static byte[][] entries(Pack p) {
+        byte[][] e = new byte[p.size()][];
+        for (int i = 0; i < e.length; i++) e[i] = p.entry(i);
+        return e;
+    }
+
+    /**
+     * Level {@code levelIndex} of build {@code v} from its level pack's entries (payloads without the flag
+     * byte, as {@link Pack#entry} gives them): the 176x220 build's 10 (layers 0-5, 6 unused, collision 7,
+     * records 8, tasks 9) or the 240x320 build's 9 (collision 6, one byte per tile; records 7, tasks 8).
+     * For the stage editor's files (the player's own stages); the entries are kept in {@link #rawEntries}.
+     */
+    public static LevelData fromEntries(GameVariant v, int levelIndex, byte[][] entries) throws IOException {
+        if (v == null || levelIndex < 0 || levelIndex >= v.levelCount) throw new IllegalArgumentException("no level " + levelIndex);
+        if (entries == null || entries.length <= v.tasksEntry) throw new IOException("level " + levelIndex + ": " + (entries == null ? 0 : entries.length) + " entries");
+        return new LevelData(v, levelIndex, entries.clone());
+    }
+
+    private LevelData(GameVariant v, int levelIndex, byte[][] p) throws IOException {
         this.levelIndex = levelIndex;
-        this.tileset = STAGE_TYPE_FLAGS[levelIndex] & 0xFF;
-        Pack p = Pack.open("/" + (LEVEL_PACK_BASE + levelIndex));
+        this.variant = v;
+        this.tile = v.tile;
+        this.tileset = v.tileset(levelIndex);
+        this.rawEntries = p;
         for (int layer = 0; layer < 2; layer++) {
-            byte[] header = p.entry(layer * 3);
+            byte[] header = p[layer * 3];
+            if (header == null || header.length < 4) throw new IOException("level " + levelIndex + ": no header for layer " + layer);
             cols[layer] = Pack.s16(header, 0);
             rows[layer] = Pack.s16(header, 2);
-            tiles[layer] = p.entry(layer * 3 + 1);
-            tileFlags[layer] = p.entry(layer * 3 + 2);
+            tiles[layer] = p[layer * 3 + 1];
+            tileFlags[layer] = p[layer * 3 + 2];
         }
-        collisionPacked = p.entry(7);
-        byte[] data = p.entry(8);
+        if (v == GameVariant.MOBILE) {
+            // One byte per tile, the 176x220 code minus 1 (255 nothing, 0 solid, 1 deadly).
+            byte[] bytes = p[v.collisionEntry];
+            int n = cols[1] * rows[1];
+            byte[] packed = new byte[(n + 3) / 4];
+            for (int i = 0; i < n && i < bytes.length; i++) {
+                int code = ((bytes[i] & 0xFF) + 1) & 0xFF;
+                if (code > 3) {
+                    throw new IOException("level " + levelIndex + ": unknown collision byte " + (bytes[i] & 0xFF) + " at tile " + i);
+                }
+                packed[i / 4] |= (byte) (code << ((i % 4) * 2));
+            }
+            collisionPacked = packed;
+        } else {
+            collisionPacked = p[v.collisionEntry];
+        }
+        byte[] data = p[v.recordsEntry];
         int pos = 0;
         while (pos < data.length) {
             int n = data[pos++] & 0xFF;
@@ -82,9 +135,11 @@ public final class LevelData {
     }
 
     /** A level made from a stage description (StageDescription.toLevel). */
-    LevelData(int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags, byte[] collisionPacked,
+    LevelData(GameVariant variant, int levelIndex, int tileset, int[] cols, int[] rows, byte[][] tiles, byte[][] tileFlags, byte[] collisionPacked,
             List<short[]> records) {
         this.levelIndex = levelIndex;
+        this.variant = variant;
+        this.tile = variant.tile;
         this.tileset = tileset;
         for (int l = 0; l < 2; l++) {
             this.cols[l] = cols[l];
@@ -97,24 +152,26 @@ public final class LevelData {
         buildPaths();
     }
 
+    /** Level {@code levelIndex} of the installed build ({@link GameVariant#current}). */
     public static LevelData load(int levelIndex) throws IOException {
-        if (levelIndex < 0 || levelIndex >= LEVEL_COUNT) {
+        GameVariant v = GameVariant.current();
+        if (levelIndex < 0 || levelIndex >= v.levelCount) {
             throw new IllegalArgumentException("no level " + levelIndex);
         }
-        return new LevelData(levelIndex);
+        return new LevelData(v, levelIndex);
     }
 
     public static boolean isWerehog(int level) {
-        return (STAGE_TYPE_FLAGS[level] & 256) != 0;
+        return GameVariant.current().isWerehog(level);
     }
 
     public static boolean isBoss(int level) {
-        return (STAGE_TYPE_FLAGS[level] & 512) != 0;
+        return GameVariant.current().isBoss(level);
     }
 
-    /** Sonic day stages: neither Werehog nor boss (levels 0, 2, 3 and 5). */
+    /** Sonic day stages: neither Werehog nor boss (176x220: levels 0, 2, 3, 5; 240x320: 0, 2, 3, 4, 6, 8). */
     public static boolean isDayStage(int level) {
-        return level >= 0 && level < LEVEL_COUNT && !isWerehog(level) && !isBoss(level);
+        return GameVariant.current().isDayStage(level);
     }
 
     public int widthTiles() {

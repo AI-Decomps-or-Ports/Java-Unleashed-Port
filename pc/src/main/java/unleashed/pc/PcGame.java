@@ -23,6 +23,20 @@ final class PcGame {
     private PcGame() {}
 
     static void main() throws Exception {
+        run(null, -1);
+    }
+
+    /**
+     * The stage editor's test-play (PcMain --test-stage f --test-level n): the game as the player set it up,
+     * with the player's stage file as level {@code level}, started from the main menu; nothing is saved
+     * (unleashed.stages.pack.StageOverride.testPlay keeps the saves in memory). A 240x320 stage (8, 9) plays
+     * with MOBILE JAVA art, which it needs.
+     */
+    static void testPlay(java.io.File stage, int level) throws Exception {
+        run(stage, level);
+    }
+
+    private static void run(java.io.File testStage, int testLevel) throws Exception {
         PcPaths paths = PcPaths.forThisUser();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
             recordCrash(paths, t, e);
@@ -43,7 +57,8 @@ final class PcGame {
         callGame("FrameRate", "setTargetFps", int.class, fps);
         callGame("Enhancements", "setFasterSpinDash", boolean.class, prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false));
         boolean hasJar = paths.hdJar.isFile();
-        HdJar.apply(paths.hdJar, PrefKeys.mobileArt(prefs, hasJar), PrefKeys.mobileHud(prefs, hasJar));
+        boolean mobileStage = testStage != null && testLevel >= unleashed.stages.pack.StageOverride.FIRST_MOBILE_LEVEL;
+        HdJar.apply(paths.hdJar, mobileStage && hasJar || PrefKeys.mobileArt(prefs, hasJar), PrefKeys.mobileHud(prefs, hasJar));
         String X = PrefKeys.EXTRAS;
         Extras.skipNightStages = prefs.getBoolean(X, PrefKeys.SKIP_NIGHT, false);
         Extras.unlockAllStages = prefs.getBoolean(X, PrefKeys.UNLOCK_ALL, false);
@@ -60,6 +75,9 @@ final class PcGame {
         PcSfx sfx = PcSfx.startIfWanted(Extras.soundEffects,
                 PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME)));
         Gameplay.advance = PrefKeys.advance(prefs); // Classic (the original) unless Advance was chosen
+        // the editor's test-play is Classic: the Advance runner reads levels through GameData, not the stage hook
+        // (with ADVANCE it would play the original stage, not the player's)
+        if (testStage != null) Gameplay.advance = false;
         PcInGameSettings.apply(prefs, hasJar, sfx); // SETTINGS IN GAME (off: the game's menus are the original's)
 
         PcHost host = new PcHost(paths.game, paths.saves, width, () -> Extras.musicVolume);
@@ -81,6 +99,9 @@ final class PcGame {
             }, PadMap.parse(prefs.getString(PrefKeys.INPUT, PadMap.PREF_KEY, null)));
         }
         crashTestIfAsked();
+        if (testStage != null) {
+            unleashed.stages.pack.StageOverride.testPlay(testLevel, java.nio.file.Files.readAllBytes(testStage.toPath()));
+        }
         Port.start(host);
     }
 

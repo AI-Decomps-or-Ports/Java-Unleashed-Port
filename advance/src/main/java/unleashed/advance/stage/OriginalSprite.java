@@ -41,6 +41,9 @@ public interface OriginalSprite {
     /** Collision rectangle {@code rect} of an animation frame: {x, y, width, height} relative to the origin (Sprite.getAFrameRect). */
     void aframeRect(int anim, int aframe, int rect, int flip, int[] out4);
 
+    /** The offset (x, y) of animation frame {@code aframe} (unflipped), which the original adds to a collision rect. */
+    void aframeOffset(int anim, int aframe, int[] out2);
+
     /** How long frame {@code aframe} of {@code anim} lasts, in ms (Sprite.getAFrameTime x 40 ms, as Entity). */
     int aframeTimeMs(int anim, int aframe);
 

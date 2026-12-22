@@ -19,8 +19,18 @@ import java.util.List;
 public final class LevelTasks {
     /** Speakers, as the original's dialog slots: 1 Sonic, 2 Eggman, 3 Chip. */
     public static final int SONIC = 1, EGGMAN = 2, CHIP = 3;
-    /** Text ids of the speaker names (Game.TEXT_SPEAKER_*). */
+    /** Text ids of the speaker names (Game.TEXT_SPEAKER_*) in the 176x220 build. */
     public static final int TEXT_SPEAKER_SONIC = 217, TEXT_SPEAKER_CHIP = 219, TEXT_SPEAKER_EGGMAN = 220;
+    /** The 240x320 build's: 221 "Sonic:", 222 "Werehog:", 223 "Chip:", 224 "Eggman:". */
+    public static final int MOBILE_SPEAKER_SONIC = 221, MOBILE_SPEAKER_CHIP = 223, MOBILE_SPEAKER_EGGMAN = 224;
+
+    /** The text id of a speaker's name label in the installed build. */
+    public static int speakerTextId(int speaker) {
+        boolean m = GameVariant.current() == GameVariant.MOBILE;
+        if (speaker == CHIP) return m ? MOBILE_SPEAKER_CHIP : TEXT_SPEAKER_CHIP;
+        if (speaker == EGGMAN) return m ? MOBILE_SPEAKER_EGGMAN : TEXT_SPEAKER_EGGMAN;
+        return m ? MOBILE_SPEAKER_SONIC : TEXT_SPEAKER_SONIC;
+    }
 
     /** One dialog: speaker, text id, updates (62 ms ticks) the task waits for it (0 if not given). */
     public static final class Line {
@@ -42,7 +52,7 @@ public final class LevelTasks {
 
     /** The dialog lines of every task of level {@code levelIndex} (empty lists when a task has none). */
     public static List<List<Line>> load(int levelIndex) throws IOException {
-        byte[] b = Pack.open("/" + (LevelData.LEVEL_PACK_BASE + levelIndex)).entry(9);
+        byte[] b = Pack.open("/" + (LevelData.LEVEL_PACK_BASE + levelIndex)).entry(GameVariant.current().tasksEntry);
         return parse(b);
     }
 

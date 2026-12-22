@@ -13,6 +13,8 @@ dependencies {
     implementation project(':launcher')
     implementation project(':game')
     implementation project(':advance')
+    // the stage editor's core (docs/EDITOR.md): hidden behind EXTRAS > STAGE EDITOR, off by default
+    implementation project(':editor')
     // Game controllers: SDL2's GameController API with natives for Windows, macOS and Linux bundled in
     // the jar. Apache-2.0 (Jamepad, libGDX) + zlib (SDL2); its loader gdx-jnigen-loader is Apache-2.0.
     implementation 'com.badlogicgames.jamepad:jamepad:2.30.0.0'

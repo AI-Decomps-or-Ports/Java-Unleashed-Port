@@ -37,6 +37,15 @@ public class RecordStore {
 
     private static final Map<String, RecordStore> open = new HashMap<String, RecordStore>();
     private static File directoryOverride;
+    /**
+     * Not MIDP (PORT, stage editor test-play, docs/STAGE-FORMAT.md): once set, no store file is written
+     * or deleted again in this process; stores keep their changes in memory ({@link #memory}).
+     */
+    private static volatile boolean memoryOnly;
+    /** Every store opened since {@link #keepChangesInMemory} (kept after it is closed). */
+    private static final Map<String, RecordStore> memory = new HashMap<String, RecordStore>();
+    /** Stores deleted since {@link #keepChangesInMemory} (their files are still there). */
+    private static final java.util.Set<String> deletedInMemory = new java.util.HashSet<String>();
 
     private final String name;
     private final File file;
@@ -84,10 +93,13 @@ public class RecordStore {
         checkName(name);
         synchronized (open) {
             RecordStore rs = open.get(name);
+            if (rs == null && memoryOnly) {
+                rs = memory.get(name);
+            }
             if (rs == null) {
                 File f = fileFor(name);
                 rs = new RecordStore(name, f);
-                if (f.exists()) {
+                if (f.exists() && !(memoryOnly && deletedInMemory.contains(name))) {
                     rs.load();
                 } else if (create) {
                     rs.authMode = authmode;
@@ -98,6 +110,12 @@ public class RecordStore {
                     throw new RecordStoreNotFoundException(name);
                 }
                 open.put(name, rs);
+                if (memoryOnly) {
+                    memory.put(name, rs);
+                    deletedInMemory.remove(name);
+                }
+            } else if (!open.containsKey(name)) {
+                open.put(name, rs); // memoryOnly: a store closed earlier, with its changes
             }
             rs.openCount++;
             return rs;
@@ -121,6 +139,15 @@ public class RecordStore {
             if (open.containsKey(recordStoreName)) {
                 throw new RecordStoreException("record store is open: " + recordStoreName);
             }
+            if (memoryOnly) {
+                boolean exists = memory.remove(recordStoreName) != null
+                        || (fileFor(recordStoreName).exists() && !deletedInMemory.contains(recordStoreName));
+                if (!exists) {
+                    throw new RecordStoreNotFoundException(recordStoreName);
+                }
+                deletedInMemory.add(recordStoreName);
+                return;
+            }
             File f = fileFor(recordStoreName);
             if (!f.exists()) {
                 throw new RecordStoreNotFoundException(recordStoreName);
@@ -135,16 +162,23 @@ public class RecordStore {
     public static String[] listRecordStores() {
         File dir = directory();
         String[] files = dir.list();
-        if (files == null) {
-            return null;
-        }
         List<String> names = new ArrayList<String>();
-        for (int i = 0; i < files.length; i++) {
+        for (int i = 0; files != null && i < files.length; i++) {
             String f = files[i];
             if (f.startsWith(PREFIX) && f.endsWith(SUFFIX)) {
                 String decoded = decodeName(f.substring(PREFIX.length(), f.length() - SUFFIX.length()));
                 if (decoded != null) {
                     names.add(decoded);
+                }
+            }
+        }
+        if (memoryOnly) {
+            synchronized (open) {
+                names.removeAll(deletedInMemory);
+                for (String n : memory.keySet()) {
+                    if (!names.contains(n)) {
+                        names.add(n);
+                    }
                 }
             }
         }
@@ -392,6 +426,9 @@ public class RecordStore {
     }
 
     private void save() throws RecordStoreException {
+        if (memoryOnly) {
+            return; // test-play: the change stays in memory
+        }
         byte[] data = encode();
         File dir = file.getParentFile();
         if (dir != null && !dir.exists() && !dir.mkdirs()) {
@@ -451,6 +488,35 @@ public class RecordStore {
         if (name.length() < 1 || name.length() > 32) {
             throw new IllegalArgumentException("record store name must be 1 to 32 characters");
         }
+    }
+
+    /**
+     * Not MIDP (PORT, stage editor test-play): from now on, for the rest of this process, no store file
+     * is written or deleted. Stores still read what is on disk and keep their changes in memory, so
+     * the game runs as usual and the player's saves stay as they were. Cannot be undone.
+     */
+    public static void keepChangesInMemory() {
+        synchronized (open) {
+            if (!memoryOnly) {
+                memory.putAll(open);
+                memoryOnly = true;
+            }
+        }
+    }
+
+    /** Tests only: back to writing files (drops what was kept in memory). */
+    static void writeFilesAgainForTests() {
+        synchronized (open) {
+            memoryOnly = false;
+            memory.clear();
+            deletedInMemory.clear();
+            open.clear();
+        }
+    }
+
+    /** True after {@link #keepChangesInMemory}. */
+    public static boolean changesKeptInMemory() {
+        return memoryOnly;
     }
 
     /** Not MIDP: tests can keep their stores in a folder of their own (null: the platform's). */

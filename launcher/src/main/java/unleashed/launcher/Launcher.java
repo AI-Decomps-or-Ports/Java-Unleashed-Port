@@ -1126,8 +1126,14 @@ public final class Launcher {
         if (t == ET_STAGES) {
             toggle(rx, y, rw, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
             toggle(rx, y + PAGE_ROW, rw, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
+            // STAGE EDITOR (docs/EDITOR.md): where the platform has it; off by default, opened from the bottom bar
+            float ny = y + 2 * PAGE_ROW;
+            if (platform.hasEditor()) {
+                toggle(rx, ny, rw, "EDITOR", PrefKeys.STAGE_EDITOR, "ON", "OFF", "STAGE EDITOR: OPEN IT FROM THE BAR BELOW");
+                ny += PAGE_ROW;
+            }
             // (MAZURI and CHUN-NAN 3, the 240x320 build's stages, are under OPTIONS / SETTINGS, VERSION)
-            ui.textWrap(F_REG, 16, rx, y + 2 * PAGE_ROW + 4, rw, 20, rgb(K_INK),
+            ui.textWrap(F_REG, 16, rx, ny + 4, rw, 20, rgb(K_INK),
                     "The 240x320 build's stages (Mazuri, Chun-Nan 3) are in " + (platform.desktop() ? "SETTINGS" : "OPTIONS") + " > VERSION.", 0);
         } else if (t == ET_PLAY) {
             toggle(rx, y, rw, "BOOST AURA", PrefKeys.AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
@@ -1139,6 +1145,8 @@ public final class Launcher {
         }
         // the phone's left soft key stops the sound test; on a desktop [Tab] goes to the next tab
         boolean desk = platform.desktop();
+        boolean editorOn = t == ET_STAGES && platform.hasEditor() && prefs.getBoolean(PrefKeys.EXTRAS, PrefKeys.STAGE_EDITOR, false);
+        if (editorOn && desk && footerButton("STAGE EDITOR")) platform.openEditor();
         int sk = softKeys(desk ? "NEXT TAB" : t == ET_SOUND_TEST ? "STOP" : null, "BACK");
         if (sk == 1) {
             if (desk) openExtrasTab((t + 1) % EXTRAS_TABS.length);
