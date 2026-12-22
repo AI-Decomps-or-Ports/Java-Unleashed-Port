@@ -673,6 +673,21 @@ public final class Stages125 {
         return toGame(v[y ? 1 : 0] << 8);
     }
 
+    /**
+     * Game.instantiateLevelActor: record {@code id}'s 240x320 position itself (8.8, whole pixels) where its game
+     * position is {@code px} (as {@link #actorPointFixed}), or Integer.MIN_VALUE. Kept as the actor's exact place
+     * there (Actor.s125JarX): its game position (the 4/5, truncated) taken back up by {@link #jarPosition} is the
+     * smallest value with that 4/5, 1/256 short of the whole pixel for one place in five, so a piece drawn from it
+     * landed a pixel left of (or above) the 240x320 build's.
+     */
+    public static int actorJarPoint(int id, int px, boolean y) {
+        int[] v = current >= 0 ? actorPoints.get(Integer.valueOf(id)) : null;
+        if (v == null || LevelConvert.pos(v[y ? 1 : 0]) != px) {
+            return Integer.MIN_VALUE;
+        }
+        return v[y ? 1 : 0] << 8;
+    }
+
     /** The 240x320 records other than paths (record id -> record) of the stage being played. */
     private static final Map<Integer, short[]> actorRecords = new HashMap<Integer, short[]>();
 
@@ -689,6 +704,21 @@ public final class Stages125 {
         }
         int x0 = r[2] + r[7], y0 = r[3] + r[8];
         return new int[] {toGame(x0 << 8), toGame(y0 << 8), toGame(x0 + r[9] << 8), toGame(y0 + r[10] << 8)};
+    }
+
+    /**
+     * Actor.updateCameraBoundsTrigger: camera region record {@code id}'s place and size in the 240x320 build's
+     * pixels {x, y, w, h}, or null. That build sets its camera bounds from them in its own pixels (left x, right
+     * x + w less its 240, top y, bottom y + h less its 320); the game's bounds are their 4/5, truncated, and
+     * back at 5/4 they were a pixel off (Chun-Nan act 3's first loop: its camera a pixel left of and above the
+     * build's, and its background a pixel off the ground).
+     */
+    public static int[] cameraRegionJar(int id) {
+        short[] r = current >= 0 ? actorRecords.get(Integer.valueOf(id)) : null;
+        if (r == null || r[0] != 106 || r.length < 7) {
+            return null;
+        }
+        return new int[] {r[2], r[3], r[5], r[6]};
     }
 
     /** The 240x320 position of each path point (record id -> {x, y}) of the stage being played. */

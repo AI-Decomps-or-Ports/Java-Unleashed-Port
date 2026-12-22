@@ -594,6 +594,45 @@ public final class Game extends GameLib implements Constants {
    /** PORT (stages125): the same camera in that build's own pixels (what it computes with). */
    static int stages125CameraJX, stages125CameraJY;
    /**
+    * PORT (stages125, docs/STAGES125.md): the camera bounds a 240x320 camera region set (left, right, top, bottom), in
+    * that build's pixels as it sets them, beside the game bound each was set with: while the game bound is still that
+    * one, the 240x320 camera uses the exact value (the game bound x 5/4 was up to a pixel off it).
+    */
+   static final int[] stages125BoundJar = new int[4], stages125BoundGame = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+
+   /** PORT (stages125): see {@link #stages125BoundJar}; the bounds in {@code limits} are the whole map's again. */
+   static void stages125ForgetCameraBounds(int limits) {
+      for (int i = 0; i < 4; i++) {
+         if ((limits & (i == 0 ? 1 : i == 1 ? 4 : i == 2 ? 2 : 8)) != 0) {
+            stages125BoundGame[i] = Integer.MIN_VALUE;
+         }
+      }
+   }
+
+   /** PORT (stages125): see {@link #stages125BoundJar}; camera region record {@code id} has set the bounds in {@code limits}. */
+   static void stages125NoteCameraBounds(int id, int limits) {
+      int[] r = unleashed.stages125.Stages125.cameraRegionJar(id);
+      if (r == null) {
+         return;
+      }
+      if ((limits & 1) != 0) { // CAMERA_LIMIT_LEFT
+         stages125BoundGame[0] = cameraMinX;
+         stages125BoundJar[0] = r[0];
+      }
+      if ((limits & 4) != 0) { // CAMERA_LIMIT_RIGHT
+         stages125BoundGame[1] = cameraMaxX;
+         stages125BoundJar[1] = r[0] + r[2] - 240;
+      }
+      if ((limits & 2) != 0) { // CAMERA_LIMIT_TOP
+         stages125BoundGame[2] = cameraMinY;
+         stages125BoundJar[2] = r[1];
+      }
+      if ((limits & 8) != 0) { // CAMERA_LIMIT_BOTTOM
+         stages125BoundGame[3] = cameraMaxY;
+         stages125BoundJar[3] = r[1] + r[3] - 320;
+      }
+   }
+   /**
     * Widescreen: the original's 176-pixel view (logicCameraX, cameraY, 176 x viewHeight, 8.8
     * fixed point), for the boss and arena logic that keeps things on screen; updateRect is the
     * whole (wider) view. The same as updateRect on the original screen.
@@ -768,6 +807,8 @@ public final class Game extends GameLib implements Constants {
    static int actorScanFrameInterval = 1;
    private static int cameraLeadX = 0;
    public static int cameraCatchupXFixed8 = 0;
+   /** PORT (stages125): the catch-up point in the 240x320 build's pixels (8.8) while cameraCatchupXFixed8 runs. */
+   static int stages125CatchupJX;
    public static int cameraCatchupElapsedMs = 0;
    public static boolean cameraCatchupLatched = false;
    private static boolean unusedStaticFlag = false;
@@ -2045,7 +2086,8 @@ public final class Game extends GameLib implements Constants {
     */
    private static void stages125DrawExact(Actor actor) {
       int sx = Entity.getScrollX(1), sy = Entity.getScrollY(1) - viewOffsetY;
-      int jx = unleashed.stages125.Stages125.jarPosition(actor.xFixed) >> 8, jy = unleashed.stages125.Stages125.jarPosition(actor.yFixed) >> 8;
+      // its exact place there where it is known (placed at its record, moved in that build's units), else the 5/4
+      int jx = actor.s125JarX() >> 8, jy = actor.s125JarY() >> 8;
       javax.microedition.lcdui.Graphics.nativeShiftX = Math.floorDiv(-sx * 5, 4) + jx - Math.floorDiv(((actor.xFixed >> 8) - sx) * 5, 4);
       javax.microedition.lcdui.Graphics.nativeShiftY = Math.floorDiv(-sy * 5, 4) + jy - Math.floorDiv(((actor.yFixed >> 8) - sy) * 5, 4);
       try {
@@ -4915,6 +4957,7 @@ public final class Game extends GameLib implements Constants {
                layerHeightTiles = Entity.getLayerHeight(1) / 16;
                cameraMaxX = (mapWidthTiles << 4) - viewWidth;
                cameraMaxY = (layerHeightTiles << 4) - viewHeight;
+               stages125ForgetCameraBounds(15); // PORT (stages125)
                layerEntryPayloads = null;
                return;
             }
@@ -5510,9 +5553,19 @@ public final class Game extends GameLib implements Constants {
             // PORT (stages125): the actor (and the player's start) at the exact 4/5 of its 240x320 place (records hold whole game pixels)
             if (actor.xFixed == x << 8) {
                actor.xFixed = unleashed.stages125.Stages125.actorPointFixed(actorId, x, false);
+               int jx = unleashed.stages125.Stages125.actorJarPoint(actorId, x, false);
+               if (jx != Integer.MIN_VALUE) {
+                  actor.s125JarX = jx; // and its exact 240x320 place (drawn at its whole pixel there)
+                  actor.s125SeenX = actor.xFixed;
+               }
             }
             if (actor.yFixed == y << 8) {
                actor.yFixed = unleashed.stages125.Stages125.actorPointFixed(actorId, y, true);
+               int jy = unleashed.stages125.Stages125.actorJarPoint(actorId, y, true);
+               if (jy != Integer.MIN_VALUE) {
+                  actor.s125JarY = jy;
+                  actor.s125SeenY = actor.yFixed;
+               }
             }
          }
          int[] patrol = actor.type == 65542 && actor.params != null && actor.params.length > 7 ? unleashed.stages125.Stages125.enemyRectFixed(actorId) : null;
@@ -6035,6 +6088,7 @@ public final class Game extends GameLib implements Constants {
       int targetYFixed = Actor.player.yFixed;
       int targetXFixed;
       boolean s125 = unleashed.stages125.Stages125.playing(levelIndex);
+      int catchupJX = Integer.MIN_VALUE;
       // PORT (stages125, docs/STAGES125.md): there the camera follows the catch-up point (which gains its
       // 6656 a tick on the player) and the speeds are its pixels
       int catchupStep = s125 ? unleashed.stages125.Stages125.toGame(6656) : 6656;
@@ -6051,7 +6105,26 @@ public final class Game extends GameLib implements Constants {
          }
       } else {
          startCameraShake(0, 3, 4);
-         if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
+         targetXFixed = Actor.player.xFixed;
+         if (s125) {
+            // PORT (stages125): the point kept in that build's pixels, as it moves it (its 4/5 in game pixels drifted
+            // and put the camera a pixel short of the build's while boosting)
+            int pj = Actor.player.s125JarX();
+            if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
+               if (stages125CatchupJX - pj < 0) {
+                  stages125CatchupJX += Actor.player.velX + 6656;
+               }
+               if (stages125CatchupJX - pj > 0) {
+                  stages125CatchupJX += Actor.player.velX - 6656;
+               }
+            }
+            cameraCatchupXFixed8 = unleashed.stages125.Stages125.toGame(stages125CatchupJX);
+            targetXFixed = cameraCatchupXFixed8;
+            catchupJX = stages125CatchupJX;
+            if (Math.abs(stages125CatchupJX - pj) <= 6656 && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
+               cameraCatchupXFixed8 = 0;
+            }
+         } else if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
             if (cameraCatchupXFixed8 - Actor.player.xFixed < 0) {
                cameraCatchupXFixed8 = cameraCatchupXFixed8 + catchupVelX + catchupStep;
             }
@@ -6061,9 +6134,10 @@ public final class Game extends GameLib implements Constants {
             }
          }
 
-         targetXFixed = s125 ? cameraCatchupXFixed8 : Actor.player.xFixed;
-         if (Math.abs(cameraCatchupXFixed8 - Actor.player.xFixed) <= catchupStep && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
-            cameraCatchupXFixed8 = 0;
+         if (!s125) {
+            if (Math.abs(cameraCatchupXFixed8 - Actor.player.xFixed) <= catchupStep && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
+               cameraCatchupXFixed8 = 0;
+            }
          }
       }
 
@@ -6130,7 +6204,8 @@ public final class Game extends GameLib implements Constants {
          // of the game's smaller one
          // all in its own pixels (5/4 of a game one), as it computes it: its 240 x 320 screen, its easing steps
          // (the player's own position in its pixels when it follows him, exact; else back from game pixels)
-         int targetJX = targetXFixed == Actor.player.xFixed ? Actor.player.s125JarX() : unleashed.stages125.Stages125.jarPosition(targetXFixed);
+         int targetJX = catchupJX != Integer.MIN_VALUE ? catchupJX
+            : targetXFixed == Actor.player.xFixed ? Actor.player.s125JarX() : unleashed.stages125.Stages125.jarPosition(targetXFixed);
          int targetJY = targetYFixed == Actor.player.yFixed ? Actor.player.s125JarY() : unleashed.stages125.Stages125.jarPosition(targetYFixed);
          int jarX = (targetJX >> 8) - 120 + stages125LeadX + cameraShakeOffsetX;
          int jarY = (targetJY >> 8) - 160 + cameraShakeOffsetY;
@@ -6139,6 +6214,11 @@ public final class Game extends GameLib implements Constants {
          boolean smooth = Actor.cameraSmoothingCountdown > 0 && !snap && anim != 9 && anim != 6 && (anim < 43 || anim > 51);
          int minX = cameraMinX * 5 / 4, minY = cameraMinY * 5 / 4;
          int maxX = (cameraMaxX + wideExtra() + BASE_WIDTH) * 5 / 4 - 240, maxY = (cameraMaxY + viewHeight) * 5 / 4 - 320;
+         // a camera region's bounds: as that build set them, in its pixels
+         minX = stages125BoundGame[0] == cameraMinX ? stages125BoundJar[0] : minX;
+         maxX = stages125BoundGame[1] == cameraMaxX ? stages125BoundJar[1] : maxX;
+         minY = stages125BoundGame[2] == cameraMinY ? stages125BoundJar[2] : minY;
+         maxY = stages125BoundGame[3] == cameraMaxY ? stages125BoundJar[3] : maxY;
          if (smooth) {
             jarX = stages125CameraJX + getSmoothedCameraDelta(clampInt(jarX, minX, maxX) - stages125CameraJX);
             jarY = stages125CameraJY + getSmoothedCameraDelta(clampInt(jarY, minY, maxY) - stages125CameraJY);

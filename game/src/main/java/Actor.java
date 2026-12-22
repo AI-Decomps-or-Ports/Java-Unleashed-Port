@@ -7083,6 +7083,7 @@ public class Actor extends Entity {
       if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
          cameraSmoothingCountdown = 12; // PORT (stages125): the 240x320 build eases the camera 12 updates on new bounds
       }
+      Game.stages125ForgetCameraBounds(limits); // PORT (stages125)
    }
 
    /**
@@ -7135,6 +7136,7 @@ public class Actor extends Entity {
             }
             if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
                cameraSmoothingCountdown = 12; // PORT (stages125): as above
+               Game.stages125NoteCameraBounds(region.actorId, limits); // and the bounds in that build's pixels
             }
 
             return;

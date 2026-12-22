@@ -3403,6 +3403,7 @@ final class Player extends Actor {
       if (Game.cameraCatchupXFixed8 == 0 && !Game.cameraCatchupLatched) {
          Game.cameraCatchupElapsedMs = 0;
          Game.cameraCatchupXFixed8 = super.xFixed;
+         Game.stages125CatchupJX = this.s125JarX(); // PORT (stages125): the point in the 240x320 build's pixels
          Game.cameraCatchupLatched = true;
       }
 

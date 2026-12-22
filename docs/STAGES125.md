@@ -334,7 +334,10 @@ air) agree within 2 px except where the table says.
 | Camera right after the first loop | | same | fixed (paths followed on its own path table, both stages) |
 | Corkscrews | | | not compared (not identified among the path records yet; the same-keys route never reaches them) |
 | Ground layer, big block at 57.7 s (the replay's view) | drawn whole | a 1-px light row across the block: the scenery piece on it was drawn from its whole game pixel x 5/4, a pixel off its 240x320 pixel | fixed: on a 240x320 stage every actor is drawn at its exact 240x320 pixel from the ground layer's origin (`Game.stages125DrawExact`, `Graphics.nativeShiftX/Y`) |
-| Big multi-piece objects (Chun-Nan act 3's first dragon loop, updates 105-125) | every piece whose drawn frame is on its screen is drawn | a piece was left out while its collision box was off the screen: the loop cut off at a straight edge | fixed (`Actor.stages125DrawnInView`, `Game.shouldDrawActor`); a 1-px gap remains between the loop's two top pieces (the unflipped piece a pixel left of the jar's; frame offsets suspected, open) |
+| Big multi-piece objects (Chun-Nan act 3's first dragon loop, updates 105-125) | every piece whose drawn frame is on its screen is drawn | a piece was left out while its collision box was off the screen: the loop cut off at a straight edge | fixed (`Actor.stages125DrawnInView`, `Game.shouldDrawActor`) |
+| The loop's two top pieces (update 117) | meet without a gap | a 1-px gap: the unflipped piece, at 240x320 x 1936, was drawn at 1935 (its game place, the 4/5 truncated, taken back up at 5/4 gives the smallest place with that 4/5, 1/256 short of the whole pixel for one place in five) | fixed: an actor placed at its record keeps that record's 240x320 place as its exact place there (`Actor.s125JarX`), and is drawn from it; the frame is now the jar's pixel for pixel outside the HUD |
+| Camera bounds of a camera region (Chun-Nan act 3's first loop) | its own pixels: left x, right x + width less 240, top y, bottom y + height less 320 | the game bounds (4/5) x 5/4: a pixel off (camera 1 px left and above the build's at the loop, 30 updates) | fixed (`Game.stages125BoundJar`): the replay's camera differs from the jar's on 144 of 1505 updates instead of 216 (left: 1 px, the player's own place 1/256 off, see below) |
+| Background against the ground (layer 0) | | a pixel off the ground and the actors where the game camera x 5/4 is not whole (rounded down; they are drawn from it rounded up) | fixed (`Entity.drawHdLayer`) |
 | Idle animation before the first move (35-38.3 s) | its level starts updating 10 updates after its player appears (its loading) | starts at once | harness timing only: with the port's level started on the jar's first update the idle frames are equal (0 mismatches) |
 | Stopped on a near-vertical slope (path speed 0, Left held against the travel) | turns round and stays (no slide back, whatever is pressed); a pull the other way starts at 1024 | turned on the key, then slid back (the 176x220 rule) | fixed (`Player`, label793: the 240x320 rule) |
 | Restart after a death | the restart's actor pass tests against the camera at the restart place: the start region starts its task on the restart's update | one update later (the camera was still at the death place), Sonic ran one boosted update first | fixed (`Game.restartLevelState`, `stages125UpdateRects`) |
@@ -482,10 +485,12 @@ Chun-Nan act 3 in step from the stage start through the goal (update 1405) to th
 each parts: "Checked against the 240x320 jar" (Mazuri) and "Not matched yet" (Chun-Nan act 3).
 
 **Still different, and why**: Mazuri's corkscrews (not compared: not identified among the path records);
-a 1-px light row in one block of Mazuri's ground layer (cause not found); the protection's sparkle overlay
+the protection's sparkle overlay
 (the 240x320 build's 7/40, not ported); lost rings taken back 1-3 updates apart on Chun-Nan act 3; the idle
 animation's phase before the first move (the 240x320 build's loading takes 10 more updates: a harness
-timing, equal when aligned); the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once).
+timing, equal when aligned); the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once); on Chun-Nan act 3 the
+camera 1 px off the build's on some updates (144 of 1505), where the player's own 240x320 place is 1/256 off
+it (a path's end taken back from game pixels: updates 65-70; in the air: 188-203).
 Re-checked with still drops after the merge and now the same: the rail dash above a spring, both
 checkpoints (path ends, and the restart place after a death), the turn on the spot.
 
