@@ -2089,6 +2089,39 @@ public final class Sprite {
       this.hdView = null;
    }
 
+   /**
+    * PORT (stages125): the bounds of a game-scale 240x320 sprite's frame (as getAFrameBounds) in 8.8 and
+    * exactly 4/5 of its own pixels; false (out untouched) for any other sprite.
+    */
+   final boolean getAFrameBoundsFixed125(int[] out, int anim, int aframe, int flipFlags) {
+      if (!this.hdGameScale) {
+         return false;
+      }
+      boundsMinX = Integer.MAX_VALUE;
+      boundsMinY = Integer.MAX_VALUE;
+      boundsMaxX = Integer.MIN_VALUE;
+      boundsMaxY = Integer.MIN_VALUE;
+      boundsMode = BOUNDS_MEASURE;
+      byte[] gameX = this.aframeX, gameY = this.aframeY;
+      this.aframeX = this.hdAFrameX125;
+      this.aframeY = this.hdAFrameY125;
+      try {
+         this.paintAFrameAt(null, anim, aframe, getBoundsOrigin(), getBoundsOrigin(), flipFlags);
+      } finally {
+         this.aframeX = gameX;
+         this.aframeY = gameY;
+      }
+      boundsMode = 0;
+      if (boundsMaxX < boundsMinX) {
+         return false;
+      }
+      out[0] = box125(boundsMinX);
+      out[1] = box125(boundsMinY);
+      out[2] = box125(boundsMaxX);
+      out[3] = box125(boundsMaxY);
+      return true;
+   }
+
    /** Measured bounds (min x, min y, max x, max y) of a game-scale 240x320 sprite in game pixels; others unchanged. */
    private void hdScaleBounds(int[] out) {
       if (this.hdGameScale && out[2] >= out[0]) {

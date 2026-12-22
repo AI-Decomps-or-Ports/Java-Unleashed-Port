@@ -526,7 +526,9 @@ final class Player extends Actor {
       super.drawFlags |= -1073741824;
       super.flags |= 1050624;
       super.tileCollisionFlags |= 4;
-      super.tileCollisionFlags &= -9;
+      if (!unleashed.stages125.Stages125.scalesPlayer()) { // PORT (stages125): that build's player keeps "stop at walls"
+         super.tileCollisionFlags &= -9;
+      }
       super.xFixed = pixelX << 8;
       super.yFixed = pixelY << 8;
       super.layer = PLAYER_LAYER;
@@ -1520,7 +1522,9 @@ final class Player extends Actor {
          super.yFixed = super.params[P_PREV_Y];
          return;
       } else {
-         super.layer = PLAYER_LAYER;
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build puts the player under the ground layer
+         // on a segment with flag 512 (behind the scenery there, e.g. on rails and through loops)
+         super.layer = (byte) (stages125On && this.isOnSegmentFlag512() ? -10 : PLAYER_LAYER);
          // Never set in this class: makes a diagonal jump key held toward the facing count as the d-pad direction
          if ((syntheticDirectionInputFlags & 1) != 0) {
             if (Game.isKeyMaskActive(KEY_NUM3, true) && (super.drawFlags & DRAW_FLIP_X) == 0 || Game.isKeyMaskActive(KEY_NUM1, true) && (super.drawFlags & DRAW_FLIP_X) != 0) {
@@ -2819,6 +2823,22 @@ final class Player extends Actor {
          boolean facingRight = (super.drawFlags & DRAW_FLIP_X) == 0;
          int segmentWidth = Math.abs(Actor.segmentStartXFixed - Actor.segmentEndXFixed) >> 8;
          int segmentHeight = Math.abs(Actor.segmentStartYFixed - Actor.segmentEndYFixed) >> 8;
+         int[] p125 = unleashed.stages125.Stages125.path125(super.pathIndex);
+         if (p125 != null) {
+            // PORT (stages125, docs/STAGES125.md): on any 240x320 stage the slope step (which sprite, which way
+            // up) is read from its own segment in its pixels: a wall 1 of its px off vertical is a steep slope
+            // there, not a vertical one (4/5 of it rounds to 0 here and turned Sonic upside down)
+            int[] saved = Actor.pathData[super.pathIndex];
+            Actor.pathData[super.pathIndex] = p125;
+            try {
+               Actor.loadSegmentEndpoints(super.pathIndex, super.pathSegmentIndex);
+               segmentWidth = Math.abs(Actor.segmentStartXFixed - Actor.segmentEndXFixed) >> 8;
+               segmentHeight = Math.abs(Actor.segmentStartYFixed - Actor.segmentEndYFixed) >> 8;
+            } finally {
+               Actor.pathData[super.pathIndex] = saved;
+               Actor.loadSegmentEndpoints(super.pathIndex, super.pathSegmentIndex);
+            }
+         }
          int slopeStep = 2;
          int orientation = Actor.getSegmentOrientationCode(super.pathIndex, super.pathSegmentIndex);
          if (loopSegment) {

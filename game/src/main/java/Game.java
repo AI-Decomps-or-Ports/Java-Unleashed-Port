@@ -591,6 +591,8 @@ public final class Game extends GameLib implements Constants {
    static int stages125LeadX;
    /** PORT (stages125): the 240x320 build's camera (its screen's top left, game px), see updateFollowCamera. */
    static int stages125CameraX, stages125CameraY;
+   /** PORT (stages125): the same camera in that build's own pixels (what it computes with). */
+   static int stages125CameraJX, stages125CameraJY;
    /**
     * Widescreen: the original's 176-pixel view (logicCameraX, cameraY, 176 x viewHeight, 8.8
     * fixed point), for the boss and arena logic that keeps things on screen; updateRect is the
@@ -3155,11 +3157,18 @@ public final class Game extends GameLib implements Constants {
 
       try {
          boolean layersDrawn = false;
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build draws layer 0 first, under every actor
+         boolean s125Layers = unleashed.stages125.Stages125.playing(levelIndex);
+         if (s125Layers) {
+            Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+         }
 
          for (int i = 0; i < actorDrawCount; i++) {
             Actor actor = actorDrawList[i];
             if (!layersDrawn && actor.layer > -10) {
-               Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+               if (!s125Layers) {
+                  Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+               }
                Entity.drawLayer(GameLib.graphics, 0, 16, 1);
                layersDrawn = true;
             }
@@ -4161,7 +4170,7 @@ public final class Game extends GameLib implements Constants {
       // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
       if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
          unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim());
-         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " bb=" + Actor.player.bbox[0] + ":" + Actor.player.bbox[1] + ":" + Actor.player.bbox[2] + ":" + Actor.player.bbox[3] + " rings=" + Actor.player.params[13] + " en=" + Actor.player.params[15] + " cam=" + cameraX + "," + cameraY + " jcam=" + stages125CameraX + "," + stages125CameraY);
+         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " flip=" + (Actor.player.drawFlags & 1) + " bb=" + Actor.player.bbox[0] + ":" + Actor.player.bbox[1] + ":" + Actor.player.bbox[2] + ":" + Actor.player.bbox[3] + " rings=" + Actor.player.params[13] + " en=" + Actor.player.params[15] + " cam=" + cameraX + "," + cameraY + " jcam=" + stages125CameraX + "," + stages125CameraY + " jjcam=" + stages125CameraJX + "," + stages125CameraJY);
          for (int ti = 0; ti < levelActorCount && unleashed.stages125.Stages125.TRACE_TYPES != null; ti++) {
             Actor ta = levelActors[ti];
             if (ta != null && ta != Actor.player && unleashed.stages125.Stages125.tracesType(ta.type)
@@ -5925,11 +5934,11 @@ public final class Game extends GameLib implements Constants {
       int targetYFixed = Actor.player.yFixed;
       int targetXFixed;
       boolean s125 = unleashed.stages125.Stages125.playing(levelIndex);
-      // PORT (stages125, docs/STAGES125.md): there the catch-up runs only while latched, the camera follows
-      // the catch-up point (which gains its 6656 a tick on the player) and the speeds are its pixels
+      // PORT (stages125, docs/STAGES125.md): there the camera follows the catch-up point (which gains its
+      // 6656 a tick on the player) and the speeds are its pixels
       int catchupStep = s125 ? unleashed.stages125.Stages125.toGame(6656) : 6656;
       int catchupVelX = s125 ? unleashed.stages125.Stages125.toGame(Actor.player.velX) : Actor.player.velX;
-      if (cameraCatchupXFixed8 == 0 || s125 && !cameraCatchupLatched) {
+      if (cameraCatchupXFixed8 == 0) {
          cameraCatchupXFixed8 = 0;
          if (Actor.playerLinkActor != null
             && Actor.playerLinkActor.state != 0
@@ -6014,13 +6023,17 @@ public final class Game extends GameLib implements Constants {
          // the player and keeps that screen within the camera bounds. That camera (stages125CameraX, Y)
          // decides which actors move; the picture is the middle of its screen, kept within the bounds
          // of the game's smaller one
-         int jarX = (targetXFixed >> 8) - (S125_VIEW_W >> 1) + cameraLeadX + cameraShakeOffsetX;
-         int jarY = (targetYFixed >> 8) - (S125_VIEW_H >> 1) + cameraShakeOffsetY;
-         boolean smooth = Actor.cameraSmoothingCountdown > 0 && !snap;
-         int maxX = cameraMaxX + wideExtra() + BASE_WIDTH - S125_VIEW_W, maxY = cameraMaxY + viewHeight - S125_VIEW_H;
+         // all in its own pixels (5/4 of a game one), as it computes it: its 240 x 320 screen, its easing steps
+         int jarX = (targetXFixed * 5 / 4 >> 8) - 120 + stages125LeadX + cameraShakeOffsetX;
+         int jarY = (targetYFixed * 5 / 4 >> 8) - 160 + cameraShakeOffsetY;
+         // its easing: not while Sonic is a ball (animations 6, 9, 43-51); the countdown runs as the game's
+         int anim = Actor.player.getAnim();
+         boolean smooth = Actor.cameraSmoothingCountdown > 0 && !snap && anim != 9 && anim != 6 && (anim < 43 || anim > 51);
+         int minX = cameraMinX * 5 / 4, minY = cameraMinY * 5 / 4;
+         int maxX = (cameraMaxX + wideExtra() + BASE_WIDTH) * 5 / 4 - 240, maxY = (cameraMaxY + viewHeight) * 5 / 4 - 320;
          if (smooth) {
-            jarX = stages125CameraX + getSmoothedCameraDelta(clampInt(jarX, cameraMinX, maxX) - stages125CameraX);
-            jarY = stages125CameraY + getSmoothedCameraDelta(clampInt(jarY, cameraMinY, maxY) - stages125CameraY);
+            jarX = stages125CameraJX + getSmoothedCameraDelta(clampInt(jarX, minX, maxX) - stages125CameraJX);
+            jarY = stages125CameraJY + getSmoothedCameraDelta(clampInt(jarY, minY, maxY) - stages125CameraJY);
          }
          if (jarX > maxX) {
             jarX = maxX;
@@ -6028,12 +6041,16 @@ public final class Game extends GameLib implements Constants {
          if (jarY > maxY) {
             jarY = maxY;
          }
-         if (jarX < cameraMinX) {
-            jarX = cameraMinX;
+         if (jarX < minX) {
+            jarX = minX;
          }
-         if (jarY < cameraMinY) {
-            jarY = cameraMinY;
+         if (jarY < minY) {
+            jarY = minY;
          }
+         stages125CameraJX = jarX;
+         stages125CameraJY = jarY;
+         jarX = Math.round(jarX * 0.8f);
+         jarY = Math.round(jarY * 0.8f);
          stages125CameraX = jarX;
          stages125CameraY = jarY;
          wantedX = jarX + (S125_VIEW_W - BASE_WIDTH >> 1);
@@ -7754,6 +7771,11 @@ public final class Game extends GameLib implements Constants {
    private static void paintMobileHud(boolean tick) {
       Player player = Actor.player;
       if (tick) {
+         if (levelElapsedMs == 0L && unleashed.stages125.Stages125.playing(levelIndex)) {
+            // PORT (stages125, docs/STAGES125.md): the 240x320 build's clock starts on the update the
+            // stage's opening dialog closes, one update before this one's
+            levelElapsedMs = GameLib.frameDeltaMs;
+         }
          levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
          if (levelElapsedMs > 599000L) {
             levelElapsedMs = 599000L;

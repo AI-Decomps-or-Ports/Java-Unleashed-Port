@@ -276,10 +276,10 @@ player's speeds stay in 240x320 units (its movement is scaled by 4/5, "Pace" abo
 
 **Full-route replay.** The walkthrough's route is replayed with the same keys in both builds from the stage
 start (35 s on the fixed clock) and compared every update. Tolerance: 2 px (240x320 pixels) and 1 update.
-Result: from the start to 107.8 s (1171 updates: the run, the first three loops, the boosts, springs, dash
-rings, slopes and enemies on the way) the two stay together within 1.62 px, and within 1 px on all but one
-update. At 107.8 s both are hit by the same robot on the same update but are knocked opposite ways (below),
-and after that the routes part. Short replays from standing (run, roll, boost) agree within 1 px to their
+Result: from the start to 108.4 s (1181 updates: the run, the first three loops, the boosts, springs, dash
+rings, slopes, enemies and a robot's hit) the two stay together within 1.62 px, within 1 px on all but two
+updates, and show the same sprite frame and facing on all but two. At 108.4 s Sonic lands on a path after
+the hit 1.2 px apart (the landing point on a path is not matched yet) and the routes part. Short replays from standing (run, roll, boost) agree within 1 px to their
 ends; still drops next to every gadget and enemy (both builds drop Sonic on the same update, at rest in the
 air) agree within 2 px except where the table says.
 
@@ -314,9 +314,19 @@ air) agree within 2 px except where the table says.
 | Ring pull (attraction) | 30 of its px | same (was 30 game px) | fixed |
 | Camera | centres its 240x320 screen, 46 px look-ahead, catch-up point while boosting | its camera the same within 1-2 px; the game's smaller screen shows the middle of it | fixed |
 | Which actors move | everything in its screen + 70% margin; actors never dropped, they stop out of reach and go on later | same rectangles; dropped actors are kept and put back | fixed |
-| Knock-back from the robot at 107.8 s | Sonic turns to face right in his own update just before the hit, so he is knocked right | knocked left | open (not found in its player code yet) |
-| Level timer | 1 update later than the port | | open (1 update) |
-| Checkpoints, item monitor, bubble shield, corkscrews | not reached in step (both builds part at 107.8 s; the jar dies at 112 s) | | not compared yet |
+| Hurt by a patrolling enemy while facing away | the enemy turns Sonic to face it first (unless in his hurt cooldown); the knock-back goes by that facing | same | fixed (the replay now stays in step to 108.4 s) |
+| Level timer | starts on the update the opening dialog closes | was 1 update later | fixed |
+| Sonic's sprite on loops and walls (boosting or not) | the slope step from its own segment: a wall 1 px off vertical is a steep slope (frames 41..) | took it as vertical (4/5 rounds the 1 px away) and showed the mirrored frame: upside down | fixed, on any 240x320 stage; after-images and aura follow (they copy Sonic's frame) |
+| Sonic behind rails and pillars | on a flag-512 segment Sonic is drawn under the ground layer (layer -10); layer 0 is drawn first | drawn over them (after-images over a pillar, rail under his feet) | fixed |
+| Camera while boosting (catch-up and shake) | follows the catch-up point (3 updates still, then its 6656 a tick), shakes 3 px | catch-up was off on Mazuri, so no shake | fixed: its camera now computed in its own pixels; 728 of 1171 updates exact, the rest within 1 px but 30 (up to 8 px, after the first loop) |
+| Camera easing | 12 updates after new camera bounds; none while Sonic is a ball | none | fixed |
+| Wall stop animation | idle on the stopping update (its player stops at walls) | idle one update later | fixed |
+| Sonic's sprite frame and facing over the route | | the same on all but 2 of 1126 updates (and the idle phase in the first 3 s) | |
+| Item boxes (rings, boost, life, shield, protection; still drops) | solid: Sonic lands and stands on them; a touch does not open them | opened on touch | fixed (same updates in all five drops) |
+| Item opened by jumping onto it | opens as the ball comes down on it, Sonic bounces | opens 1 update later and does not bounce | open (its test is on the drawn frames; not matched yet) |
+| Checkpoints (walk through after a still drop) | | same until Sonic leaves the path's end; then it keeps 10 px less of that update's move | open (the leftover at a path's end, here) |
+| Background (layer 0) | its background tile layer, scrolled at its size against the ground (camera x 44/600, y 17/90) | the same picture scrolled by the picture's own rule | open: placement differs |
+| Corkscrews | | | not compared (not found by kind; the replay reaches them only after 108.4 s) |
 
 ### What the port does like the jar now (Mazuri only)
 
@@ -339,9 +349,15 @@ our own words, in game pixels (its pixel is 4/5 of one, 205 in 8.8):
 - **Desktop teleport** (testing): drops the player at rest in the air (fractions allowed), like the harness
   does in the jar.
 
-Seen in the still of the boost and not yet checked frame by frame: the port adds sparkles and a white burst
-at Sonic's feet that the jar does not draw, and its after-images may show over a foreground pillar the jar
-draws over them.
+- **Draw order**: layer 0 first, under every actor; the ground layer before the first actor above -10; the
+  player at -10 on flag-512 segments (under the ground layer: rails, pillars), 20 otherwise.
+- **Sprite by slope**: the slope step that picks Sonic's sloped frames is read from the 240x320 path table on
+  any 240x320 stage (no stage constants), so loops, walls and the after-images and aura that copy his frame
+  are the right way up.
+- **Enemies**: before hurting Sonic a patrolling enemy turns him to face it (unless he is in his cooldown).
+- **Items**: solid boxes (stood on), opened by a ball or a fast Sonic, not by a touch.
+- **Camera**: computed in its own pixels: its 240 x 320 screen, look-ahead, catch-up point and easing
+  (12 updates on new bounds, not while a ball); the shake is part of it.
 
 ### Enemies and gadgets: what the jar does (plain-language notes)
 

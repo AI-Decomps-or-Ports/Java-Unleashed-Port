@@ -2029,6 +2029,34 @@ public class Actor extends Entity {
       this.stages125BoxExact = false;
    }
 
+   /**
+    * PORT (stages125, docs/STAGES125.md): on a 240x320 stage a patrolling enemy that hurts the player first
+    * turns the player to face it when he faces away and is not in his hurt cooldown, as that build does;
+    * the knock-back (Player.onActorInteraction) then goes by that facing. Nothing otherwise.
+    */
+   private void stages125TurnPlayerToMe() {
+      if (!unleashed.stages125.Stages125.scalesPlayer() || player.params[17] > 0) {
+         return;
+      }
+      boolean facingRight = (player.drawFlags & DRAW_FLIP_X) == 0;
+      if (this.xFixed < player.xFixed && facingRight || this.xFixed > player.xFixed && !facingRight) {
+         player.drawFlags ^= DRAW_FLIP_X;
+         player.updateBoundingBox();
+      }
+   }
+
+   /** PORT (stages125): the world bounds (8.8) of the frame drawn, exact for a 240x320 own sprite. */
+   private void stages125DrawnBounds(int[] out) {
+      if (super.sprite != null && super.sprite.getAFrameBoundsFixed125(out, GameLib.atLeastZero(this.getAnim(), 0), GameLib.atLeastZero(this.getClampedAFrame(), 0), super.drawFlags)) {
+         out[0] += this.xFixed;
+         out[2] += this.xFixed;
+         out[1] += this.yFixed;
+         out[3] += this.yFixed;
+      } else {
+         this.getWorldAFrameBounds(out);
+      }
+   }
+
    /** PORT (stages125): the exact box of the last stages125ExactBox call, and whether bbox is to take it. */
    private static final int[] stages125Box = new int[4];
    private boolean stages125BoxExact;
@@ -3495,6 +3523,30 @@ public class Actor extends Entity {
          if (other != player || other.state != 20) {
             collisionProbeActor.copyCollisionStateFrom(other);
             int mask = this.getActorContactMask(other, flags);
+            // PORT (stages125, docs/STAGES125.md): an item's solid box (240x320 stages) opens to a ball or a fast
+            // player that meets it instead of stopping him, and a falling ball bounces off it as off an enemy
+            if (this.type == TYPE_COLLECTIBLE && other == player && unleashed.stages125.Stages125.scalesPlayer()) {
+               if (this.state != 2) {
+                  return false;
+               }
+               if (player.getAnim() == 6 || isPlayerAboveSpeedThreshold()) {
+                  // that build tests the drawn bounds of both frames (the ball's picture, not its collision box),
+                  // where they are: a ball goes on into the item this update and opens it on the next
+                  int[] a = new int[4], b = new int[4];
+                  ((Actor) player).stages125DrawnBounds(a);
+                  this.stages125DrawnBounds(b);
+                  boolean hit = player.velY >= 0 && rectsOverlap(a, b);
+                  if (hit) {
+                     boolean ball = player.getAnim() == 6;
+                     this.flags &= ~FLAG_ANY_CONTACT_SIDE;
+                     this.onActorInteraction(player, HIT_CONTACT);
+                     if (ball && player.velY > 0) {
+                        player.velY = -player.velY;
+                     }
+                  }
+                  return false;
+               }
+            }
             if (player.state == 3 && player.attachedActor == this || mask != 0) {
                if ((this.flags & FLAG_HURTS_ON_CONTACT) != 0) {
                   player.onActorInteraction(this, HIT_CONTACT);
@@ -6186,6 +6238,7 @@ public class Actor extends Entity {
          if ((isPlayerAboveSpeedThreshold() || player.getAnim() == 6 || player.getAnim() == 181 || player.getAnim() == 182 || isPlayerSpecialContactAnimation()) && this.getAnim() != 72) {
             this.onActorInteraction(player, HIT_CONTACT);
          } else if (player.getAnim() != 180) {
+            this.stages125TurnPlayerToMe();
             player.onActorInteraction(this, HIT_CONTACT);
          }
       }
@@ -6383,6 +6436,11 @@ public class Actor extends Entity {
       switch(this.state) {
           case 1:
               this.setAnim(this.params[0], ANIM_KEEP_VEL_X | ANIM_KEEP_VEL_Y);
+              // PORT (stages125, docs/STAGES125.md): on a 240x320 stage every item but a ring is a solid box
+              // (stood on, walked into) as that build makes it
+              if (unleashed.stages125.Stages125.scalesPlayer() && this.params[0] != 8) {
+                 this.flags |= FLAG_ANY_CONTACT_SIDE;
+              }
               switch(this.params[0]) {
                   case 8:
                       this.params[1] = REWARD_RING;
@@ -6461,7 +6519,9 @@ public class Actor extends Entity {
                       this.yFixed += stepY;
                   }
               }
-              if (movingActorsOverlap(player, this)) {
+              // PORT (stages125): there a touch takes only rings; an item (a solid box) opens to a ball or a fast player
+              if (movingActorsOverlap(player, this) && (this.params[1] == REWARD_RING || !unleashed.stages125.Stages125.scalesPlayer()
+                    || player.getAnim() == 6 || isPlayerAboveSpeedThreshold())) {
                   this.onActorInteraction(player, HIT_CONTACT);
                   return;
               }
@@ -6742,6 +6802,9 @@ public class Actor extends Entity {
       if ((limits & CAMERA_LIMIT_BOTTOM) != 0) {
          Game.cameraMaxY = (Game.layerHeightTiles << 4) - Game.viewHeight;
       }
+      if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
+         cameraSmoothingCountdown = 12; // PORT (stages125): the 240x320 build eases the camera 12 updates on new bounds
+      }
    }
 
    /**
@@ -6791,6 +6854,9 @@ public class Actor extends Entity {
 
             if ((limits & CAMERA_LIMIT_BOTTOM) != 0) {
                Game.cameraMaxY = (region.yFixed >> 8) + region.params[1] - Game.viewHeight;
+            }
+            if (unleashed.stages125.Stages125.playing(Game.levelIndex)) {
+               cameraSmoothingCountdown = 12; // PORT (stages125): as above
             }
 
             return;
@@ -8254,6 +8320,7 @@ public class Actor extends Entity {
                }
             }
          } else if (player.getAnim() != 180) {
+            this.stages125TurnPlayerToMe();
             player.onActorInteraction(this, HIT_CONTACT);
          }
       }
