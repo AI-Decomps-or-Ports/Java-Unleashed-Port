@@ -12,6 +12,9 @@ import unleashed.port.StageStatus;
  * line when it changes from active to not or the other way and about twice a second while
  * active, and saves each new stage's collision map as a solid / empty picture
  * ({@code <out>/status-map-<serial>.png}; made from game data, so keep it out of the repository).
+ * It also prints a "status event" line on every update where the stage, the lives or the level clock
+ * changes in a way a test checks for (lives up or down, the clock going back: the stage started
+ * again), not tied to the real time, so on the fixed clock the same script gives the same lines.
  */
 final class StatusLog implements StageStatus.Listener {
     private final File outDir;
@@ -19,6 +22,9 @@ final class StatusLog implements StageStatus.Listener {
     private boolean wasActive;
     private int savedSerial = -1;
     private long updates;
+    private int lastStage = Integer.MIN_VALUE;
+    private int lastLives = -1;
+    private long lastTimeMs = -1;
 
     StatusLog(File outDir) {
         this.outDir = outDir;
@@ -27,6 +33,17 @@ final class StatusLog implements StageStatus.Listener {
     @Override
     public void onStageStatus(StageStatus s) {
         updates++;
+        if (s.active) {
+            String why = (s.stageIndex != lastStage ? " stage" : "") + (s.lives != lastLives ? " lives" : "")
+                    + (s.stageIndex == lastStage && s.timeMs < lastTimeMs ? " clock-back" : "");
+            if (!why.isEmpty()) {
+                System.out.printf(Locale.ROOT, "status event%s #%d stage=%d time=%d rings=%d lives=%d player=%d,%d%n",
+                        why, updates, s.stageIndex, s.timeMs, s.rings, s.lives, s.playerX, s.playerY);
+            }
+            lastStage = s.stageIndex;
+            lastLives = s.lives;
+            lastTimeMs = s.timeMs;
+        }
         long now = System.nanoTime();
         if (s.active != wasActive || (s.active && now - lastPrintNanos > 500_000_000L)) {
             lastPrintNanos = now;
