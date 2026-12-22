@@ -17,8 +17,8 @@ import unleashed.advance.stage.GameVariant;
 /**
  * The style switch draws every part whole: a part drawn with the other build's sprite (the 240x320
  * Sonic is taller than the 176x220 one, and some looks carry an offset) is in every 128 px piece its
- * picture reaches, not only in the pieces its own build's sprite would reach (the owner's report: "Sonic's
- * head gets cut off" in MOBILE style, at a piece's top edge). Skipped without both jars.
+ * picture reaches, not only in the pieces its own build's sprite would reach (Sonic's head was cut
+ * off in MOBILE style, at a piece's top edge). Skipped without both jars.
  */
 public class StyleSwitchDrawingTest {
     private static boolean haveBoth;
@@ -127,7 +127,7 @@ public class StyleSwitchDrawingTest {
         return checked;
     }
 
-    /** The owner's report: the player start (Sonic) in MOBILE style on a 176x220 stage is whole. */
+    /** The player start (Sonic) in MOBILE style on a 176x220 stage is whole. */
     @Test
     public void sonicIsWholeInMobileStyle() {
         Assume.assumeTrue("both jars needed", haveBoth);

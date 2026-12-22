@@ -59,6 +59,41 @@ public class PcBindTabsTest {
         }
     }
 
+    /** Every tab's text ends above the panel's foot: the foot looks the same as on GAME, whose page is short. */
+    @Test
+    public void everySettingsTabsTextEndsAboveThePanelsFoot() throws Exception {
+        for (boolean jar : new boolean[] {false, true}) {
+            File d = Files.createTempDirectory("tabtext").toFile();
+            PcPaths paths = new PcPaths(new File(d, "settings"), new File(d, "saves"), new File(d, "data"), new File(d, "logs"));
+            if (jar) {
+                paths.hdJar.getParentFile().mkdirs();
+                assertTrue(paths.hdJar.createNewFile());
+            }
+            PcLauncher p = PcLauncher.offscreen(paths);
+            p.launcher().screen = Launcher.S_OPTIONS;
+            // the narrowest page (the launcher's picture is 960 x 540 units here, wider or as wide at every other size)
+            for (int[] s : new int[][] {{1920, 1080}}) {
+                BufferedImage game = tabAt(p, PcScreens.TAB_GAME, s);
+                for (int t = 0; t < PcScreens.TABS.length; t++) {
+                    if (t == PcScreens.TAB_KEYBOARD) continue; // its RESET button and help line sit on the foot by design
+                    BufferedImage b = tabAt(p, t, s);
+                    float k = s[1] / 540f;
+                    for (int y = (int) (473 * k); y < (int) (484 * k); y++) {
+                        for (int x = s[0] * 40 / 100; x < s[0] * 70 / 100; x++) {
+                            assertEquals(PcScreens.TABS[t] + " " + s[0] + "x" + s[1] + (jar ? " with" : " without")
+                                    + " the 240x320 file, at " + x + "," + y, game.getRGB(x, y), b.getRGB(x, y));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static BufferedImage tabAt(PcLauncher p, int tab, int[] s) {
+        p.pcScreens().openTab(tab);
+        return p.render(s[0], s[1]);
+    }
+
     @Test
     public void settingsHasKeyboardAndControllerTabsAndTheyFitEverySize() throws Exception {
         assertArrayEquals(new String[] {"DISPLAY", "SOUND", "CONTROLS", "KEYBOARD", "CONTROLLER", "GAME", "MENUS", "VERSION",

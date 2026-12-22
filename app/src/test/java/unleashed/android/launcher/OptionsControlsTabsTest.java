@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import unleashed.android.ArtSettings;
 import unleashed.android.Settings;
 import unleashed.android.input.KeyMap;
 import unleashed.android.input.MidpKeys;
@@ -117,6 +118,39 @@ public class OptionsControlsTabsTest {
             assertEquals(s[0] + "x" + s[1] + ": two rows only on 4:3", s[0] * 3 == s[1] * 4, twoRows);
         }
         g.end();
+    }
+
+    /** Every tab's text ends above the panel's foot: the foot looks the same as on GAME, whose page is short. */
+    @Test
+    public void everyTabsTextEndsAboveThePanelsFoot() throws Exception {
+        for (boolean jar : new boolean[] {false, true}) {
+            if (jar) {
+                File f = ArtSettings.jar(ctx);
+                f.getParentFile().mkdirs();
+                f.createNewFile();
+                assertTrue(ArtSettings.hasJar(ctx));
+            }
+            for (int[] s : SIZES) {
+                Bitmap game = tabAt(Launcher.OT_GAME, s);
+                for (int t = 0; t < Launcher.OPTIONS_TABS.length; t++) {
+                    Bitmap b = tabAt(t, s);
+                    float k = s[1] / 540f;
+                    // the foot bar's height, inside the panel (its right end holds the corner)
+                    for (int y = (int) (471 * k); y < (int) (480 * k); y++) {
+                        for (int x = s[0] * 30 / 100; x < s[0] * 55 / 100; x++) {
+                            assertEquals(Launcher.OPTIONS_TABS[t] + " " + s[0] + "x" + s[1] + (jar ? " with" : " without")
+                                    + " the 240x320 file, at " + x + "," + y, game.getPixel(x, y), b.getPixel(x, y));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private Bitmap tabAt(int tab, int[] s) {
+        v.launcher.optionsTab = tab;
+        v.ui.focus = tab;
+        return draw(s[0], s[1]);
     }
 
     @Test

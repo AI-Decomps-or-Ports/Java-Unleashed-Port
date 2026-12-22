@@ -608,6 +608,11 @@ public final class BindTabs {
         int rows = (ACTIONS.length + cols) / cols;
         float ly0 = py + picH + 6, colW = (w - 16 * (cols - 1)) / cols;
         float pitch = Math.min(PAD_ROW, (float) Math.floor((y + h - ly0) / rows / 2) * 2);
+        if (y + h - (ly0 + rows * pitch + 2) < 18) {
+            // four rows of a narrow screen (4:3) leave no room for the help line: the list comes closer
+            ly0 -= 4;
+            pitch = Math.min(pitch, 22);
+        }
         float midW = 0, shortW = 0;
         for (String n : MID) midW = Math.max(midW, ui.textW(F_REG, 16, n, 0));
         for (String n : SHORT) shortW = Math.max(shortW, ui.textW(F_REG, 16, n, 0));

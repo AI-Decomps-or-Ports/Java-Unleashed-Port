@@ -69,7 +69,7 @@ public final class EditorActivity extends Activity implements EditorView.Host {
         // Everything that reads the game's files, opens the stage and decodes its art runs on a thread of its
         // own while a LOADING screen shows (EditorLoadingView): on a phone it takes seconds, most of all when the
         // system let the editor's process go during a test-play and the editor is made again on the way back,
-        // and seconds on this thread are an "isn't responding" (the owner's report, coming back from the game).
+        // and seconds on this thread are an "isn't responding" (reported on a phone, coming back from the game).
         loading = new EditorLoadingView(this);
         setContentView(loading);
         pendingState = state;

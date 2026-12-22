@@ -397,7 +397,7 @@ public class EditorStyleSweepPhoneTest {
     }
 
     /**
-     * Frames of the switch both ways at 60 a second of the view's own clock (for the owner's clip), only where
+     * Frames of the switch both ways at 60 a second of the view's own clock (for a clip), only where
      * STYLE_SWEEP_FRAMES points: CLASSIC to MOBILE, a pause, and back.
      */
     @Test

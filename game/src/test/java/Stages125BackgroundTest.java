@@ -7,7 +7,7 @@ import org.junit.Test;
  * A 240x320 stage's background (Mazuri, Chun-Nan act 3: Entity.stages125BackgroundAt) in the frames drawn
  * between two updates (60 / 120 fps). That build's camera is the update's, while the ground of such a frame
  * is part of the way between two updates: placed from it the picture moved with the ground and jumped back on
- * every update (the owner's report: the background followed the camera up and down). Every frame is placed by
+ * every update (the background followed the camera up and down). Every frame is placed by
  * the jar's own rule now, from that build's camera as the frame is drawn; an update's own frame is as before.
  * No game files needed.
  */

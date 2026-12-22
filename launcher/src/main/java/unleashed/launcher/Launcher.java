@@ -1446,19 +1446,24 @@ public final class Launcher {
      * under them) and a line on what needs the 240x320 jar.
      */
     private void optionsVersion(float x, float y, float w) {
+        final float row = 44; // closer than PAGE_ROW: five rows, a heading and two lines of text fit on 4:3 too
         versionChoice(x, y, w);
-        y += PAGE_ROW;
+        y += row;
         hudChoice(x, y, w);
-        y += PAGE_ROW + 6;
+        y += row + 6;
         stagesHeading(x, y, w);
         y += 26;
-        stageToggles(x, y, w, PAGE_ROW);
-        y += 2 * PAGE_ROW;
+        stageToggles(x, y, w, row);
+        y += 2 * row;
         backgroundScrollChoice(x, y, w);
-        y += PAGE_ROW + 4;
-        ui.textWrap(F_REG, 16, x, y, w, 20, rgb(K_INK), platform.hasHdJar()
-                ? "CLASSIC is the 176x220 game (v1.2.9). MOBILE draws it with your 240x320 file's art (v1.2.5), and only MOBILE has these two stages."
-                : "MOBILE and the 240x320 stages need your own 240x320 game file: add it on the main menu, or choose one of these rows.", 0);
+        y += row + 4;
+        ui.textWrap(F_REG, 16, x, y, w, 20, rgb(K_INK), versionHelp(platform.hasHdJar(), "on the main menu"), 0);
+    }
+
+    /** VERSION's help text (Android and PC): at most two lines on every screen shape. {@code where}: where the file is added. */
+    public static String versionHelp(boolean hasHdJar, String where) {
+        return hasHdJar ? "CLASSIC: the 176x220 game. MOBILE: your 240x320 file's art and these two stages."
+                : "MOBILE and these stages need your own 240x320 game file: add it " + where + ", or choose a row.";
     }
 
     /**

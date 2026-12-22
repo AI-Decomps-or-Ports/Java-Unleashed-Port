@@ -17,7 +17,7 @@ import unleashed.advance.stage.GameVariant;
  * The editor's background is placed by the game's own rules (the Java port, which test-play runs): the
  * 240x320 layer from that build's camera centred on the picture, at its rate, repeating on past its end
  * in a picture wider than that build's screen (the fix-bg change, Entity.drawHdLayer), never one 240 x 320
- * screen at a time (the duplicated background of the owner's report, in the MOBILE style and the 240x320
+ * screen at a time (the background was drawn twice, in the MOBILE style and the 240x320
  * stages). The rule test needs no game files; the stage tests are skipped without both jars.
  */
 public class BackdropRuleTest {

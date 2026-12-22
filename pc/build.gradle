@@ -3,10 +3,10 @@
 // Run from source: gradle :pc:run   Packaged per OS with jpackage (docs/PC.md, .github/workflows/pc-windows.yml).
 plugins { id 'application' }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-version = '0.3.0-pc.1'
+version = '0.3.5-pc.1'
 // The release order of PC builds (a positive integer, larger for every release): UPDATES compares it with the
 // number in the release's zip name, UnleashedJava-PC-Windows-x64-<versionCode>.zip (docs/UPDATES.md).
-ext.pcVersionCode = 1
+ext.pcVersionCode = 2
 
 repositories { mavenCentral() }
 dependencies {

@@ -36,8 +36,8 @@ import unleashed.stages.pack.StageOverride;
 import unleashed.stages.pack.TestPlayTrail;
 
 /**
- * Coming back to the phone editor from a test-play without blocking the UI thread (the owner's "isn't
- * responding" after EXIT in the game): the real EditorActivity, made again from its saved state as when the
+ * Coming back to the phone editor from a test-play without blocking the UI thread ("isn't
+ * responding" after EXIT in the game, seen on a phone): the real EditorActivity, made again from its saved state as when the
  * system let its process go during the test-play, and resumed as when it wasn't.
  * <ul>
  * <li>The game's files, the stage and the art are read on a thread of their own while LOADING shows; the

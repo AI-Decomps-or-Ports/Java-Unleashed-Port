@@ -26,7 +26,7 @@ import unleashed.editor.StyleSwitch;
 
 /**
  * The PC editor's view in the other style, painted headless at zoom 1: Sonic (the player start) is drawn
- * whole in MOBILE style wherever he stands against the 128 px pieces (the owner's report: his head was cut
+ * whole in MOBILE style wherever he stands against the 128 px pieces (his head was cut
  * off), and the background is the one backdrop placed by the game's rule (it was drawn one 240 x 320 screen
  * at a time, repeating the picture). Needs the player's jars (-Dunleashed.gameJar, -Dunleashed.mobileJar);
  * skipped without them.
