@@ -91,6 +91,8 @@ final class EditorPalettes {
         private unleashed.advance.stage.GameVariant variant;
         private List<Palettes.TileEntry> tiles = java.util.Collections.emptyList();
         private int tileset = -1, layer = 1;
+        /** The filter chip chosen above the palette (ALL, SOLID, SLOPES, DEADLY, DECOR). */
+        private Palettes.TileGroup group = Palettes.TileGroup.ALL;
         private final Map<Integer, BufferedImage> thumbs = new HashMap<>();
         int selected = -1;
         java.util.function.IntConsumer onPick = t -> {};
@@ -126,6 +128,19 @@ final class EditorPalettes {
             });
         }
 
+        /** Shows only the tiles of one group (the chips above the palette). */
+        void setGroup(Palettes.TileGroup g) {
+            group = g == null ? Palettes.TileGroup.ALL : g;
+            if (tileset >= 0) tiles = Palettes.tiles(tileset, layer, group);
+            revalidate();
+            repaint();
+        }
+
+        /** How many tiles show now. */
+        int shown() {
+            return tiles.size();
+        }
+
         /** Draws the thumbnails again (the style changed). */
         void restyle() {
             thumbs.clear();
@@ -138,7 +153,7 @@ final class EditorPalettes {
             tileset = ts;
             variant = v;
             CELL = v.tile * 2 + 4;
-            tiles = Palettes.tiles(ts, layer);
+            tiles = Palettes.tiles(ts, layer, group);
             thumbs.clear();
             revalidate();
             repaint();
@@ -151,7 +166,7 @@ final class EditorPalettes {
             int i = e.getY() / CELL * cols + e.getX() / CELL;
             if (i < 0 || i >= tiles.size()) return null;
             Palettes.TileEntry t = tiles.get(i);
-            return "TILE " + t.tile + (layer == 1 ? "  GROUND: " + Shapes.name(t.shape) : "") + "  USED " + t.uses + "x";
+            return layer == 1 ? Palettes.groundLine(tileset, t) : "TILE " + t.tile + "  USED " + t.uses + "x";
         }
 
         @Override
@@ -183,8 +198,9 @@ final class EditorPalettes {
                 g.setColor(new Color(0x0E1A40));
                 g.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
                 g.drawImage(thumb(t.tile), x + 2, y + 2, CELL - 4, CELL - 4, null);
-                if (layer == 1 && t.shape != Shapes.EMPTY) {
-                    g.setColor(t.shape == Shapes.DEADLY ? new Color(0xF030F0) : t.shape == Shapes.SOLID ? new Color(0xE03030) : new Color(0x30E0FF));
+                int mark = layer == 1 ? Palettes.markColour(t.shape) : 0;
+                if (mark != 0) {
+                    g.setColor(new Color(mark, true));
                     g.fillRect(x + CELL - 8, y + 2, 6, 6);
                 }
                 if (t.tile == selected) {
@@ -200,6 +216,162 @@ final class EditorPalettes {
         @Override public int getScrollableBlockIncrement(java.awt.Rectangle r, int o, int d) { return CELL * 4; }
         @Override public boolean getScrollableTracksViewportWidth() { return true; }
         @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
+    /**
+     * The line under the tile palette that says what its corner marks mean: a square of each colour
+     * (the same colours the palette draws, {@link Palettes#markColour}) and its words.
+     */
+    static final class Legend extends JComponent {
+        private static final Object[][] ITEMS = {
+            {Shapes.SOLID, "SOLID"}, {Shapes.SLOPE_UP, "SHAPED GROUND"}, {Shapes.DEADLY, "DEADLY"}, {Shapes.EMPTY, "NO MARK: NO GROUND"},
+        };
+
+        Legend() {
+            setToolTipText("The corner mark on each tile: the ground it paints with it");
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension(200, 34);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0;
+            g.setColor(NAVY);
+            g.fillRect(0, 0, getWidth(), getHeight());
+            g.setFont(pixelFont(8, false));
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            int x = 6, y = 4;
+            for (Object[] it : ITEMS) {
+                int c = Palettes.markColour((Integer) it[0]);
+                String w = (String) it[1];
+                int iw = (c != 0 ? 10 : 0) + fm.stringWidth(w) + 12;
+                if (x + iw > getWidth() && x > 6) { x = 6; y += 14; } // wraps onto a second line in a narrow panel
+                if (c != 0) {
+                    g.setColor(new Color(c, true));
+                    g.fillRect(x, y + 2, 6, 6);
+                    x += 10;
+                }
+                g.setColor(Color.WHITE);
+                g.drawString(w, x, y + 8);
+                x += fm.stringWidth(w) + 12;
+            }
+        }
+    }
+
+    /**
+     * The limits meter (plan item 1): one bar per game table (parts, path points, paths, camera and
+     * level areas), teal while fine, yellow from 90%, red over the limit (a 176x220 level over one won't
+     * load). {@code compact}: one row of short bars for the status line (numbers in the tooltip); else a
+     * row per table with its numbers, for the inspector. Counts from {@link unleashed.editor.Budget#of(unleashed.editor.Editor)}.
+     */
+    static final class Meter extends JComponent {
+        private final unleashed.editor.Editor editor;
+        private final boolean compact;
+
+        Meter(unleashed.editor.Editor editor, boolean compact) {
+            this.editor = editor;
+            this.compact = compact;
+            setToolTipText("");
+        }
+
+        private unleashed.editor.Budget budget() {
+            try {
+                return unleashed.editor.Budget.of(editor);
+            } catch (RuntimeException e) {
+                return unleashed.editor.Budget.NONE;
+            }
+        }
+
+        @Override
+        public String getToolTipText(MouseEvent e) {
+            unleashed.editor.Budget b = budget();
+            if (!b.known) return "LIMITS: NOT COUNTED YET";
+            return "<html>THE GAME'S LIMITS: " + b.summary() + (b.worst() == unleashed.editor.Budget.Level.OVER
+                    ? (b.hard ? "<br>OVER A LIMIT: THE GAME CAN'T LOAD THIS STAGE" : "<br>OVER A LIMIT") : "") + "</html>";
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return compact ? new Dimension(unleashed.editor.Budget.Table.values().length * 74 + 8, 22)
+                    : new Dimension(260, unleashed.editor.Budget.Table.values().length * 16 + 24);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = (Graphics2D) g0;
+            g.setColor(compact ? AZURE_DK : NAVY);
+            g.fillRect(0, 0, getWidth(), getHeight());
+            unleashed.editor.Budget b = budget();
+            g.setFont(pixelFont(8, false));
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            if (compact) {
+                int x = 4;
+                for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) {
+                    String l = t.label.equals("PATH PTS") ? "PTS" : t.label;
+                    g.setColor(Color.WHITE);
+                    g.drawString(l, x, 15);
+                    int bx = x + fm.stringWidth(l) + 4, bw = 70 - fm.stringWidth(l) - 8;
+                    bar(g, b, t, bx, 7, bw, 8);
+                    x += 74;
+                }
+                return;
+            }
+            int y = 4;
+            g.setColor(YELLOW);
+            g.drawString(b.known ? "THE GAME'S LIMITS" : "THE GAME'S LIMITS (COUNTING...)", 6, y + 8);
+            y += 16;
+            int lw = 0;
+            for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) lw = Math.max(lw, fm.stringWidth(t.label));
+            for (unleashed.editor.Budget.Table t : unleashed.editor.Budget.Table.values()) {
+                g.setColor(Color.WHITE);
+                g.drawString(t.label, 6, y + 8);
+                String n = b.used(t) + "/" + t.limit;
+                int nw = fm.stringWidth(n);
+                int bx = 6 + lw + 8, bw = Math.max(20, getWidth() - bx - nw - 14);
+                bar(g, b, t, bx, y + 1, bw, 8);
+                g.setColor(b.level(t) == unleashed.editor.Budget.Level.OK ? Color.WHITE : new Color(b.colour(t), true));
+                g.drawString(n, bx + bw + 6, y + 8);
+                y += 16;
+            }
+        }
+
+        /** One bar: a dark trough, filled to the share used (whole pixels; a full bar when over). */
+        private static void bar(Graphics2D g, unleashed.editor.Budget b, unleashed.editor.Budget.Table t, int x, int y, int w, int h) {
+            g.setColor(new Color(0x0E1A40));
+            g.fillRect(x, y, w, h);
+            int f = (int) Math.min(w - 2, Math.floor((w - 2) * Math.min(1f, b.fill(t))));
+            if (b.used(t) > 0) f = Math.max(1, f);
+            g.setColor(new Color(b.colour(t), true));
+            g.fillRect(x + 1, y + 1, f, h - 2);
+        }
+    }
+
+    /**
+     * A tool icon (our own 12 x 12 pixels, {@link unleashed.editor.Icons}) in one colour at a whole-number
+     * scale, or null if the icon has no pixels (then the button shows its words only).
+     */
+    static ImageIcon toolIcon(unleashed.editor.Icons.Icon icon, int argb, int scale) {
+        int[] px;
+        try {
+            px = unleashed.editor.Icons.mono(icon, argb);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        boolean any = false;
+        for (int p : px) if (p != 0) { any = true; break; }
+        if (!any) return null;
+        int s = unleashed.editor.Icons.SIZE;
+        BufferedImage small = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        small.setRGB(0, 0, s, s, px, 0, s);
+        BufferedImage big = new BufferedImage(s * scale, s * scale, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = big.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.drawImage(small, 0, 0, s * scale, s * scale, null);
+        g.dispose();
+        return new ImageIcon(big);
     }
 
     /** A picture of a collision shape (for the shapes list). */
@@ -234,12 +406,14 @@ final class EditorPalettes {
     /** Object list rows: the sprite (or a marker) and the name. */
     static final class ObjectRenderer extends DefaultListCellRenderer {
         private final Map<String, ImageIcon> icons = new HashMap<>();
+        /** Pinned parts get a mark (null: none). */
+        java.util.function.Predicate<Palettes.ObjectEntry> pinned;
 
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean sel, boolean focus) {
             super.getListCellRendererComponent(list, value, index, sel, focus);
             Palettes.ObjectEntry e = (Palettes.ObjectEntry) value;
-            setText(e.name);
+            setText(pinned != null && pinned.test(e) ? e.name + "  (PINNED)" : e.name);
             // keyed by the build and style too: the same name draws differently in the other style
             setIcon(icons.computeIfAbsent(unleashed.advance.stage.GameVariant.current() + "/" + unleashed.editor.StyleSwitch.style() + "/" + e.name, k -> icon(e.template)));
             setHorizontalTextPosition(SwingConstants.RIGHT);

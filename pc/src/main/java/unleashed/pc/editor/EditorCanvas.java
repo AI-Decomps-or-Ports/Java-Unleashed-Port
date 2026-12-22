@@ -114,6 +114,13 @@ final class EditorCanvas extends JPanel {
     java.util.function.Consumer<Tool> toolRequest = t -> tool = t;
     /** A right-button stroke: erases tiles (or the part under the pointer) whatever the tool. */
     private boolean rightErase;
+    /**
+     * Right-click on a placed part with the part tools: the window's options menu for it (PLAY FROM
+     * HERE, COPY, FLIP, DELETE, SAME KIND, PARAMS). Shift+right-click still deletes it at once.
+     */
+    java.util.function.BiConsumer<DocObject, MouseEvent> partMenu;
+    /** Right-click on a point of a line (EDIT POINTS): the window's menu (ROUND THIS CORNER, DELETE THE POINT). */
+    java.util.function.BiConsumer<Editor.PathHit, MouseEvent> pointMenu;
     /** The last test-play's trail (stage px, null = a break), and where Sonic died. */
     List<int[]> trail = new ArrayList<>(), deaths = new ArrayList<>();
     final Overlays overlays = new Overlays();
@@ -322,7 +329,26 @@ final class EditorCanvas extends JPanel {
         if (SwingUtilities.isRightMouseButton(e) && !e.isAltDown()) {
             // right button: erase, as in most level editors (drag to erase along); Alt+right picks
             DocObject o = editor.objectAt(x, y);
-            if (o != null && (tool == Tool.OBJECT || tool == Tool.SELECT || tool == Tool.RINGS || tool == Tool.STAMP)) {
+            boolean partTool = tool == Tool.OBJECT || tool == Tool.SELECT || tool == Tool.RINGS || tool == Tool.STAMP;
+            if (o != null && partTool && !e.isShiftDown() && partMenu != null) {
+                // the part's options (Shift+right-click deletes at once, as before)
+                if (!editor.picked.contains(o)) editor.picked.clear();
+                editor.selectedObject = o;
+                onSelect.run();
+                repaint();
+                partMenu.accept(o, e);
+                return;
+            }
+            if (tool == Tool.POINTS && pointMenu != null) {
+                Editor.PathHit h = editor.pathAt(x, y, (int) Math.max(4, 8 / zoom()));
+                if (h != null && h.vertex >= 0) {
+                    pickedVertex = h;
+                    repaint();
+                    pointMenu.accept(h, e);
+                    return;
+                }
+            }
+            if (o != null && partTool) {
                 if (o == editor.selectedObject) editor.selectedObject = null;
                 editor.picked.remove(o);
                 editor.delete(o);
@@ -347,6 +373,10 @@ final class EditorCanvas extends JPanel {
                 editor.pick(tx, ty);
                 onSelect.run();
             }
+            repaint();
+            return;
+        }
+        if (SwingUtilities.isLeftMouseButton(e) && grabHandle(e.getX(), e.getY())) {
             repaint();
             return;
         }
@@ -419,7 +449,8 @@ final class EditorCanvas extends JPanel {
                     break;
                 }
                 DocPath p = editor.addPath(PathTools.loop(floor[0], floor[1], loopRadius, Math.max(96, loopRadius * 2)));
-                status.accept(p == null ? "OUTSIDE EVERY SECTION" : "LOOP (RADIUS " + loopRadius + ") ADDED. ITS ART: USE A LOOP STAMP");
+                status.accept(p == null ? "OUTSIDE EVERY SECTION" : "LOOP (RADIUS " + loopRadius + ") ADDED: DRAG ITS HANDLES (SIZE ON TOP, PLACE AT THE BOTTOM). ITS ART: USE A LOOP STAMP");
+                if (p != null) shaped = Shaped.loop(editor, p, floor[0], floor[1], loopRadius);
                 showCollision = true;
                 changed();
                 break;
@@ -498,6 +529,12 @@ final class EditorCanvas extends JPanel {
             repaint();
             return;
         }
+        if (reshaping != null) {
+            reshaping.drag(handleId, snapped(mouseX), snapped(mouseY));
+            status.accept(reshaping.describe());
+            repaint();
+            return;
+        }
         int x = toStageX(e.getX()), y = toStageY(e.getY());
         int tx = Math.floorDiv(x, T()), ty = Math.floorDiv(y, T());
         if (stroke) {
@@ -548,6 +585,16 @@ final class EditorCanvas extends JPanel {
             panFrom = null;
             return;
         }
+        if (reshaping != null) {
+            Shaped s = reshaping;
+            reshaping = null;
+            if (shaped != null && shaped.valid()) {
+                status.accept(shaped.commit(editor, s) ? "RESHAPED: " + s.describe() + " (CTRL+Z UNDOES IT)" : "OUTSIDE ITS SECTION: UNCHANGED");
+                changed();
+            }
+            repaint();
+            return;
+        }
         int tx = Math.floorDiv(toStageX(e.getX()), T()), ty = Math.floorDiv(toStageY(e.getY()), T());
         if (stroke) {
             editor.history.end();
@@ -576,7 +623,11 @@ final class EditorCanvas extends JPanel {
                 DocPath p = linePreview();
                 if (p != null) {
                     DocPath added = editor.addPath(p);
-                    status.accept(added == null ? "OUTSIDE EVERY SECTION" : (tool == Tool.CURVE ? "CURVE" : "SLOPE") + " ADDED: GROUND WITH ITS SOLID SIDE BELOW (EDIT POINTS: V)");
+                    status.accept(added == null ? "OUTSIDE EVERY SECTION" : (tool == Tool.CURVE ? "CURVE" : "SLOPE") + " ADDED: DRAG ITS HANDLES TO RESHAPE IT (EDIT POINTS: V)");
+                    if (added != null) {
+                        int x1 = snapped(mouseX), y1 = snapped(mouseY);
+                        shaped = Shaped.line(editor, added, tool == Tool.CURVE, dragFrom[0], dragFrom[1], x1, y1, bow);
+                    }
                     showCollision = true;
                     changed();
                 }
@@ -605,6 +656,324 @@ final class EditorCanvas extends JPanel {
     void changed() {
         onChange.run();
         repaint();
+    }
+
+    // ------------------------------------------------------------------ handles on the last line drawn
+
+    /** The last slope, curve or loop drawn (its handles reshape it while it is unedited), or null. */
+    Shaped shaped;
+    /** A handle drag in progress: a copy of {@link #shaped} with the new shape (drawn; applied on release). */
+    private Shaped reshaping;
+    private int handleId;
+
+    /**
+     * A slope, curve or loop drawn with its tool, with what made it, so its handles can make it again:
+     * a slope or curve's two ends and a curve's bow, a loop's size (on top) and place (at the bottom).
+     * Still the game's path records: a reshape replaces the line's points (one undo step a drag).
+     */
+    static final class Shaped {
+        static final int SLOPE = 0, CURVE = 1, LOOP = 2;
+        int kind;
+        Section section;
+        DocPath path;
+        /** The section's origin and the points as made (moved sections or EDIT POINTS drop the handles). */
+        private int spx, spy;
+        private int[] madeXs, madeYs;
+        int x0, y0, x1, y1, bow;
+        int cx, floor, radius;
+
+        private static Section sectionOf(Editor ed, DocPath p) {
+            for (Section s : ed.doc().sections) if (s.paths.contains(p)) return s;
+            return null;
+        }
+
+        private Shaped remember(Editor ed, DocPath p) {
+            path = p;
+            section = sectionOf(ed, p);
+            if (section == null) return null;
+            spx = section.px();
+            spy = section.py();
+            madeXs = p.xs.clone();
+            madeYs = p.ys.clone();
+            return this;
+        }
+
+        static Shaped line(Editor ed, DocPath p, boolean curve, int x0, int y0, int x1, int y1, int bow) {
+            Shaped s = new Shaped();
+            s.kind = curve ? CURVE : SLOPE;
+            s.x0 = x0;
+            s.y0 = y0;
+            s.x1 = x1;
+            s.y1 = y1;
+            s.bow = bow;
+            return s.remember(ed, p);
+        }
+
+        static Shaped loop(Editor ed, DocPath p, int cx, int floor, int radius) {
+            Shaped s = new Shaped();
+            s.kind = LOOP;
+            s.cx = cx;
+            s.floor = floor;
+            s.radius = Math.max(PathTools.MIN_RADIUS, Math.min(PathTools.MAX_RADIUS, radius));
+            return s.remember(ed, p);
+        }
+
+        Shaped copy() {
+            Shaped s = new Shaped();
+            s.kind = kind;
+            s.section = section;
+            s.path = path;
+            s.spx = spx;
+            s.spy = spy;
+            s.madeXs = madeXs;
+            s.madeYs = madeYs;
+            s.x0 = x0; s.y0 = y0; s.x1 = x1; s.y1 = y1; s.bow = bow;
+            s.cx = cx; s.floor = floor; s.radius = radius;
+            return s;
+        }
+
+        /** Still the line as drawn (not undone, not moved, not edited point by point). */
+        boolean valid() {
+            return section != null && section.paths.contains(path) && section.px() == spx && section.py() == spy
+                    && java.util.Arrays.equals(path.xs, madeXs) && java.util.Arrays.equals(path.ys, madeYs);
+        }
+
+        /** The line in stage pixels. */
+        DocPath make() {
+            switch (kind) {
+                case LOOP: return PathTools.loop(cx, floor, radius, Math.max(96, radius * 2));
+                case CURVE: return PathTools.curve(x0, y0, x1, y1, bow);
+                default: return PathTools.slope(x0, y0, x1, y1);
+            }
+        }
+
+        /** The curve's normal (up for a left-to-right line) and middle, as PathTools.curve has them. */
+        private double[] frame() {
+            int ax = x0, ay = y0, bx = x1, by = y1;
+            if (bx < ax) { ax = x1; ay = y1; bx = x0; by = y0; }
+            double l = Math.max(1, Math.hypot(bx - ax, by - ay));
+            return new double[] {(ax + bx) / 2.0, (ay + by) / 2.0, (by - ay) / l, -(bx - ax) / l};
+        }
+
+        /** {x, y, id} of each handle (stage px). */
+        int[][] handles() {
+            if (kind == LOOP) return new int[][] {{cx, floor - 2 * radius, 0}, {cx, floor, 1}};
+            if (kind == SLOPE) return new int[][] {{x0, y0, 0}, {x1, y1, 1}};
+            double[] f = frame();
+            return new int[][] {{x0, y0, 0}, {x1, y1, 1}, {(int) Math.round(f[0] + f[2] * bow), (int) Math.round(f[1] + f[3] * bow), 2}};
+        }
+
+        void drag(int id, int x, int y) {
+            if (kind == LOOP) {
+                if (id == 0) radius = Math.max(PathTools.MIN_RADIUS, Math.min(PathTools.MAX_RADIUS, (floor - y) / 2));
+                else cx = x;
+                return;
+            }
+            if (id == 0) { x0 = x; y0 = y; }
+            else if (id == 1) { x1 = x; y1 = y; }
+            else {
+                double[] f = frame();
+                bow = (int) Math.max(-400, Math.min(400, Math.round((x - f[0]) * f[2] + (y - f[1]) * f[3])));
+            }
+        }
+
+        String describe() {
+            if (kind == LOOP) return "LOOP RADIUS " + radius;
+            double ang = Math.toDegrees(Math.atan2(-(y1 - y0), x1 - x0));
+            return (kind == CURVE ? "CURVE, BOW " + bow + ", " : "SLOPE ") + String.format(java.util.Locale.ROOT, "%.0f DEG", ang);
+        }
+
+        /** Puts {@code to}'s shape into the line (one undo step). False if it would leave its section. */
+        boolean commit(Editor ed, Shaped to) {
+            DocPath p = to.make();
+            p.shift(-section.px(), -section.py());
+            if (p.points() < 2) return false;
+            for (int i = 0; i < p.points(); i++) {
+                if (p.xs[i] < -section.widthPx() || p.xs[i] > 2 * section.widthPx() || p.ys[i] < -section.heightPx() || p.ys[i] > 2 * section.heightPx()) return false;
+            }
+            final DocPath line = path;
+            final int[] ox = line.xs, oy = line.ys, of = line.segFlags, nx = p.xs, ny = p.ys, nf = p.segFlags;
+            final int oFlags = line.flags, nFlags = p.flags;
+            ed.history.apply("reshape line", new unleashed.editor.History.Change() {
+                @Override public void redo() { line.xs = nx; line.ys = ny; line.segFlags = nf; line.flags = nFlags; }
+                @Override public void undo() { line.xs = ox; line.ys = oy; line.segFlags = of; line.flags = oFlags; }
+            });
+            kind = to.kind;
+            x0 = to.x0; y0 = to.y0; x1 = to.x1; y1 = to.y1; bow = to.bow;
+            cx = to.cx; floor = to.floor; radius = to.radius;
+            madeXs = line.xs.clone();
+            madeYs = line.ys.clone();
+            return true;
+        }
+    }
+
+    /** Whether the last line's handles show (its tools and EDIT POINTS). */
+    boolean handlesShown() {
+        return shaped != null && (tool == Tool.LINE || tool == Tool.CURVE || tool == Tool.LOOP || tool == Tool.POINTS) && shaped.valid();
+    }
+
+    /** A press on a handle of the last line: starts reshaping it. */
+    private boolean grabHandle(int sx, int sy) {
+        if (spaceDown || !handlesShown()) return false;
+        for (int[] h : shaped.handles()) {
+            if (Math.abs(toScreenX(h[0]) - sx) <= 7 && Math.abs(toScreenY(h[1]) - sy) <= 7) {
+                reshaping = shaped.copy();
+                handleId = h[2];
+                status.accept("RESHAPING: " + reshaping.describe());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void drawHandles(Graphics2D g) {
+        if (!handlesShown()) return;
+        Shaped s = reshaping != null ? reshaping : shaped;
+        Stroke old = g.getStroke();
+        if (reshaping != null) {
+            DocPath p = s.make();
+            g.setColor(new Color(0xF8EA04));
+            g.setStroke(new BasicStroke(2));
+            for (int i = 0; i + 1 < p.points(); i++) g.drawLine(toScreenX(p.xs[i]), toScreenY(p.ys[i]), toScreenX(p.xs[i + 1]), toScreenY(p.ys[i + 1]));
+        }
+        g.setStroke(new BasicStroke(1));
+        g.setFont(EditorPalettes.pixelFont(8, false));
+        for (int[] h : s.handles()) {
+            int x = toScreenX(h[0]), y = toScreenY(h[1]);
+            boolean round = s.kind == Shaped.CURVE && h[2] == 2 || s.kind == Shaped.LOOP && h[2] == 0;
+            g.setColor(new Color(0x020662));
+            g.fillRect(x - 6, y - 6, 13, 13);
+            g.setColor(round ? new Color(0xF8EA04) : Color.WHITE);
+            if (round) {
+                // a diamond for the bow and the size, squares for the ends and the place (whole pixels)
+                for (int k = 0; k <= 4; k++) g.drawLine(x - 4 + k, y - k, x + 4 - k, y - k);
+                for (int k = 1; k <= 4; k++) g.drawLine(x - 4 + k, y + k, x + 4 - k, y + k);
+            } else {
+                g.fillRect(x - 4, y - 4, 9, 9);
+            }
+            String l = s.kind == Shaped.LOOP ? (h[2] == 0 ? "SIZE" : "PLACE") : h[2] == 2 ? "BOW" : null;
+            if (l != null && zoom() >= 0.5) {
+                g.setColor(Color.WHITE);
+                g.drawString(l, x + 9, y + 4);
+            }
+        }
+        g.setStroke(old);
+    }
+
+    /**
+     * ROUND THIS CORNER: the point becomes a short curve between its two lines (cut back up to 32 px
+     * each way, five points), keeping the lines' segment flags. Returns what happened, for the status line.
+     */
+    String roundCorner(Editor.PathHit h) {
+        DocPath p = h.path;
+        int i = h.vertex, n = p.points();
+        if (i <= 0 || i >= n - 1) return "AN END OF A LINE HAS NO CORNER: PICK A POINT IN THE MIDDLE";
+        double ax = p.xs[i - 1], ay = p.ys[i - 1], bx = p.xs[i], by = p.ys[i], cx = p.xs[i + 1], cy = p.ys[i + 1];
+        double lab = Math.hypot(ax - bx, ay - by), lbc = Math.hypot(cx - bx, cy - by);
+        double d = Math.min(32, Math.min(lab, lbc) / 2);
+        if (d < 4) return "THE CORNER IS TOO TIGHT TO ROUND";
+        double p1x = bx + (ax - bx) / lab * d, p1y = by + (ay - by) / lab * d, p2x = bx + (cx - bx) / lbc * d, p2y = by + (cy - by) / lbc * d;
+        final int k = 5;
+        int[] xs = new int[n + k - 1], ys = new int[n + k - 1], f = new int[n + k - 2];
+        int j = 0;
+        for (int q = 0; q < i; q++) { xs[j] = p.xs[q]; ys[j] = p.ys[q]; j++; }
+        for (int q = 0; q < k; q++) {
+            double t = q / (double) (k - 1), u = 1 - t;
+            xs[j] = (int) Math.round(u * u * p1x + 2 * u * t * bx + t * t * p2x);
+            ys[j] = (int) Math.round(u * u * p1y + 2 * u * t * by + t * t * p2y);
+            j++;
+        }
+        for (int q = i + 1; q < n; q++) { xs[j] = p.xs[q]; ys[j] = p.ys[q]; j++; }
+        int[] of = p.segFlags;
+        for (int q = 0; q < f.length; q++) {
+            // before the curve: as they were; the curve's first half: the line coming in, the rest: the line going out
+            int src = q < i ? q : q < i + (k - 1) / 2 ? i - 1 : q - (k - 2);
+            f[q] = of.length == 0 ? 0 : of[Math.max(0, Math.min(of.length - 1, src))];
+        }
+        final DocPath line = p;
+        final int[] ox = p.xs, oy = p.ys, nf = f;
+        final int[] nx = xs, ny = ys;
+        editor.history.apply("round a corner", new unleashed.editor.History.Change() {
+            @Override public void redo() { line.xs = nx; line.ys = ny; line.segFlags = nf; }
+            @Override public void undo() { line.xs = ox; line.ys = oy; line.segFlags = of; }
+        });
+        pickedVertex = null;
+        changed();
+        return "ROUNDED THE CORNER (" + (k - 1) + " MORE POINTS ON LINE " + p.id + ")";
+    }
+
+    // ------------------------------------------------------------------ the part under the pointer, before placing
+
+    private final Map<String, Object[]> ghosts = new HashMap<>();
+
+    /**
+     * The chosen part where a click would put it, before placing: its picture with every other pixel left
+     * out (a checker, so the stage shows through in whole pixels; no see-through blending).
+     */
+    private void drawGhost(Graphics2D g) {
+        if (objectBrush == null || mouseX == Integer.MIN_VALUE || draggingObject != null || spaceDown || panFrom != null) return;
+        if (editor.objectAt(mouseX, mouseY) != null) return; // a click there picks that part instead
+        String key = unleashed.advance.stage.GameVariant.current() + "/" + unleashed.editor.StyleSwitch.style() + "/" + objectBrush.name;
+        Object[] gh = ghosts.get(key);
+        if (gh == null) {
+            DocObject t = objectBrush.template;
+            int[] b = Art.bounds(t);
+            int w = Math.max(1, b[2] - b[0] + 1), h = Math.max(1, b[3] - b[1] + 1);
+            BufferedImage img = null;
+            if (Art.look(t) != null && w <= 300 && h <= 300) {
+                img = EditorPalettes.draw(w, h, gg -> Art.paintObjectStyled(gg, t, -b[0], -b[1]));
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (((x + y) & 1) != 0) img.setRGB(x, y, 0);
+            }
+            gh = new Object[] {img, b};
+            if (ghosts.size() > 200) ghosts.clear();
+            ghosts.put(key, gh);
+        }
+        if (gh[0] == null) return;
+        BufferedImage img = (BufferedImage) gh[0];
+        int[] b = (int[]) gh[1];
+        int x = snapped(mouseX), y = snapped(mouseY);
+        int sx = toScreenX(x + b[0]), sy = toScreenY(y + b[1]);
+        g.drawImage(img, sx, sy, (int) Math.round(img.getWidth() * zoom()), (int) Math.round(img.getHeight() * zoom()), null);
+    }
+
+    // ------------------------------------------------------------------ nudging parts with the keys
+
+    /** Arrows with parts picked (or one selected): move them 1 px, Shift 8 px, Ctrl a tile (one undo step each). */
+    boolean nudge(KeyEvent e) {
+        int dx = 0, dy = 0;
+        switch (e.getKeyCode()) {
+            case KeyEvent.VK_LEFT: dx = -1; break;
+            case KeyEvent.VK_RIGHT: dx = 1; break;
+            case KeyEvent.VK_UP: dy = -1; break;
+            case KeyEvent.VK_DOWN: dy = 1; break;
+            default: return false;
+        }
+        List<DocObject> parts = new ArrayList<>();
+        for (DocObject o : editor.picked) if (editor.sectionOf(o) != null) parts.add(o);
+        if (parts.isEmpty() && editor.selectedObject != null && editor.sectionOf(editor.selectedObject) != null) parts.add(editor.selectedObject);
+        if (parts.isEmpty()) return false;
+        int step = e.isControlDown() ? T() : e.isShiftDown() ? 8 : 1;
+        int keep = editor.snap;
+        editor.snap = 1; // a nudge moves by its own step, whatever SNAP 8 says
+        try {
+            // positions stay within the records' 16 bits
+            for (DocObject o : parts) {
+                int[] p = editor.stagePos(o);
+                long nx = (long) p[0] + dx * step, ny = (long) p[1] + dy * step;
+                if (nx < 0 || ny < 0 || nx > Short.MAX_VALUE || ny > Short.MAX_VALUE) {
+                    status.accept("CAN'T NUDGE PAST THE STAGE'S EDGE");
+                    return true;
+                }
+            }
+            editor.moveAll(parts, dx * step, dy * step);
+        } finally {
+            editor.snap = keep;
+        }
+        status.accept("NUDGED " + (parts.size() == 1 ? Palettes.name(parts.get(0)) : parts.size() + " PARTS") + " " + step + " PX"
+                + " (SHIFT 8 PX, CTRL A TILE; ESC: THE ARROWS PAN AGAIN)");
+        changed();
+        onSelect.run();
+        return true;
     }
 
     // ------------------------------------------------------------------ drawing
@@ -752,6 +1121,7 @@ final class EditorCanvas extends JPanel {
         if (showTrail) drawTrail(g);
         drawSections(g, doc);
         drawSelection(g);
+        drawHandles(g);
         drawBrush(g);
         if (showRuler) drawRulers(g);
     }
@@ -993,6 +1363,7 @@ final class EditorCanvas extends JPanel {
         switch (tool) {
             case OBJECT:
             case POINTS: {
+                if (tool == Tool.OBJECT) drawGhost(g);
                 g.setColor(yellow);
                 int sx = toScreenX(mouseX), sy = toScreenY(mouseY);
                 g.drawLine(sx - 6, sy, sx + 6, sy);
