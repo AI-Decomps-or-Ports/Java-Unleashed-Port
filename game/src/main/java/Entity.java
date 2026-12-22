@@ -101,6 +101,18 @@ class Entity implements Runnable {
    private int aframe;
    public int aframeTimer;
    private boolean animDirty;
+
+   /** PORT (stages125): copies this entity's drawing and animation state from another (Actor.stages125CopyState). */
+   final void stages125CopyEntity(Entity from) {
+      this.posX = from.posX;
+      this.posY = from.posY;
+      this.drawFlags = from.drawFlags;
+      this.sprite = from.sprite;
+      this.anim = from.anim;
+      this.aframe = from.aframe;
+      this.aframeTimer = from.aframeTimer;
+      this.animDirty = from.animDirty;
+   }
    private static int frameTimeUnitMs = 40;
    // ORIGINAL BEHAVIOR: set in the static initializer, not a compile-time constant, so reads stay field reads.
    private static final int SOUND_CHANNELS;
@@ -213,7 +225,7 @@ class Entity implements Runnable {
    /** Returns how long the current animation frame lasts, in milliseconds (0 with no animation). */
    final int getAFrameDurationMs() {
       if (this.anim >= 0) {
-          return this.sprite.getAFrameTime(this.anim, this.aframe) * frameTimeUnitMs;
+          return this.sprite.getAFrameDurationMs(this.anim, this.aframe, frameTimeUnitMs); // PORT (stages125): 240x320 sprites in 62 ms units
       } else {
           return 0;
       }
@@ -978,8 +990,26 @@ class Entity implements Runnable {
     * straight to {@code g}, as the original's unbuffered path does. The buffer is marked out of
     * date, so JAVA CLASSIC redraws it whole when it takes over again. False: draw as the original.
     */
+   /** PORT (stages125): a layer scroll kept as the 240x320 build keeps it: 0 if below, else at most {@code max}. */
+   private static int stages125LayerScroll(int v, int max) {
+      return v < 0 ? 0 : v > max ? max : v;
+   }
+
    private static boolean drawHdLayer(Graphics g, int layer, int scrollX, int scrollY, int offsetY, int viewWidth, int viewHeight) {
-      if (layer == 0) {
+      if (layer == 0 && unleashed.stages125.Stages125.current() >= 0) {
+         // PORT (stages125, docs/STAGES125.md): that build scrolls its background layer at its size against the
+         // ground's (columns and rows), from its camera, kept within the layer less its screen (240 x 320) as it
+         // keeps every layer's scroll (towards the end of Chun-Nan act 3 the picture stops); the picture shown
+         // is the middle of its screen
+         int cols0 = layerInfo[0][LAYER_COLS], rows0 = layerInfo[0][LAYER_ROWS], cols1 = layerInfo[1][LAYER_COLS], rows1 = layerInfo[1][LAYER_ROWS];
+         int sx = cols1 > 0 ? stages125LayerScroll(Game.stages125CameraJX * cols0 / cols1, cols0 * 20 - 240) : 0;
+         int sy = rows1 > 0 ? stages125LayerScroll(Game.stages125CameraJY * rows0 / rows1, rows0 * 20 - 320) : 0;
+         // against the ground and the actors, which are drawn at their 240x320 pixel less the screen's own (its
+         // scroll x 5/4 rounded up: Game.stages125DrawExact); rounded down here it sat a pixel off them
+         sx += -Math.floorDiv(-scrollX * 5, 4) - Game.stages125CameraJX;
+         sy += -Math.floorDiv(-scrollY * 5, 4) - Game.stages125CameraJY;
+         hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackgroundAt(g, Game.levelIndex, sx, sy, 0, offsetY, viewWidth, viewHeight, bandTop, bandBottom);
+      } else if (layer == 0) {
          hdBackgroundDrawn = unleashed.hdart.MapObjects.drawBackground(g, Game.levelIndex, scrollX, scrollY, 0, offsetY, viewWidth, viewHeight,
             layerInfo[1][LAYER_WIDTH], layerInfo[1][LAYER_HEIGHT], bandTop, bandBottom);
       } else if (layer != 1 || !hdBackgroundDrawn) {
@@ -997,7 +1027,11 @@ class Entity implements Runnable {
          boolean buffered = hasLayerFlag(1, LAYER_BUFFERED);
          setLayerFlag(1, LAYER_BUFFERED, false);
          try {
-            if ((bandTop | bandBottom) != 0) {
+            // PORT (stages125): a 240x320 stage's ground is drawn from its own 240x320 tileset at its own pixels
+            if (unleashed.stages125.Stages125.drawGround(g, layerData[1][0], layerData[1][1], layerInfo[1][LAYER_COLS], layerInfo[1][LAYER_ROWS],
+                  firstCol, firstRow, colCount, rowCount, scrollX, scrollY, offsetY)) {
+               // drawn
+            } else if ((bandTop | bandBottom) != 0) {
                drawReachableRows(g, 1, firstCol, firstRow, colCount, rowCount, scrollX, scrollY, offsetY, viewHeight);
             } else {
                drawLayerTiles(g, 1, firstCol, firstRow, colCount, rowCount, firstCol * tileWidth - scrollX, firstRow * tileHeight - scrollY + offsetY);

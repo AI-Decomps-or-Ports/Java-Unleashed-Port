@@ -16,6 +16,10 @@ import unleashed.launcher.PrefKeys;
  *   <li>"quick_restart" boolean [false]: Restart in the pause menu doesn't ask.</li>
  *   <li>"best_time" boolean [false], "ghost" boolean [false]: Time Attack best time and ghost run.</li>
  *   <li>"launcher_track" int [0]: the game's sound played in the launcher (see {@link #TRACKS}).</li>
+ *   <li>"stages125" boolean [false]: the 240x320 build's Mazuri act 1 as a fourth zone and in the story
+ *   (docs/STAGES125.md); needs the player's 240x320 jar and ART: MOBILE JAVA.</li>
+ *   <li>"chunnan3" boolean [false]: the 240x320 build's Chun-Nan act 3 as ZONE1's third act and in the
+ *   story between Chun-Nan act 2 and Apotos act 1 (docs/STAGES125.md); same needs.</li>
  * </ul>
  * The game screen runs in its own process and reads the file when it starts, so the launcher
  * writes with commit().
@@ -33,6 +37,8 @@ public final class ExtrasSettings {
     public static final String KEY_BEST_TIME = PrefKeys.BEST_TIME;
     public static final String KEY_GHOST = PrefKeys.GHOST;
     public static final String KEY_LAUNCHER_TRACK = PrefKeys.LAUNCHER_TRACK;
+    public static final String KEY_STAGES125 = PrefKeys.STAGES125;
+    public static final String KEY_CHUNNAN3 = PrefKeys.CHUNNAN3;
 
     public static final int DEFAULT_SFX_VOLUME = PrefKeys.DEFAULT_SFX_VOLUME;
     public static final int DEFAULT_MUSIC_VOLUME = PrefKeys.DEFAULT_MUSIC_VOLUME;
@@ -47,7 +53,7 @@ public final class ExtrasSettings {
         return PrefKeys.isMusic(track);
     }
 
-    public final boolean skipNight, unlockAll, sfx, aura, quickRestart, bestTime, ghost;
+    public final boolean skipNight, unlockAll, sfx, aura, quickRestart, bestTime, ghost, stages125, chunnan3;
     public final int sfxVolume, musicVolume, launcherTrack;
 
     ExtrasSettings(SharedPreferences p) {
@@ -58,6 +64,8 @@ public final class ExtrasSettings {
         quickRestart = p.getBoolean(KEY_QUICK_RESTART, false);
         bestTime = p.getBoolean(KEY_BEST_TIME, false);
         ghost = p.getBoolean(KEY_GHOST, false);
+        stages125 = p.getBoolean(KEY_STAGES125, false);
+        chunnan3 = p.getBoolean(KEY_CHUNNAN3, false);
         sfxVolume = clampPercent(p.getInt(KEY_SFX_VOLUME, DEFAULT_SFX_VOLUME));
         musicVolume = clampPercent(p.getInt(KEY_MUSIC_VOLUME, DEFAULT_MUSIC_VOLUME));
         launcherTrack = validLauncherTrack(p.getInt(KEY_LAUNCHER_TRACK, 0));
@@ -76,6 +84,8 @@ public final class ExtrasSettings {
         unleashed.port.Extras.quickRestart = quickRestart;
         unleashed.port.Extras.bestTimeBanner = bestTime;
         unleashed.port.Extras.ghostRun = ghost;
+        unleashed.port.Extras.stages125 = stages125; // the game also needs the 240x320 jar and MOBILE JAVA art (Stages125.available)
+        unleashed.port.Extras.chunnan3 = chunnan3; // likewise
         unleashed.port.Extras.musicVolume = musicVolume;
     }
 

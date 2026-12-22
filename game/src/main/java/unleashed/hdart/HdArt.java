@@ -238,6 +238,19 @@ public final class HdArt {
         return active() && MapCharacters.paintBoostAura(g, sonicAnim, tick, x, y, flip);
     }
 
+    /**
+     * Mobile Java, 240x320 stages: the number of frames of the 240x320 build's protection sparkle animation for
+     * Sonic's animation {@code sonicAnim} (its sprite 7/40 has one per Sonic animation), 0 if none.
+     */
+    public static int sparkleFrames(int sonicAnim) {
+        return active() ? MapCharacters.sparkleFrames(sonicAnim) : 0;
+    }
+
+    /** Mobile Java, 240x320 stages: draws frame {@code aframe} of that sparkle animation at (x, y); false if nothing was drawn. */
+    public static boolean sparkle(javax.microedition.lcdui.Graphics g, int sonicAnim, int aframe, int x, int y, int flip) {
+        return active() && MapCharacters.paintSparkle(g, sonicAnim, aframe, x, y, flip);
+    }
+
     /** The binding for Classic sprite (pack, entry), or null. */
     public static synchronized Binding binding(String pack, int entry) {
         String key = pack + "/" + entry;

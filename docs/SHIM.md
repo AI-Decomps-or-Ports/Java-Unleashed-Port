@@ -168,3 +168,11 @@ the fixed-clock run; in play, the closest frames differ only in the HUD timer's 
 timer runs on its wall clock) for the first ~10 s, after which FreeJ2ME's key timing (±1 update)
 sends the two runs along slightly different paths. The loading tip differs: the game picks it with
 its `Random`, seeded with the time when its loop starts, which the fixed clock pins.
+
+### Port alpha (stages125)
+
+`Graphics.setPortAlpha(a)` (port only, not MIDP): below 255, every image pixel that is not fully
+transparent is drawn with alpha `a` instead of its own (the 240x320 build's way of drawing a sprite with a
+palette alpha); 255 (the default, and after each new paint) changes nothing. Used for Mazuri's after-images
+and boost aura only.
+

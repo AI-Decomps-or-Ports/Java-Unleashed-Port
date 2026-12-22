@@ -53,7 +53,7 @@ public class ExtrasShotTest {
         shot(v, "extras-2-off", w, h);
         ctx.getSharedPreferences("extras", Context.MODE_PRIVATE).edit()
                 .putBoolean("skip_night", true).putBoolean("sfx", true).putBoolean("aura", true)
-                .putBoolean("ghost", true).putInt("sfx_volume", 50).putInt("launcher_track", 7).commit();
+                .putBoolean("ghost", true).putBoolean("stages125", true).putInt("sfx_volume", 50).putInt("launcher_track", 7).commit();
         shot(v, "extras-3-on", w, h);
         shot(v, "extras-4-16x9", 1920, 1080);
         v.launcher.screen = Launcher.S_SOUND_TEST;

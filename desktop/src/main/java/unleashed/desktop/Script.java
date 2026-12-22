@@ -56,6 +56,7 @@ final class Script {
                         steps.add(new Step(t, cmd, p[2], Double.parseDouble(p[3])));
                         break;
                     case "teleport": // put the Classic player at x,y (desktop testing)
+                    case "stage125": // start a 240x320 stage (level number) from the main menu (docs/STAGES125.md)
                         steps.add(new Step(t, cmd, p[2], 0));
                         break;
                     case "pause":

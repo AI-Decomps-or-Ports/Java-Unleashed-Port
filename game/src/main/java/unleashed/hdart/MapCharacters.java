@@ -29,6 +29,31 @@ final class MapCharacters implements AreaMap {
     /** v1.2.5's boost aura (7/2), one animation per Sonic animation. */
     private static final Binding AURA = HdArt.keep(Binding.to("7", 2).note("boost aura, only in 240x320"));
 
+    /** v1.2.5's protection sparkles (7/40), one animation per Sonic animation; drawn on its 240x320 stages only. */
+    private static final Binding SPARKLE = HdArt.keep(Binding.to("7", 40).note("protection sparkles, only in 240x320"));
+
+    /** See {@link HdArt#sparkleFrames}. */
+    static int sparkleFrames(int sonicAnim) {
+        SpriteView h = SPARKLE.hd();
+        return h == null || sonicAnim < 0 || sonicAnim >= h.animCount() ? 0 : h.aframeCount(sonicAnim);
+    }
+
+    /** See {@link HdArt#sparkle}. */
+    static boolean paintSparkle(javax.microedition.lcdui.Graphics g, int sonicAnim, int aframe, int x, int y, int flip) {
+        // that build takes the frame by its place in the sprite's list of animation frames (the animation's first
+        // plus the frame): one past the animation's last is the next animation's first (Sonic's run has 4 to 10
+        // frames, its sparkle animation 3)
+        SpriteView h = SPARKLE.hd();
+        if (h == null) {
+            return false;
+        }
+        while (sonicAnim >= 0 && sonicAnim + 1 < h.animCount() && aframe >= h.aframeCount(sonicAnim)) {
+            aframe -= h.aframeCount(sonicAnim);
+            sonicAnim++;
+        }
+        return SPARKLE.paintHd(g, sonicAnim, aframe, x, y, flip & 3, 0);
+    }
+
     /** See {@link HdArt#boostAura}. */
     static boolean paintBoostAura(javax.microedition.lcdui.Graphics g, int sonicAnim, int tick, int x, int y, int flip) {
         SpriteView h = AURA.hd();

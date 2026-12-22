@@ -51,6 +51,9 @@ final class PcGame {
         Extras.quickRestart = prefs.getBoolean(X, PrefKeys.QUICK_RESTART, false);
         Extras.bestTimeBanner = prefs.getBoolean(X, PrefKeys.BEST_TIME, false);
         Extras.ghostRun = prefs.getBoolean(X, PrefKeys.GHOST, false);
+        // the 240x320 build's stages (docs/STAGES125.md); the game also needs the jar and MOBILE JAVA art (Stages125.available)
+        Extras.stages125 = prefs.getBoolean(X, PrefKeys.STAGES125, false);
+        Extras.chunnan3 = prefs.getBoolean(X, PrefKeys.CHUNNAN3, false);
         Extras.musicVolume = PrefKeys.clampPercent(prefs.getInt(X, PrefKeys.MUSIC_VOLUME, PrefKeys.DEFAULT_MUSIC_VOLUME));
         PcAudio.useOutput(prefs.getString(PrefKeys.LAUNCHER, PcLauncher.OUTPUT, ""));
         PcSfx sfx = PcSfx.startIfWanted(Extras.soundEffects,

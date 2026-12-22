@@ -26,6 +26,7 @@ import unleashed.port.Port;
  * &lt;t&gt; hold &lt;name&gt; &lt;secs&gt;   press, hold secs, release
  * &lt;t&gt; shot &lt;name&gt;           save the latest frame as &lt;out&gt;/&lt;name&gt;.png
  * &lt;t&gt; pause | resume | stop    Port.pause() / resume() / stop() (not in play.sh)
+ * &lt;t&gt; stage125 &lt;level&gt;      the main menu starts that 240x320 stage (8: Mazuri act 1; docs/STAGES125.md)
  * </pre>
  * {@code --fixed-clock} runs on a virtual clock ({@link FixedClock}) that moves by exactly the frame
  * period per frame: as fast as the machine allows, and the same script gives the same frames,
@@ -224,13 +225,21 @@ public final class DesktopMain {
             java.lang.reflect.Field pf = Class.forName("Actor").getDeclaredField("player");
             pf.setAccessible(true);
             Object pl = pf.get(null);
-            for (String[] fv : new String[][] {{"xFixed", xy[0]}, {"yFixed", xy[1]}}) {
+            // the player lands there in the air, still (state 16 airborne, off any path), like a drop
+            // x,y in game pixels; fractions allowed (8.8, e.g. 393.6 for a 240x320 position x 4/5)
+            for (String[] fv : new String[][] {{"xFixed", String.valueOf(Math.round(Double.parseDouble(xy[0].trim()) * 256))},
+                    {"yFixed", String.valueOf(Math.round(Double.parseDouble(xy[1].trim()) * 256))}, {"velX", "0"}, {"velY", "0"},
+                    {"pathIndex", "-1"}, {"pathSpeedFixed", "0"}, {"state", "16"}, {"stateArg", "0"}}) {
                 java.lang.reflect.Field f = null;
                 for (Class<?> c = pl.getClass(); c != null && f == null; c = c.getSuperclass()) {
                     try { f = c.getDeclaredField(fv[0]); } catch (NoSuchFieldException e) { f = null; }
                 }
                 f.setAccessible(true);
-                f.setInt(pl, Integer.parseInt(fv[1].trim()) << 8);
+                if (f.getType() == short.class) {
+                    f.setShort(pl, Short.parseShort(fv[1]));
+                } else {
+                    f.setInt(pl, Integer.parseInt(fv[1]));
+                }
             }
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("teleport", e);
@@ -254,6 +263,9 @@ public final class DesktopMain {
                 break;
             case "teleport": // Classic: move the original's player (Actor.player) to x,y (desktop testing)
                 teleportClassic(arg);
+                break;
+            case "stage125": // the main menu starts this 240x320 stage (needs the stages125 extra and MOBILE JAVA art)
+                unleashed.stages125.Stages125.requestStart(Integer.parseInt(arg.trim()));
                 break;
             case "pause":
                 Port.pause();

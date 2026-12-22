@@ -66,6 +66,11 @@ public final class PrefKeys {
             SFX_VOLUME = "sfx_volume", MUSIC_VOLUME = "music_volume", AURA = "aura",
             QUICK_RESTART = "quick_restart", BEST_TIME = "best_time", GHOST = "ghost",
             LAUNCHER_TRACK = "launcher_track";
+    /**
+     * The 240x320 build's extra stages (docs/STAGES125.md): "stages125" Mazuri act 1, "chunnan3" Chun-Nan
+     * act 3; both off by default, and both need the player's 240x320 jar and ART: MOBILE JAVA.
+     */
+    public static final String STAGES125 = "stages125", CHUNNAN3 = "chunnan3";
     public static final int DEFAULT_SFX_VOLUME = 70, DEFAULT_MUSIC_VOLUME = 100;
 
     /** The game's sounds (pack "3", entries 0 to 9), named after what plays them. */

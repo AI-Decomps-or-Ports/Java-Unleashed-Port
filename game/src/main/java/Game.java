@@ -587,6 +587,51 @@ public final class Game extends GameLib implements Constants {
     * by updateWideCamera. The same as cameraX on the original screen.
     */
    static int logicCameraX;
+   /** PORT (stages125): the camera look-ahead in the 240x320 build's pixels (updateFollowCamera). */
+   static int stages125LeadX;
+   /** PORT (stages125): the 240x320 build's camera (its screen's top left, game px), see updateFollowCamera. */
+   static int stages125CameraX, stages125CameraY;
+   /** PORT (stages125): the same camera in that build's own pixels (what it computes with). */
+   static int stages125CameraJX, stages125CameraJY;
+   /**
+    * PORT (stages125, docs/STAGES125.md): the camera bounds a 240x320 camera region set (left, right, top, bottom), in
+    * that build's pixels as it sets them, beside the game bound each was set with: while the game bound is still that
+    * one, the 240x320 camera uses the exact value (the game bound x 5/4 was up to a pixel off it).
+    */
+   static final int[] stages125BoundJar = new int[4], stages125BoundGame = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+
+   /** PORT (stages125): see {@link #stages125BoundJar}; the bounds in {@code limits} are the whole map's again. */
+   static void stages125ForgetCameraBounds(int limits) {
+      for (int i = 0; i < 4; i++) {
+         if ((limits & (i == 0 ? 1 : i == 1 ? 4 : i == 2 ? 2 : 8)) != 0) {
+            stages125BoundGame[i] = Integer.MIN_VALUE;
+         }
+      }
+   }
+
+   /** PORT (stages125): see {@link #stages125BoundJar}; camera region record {@code id} has set the bounds in {@code limits}. */
+   static void stages125NoteCameraBounds(int id, int limits) {
+      int[] r = unleashed.stages125.Stages125.cameraRegionJar(id);
+      if (r == null) {
+         return;
+      }
+      if ((limits & 1) != 0) { // CAMERA_LIMIT_LEFT
+         stages125BoundGame[0] = cameraMinX;
+         stages125BoundJar[0] = r[0];
+      }
+      if ((limits & 4) != 0) { // CAMERA_LIMIT_RIGHT
+         stages125BoundGame[1] = cameraMaxX;
+         stages125BoundJar[1] = r[0] + r[2] - 240;
+      }
+      if ((limits & 2) != 0) { // CAMERA_LIMIT_TOP
+         stages125BoundGame[2] = cameraMinY;
+         stages125BoundJar[2] = r[1];
+      }
+      if ((limits & 8) != 0) { // CAMERA_LIMIT_BOTTOM
+         stages125BoundGame[3] = cameraMaxY;
+         stages125BoundJar[3] = r[1] + r[3] - 320;
+      }
+   }
    /**
     * Widescreen: the original's 176-pixel view (logicCameraX, cameraY, 176 x viewHeight, 8.8
     * fixed point), for the boss and arena logic that keeps things on screen; updateRect is the
@@ -680,7 +725,9 @@ public final class Game extends GameLib implements Constants {
    private static int unlockedRewardBits;
    private static boolean progressRecordFlagByte0;
    private static boolean progressRecordFlagByte1;
-   private static int[] bestLevelRanks = new int[8];
+   // PORT (stages125): two more entries, Mazuri's (level 8) and Chun-Nan act 3's (level 9), kept in their own
+   // record store; "sn" still holds 8
+   private static int[] bestLevelRanks = new int[10];
    private static int[] bestLevelTimesMs = new int[40];
    private int unusedStartupValue = 0;
    private static int levelDrawWarmupCounter = 0;
@@ -760,6 +807,8 @@ public final class Game extends GameLib implements Constants {
    static int actorScanFrameInterval = 1;
    private static int cameraLeadX = 0;
    public static int cameraCatchupXFixed8 = 0;
+   /** PORT (stages125): the catch-up point in the 240x320 build's pixels (8.8) while cameraCatchupXFixed8 runs. */
+   static int stages125CatchupJX;
    public static int cameraCatchupElapsedMs = 0;
    public static boolean cameraCatchupLatched = false;
    private static boolean unusedStaticFlag = false;
@@ -1551,6 +1600,7 @@ public final class Game extends GameLib implements Constants {
             restartMenuMusic = 0;
          }
 
+         stages125Leave(); // PORT (stages125): a 240x320 stage was left; does nothing otherwise
          initializeMenuItems(MENU_SLOT_MAIN, mainMenuTextIds, MENU_VISIBLE_ROWS);
          extrasUnlockAllOnMainMenu(); // PORT (extras): does nothing unless the option is on
          if (!hasSavedLevel()) {
@@ -1581,6 +1631,7 @@ public final class Game extends GameLib implements Constants {
             unlockedRewardBits = 127;
          }
 
+         stages125StartIfRequested(); // PORT (stages125): debug entry (desktop runner); does nothing otherwise
          if (dialogResultPending) {
             dialogResultPending = false;
             menuTransitionElapsedMs = 0L;
@@ -1771,6 +1822,7 @@ public final class Game extends GameLib implements Constants {
          selectedStageGroup = getStageGroupForLevel(levelIndex);
          savedMenuSelectionIndices[MENU_SLOT_STAGE_SELECT] = getLevelRowInSelectedGroup(levelIndex);
          maxSelectableStageGroup = getStageGroupForLevel(extrasHighestUnlockedLevel()); // PORT (extras)
+         stages125StageSelect(); // PORT (stages125): the MAZURI zone; does nothing otherwise
          initializeStageSelectionMenu();
          screenDirty = true;
       }
@@ -2018,6 +2070,9 @@ public final class Game extends GameLib implements Constants {
       nearRect[1] = cameraY - BASE_WIDTH * 70 / 100 << 8;
       nearRect[2] = cameraX + viewWidth + BASE_WIDTH * 70 / 100 << 8;
       nearRect[3] = cameraY + viewHeight + BASE_WIDTH * 70 / 100 << 8;
+      if (unleashed.stages125.Stages125.playing(levelIndex)) {
+         stages125UpdateRects();
+      }
       updateActorListsAndActors();
       int scanPhase;
       if ((scanPhase = GameLib.frameCount % actorScanFrameInterval) == 0) {
@@ -2029,6 +2084,44 @@ public final class Game extends GameLib implements Constants {
          clearKeyMask(KEYMASK_ALL);
          requestGameState(STATE_PAUSE_MENU);
       }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): draws an actor on a 240x320 stage at its exact 240x320 pixel (its place
+    * there, rounded down, from the ground layer's origin), as that build does: drawn from its whole game pixel at
+    * 5/4 it could land a pixel off, leaving a 1-px seam between the pieces of a big object.
+    */
+   private static void stages125DrawExact(Actor actor) {
+      int sx = Entity.getScrollX(1), sy = Entity.getScrollY(1) - viewOffsetY;
+      // its exact place there where it is known (placed at its record, moved in that build's units), else the 5/4
+      int jx = actor.s125JarX() >> 8, jy = actor.s125JarY() >> 8;
+      javax.microedition.lcdui.Graphics.nativeShiftX = Math.floorDiv(-sx * 5, 4) + jx - Math.floorDiv(((actor.xFixed >> 8) - sx) * 5, 4);
+      javax.microedition.lcdui.Graphics.nativeShiftY = Math.floorDiv(-sy * 5, 4) + jy - Math.floorDiv(((actor.yFixed >> 8) - sy) * 5, 4);
+      try {
+         actor.drawActor();
+      } finally {
+         javax.microedition.lcdui.Graphics.nativeShiftX = 0;
+         javax.microedition.lcdui.Graphics.nativeShiftY = 0;
+      }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the 240x320 build's rectangles: its camera (stages125CameraX, Y) and
+    * its whole 240x320 screen, 192 x 256 game pixels, with its margin of 70% of its width.
+    */
+   private static void stages125UpdateRects() {
+      if (cameraMode != CAMERA_FOLLOW) {
+         stages125CameraX = logicCameraX - (S125_VIEW_W - BASE_WIDTH >> 1);
+         stages125CameraY = cameraY - (S125_VIEW_H - viewHeight >> 1);
+      }
+      updateRect[0] = stages125CameraX << 8;
+      updateRect[1] = stages125CameraY << 8;
+      updateRect[2] = stages125CameraX + S125_VIEW_W << 8;
+      updateRect[3] = stages125CameraY + S125_VIEW_H << 8;
+      nearRect[0] = stages125CameraX - S125_NEAR << 8;
+      nearRect[1] = stages125CameraY - S125_NEAR << 8;
+      nearRect[2] = stages125CameraX + S125_VIEW_W + S125_NEAR << 8;
+      nearRect[3] = stages125CameraY + S125_VIEW_H + S125_NEAR << 8;
    }
 
    /**
@@ -2364,8 +2457,13 @@ public final class Game extends GameLib implements Constants {
     */
    private void runStageIntroPhase(int phase) {
       if (phase == PHASE_ENTER) {
+         int introLevel = levelIndex; // PORT (stages125)
          extrasSkipNightStages(); // PORT (extras): does nothing unless the option is on
+         stages125IntroEnter(introLevel); // PORT (stages125): Mazuri's turn in the story; does nothing otherwise
          currentWrappedText = getUpperCaseText(TEXT_FIRST_STAGE_STORY + levelIndex);
+         if (unleashed.stages125.Stages125.playing(levelIndex)) { // PORT (stages125): its story, from the 240x320 jar
+            currentWrappedText = unleashed.stages125.Stages125.storyText(levelIndex, currentWrappedText).toUpperCase();
+         }
          currentWrappedText = fontSprites[0].wrapText(currentWrappedText, GameLib.getScreenWidth() - 10);
          fontSprites[0].measureText(currentWrappedText);
          currentTextHeight = Sprite.getTextHeight();
@@ -2411,7 +2509,7 @@ public final class Game extends GameLib implements Constants {
          paintMenuBar(GameLib.graphics, 0, 0);
          int titleTextId;
          fontSprites[0]
-            .drawString(GameLib.graphics, GameLib.getText(titleTextId = levelTitleTextIds[levelIndex]).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3);
+            .drawString(GameLib.graphics, GameLib.getText(titleTextId = stages125TitleTextId(levelIndex)).toUpperCase(), GameLib.getScreenWidth() >> 1, 8, 3); // PORT (stages125)
          GameLib.setClip(0, 28, GameLib.getScreenWidth(), GameLib.getScreenHeight() - 56);
          fontSprites[0].setPalette(4);
          // The original computes currentTextHeight and this value and pops both with one pop2
@@ -2820,21 +2918,23 @@ public final class Game extends GameLib implements Constants {
          initializeMenuItems(9, stageGroupTextIds[selectedStageGroup], 5);
          highestLevel = highestTimeTrialLevel;
       } else {
-         initializeMenuItems(8, stageGroupTextIds[selectedStageGroup], 5);
+         initializeMenuItems(8, stages125GroupRows(stageGroupTextIds[selectedStageGroup]), 5); // PORT (stages125): ZONE1's ACT 3
       }
 
       for (int row = 0; row < stageGroupTextIds[selectedStageGroup].length; row++) {
-         if (getLevelIndexForGroupRow(row) > highestLevel) {
+         if (getLevelIndexForGroupRow(row) > stages125HighestLevel(highestLevel, getLevelIndexForGroupRow(row))) { // PORT (stages125)
             removeMenuItem(stageGroupTextIds[selectedStageGroup][row], true);
          }
       }
+      stages125RemoveLockedRow(highestLevel); // PORT (stages125): ZONE1's ACT 3 opens with Apotos act 1; does nothing otherwise
 
       extrasGreyNightStageRows(); // PORT (extras): does nothing unless the option is on
    }
 
    /** Switches between the zone tabs with left and right, then moves the cursor within the zone. */
    private void updateStageSelectionMenu() {
-      int lastGroup = maxSelectableStageGroup > 2 || maxSelectableStageGroup < 0 ? 2 : maxSelectableStageGroup;
+      // PORT (stages125): the last zone tab is the table's (2 as the original's literal, 3 with MAZURI)
+      int lastGroup = maxSelectableStageGroup > stageGroupTextIds.length - 1 || maxSelectableStageGroup < 0 ? stageGroupTextIds.length - 1 : maxSelectableStageGroup;
       if (isKeyMaskActive(KEYS_LEFT, false)) {
          if (--selectedStageGroup < 0) {
             selectedStageGroup = lastGroup;
@@ -2870,6 +2970,9 @@ public final class Game extends GameLib implements Constants {
 
    /** Returns the level index of a row of the selected zone. */
    private static int getLevelIndexForGroupRow(int row) {
+      if (stages125IsChunNan3Row(row)) { // PORT (stages125): ZONE1's ACT 3 row is Chun-Nan act 3 (level 9)
+         return unleashed.stages125.Stages125.CHUNNAN_3;
+      }
       int firstLevel = 0;
 
       for (int group = 0; group < selectedStageGroup; group++) {
@@ -2882,7 +2985,8 @@ public final class Game extends GameLib implements Constants {
 
    /** Draws the stage selection: the zone tabs, the panel, the zone name and the act rows. */
    private static void drawStageSelectionMenu() {
-      int lastGroup = maxSelectableStageGroup > 2 || maxSelectableStageGroup < 0 ? 2 : maxSelectableStageGroup;
+      // PORT (stages125): the last zone tab is the table's (2 as the original's literal, 3 with MAZURI)
+      int lastGroup = maxSelectableStageGroup > stageGroupTextIds.length - 1 || maxSelectableStageGroup < 0 ? stageGroupTextIds.length - 1 : maxSelectableStageGroup;
       setRgbColor(COLOR_PANEL);
       fillClippedRect(0, 58, GameLib.getScreenWidth(), 125);
 
@@ -2990,7 +3094,7 @@ public final class Game extends GameLib implements Constants {
          record[pos++] = (byte)progressRecordValueByte4;
          record[pos++] = 0;
          record[pos++] = (byte)(progressRecordFlagByte6 ? 1 : 0);
-         record[pos++] = (byte)levelIndex;
+         record[pos++] = (byte)unleashed.stages125.Stages125.savedLevel(levelIndex); // PORT (stages125): the real level while a 240x320 stage is played
          record[pos++] = (byte)highestUnlockedLevel;
          record[pos++] = (byte)unlockedRewardBits;
 
@@ -3010,6 +3114,8 @@ public final class Game extends GameLib implements Constants {
 
          record[pos] = (byte)timeTrialLevelIndex;
          store.setRecord(1, record, 0, 203);
+         unleashed.stages125.Stages125.saveRank(8, bestLevelRanks[8]); // PORT (stages125): Mazuri's rank, own store
+         unleashed.stages125.Stages125.saveRank(9, bestLevelRanks[9]); // PORT (stages125): Chun-Nan act 3's rank, own store
       } catch (Exception e) { e.printStackTrace(); } // one line: see the note above saveProgressRecord
    }
 
@@ -3049,6 +3155,9 @@ public final class Game extends GameLib implements Constants {
          } else {
             store.addRecord(record, 0, 203);
          }
+
+         bestLevelRanks[8] = unleashed.stages125.Stages125.loadRank(8); // PORT (stages125): Mazuri's rank, own store
+         bestLevelRanks[9] = unleashed.stages125.Stages125.loadRank(9); // PORT (stages125): Chun-Nan act 3's rank, own store
 
          store.closeRecordStore();
       } catch (Exception e) {
@@ -3128,16 +3237,27 @@ public final class Game extends GameLib implements Constants {
 
       try {
          boolean layersDrawn = false;
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build draws layer 0 first, under every actor
+         boolean s125Layers = unleashed.stages125.Stages125.playing(levelIndex);
+         if (s125Layers) {
+            Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+         }
 
          for (int i = 0; i < actorDrawCount; i++) {
             Actor actor = actorDrawList[i];
             if (!layersDrawn && actor.layer > -10) {
-               Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+               if (!s125Layers) {
+                  Entity.drawLayer(GameLib.graphics, 0, 16, 0);
+               }
                Entity.drawLayer(GameLib.graphics, 0, 16, 1);
                layersDrawn = true;
             }
 
-            actor.drawActor();
+            if (s125Layers) {
+               stages125DrawExact(actor);
+            } else {
+               actor.drawActor();
+            }
          }
 
          if (!layersDrawn) {
@@ -3181,7 +3301,7 @@ public final class Game extends GameLib implements Constants {
             hudBackgroundDirty = false;
          }
 
-         if (gameState == STATE_LEVEL) {
+         if (gameState == STATE_LEVEL && !(stages125ClockStopped && unleashed.stages125.Stages125.scalesPlayer())) {
             levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
          }
 
@@ -3737,6 +3857,9 @@ public final class Game extends GameLib implements Constants {
     * stage.
     */
    private void advanceStageRoute() {
+      if (stages125RouteFromExtraStage()) { // PORT (stages125): after Mazuri, the final boss; does nothing otherwise
+         return;
+      }
       if (nextStageRoute != ROUTE_EMERALD_REWARD
          && levelRewardAnimationIds[levelIndex][0] > 0
          && (unlockedRewardBits >> (levelRewardAnimationIds[levelIndex][0] - 17 >> 1) & 1) == 0) {
@@ -3748,6 +3871,9 @@ public final class Game extends GameLib implements Constants {
          dispatchStageRoute();
          return;
       } else {
+         if (stages125RouteToExtraStage()) { // PORT (stages125): after Spagonia act 2, Mazuri; does nothing otherwise
+            return;
+         }
          levelIndex++;
          int groupEnd = 0;
 
@@ -4124,12 +4250,54 @@ public final class Game extends GameLib implements Constants {
          FrameRate.capture(gameState == STATE_LEVEL && !stateEntryPending && !dialogVisible ? actorDrawList : null, actorDrawCount, cameraX, cameraY);
       }
 
+      // PORT (stages125): desktop testing: a key the test script holds stays held (as in the other build's
+      // harness), even if the game forgot it, before the update
+      if (unleashed.stages125.Stages125.testHoldsRight() && gameState == STATE_LEVEL && (rawKeyMask & KEYS_RIGHT) == 0) {
+         this.keyPressed(54);
+      }
       this.runFrame();
+      // PORT (stages125): desktop testing, -Dunleashed.stages125.trace prints the player each update of a 240x320 stage
+      if (unleashed.stages125.Stages125.TRACE && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
+         unleashed.stages125.Stages125.trace(levelElapsedMs, Actor.player.xFixed, Actor.player.yFixed, Actor.player.velX, Actor.player.velY, Actor.player.state, Actor.player.getAnim(),
+            Actor.player.pathIndex, Actor.player.pathSegmentIndex, Actor.player.pathSpeedFixed, Actor.player.pathSlopeAccelerationFixed, Actor.player.params[13], Actor.player.drawFlags);
+         System.out.println("s125more ps=" + Actor.player.pathSpeedFixed + " sl=" + Actor.player.pathSlopeAccelerationFixed + " sa=" + Actor.player.stateArg + " pi=" + Actor.player.pathIndex + " seg=" + Actor.player.pathSegmentIndex + " fr=" + Actor.player.getClampedAFrame() + " flip=" + (Actor.player.drawFlags & 1) + " bb=" + Actor.player.bbox[0] + ":" + Actor.player.bbox[1] + ":" + Actor.player.bbox[2] + ":" + Actor.player.bbox[3] + " rings=" + Actor.player.params[13] + " en=" + Actor.player.params[15] + " cam=" + cameraX + "," + cameraY + " jcam=" + stages125CameraX + "," + stages125CameraY + " jjcam=" + stages125CameraJX + "," + stages125CameraJY + " lead=" + stages125LeadX + " p0=" + Actor.player.params[0]);
+         if (unleashed.stages125.Stages125.TRACE_ENEMIES) {
+            StringBuilder enemies = new StringBuilder("s125enemies");
+            for (int i = 0; i < levelActorCount; i++) {
+               Actor a = levelActors[i];
+               if (a != null && (a.type == 65542 || a.type == 65545 || a.type == 42)) {
+                  enemies.append(' ').append(a.type).append(':').append(a.uniqueId).append(':').append(a.xFixed).append(',').append(a.yFixed).append(',').append(a.state); // 8.8
+                  if (a.type == 42 && a.params != null && a.params.length > 9) {
+                     enemies.append(',').append(a.params[6]).append(',').append(a.params[9]);
+                  }
+               }
+            }
+            System.out.println(enemies);
+         }
+         for (int ti = 0; ti < levelActorCount && unleashed.stages125.Stages125.TRACE_TYPES != null; ti++) {
+            Actor ta = levelActors[ti];
+            if (ta != null && ta != Actor.player && unleashed.stages125.Stages125.tracesType(ta.type)
+               && Math.abs(ta.xFixed - Actor.player.xFixed) < (320 << 8) && Math.abs(ta.yFixed - Actor.player.yFixed) < (240 << 8)) {
+               unleashed.stages125.Stages125.traceActor(System.identityHashCode(ta), ta.type, ta.xFixed, ta.yFixed, ta.state, ta.getAnim(), ta.getClampedAFrame(), ta.drawFlags, ta.params);
+            }
+         }
+      }
+      // PORT (stages125): desktop testing, -Dunleashed.stages125.keys presses keys by update count on a 240x320 stage
+      if (unleashed.stages125.Stages125.TEST_KEYS != null && gameState == STATE_LEVEL && Actor.player != null && unleashed.stages125.Stages125.current() >= 0) {
+         int[] keys = unleashed.stages125.Stages125.testKeys(Actor.player.xFixed);
+         for (int i = 0; i + 1 < keys.length; i += 2) {
+            if (keys[i + 1] == 1) {
+               this.keyPressed(keys[i]);
+            } else {
+               this.keyReleased(keys[i]);
+            }
+         }
+      }
       // PORT (touch): the touch controls show the Werehog's 1 and 3 while he is played (read only)
       unleashed.port.TouchHints.werehogInPlay = gameState == STATE_LEVEL && !AdvanceHooks.active() && Actor.player != null && Player.hasAbilityFlag(4);
       // PORT (status): report the stage to the platform's second screen, if it asked (read only).
       if (unleashed.port.StageStatus.listener != null) {
-         StatusReport.report(gameState, levelIndex, levelIndex >= 0 && levelIndex < levelTitleTextIds.length ? levelTitleTextIds[levelIndex] : -1,
+         StatusReport.report(gameState, levelIndex, levelIndex >= 0 && (levelIndex < levelTitleTextIds.length || unleashed.stages125.Stages125.isExtraLevel(levelIndex)) ? stages125TitleTextId(levelIndex) : -1, // PORT (stages125): Mazuri's title too
             levelElapsedMs, collisionTileData, mapWidthTiles, layerHeightTiles);
       }
    }
@@ -4626,7 +4794,9 @@ public final class Game extends GameLib implements Constants {
          initializeSpriteSlots();
          requiredSpriteMask = 34361835528L;
          // PORT (extras): with unlock-all on, playing a stage beyond the real progress doesn't record it
-         if (!timeTrialMode && highestUnlockedLevel < levelIndex && !unleashed.port.Extras.unlockAllStages) {
+         // PORT (stages125): nor does playing a 240x320 stage
+         if (!timeTrialMode && highestUnlockedLevel < levelIndex && !unleashed.port.Extras.unlockAllStages
+            && !unleashed.stages125.Stages125.playing(levelIndex)) {
             highestUnlockedLevel = levelIndex;
          }
 
@@ -4656,6 +4826,7 @@ public final class Game extends GameLib implements Constants {
          return;
       } else if (screenStepOrScrollY == 11) {
          levelTaskData = GameLib.readPackEntry(9);
+         requiredSpriteMask |= unleashed.stages125.Stages125.taskSprites(levelTaskData); // PORT (stages125): 0 unless a 240x320 stage is played
          return;
       } else if (screenStepOrScrollY == 12) {
          loadStatusText = "CLOSE Level PACK --";
@@ -4721,6 +4892,8 @@ public final class Game extends GameLib implements Constants {
          return;
       } else if (screenStepOrScrollY == 99) {
          cameraLeadX = 0;
+         Actor.stages125InPillar = false; // PORT (stages125): only ever set on a 240x320 stage
+         stages125ClockStopped = false; // PORT (stages125)
          levelElapsedMs = 0L;
          Player.clearInputBlock();
          saveCheckpointState();
@@ -4791,6 +4964,7 @@ public final class Game extends GameLib implements Constants {
                layerHeightTiles = Entity.getLayerHeight(1) / 16;
                cameraMaxX = (mapWidthTiles << 4) - viewWidth;
                cameraMaxY = (layerHeightTiles << 4) - viewHeight;
+               stages125ForgetCameraBounds(15); // PORT (stages125)
                layerEntryPayloads = null;
                return;
             }
@@ -4934,7 +5108,9 @@ public final class Game extends GameLib implements Constants {
                && actor.type != 49
                && (actor.type != 37 || actor.params[2] != 3)
                && (actor.type != 65543 || actor.params[2] != 1)
-               && (actor.type != 45 || actor.stateFrameCounter <= 0)) {
+               && (actor.type != 45 || actor.stateFrameCounter <= 0)
+               && !(actor.type == 43 && unleashed.stages125.Stages125.current() >= 0) // PORT (stages125): a dragon pillar stays
+               && !(actor.type == 42 && unleashed.stages125.Stages125.scalesPlayer())) { // PORT (stages125): and a swing (see parseLevelActorData)
                if (Actor.bossSpawnedHazards != null) {
                   boolean isSpawnedType58 = false;
 
@@ -4951,7 +5127,9 @@ public final class Game extends GameLib implements Constants {
                }
 
                int actorX = actor.xFixed;
-               if (Actor.player.xFixed - actorX > viewWidth + 16 << 8 || Actor.player.xFixed - actorX < -(viewWidth + 16 << 8)) {
+               int reach = spawnReachX();
+               if (Actor.player.xFixed - actorX > reach + 16 << 8 || Actor.player.xFixed - actorX < -(reach + 16 << 8)) {
+                  stages125KeepActor(actor); // PORT (stages125)
                   removeLevelActor(actor);
                }
             }
@@ -4968,13 +5146,18 @@ public final class Game extends GameLib implements Constants {
     * camera regions go to regionActorParams, and repeated items (kind 6) are expanded into copies.
     */
    private static void parseLevelActorData(byte[] data) {
+      stages125ForgetActors(); // PORT (stages125)
+      stages125LeadX = 0;
       try {
          // Widescreen: the actor lists grow with the view (more actors are in it at once).
-         levelActors = new Actor[scaleToWidth(50)];
-         actorPool = new Actor[scaleToWidth(40)];
-         usedActorSlot = new byte[scaleToWidth(40)];
-         activeActors = new Actor[scaleToWidth(30)];
-         actorDrawList = new Actor[scaleToWidth(25)];
+         // PORT (stages125, docs/STAGES125.md): a 240x320 stage keeps more actors about (its build makes every
+         // actor at load and updates up to 399 at once; with the 176x220 game's 40 pooled actors the rainbow
+         // rings before Chun-Nan act 3's goal are not made). The pool stays under 128 (pool slots are bytes).
+         levelActors = new Actor[unleashed.stages125.Stages125.current() >= 0 ? Math.max(scaleToWidth(50), 240) : scaleToWidth(50)];
+         actorPool = new Actor[stages125Capacity(scaleToWidth(40))];
+         usedActorSlot = new byte[stages125Capacity(scaleToWidth(40))];
+         activeActors = new Actor[stages125Capacity(scaleToWidth(30))];
+         actorDrawList = new Actor[stages125Capacity(scaleToWidth(25))];
          regionActorParams = new short[10][];
 
          for (int i = 0; i < actorPool.length; i++) {
@@ -4988,8 +5171,9 @@ public final class Game extends GameLib implements Constants {
          }
 
          levelRegionRects = new int[regionRectCapacity][];
-         levelActorParams = new short[360][];
-         savedActorRemovedFlags = new byte[360];
+         // PORT (stages125): a 240x320 stage may have more records (360 otherwise, as the original)
+         levelActorParams = new short[unleashed.stages125.Stages125.recordCapacity(data, 360)][];
+         savedActorRemovedFlags = new byte[levelActorParams.length];
          dynamicActorParams = new short[30][];
          levelRegionRectCount = 0;
          nextDynamicActorId = 0;
@@ -5018,6 +5202,13 @@ public final class Game extends GameLib implements Constants {
             }
 
             if ((kind = record[2]) == 19 || kind == RECORD_KIND_PLAYER) {
+               spawnLevelActor(record);
+            } else if (kind == 107 && unleashed.stages125.Stages125.playing(levelIndex)) {
+               // PORT (stages125): the 3D dragon pillar is there from the start (its box is far taller than the view)
+               spawnLevelActor(record);
+            } else if (kind == 10 && unleashed.stages125.Stages125.scalesPlayer()) {
+               // PORT (stages125): the 240x320 build makes its swings at load and swings them every update from
+               // the end of the opening task (measured on its jar: all of Chun-Nan act 3's swings in step)
                spawnLevelActor(record);
             } else if (kind == 17) {
                spawnLevelActor(record);
@@ -5354,12 +5545,46 @@ public final class Game extends GameLib implements Constants {
             case 98:
             case 99:
             default:
+               // PORT (stages125): the 240x320 build's 3D dragon pillar (record kind 107) as type 43, only on its stages
+               if (kind == 107 && unleashed.stages125.Stages125.playing(levelIndex) && actor != null) {
+                  Actor.initActor(actor, 43, -1, x, y, actorParams);
+                  break;
+               }
                return null;
          }
 
          actor.setActivationFlags(activationFlags);
          actor.actorId = (short)actorId;
          assignActorSprite(kind, actor);
+         if (unleashed.stages125.Stages125.playing(levelIndex)) {
+            // PORT (stages125): the actor (and the player's start) at the exact 4/5 of its 240x320 place (records hold whole game pixels)
+            if (actor.xFixed == x << 8) {
+               actor.xFixed = unleashed.stages125.Stages125.actorPointFixed(actorId, x, false);
+               int jx = unleashed.stages125.Stages125.actorJarPoint(actorId, x, false);
+               if (jx != Integer.MIN_VALUE) {
+                  actor.s125JarX = jx; // and its exact 240x320 place (drawn at its whole pixel there)
+                  actor.s125SeenX = actor.xFixed;
+               }
+            }
+            if (actor.yFixed == y << 8) {
+               actor.yFixed = unleashed.stages125.Stages125.actorPointFixed(actorId, y, true);
+               int jy = unleashed.stages125.Stages125.actorJarPoint(actorId, y, true);
+               if (jy != Integer.MIN_VALUE) {
+                  actor.s125JarY = jy;
+                  actor.s125SeenY = actor.yFixed;
+               }
+            }
+         }
+         int[] patrol = actor.type == 65542 && actor.params != null && actor.params.length > 7 ? unleashed.stages125.Stages125.enemyRectFixed(actorId) : null;
+         if (patrol != null) {
+            // PORT (stages125): an enemy's patrol rectangle exact as the 240x320 build has it (its 60 px inset)
+            System.arraycopy(patrol, 0, actor.params, 0, 4);
+            boolean wide = patrol[0] + 12288 < patrol[2] - 12288;
+            actor.params[4] = wide ? patrol[0] + 12288 : patrol[0];
+            actor.params[5] = wide ? patrol[2] - 12288 : patrol[2];
+            actor.params[7] = actor.yFixed;
+         }
+         stages125RestoreActor(record, actor); // PORT (stages125)
          return actor;
       }
    }
@@ -5469,6 +5694,8 @@ public final class Game extends GameLib implements Constants {
    public static boolean shouldUpdateActor(Actor actor) {
       if ((actor.drawFlags & DRAW_FLAG_REMOVED) != 0) {
          return false;
+      } else if (actor.type == 42 && unleashed.stages125.Stages125.scalesPlayer()) {
+         return true; // PORT (stages125): the 240x320 build swings its swings every update (see parseLevelActorData)
       } else if (actor.visibilityFlags == 0) {
          return false;
       } else {
@@ -5486,14 +5713,17 @@ public final class Game extends GameLib implements Constants {
 
    /** Tells whether an actor is drawn this frame, from its visibility and draw flags. */
    private static boolean shouldDrawActor(Actor actor) {
+       // PORT (stages125, docs/STAGES125.md): on a 240x320 stage a piece is drawn when the frame it draws meets the
+       // 240x320 screen, as that build draws it (a big piece whose box is off screen was cut off)
+       int vis = actor.visibilityFlags | (actor.stages125DrawnInView ? 1 : 0);
        if ((actor.drawFlags & DRAW_FLAG_REMOVED) != 0) {
            return false;
-       } else if (actor.visibilityFlags == 0) {
+       } else if (vis == 0) {
            return false;
        } else if ((actor.drawFlags & -2147483648) != 0) {
            return true;
        } else {
-           if (!((actor.drawFlags & 2097152) == 0 && actor.type != 44 || (actor.visibilityFlags & 1) == 0 && (actor.drawFlags & 4194304) == 0)) {
+           if (!((actor.drawFlags & 2097152) == 0 && actor.type != 44 || (vis & 1) == 0 && (actor.drawFlags & 4194304) == 0)) {
                return true;
            } else {
                if (actor.type == 65547) {
@@ -5532,9 +5762,9 @@ public final class Game extends GameLib implements Constants {
          if ((record = params[index]) != null) {
             if (foundIndex == -1) {
                int recordX = record[4] << 8;
-               if (Actor.player.xFixed - recordX > viewWidth << 8) {
+               if (Actor.player.xFixed - recordX > spawnReachX() << 8) {
                   index = ((low = index) + high) / 2;
-               } else if (Actor.player.xFixed - recordX < -(viewWidth << 8)) {
+               } else if (Actor.player.xFixed - recordX < -(spawnReachX() << 8)) {
                   high = index;
                   index = (low + high) / 2;
                } else {
@@ -5543,16 +5773,16 @@ public final class Game extends GameLib implements Constants {
             } else {
                int recordX2 = record[4] << 8;
                int recordY = record[5] << 8;
-               boolean inRangeLeft = recordX2 - Actor.player.xFixed > -(viewWidth << 8);
+               boolean inRangeLeft = recordX2 - Actor.player.xFixed > -(spawnReachX() << 8);
                if (Actor.encounterZoneActor != null) {
-                  int leftLimit = Actor.player.xFixed - (viewWidth << 8);
+                  int leftLimit = Actor.player.xFixed - (spawnReachX() << 8);
                   inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit ? Actor.encounterZoneActor.params[0] : leftLimit);
                }
 
                while (inRangeLeft) {
                   if (record[2] != RECORD_KIND_CAMERA_REGION
-                     && recordY - Actor.player.yFixed > -(viewHeight << 8)
-                     && recordY - Actor.player.yFixed < viewHeight << 8
+                     && recordY - Actor.player.yFixed > -(spawnReachY() << 8)
+                     && recordY - Actor.player.yFixed < spawnReachY() << 8
                      && (record[0] & RECORD_REMOVED) == 0
                      && (record[0] & RECORD_SPAWNED) == 0) {
                      Actor spawned = instantiateLevelActor(index, record);
@@ -5568,9 +5798,9 @@ public final class Game extends GameLib implements Constants {
                      recordY = record[5] << 8;
                   }
 
-                  inRangeLeft = recordX2 - Actor.player.xFixed > -(viewWidth << 8);
+                  inRangeLeft = recordX2 - Actor.player.xFixed > -(spawnReachX() << 8);
                   if (Actor.encounterZoneActor != null) {
-                     int leftLimit2 = Actor.player.xFixed - (viewWidth << 8);
+                     int leftLimit2 = Actor.player.xFixed - (spawnReachX() << 8);
                      inRangeLeft = recordX2 > (Actor.encounterZoneActor.params[0] < leftLimit2 ? Actor.encounterZoneActor.params[0] : leftLimit2);
                   }
                }
@@ -5579,16 +5809,16 @@ public final class Game extends GameLib implements Constants {
                short[] record2;
                int recordX3 = (record2 = params[index2])[4] << 8;
                int recordY2 = record2[5] << 8;
-               boolean inRangeRight = recordX3 - Actor.player.xFixed < viewWidth << 8;
+               boolean inRangeRight = recordX3 - Actor.player.xFixed < spawnReachX() << 8;
                if (Actor.encounterZoneActor != null) {
-                  int rightLimit = Actor.player.xFixed + (viewWidth << 8);
+                  int rightLimit = Actor.player.xFixed + (spawnReachX() << 8);
                   inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit ? Actor.encounterZoneActor.params[2] : rightLimit);
                }
 
                while (inRangeRight) {
                   if (record2[2] != RECORD_KIND_CAMERA_REGION
-                     && recordY2 - Actor.player.yFixed > -(viewHeight << 8)
-                     && recordY2 - Actor.player.yFixed < viewHeight << 8
+                     && recordY2 - Actor.player.yFixed > -(spawnReachY() << 8)
+                     && recordY2 - Actor.player.yFixed < spawnReachY() << 8
                      && (record2[0] & RECORD_REMOVED) == 0
                      && (record2[0] & RECORD_SPAWNED) == 0) {
                      Actor spawned = instantiateLevelActor(index2, record2);
@@ -5604,9 +5834,9 @@ public final class Game extends GameLib implements Constants {
                      recordY2 = record2[5] << 8;
                   }
 
-                  inRangeRight = recordX3 - Actor.player.xFixed < viewWidth << 8;
+                  inRangeRight = recordX3 - Actor.player.xFixed < spawnReachX() << 8;
                   if (Actor.encounterZoneActor != null) {
-                     int rightLimit2 = Actor.player.xFixed + (viewWidth << 8);
+                     int rightLimit2 = Actor.player.xFixed + (spawnReachX() << 8);
                      inRangeRight = recordX3 < (Actor.encounterZoneActor.params[2] > rightLimit2 ? Actor.encounterZoneActor.params[2] : rightLimit2);
                   }
                }
@@ -5678,9 +5908,9 @@ public final class Game extends GameLib implements Constants {
                   if ((record = dynamicActorParams[slot2]) != null) {
                      int recordX = record[4] << 8;
                      int recordY = record[5] << 8;
-                     if (recordX - Actor.player.xFixed < viewWidth << 8
-                        && recordY - Actor.player.yFixed > -(viewHeight << 8)
-                        && recordY - Actor.player.yFixed < viewHeight << 8
+                     if (recordX - Actor.player.xFixed < spawnReachX() << 8
+                        && recordY - Actor.player.yFixed > -(spawnReachY() << 8)
+                        && recordY - Actor.player.yFixed < spawnReachY() << 8
                         && (record[0] & RECORD_REMOVED) == 0
                         && (record[0] & RECORD_SPAWNED) == 0) {
                         instantiateLevelActor(slot2, record);
@@ -5745,6 +5975,10 @@ public final class Game extends GameLib implements Constants {
                activeActor2.updateActor();
             }
          }
+         if (unleashed.stages125.Stages125.scalesPlayer()) {
+            Actor.stages125ItemTests(); // PORT (stages125): items open to a ball as the 240x320 build tests them
+         }
+
 
          for (int i5 = 0; i5 < activeActorCount; i5++) {
             if ((activeActors[i5] != Actor.player || activeActors[i5].state != 7)
@@ -5754,6 +5988,10 @@ public final class Game extends GameLib implements Constants {
                && activeActors[i5].type != 57) {
                activeActors[i5].advanceAnimation(GameLib.frameDeltaMs);
             }
+         }
+
+         if (unleashed.stages125.Stages125.scalesPlayer() && Actor.player != null) { // PORT (stages125): after-boost time, after-images
+            Actor.player.stages125EndOfUpdate(); // after the animations: the player also moves there
          }
 
          // Fade the screen overlay.
@@ -5856,6 +6094,12 @@ public final class Game extends GameLib implements Constants {
       ignoreInt(0);
       int targetYFixed = Actor.player.yFixed;
       int targetXFixed;
+      boolean s125 = unleashed.stages125.Stages125.playing(levelIndex);
+      int catchupJX = Integer.MIN_VALUE;
+      // PORT (stages125, docs/STAGES125.md): there the camera follows the catch-up point (which gains its
+      // 6656 a tick on the player) and the speeds are its pixels
+      int catchupStep = s125 ? unleashed.stages125.Stages125.toGame(6656) : 6656;
+      int catchupVelX = s125 ? unleashed.stages125.Stages125.toGame(Actor.player.velX) : Actor.player.velX;
       if (cameraCatchupXFixed8 == 0) {
          cameraCatchupXFixed8 = 0;
          if (Actor.playerLinkActor != null
@@ -5868,19 +6112,39 @@ public final class Game extends GameLib implements Constants {
          }
       } else {
          startCameraShake(0, 3, 4);
-         if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
+         targetXFixed = Actor.player.xFixed;
+         if (s125) {
+            // PORT (stages125): the point kept in that build's pixels, as it moves it (its 4/5 in game pixels drifted
+            // and put the camera a pixel short of the build's while boosting)
+            int pj = Actor.player.s125JarX();
+            if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
+               if (stages125CatchupJX - pj < 0) {
+                  stages125CatchupJX += Actor.player.velX + 6656;
+               }
+               if (stages125CatchupJX - pj > 0) {
+                  stages125CatchupJX += Actor.player.velX - 6656;
+               }
+            }
+            cameraCatchupXFixed8 = unleashed.stages125.Stages125.toGame(stages125CatchupJX);
+            targetXFixed = cameraCatchupXFixed8;
+            catchupJX = stages125CatchupJX;
+            if (Math.abs(stages125CatchupJX - pj) <= 6656 && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
+               cameraCatchupXFixed8 = 0;
+            }
+         } else if ((cameraCatchupElapsedMs = cameraCatchupElapsedMs + GameLib.frameDeltaMs) > 3 * GameLib.frameDeltaMs) {
             if (cameraCatchupXFixed8 - Actor.player.xFixed < 0) {
-               cameraCatchupXFixed8 = cameraCatchupXFixed8 + Actor.player.velX + 6656;
+               cameraCatchupXFixed8 = cameraCatchupXFixed8 + catchupVelX + catchupStep;
             }
 
             if (cameraCatchupXFixed8 - Actor.player.xFixed > 0) {
-               cameraCatchupXFixed8 = cameraCatchupXFixed8 + Actor.player.velX - 6656;
+               cameraCatchupXFixed8 = cameraCatchupXFixed8 + catchupVelX - catchupStep;
             }
          }
 
-         targetXFixed = Actor.player.xFixed;
-         if (Math.abs(cameraCatchupXFixed8 - Actor.player.xFixed) <= 6656 && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
-            cameraCatchupXFixed8 = 0;
+         if (!s125) {
+            if (Math.abs(cameraCatchupXFixed8 - Actor.player.xFixed) <= catchupStep && cameraCatchupElapsedMs > 3 * GameLib.frameDeltaMs) {
+               cameraCatchupXFixed8 = 0;
+            }
          }
       }
 
@@ -5903,7 +6167,28 @@ public final class Game extends GameLib implements Constants {
          leadTarget = leadDistance * Math.abs(Actor.player.velX) / 5120;
       }
 
-      if (cameraLeadX != leadTarget) {
+      if (s125) {
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build's look-ahead, 46 of its px at its 5120 speed
+         // (its screen width / 8 + 16), kept in its px, moving 4 of them an update; none in a dragon pillar,
+         // where it holds the player in the middle
+         int sign = leadDistance < 0 ? -1 : 1;
+         leadTarget = Actor.stages125InPillar ? 0 : sign * 46 * (Actor.player.state == 2 ? Actor.player.pathSpeedFixed : Math.abs(Actor.player.velX)) / 5120;
+         if (Actor.stages125InPillar) {
+            stages125LeadX = 0;
+         }
+         if (stages125LeadX != leadTarget) {
+            if (stages125LeadX < leadTarget) {
+               stages125LeadX += 4;
+            }
+            if (stages125LeadX > leadTarget) {
+               stages125LeadX -= 4;
+            }
+            if (Math.abs(stages125LeadX - leadTarget) <= 4) {
+               stages125LeadX = leadTarget;
+            }
+         }
+         cameraLeadX = unleashed.stages125.Stages125.toGame(stages125LeadX);
+      } else if (cameraLeadX != leadTarget) {
          if (cameraLeadX < leadTarget) {
             cameraLeadX += 4;
          }
@@ -5919,6 +6204,53 @@ public final class Game extends GameLib implements Constants {
 
       int wantedX = (targetXFixed >> 8) - (BASE_WIDTH >> 1) + cameraLeadX + cameraShakeOffsetX;
       int wantedY = (targetYFixed >> 8) - (viewHeight << 1) / 3 + cameraShakeOffsetY;
+      if (s125) {
+         // PORT (stages125, docs/STAGES125.md): its camera centres its 240x320 screen (192 x 256 game px) on
+         // the player and keeps that screen within the camera bounds. That camera (stages125CameraX, Y)
+         // decides which actors move; the picture is the middle of its screen, kept within the bounds
+         // of the game's smaller one
+         // all in its own pixels (5/4 of a game one), as it computes it: its 240 x 320 screen, its easing steps
+         // (the player's own position in its pixels when it follows him, exact; else back from game pixels)
+         int targetJX = catchupJX != Integer.MIN_VALUE ? catchupJX
+            : targetXFixed == Actor.player.xFixed ? Actor.player.s125JarX() : unleashed.stages125.Stages125.jarPosition(targetXFixed);
+         int targetJY = targetYFixed == Actor.player.yFixed ? Actor.player.s125JarY() : unleashed.stages125.Stages125.jarPosition(targetYFixed);
+         int jarX = (targetJX >> 8) - 120 + stages125LeadX + cameraShakeOffsetX;
+         int jarY = (targetJY >> 8) - 160 + cameraShakeOffsetY;
+         // its easing: not while Sonic is a ball (animations 6, 9, 43-51); the countdown runs as the game's
+         int anim = Actor.player.getAnim();
+         boolean smooth = Actor.cameraSmoothingCountdown > 0 && !snap && anim != 9 && anim != 6 && (anim < 43 || anim > 51);
+         int minX = cameraMinX * 5 / 4, minY = cameraMinY * 5 / 4;
+         int maxX = (cameraMaxX + wideExtra() + BASE_WIDTH) * 5 / 4 - 240, maxY = (cameraMaxY + viewHeight) * 5 / 4 - 320;
+         // a camera region's bounds: as that build set them, in its pixels
+         minX = stages125BoundGame[0] == cameraMinX ? stages125BoundJar[0] : minX;
+         maxX = stages125BoundGame[1] == cameraMaxX ? stages125BoundJar[1] : maxX;
+         minY = stages125BoundGame[2] == cameraMinY ? stages125BoundJar[2] : minY;
+         maxY = stages125BoundGame[3] == cameraMaxY ? stages125BoundJar[3] : maxY;
+         if (smooth) {
+            jarX = stages125CameraJX + getSmoothedCameraDelta(clampInt(jarX, minX, maxX) - stages125CameraJX);
+            jarY = stages125CameraJY + getSmoothedCameraDelta(clampInt(jarY, minY, maxY) - stages125CameraJY);
+         }
+         if (jarX > maxX) {
+            jarX = maxX;
+         }
+         if (jarY > maxY) {
+            jarY = maxY;
+         }
+         if (jarX < minX) {
+            jarX = minX;
+         }
+         if (jarY < minY) {
+            jarY = minY;
+         }
+         stages125CameraJX = jarX;
+         stages125CameraJY = jarY;
+         jarX = Math.round(jarX * 0.8f);
+         jarY = Math.round(jarY * 0.8f);
+         stages125CameraX = jarX;
+         stages125CameraY = jarY;
+         wantedX = jarX + (S125_VIEW_W - BASE_WIDTH >> 1);
+         wantedY = jarY + (S125_VIEW_H - viewHeight >> 1);
+      }
       if (isWerehogStage(levelIndex) && (Actor.player.getAnim() == 239 || Actor.player.getAnim() == 240)) {
          wantedY += Actor.player.bbox[3] - Actor.player.bbox[1] >> 8;
       }
@@ -6169,6 +6501,63 @@ public final class Game extends GameLib implements Constants {
     * the vertices from the header's next record on (the header's own x, y are not used), the
     * segment lengths and each segment's flags word (from its first vertex).
     */
+   /**
+    * PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar, path {@code path} (its
+    * header record at rawPathSegmentRecords[{@code start}]) as that build has it, in its pixels:
+    * Actor.stages125JarPaths, the game's layout (flags, count, points, lengths, segment flags; the box
+    * 60 of its pixels around the points). Null when a vertex isn't one of its records.
+    */
+   private static void stages125BuildJarPath(int path, int start) {
+      if (path == 0) {
+         Actor.stages125JarPaths = null;
+      }
+      if (!unleashed.stages125.Stages125.scalesPlayer()) {
+         return;
+      }
+      if (Actor.stages125JarPaths == null || Actor.stages125JarPaths.length < Actor.pathData.length) {
+         Actor.stages125JarPaths = Actor.stages125JarPaths == null ? new int[Actor.pathData.length][]
+            : java.util.Arrays.copyOf(Actor.stages125JarPaths, Actor.pathData.length);
+      }
+      int[] game = Actor.pathData[path];
+      int[] jar = game.clone();
+      int pointCount = game[1] + 1;
+      int pos = 6;
+      int[][] points = new int[pointCount][];
+      int k = 0;
+      for (int point = rawPathSegmentRecords[start][5]; point != -1 && k < pointCount; point = rawPathSegmentRecords[point][5]) {
+         int[] p = unleashed.stages125.Stages125.jarPathPoint(rawPathSegmentRecords[point][0]);
+         if (p == null) {
+            Actor.stages125JarPaths[path] = null;
+            return;
+         }
+         points[k++] = p;
+         jar[pos++] = p[0] << 8;
+         jar[pos++] = p[1] << 8;
+      }
+      if (k != pointCount) {
+         Actor.stages125JarPaths[path] = null;
+         return;
+      }
+      for (int i = 0; i + 1 < pointCount; i++) {
+         jar[pos++] = Actor.approxDistance(points[i][0] - points[i + 1][0], points[i][1] - points[i + 1][1]) << 8;
+      }
+      jar[2] = Integer.MAX_VALUE;
+      jar[3] = Integer.MAX_VALUE;
+      jar[4] = Integer.MIN_VALUE;
+      jar[5] = Integer.MIN_VALUE;
+      for (int[] p : points) {
+         jar[2] = Math.min(jar[2], p[0] << 8);
+         jar[4] = Math.max(jar[4], p[0] << 8);
+         jar[3] = Math.min(jar[3], p[1] << 8);
+         jar[5] = Math.max(jar[5], p[1] << 8);
+      }
+      jar[2] -= 15360;
+      jar[4] += 15360;
+      jar[3] -= 15360;
+      jar[5] += 15360;
+      Actor.stages125JarPaths[path] = jar;
+   }
+
    private static void buildPathSegments() {
       for (int i = 0; i < rawPathSegmentCount; i++) {
          if (rawPathSegmentRecords[i][5] != -1) {
@@ -6203,8 +6592,9 @@ public final class Game extends GameLib implements Constants {
             int point2 = rawPathSegmentRecords[start][5];
 
             for (int k = 0; k < pointCount; k++) {
-               path[pos++] = rawPathSegmentRecords[point2][3] << 8;
-               path[pos++] = rawPathSegmentRecords[point2][4] << 8;
+               // PORT (stages125): on a 240x320 stage the exact 4/5 of its point (the game's own: << 8)
+               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][3], false);
+               path[pos++] = unleashed.stages125.Stages125.pathPointFixed(rawPathSegmentRecords[point2][0], rawPathSegmentRecords[point2][4], true);
                point2 = rawPathSegmentRecords[point2][5];
             }
 
@@ -6215,7 +6605,8 @@ public final class Game extends GameLib implements Constants {
                   int y1 = rawPathSegmentRecords[point3][4];
                   int x2 = rawPathSegmentRecords[next][3];
                   int y2 = rawPathSegmentRecords[next][4];
-                  path[pos++] = Actor.approxDistance(x1 - x2, y1 - y2) << 8;
+                  path[pos++] = unleashed.stages125.Stages125.pathLengthFixed( // PORT (stages125): the 240x320 length x 4/5 there
+                     rawPathSegmentRecords[point3][0], rawPathSegmentRecords[next][0], Actor.approxDistance(x1 - x2, y1 - y2) << 8);
                }
             }
 
@@ -6258,6 +6649,7 @@ public final class Game extends GameLib implements Constants {
                path2[4] += 12288;
                path2[3] -= 12288;
                path2[5] += 12288;
+               stages125BuildJarPath(pathIndex, start); // PORT (stages125)
                Actor.pathCount++;
             }
          }
@@ -6333,7 +6725,7 @@ public final class Game extends GameLib implements Constants {
       savedLevelIndex = levelIndex;
       savedPlayerState = Actor.player.saveState();
 
-      for (int i = 0; i < 360; i++) {
+      for (int i = 0; i < levelActorParams.length; i++) { // PORT (stages125): the table's size (360 in the original)
          if (levelActorParams[i] != null && (levelActorParams[i][0] & RECORD_REMOVED) != 0) {
             savedActorRemovedFlags[i] = 1;
          }
@@ -6429,6 +6821,7 @@ public final class Game extends GameLib implements Constants {
          levelDrawWarmupCounter = 0;
       } else if (mode == RESTART_CHECKPOINT) {
          removeActorsAbovePlayer();
+         stages125RespawnPillars(); // PORT (stages125): does nothing unless a 240x320 stage is played
 
          activeCameraRegionActor = null;
          Actor.encounterZoneActor = null;
@@ -6447,7 +6840,7 @@ public final class Game extends GameLib implements Constants {
                levelActorParams[Actor.updatedDynamicSlot][8] = 0;
             }
 
-            for (int i = 0; i < 360; i++) {
+            for (int i = 0; i < levelActorParams.length; i++) { // PORT (stages125): the table's size (360 in the original)
                short[] record;
                if (levelActorParams[i] != null && ((record = levelActorParams[i])[0] & RECORD_REMOVED) != 0 && savedActorRemovedFlags[i] == 0) {
                   record[0] &= ~RECORD_REMOVED;
@@ -6477,6 +6870,12 @@ public final class Game extends GameLib implements Constants {
          }
       }
 
+      if (unleashed.stages125.Stages125.playing(levelIndex)) {
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build's restart tests its actors against its camera
+         // at the restart place (a region there starts its task on the restart's update)
+         updateFollowCamera(true);
+         stages125UpdateRects();
+      }
       updateActorListsAndActors();
       Player.clearInputBlock();
       updateFollowCamera(true);
@@ -6575,6 +6974,9 @@ public final class Game extends GameLib implements Constants {
       stopLevelTask();
    }
 
+   /** PORT (stages125): a cutscene's bars stop the level clock (the 240x320 build; only on a stage checked against its jar). */
+   private static boolean stages125ClockStopped;
+
    /** Runs a task script event. Inlined by the original's optimizer. */
    private static void triggerTaskEvent(int group, int event) {
       String message = "TriggerEvent(" + group + ", " + event + ")...";
@@ -6610,6 +7012,10 @@ public final class Game extends GameLib implements Constants {
                Actor.player.resumeControlUpdate();
          }
       } else if (group == TASK_EVENT_LETTERBOX) {
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build stops the level clock while these bars
+         // are drawn for a cutscene (events 1, 2, 4, 5) and runs it again with 0, 3, 6 (read in its task
+         // events; measured on Chun-Nan act 3: its clock starts after the opening flyover and dialogs)
+         stages125ClockStopped = event == 1 || event == 2 || event == 4 || event == 5;
          switch (event) {
             case 0:
                letterboxState = 0;
@@ -7249,6 +7655,62 @@ public final class Game extends GameLib implements Constants {
     * Widescreen: {@code base} scaled by the screen width over 176 (rounded down), for sizes that
     * should grow with the view (actor list sizes); {@code base} on the original screen.
     */
+   /** PORT (stages125): the 240x320 build's screen in game pixels (its 240 x 320) and its near margin (70% of its 240). */
+   static final int S125_VIEW_W = 192, S125_VIEW_H = 256, S125_NEAR = 134;
+   /**
+    * PORT (stages125): how far from the player level actors are made (and, plus 16, dropped): the view
+    * as in the game; on a 240x320 stage far enough that every actor its build would move (its near
+    * rectangle around its camera) is there.
+    */
+   static int spawnReachX() {
+      return unleashed.stages125.Stages125.playing(levelIndex) ? S125_VIEW_W + S125_NEAR + 64 : viewWidth;
+   }
+
+   static int spawnReachY() {
+      return unleashed.stages125.Stages125.playing(levelIndex) ? S125_VIEW_H + S125_NEAR + 64 : viewHeight;
+   }
+
+   /** PORT (stages125): dropped actors of a 240x320 stage, by their record (see Actor.stages125CopyState). */
+   private static final java.util.Map<short[], Actor> stages125Kept = new java.util.IdentityHashMap<short[], Actor>();
+
+   /** PORT (stages125): on a 240x320 stage keeps a copy of a level actor that is about to be dropped. */
+   private static void stages125KeepActor(Actor actor) {
+      if (!unleashed.stages125.Stages125.playing(levelIndex) || actor == Actor.player) {
+         return;
+      }
+      short[][] records = actor.uniqueId > DYNAMIC_ID_BASE ? dynamicActorParams : levelActorParams;
+      if (actor.dynamicSlot < 0 || records == null || actor.dynamicSlot >= records.length || records[actor.dynamicSlot] == null) {
+         return;
+      }
+      Actor copy = new Actor();
+      copy.stages125CopyState(actor);
+      stages125Kept.put(records[actor.dynamicSlot], copy);
+   }
+
+   /** PORT (stages125): puts back the state of a dropped actor of a 240x320 stage made again from its record. */
+   private static void stages125RestoreActor(short[] record, Actor actor) {
+      if (actor == null || stages125Kept.isEmpty()) {
+         return;
+      }
+      Actor kept = stages125Kept.remove(record);
+      if (kept != null && unleashed.stages125.Stages125.playing(levelIndex)) {
+         actor.stages125CopyState(kept);
+      }
+   }
+
+   /** PORT (stages125): forgets the kept actors (a new level or a restart makes every record new). */
+   static void stages125ForgetActors() {
+      stages125Kept.clear();
+   }
+
+   /**
+    * PORT (stages125): an actor list size: on a 240x320 stage 127 (the most a byte pool index holds), as
+    * its actors are made farther out (spawnReachX); the given size otherwise.
+    */
+   static int stages125Capacity(int size) {
+      return unleashed.stages125.Stages125.current() >= 0 ? Math.max(size, 127) : size;
+   }
+
    static int scaleToWidth(int base) {
       return base * GameLib.getScreenWidth() / BASE_WIDTH;
    }
@@ -7558,7 +8020,14 @@ public final class Game extends GameLib implements Constants {
    private static void paintMobileHud(boolean tick) {
       Player player = Actor.player;
       if (tick) {
-         levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
+         if (levelElapsedMs == 0L && unleashed.stages125.Stages125.playing(levelIndex) && !stages125ClockStopped) {
+            // PORT (stages125, docs/STAGES125.md): the 240x320 build's clock starts on the update the
+            // stage's opening dialog closes (after an opening cutscene's bars), one update before this one's
+            levelElapsedMs = GameLib.frameDeltaMs;
+         }
+         if (!(stages125ClockStopped && unleashed.stages125.Stages125.scalesPlayer())) { // PORT (stages125): see stages125ClockStopped
+            levelElapsedMs = levelElapsedMs + GameLib.frameDeltaMs;
+         }
          if (levelElapsedMs > 599000L) {
             levelElapsedMs = 599000L;
          }
@@ -8059,7 +8528,9 @@ public final class Game extends GameLib implements Constants {
          GameLib.setClip(0, 0, width, height);
          return true;
       }
-      String title = levelIndex >= 0 && levelIndex < levelTitleTextIds.length ? GameLib.getText(levelTitleTextIds[levelIndex]).toUpperCase().replace('\n', ' ') : "";
+      // stages125: the extra stages' titles too (Mazuri 1, Chun-Nan 3)
+      String title = levelIndex >= 0 && (levelIndex < levelTitleTextIds.length || unleashed.stages125.Stages125.isExtraLevel(levelIndex))
+         ? GameLib.getText(stages125TitleTextId(levelIndex)).toUpperCase().replace('\n', ' ') : "";
       InGameMenus.text(g, title, cx, unleashed.menus.MenuStyle.PAUSE_TITLE_Y, unleashed.menus.MenuStyle.PAL_YELLOW);
       int rings = Actor.player != null ? Math.min(Actor.player.params[13], 999) : 0;
       InGameMenus.text(g, unleashed.menus.MenuStyle.TIME + menusTime(levelElapsedMs) + unleashed.menus.MenuStyle.RINGS + rings, cx,
@@ -8084,5 +8555,226 @@ public final class Game extends GameLib implements Constants {
       long hundredths = ms / 10L % 100L;
       long seconds = ms / 1000L % 60L;
       return ms / 60000L + ":" + (seconds < 10L ? "0" : "") + seconds + "." + (hundredths < 10L ? "0" : "") + hundredths;
+   }
+
+   // ---------------------------------------------------------------------------------------
+   // PORT (stages125, docs/STAGES125.md): the 240x320 build's stages, played from the player's own
+   // 240x320 jar (unleashed.stages125.Stages125). Nothing here runs unless a stage was requested.
+
+   /** The game's own stage table while a 240x320 stage is played (it gets the extra levels' entries). */
+   private static int[] stages125SavedFlags;
+
+   /** Main menu (update): starts a requested 240x320 stage (desktop runner's stage125 command). */
+   private static void stages125StartIfRequested() {
+      if (pendingMenuAction != MENU_ACTION_NONE || dialogResultPending || unleashed.stages125.Stages125.current() >= 0) {
+         return;
+      }
+      int level = unleashed.stages125.Stages125.takeStartRequest();
+      if (level < 0 || !stages125Enter(level)) {
+         return;
+      }
+      timeTrialMode = false;
+      pendingMenuAction = MENU_ACTION_LOAD;
+      deferredGameState = STATE_LEVEL;
+      requestedLoadKind = LOAD_LEVEL;
+   }
+
+   /**
+    * Starts playing extra level {@code level} (its data converted from the 240x320 jar): the stage
+    * table gets its entry, the player the 240x320 build's physics, levelIndex becomes {@code level}.
+    * The save keeps the final boss meanwhile (Stages125.savedLevel). False (nothing changed) if it can't.
+    */
+   private static boolean stages125Enter(int level) {
+      if (!unleashed.stages125.Stages125.begin(level, unleashed.stages125.Stages125.storyBefore(level))) {
+         return false;
+      }
+      unleashed.stages125.Stages125.approxDistanceImpl = Actor::approxDistance;
+      stages125SavedFlags = stageTypeFlags;
+      stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
+      Player.stages125Physics(true);
+      Actor.stages125InPillar = false;
+      levelIndex = level;
+      return true;
+   }
+
+   /**
+    * Stage intro (enter): the stage selection's MAZURI row (or ZONE1's ACT 3), or the story's turn for
+    * it, sets levelIndex to 8 (9); the stage starts here. In story mode with "skip night stages", the
+    * Werehog stage before it (Spagonia act 2; Chun-Nan act 2) is skipped to the stage after it (the final
+    * boss; Apotos act 1) before this ({@code introLevel}: the level before that skip): the extra stage
+    * still comes first. If the stage can't start (option off, jar gone), the stage after it.
+    */
+   private static void stages125IntroEnter(int introLevel) {
+      stages125RestoreZone1(); // ZONE1's ACT 3 row is only in the stage selection
+      if (unleashed.stages125.Stages125.current() >= 0 || timeTrialMode) {
+         return;
+      }
+      for (int extra = unleashed.stages125.Stages125.MAZURI_1; unleashed.stages125.Stages125.isExtraLevel(extra); extra++) {
+         if (introLevel <= unleashed.stages125.Stages125.storyAfter(extra) && levelIndex == unleashed.stages125.Stages125.storyBefore(extra)
+            && introLevel != levelIndex && unleashed.stages125.Stages125.available(extra)) {
+            System.out.println("stages125: story: level " + introLevel + " skipped, next: level " + extra);
+            levelIndex = extra;
+            stages125StoryProgress(extra);
+            break;
+         }
+      }
+      if (unleashed.stages125.Stages125.isExtraLevel(levelIndex) && !stages125Enter(levelIndex)) {
+         levelIndex = unleashed.stages125.Stages125.storyBefore(levelIndex);
+      }
+      if (unleashed.stages125.Stages125.isExtraLevel(levelIndex)) {
+         selectedStageGroup = unleashed.stages125.Stages125.zone(levelIndex);
+      }
+   }
+
+   /**
+    * Story mode reaches an extra stage: the stage after it (the final boss; Apotos act 1) is unlocked,
+    * as it would be now without the stage (the game raises highestUnlockedLevel when it loads the next
+    * stage: loadLevelStep, same conditions), so the save is the same with the option off and the extra
+    * stage's row opens in the stage selection.
+    */
+   private static void stages125StoryProgress(int extra) {
+      int next = unleashed.stages125.Stages125.storyBefore(extra);
+      if (!timeTrialMode && !unleashed.port.Extras.unlockAllStages && highestUnlockedLevel < next) {
+         highestUnlockedLevel = next;
+      }
+   }
+
+   /**
+    * advanceStageRoute (story): after Spagonia act 2 (and its emerald), Mazuri's intro; after Chun-Nan
+    * act 2 (and its emerald), Chun-Nan act 3's; each only when that stage is available.
+    */
+   private static boolean stages125RouteToExtraStage() {
+      int extra = timeTrialMode ? -1 : unleashed.stages125.Stages125.extraLevelAfter(levelIndex);
+      if (extra < 0) {
+         return false;
+      }
+      stages125StageGroups();
+      stages125StoryProgress(extra);
+      System.out.println("stages125: story: level " + levelIndex + " cleared, next: level " + extra);
+      levelIndex = extra;
+      selectedStageGroup = unleashed.stages125.Stages125.zone(extra);
+      nextStageRoute = ROUTE_NEXT_STAGE;
+      dispatchStageRoute();
+      return true;
+   }
+
+   /** advanceStageRoute: after an extra stage's results, the stage is left and the next stage's intro comes. */
+   private static boolean stages125RouteFromExtraStage() {
+      if (!unleashed.stages125.Stages125.playing(levelIndex)) {
+         return false;
+      }
+      int next = unleashed.stages125.Stages125.storyBefore(levelIndex);
+      System.out.println("stages125: level " + levelIndex + " cleared, next: level " + next);
+      stages125Leave();
+      levelIndex = next;
+      selectedStageGroup = getStageGroupForLevel(levelIndex);
+      nextStageRoute = ROUTE_NEXT_STAGE;
+      dispatchStageRoute();
+      return true;
+   }
+
+   /** A fourth zone, MAZURI (act 1), when the stage is available; the game's three otherwise. */
+   private static final int[] stages125ZoneTextIds = new int[]{162};
+
+   private static void stages125StageGroups() {
+      if (unleashed.stages125.Stages125.available(unleashed.stages125.Stages125.MAZURI_1)) {
+         if (stageGroupTextIds.length == 3) {
+            stageGroupTextIds = new int[][]{stageGroup0TextIds, stageGroup1TextIds, stageGroup2TextIds, stages125ZoneTextIds};
+         }
+      } else if (stageGroupTextIds.length != 3) {
+         stageGroupTextIds = new int[][]{stageGroup0TextIds, stageGroup1TextIds, stageGroup2TextIds};
+      }
+      if (unleashed.stages125.Stages125.available(unleashed.stages125.Stages125.MAZURI_1)
+         || unleashed.stages125.Stages125.available(unleashed.stages125.Stages125.CHUNNAN_3)) {
+         // the stage lists ask isWerehogStage of every row (skip night stages)
+         stageTypeFlags = unleashed.stages125.Stages125.stageTypeFlags(stageTypeFlags);
+      }
+   }
+
+   /** Stage selection (enter): the zones; MAZURI's tab once the final boss is unlocked. */
+   private static void stages125StageSelect() {
+      stages125StageGroups();
+      if (stageGroupTextIds.length > 3 && extrasHighestUnlockedLevel() >= unleashed.stages125.Stages125.STORY_BEFORE) {
+         maxSelectableStageGroup = 3;
+      }
+   }
+
+   /** initializeStageSelectionMenu: the highest level a row may show; Mazuri's row opens with the final boss. */
+   private static int stages125HighestLevel(int highestLevel, int level) {
+      if (gameState == STATE_STAGE_SELECT && level == unleashed.stages125.Stages125.MAZURI_1 && stageGroupTextIds.length > 3
+         && highestLevel >= unleashed.stages125.Stages125.STORY_BEFORE) {
+         return level;
+      }
+      return highestLevel;
+   }
+
+   /** ZONE1's rows with Chun-Nan act 3: ACT 1, ACT 2, ACT 3 (texts 162-164 of the 176x220 jar). */
+   private static final int[] stages125Zone1TextIds = new int[]{162, 163, 164};
+
+   /**
+    * initializeStageSelectionMenu (Continue): ZONE1's rows get ACT 3 when Chun-Nan act 3 is available;
+    * {@code rows} otherwise. Only the menu gets the row: the zone table stays the game's (two acts), so
+    * every other level keeps its zone and row; getLevelIndexForGroupRow maps the row to level 9.
+    */
+   private static int[] stages125GroupRows(int[] rows) {
+      if (selectedStageGroup == 0 && rows == stageGroup0TextIds
+         && unleashed.stages125.Stages125.available(unleashed.stages125.Stages125.CHUNNAN_3)) {
+         return stages125Zone1TextIds;
+      }
+      return rows;
+   }
+
+   /** getLevelIndexForGroupRow: true for ZONE1's ACT 3 row of the stage selection (Chun-Nan act 3). */
+   private static boolean stages125IsChunNan3Row(int row) {
+      return row == 2 && selectedStageGroup == 0 && gameState == STATE_STAGE_SELECT && menuSourceTextIds == stages125Zone1TextIds;
+   }
+
+   /** initializeStageSelectionMenu: ZONE1's ACT 3 row opens with Apotos act 1 (as Chun-Nan act 3 comes before it). */
+   private static void stages125RemoveLockedRow(int highestLevel) {
+      if (menuSourceTextIds == stages125Zone1TextIds
+         && highestLevel < unleashed.stages125.Stages125.storyBefore(unleashed.stages125.Stages125.CHUNNAN_3)) {
+         removeMenuItem(stages125Zone1TextIds[2], true);
+      }
+   }
+
+   /** Stage intro (enter): the menu's ZONE1 rows are the game's again (getLevelIndexForGroupRow maps rows as the game does). */
+   private static void stages125RestoreZone1() {
+      if (menuSourceTextIds == stages125Zone1TextIds) {
+         menuSourceTextIds = stageGroup0TextIds;
+      }
+   }
+
+   /** Stage intro: the stage's title text (the game's table, or the extra stage's). */
+   private static int stages125TitleTextId(int level) {
+      return unleashed.stages125.Stages125.isExtraLevel(level) ? unleashed.stages125.Stages125.titleTextId(level) : levelTitleTextIds[level];
+   }
+
+   /** Checkpoint restart: the 3D dragon pillars (spawned with the level, removed with the actors after the player) come back. */
+   private static void stages125RespawnPillars() {
+      if (!unleashed.stages125.Stages125.playing(levelIndex)) {
+         return;
+      }
+      for (int i = 0; i < levelActorParamCount; i++) {
+         short[] record = levelActorParams[i];
+         if (record != null && (record[2] == 107 || record[2] == 10 && unleashed.stages125.Stages125.scalesPlayer())) {
+            record[0] &= ~RECORD_SPAWNED;
+            spawnLevelActor(record);
+         }
+      }
+   }
+
+   /** Main menu (enter): a 240x320 stage was left; the real level and stage table come back. */
+   private static void stages125Leave() {
+      if (unleashed.stages125.Stages125.current() < 0) {
+         return;
+      }
+      levelIndex = unleashed.stages125.Stages125.end(levelIndex);
+      Player.stages125Physics(false);
+      Actor.stages125InPillar = false;
+      unleashed.stages125.Pillar3D.clear();
+      if (stages125SavedFlags != null) {
+         stageTypeFlags = stages125SavedFlags;
+         stages125SavedFlags = null;
+      }
    }
 }

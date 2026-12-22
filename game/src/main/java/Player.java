@@ -312,9 +312,9 @@ final class Player extends Actor {
    /** Gravity after a jump in water. */
    private static final int GRAVITY_JUMP_WATER = 819;
    /** Gravity with AIR_HEAVY_GRAVITY. */
-   private static final int GRAVITY_HEAVY = 1280;
+   private static short GRAVITY_HEAVY = 1280; // PORT (stages125): not final, see stages125Physics
    /** Gravity with AIR_HEAVY_GRAVITY in water. */
-   private static final int GRAVITY_HEAVY_WATER = 1024;
+   private static short GRAVITY_HEAVY_WATER = 1024; // PORT (stages125): not final, see stages125Physics
    /** Gravity along a sloped path (scaled by the slope in computeSlopeAcceleration). */
    private static final int SLOPE_GRAVITY = 512;
    /** Gravity along a sloped path in STATE_ON_KIND1_PATH. */
@@ -322,7 +322,7 @@ final class Player extends Actor {
    /** Gravity along a path segment with flag 16384. */
    private static final int SLOPE_GRAVITY_STRONG = 2560;
    /** Gravity in the hurt state. */
-   private static final int GRAVITY_HURT = 672;
+   private static int GRAVITY_HURT = 672; // PORT (stages125): not final, see stages125Physics
    /**
     * Falling-speed cap of the ordinary airborne update. Not a universal limit: it is skipped when
     * both AIR_NO_CONTROL_RISING and AIR_NO_CONTROL_FALLING are set and after plain gravity with
@@ -330,23 +330,23 @@ final class Player extends Actor {
     */
    private static final int MAX_FALL_SPEED = 4608;
    /** Falling speed when the ground pound starts its fall. */
-   private static final int GROUND_POUND_FALL_SPEED = 4032;
+   private static int GROUND_POUND_FALL_SPEED = 4032; // PORT (stages125): not final, see stages125Physics
    /** Upward speed of a jump from the ground. */
-   private static final int JUMP_SPEED = 5152;
+   private static int JUMP_SPEED = 5152; // PORT (stages125): not final, see stages125Physics
    /** Upward speed of a jump on an alternate-mode stage (Game.isWerehogStage). */
-   private static final int JUMP_SPEED_ALT_STAGE = 5600;
+   private static int JUMP_SPEED_ALT_STAGE = 5600; // PORT (stages125): not final, see stages125Physics
    /** Speed of a jump off a path, along the segment's normal. */
-   private static final int PATH_JUMP_SPEED = 3584;
+   private static int PATH_JUMP_SPEED = 3584; // PORT (stages125): not final, see stages125Physics
    /** Vertical speed of a werehog jump on a PATH_FLAG_HANGING path (upward from a path, downward otherwise). */
-   private static final int HANG_JUMP_SPEED = 6720;
+   private static int HANG_JUMP_SPEED = 6720; // PORT (stages125): not final, see stages125Physics
    /** Sideways speed of a diagonal jump (keypad 1 or 3) from standing. */
-   private static final int DIAGONAL_JUMP_SPEED_X = 1120;
+   private static int DIAGONAL_JUMP_SPEED_X = 1120; // PORT (stages125): not final, see stages125Physics
    /** Extra upward speed each update while the jump key is held. */
-   private static final int JUMP_HOLD_LIFT = 280;
+   private static short JUMP_HOLD_LIFT = 280; // PORT (stages125): not final, see stages125Physics
    /** Extra upward speed each update while the jump key is held, in water. */
-   private static final int JUMP_HOLD_LIFT_WATER = 196;
+   private static short JUMP_HOLD_LIFT_WATER = 196; // PORT (stages125): not final, see stages125Physics
    /** Holding the jump key never makes the upward speed larger than this. */
-   private static final int MAX_JUMP_HOLD_RISE_SPEED = 5376;
+   private static int MAX_JUMP_HOLD_RISE_SPEED = 5376; // PORT (stages125): not final, see stages125Physics
    /** Air control: acceleration while pressing toward the facing direction. */
    private static final int AIR_ACCEL = 768;
    /** Air control: acceleration with AIR_WEAK_RISE_CONTROL while moving up. */
@@ -354,74 +354,79 @@ final class Player extends Actor {
    /** Air drag when no direction is pressed. */
    private static final int AIR_DRAG = 128;
    /** Highest horizontal speed that air control accelerates to. */
-   private static final int MAX_AIR_SPEED_X = 1792;
+   private static int MAX_AIR_SPEED_X = 1792; // PORT (stages125): not final, see stages125Physics
    /** Speed limit value that means "no limit" for Actor.adjustFacingRelativeVelocityX. */
    private static final int SPEED_UNLIMITED = 2139062143;
    /** Ground acceleration while pressing toward the facing direction. */
-   private static final int GROUND_ACCEL = 168;
+   private static int GROUND_ACCEL = 168; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration with no key pressed (and against the facing while spinning). */
-   private static final int GROUND_FRICTION = 168;
+   private static int GROUND_FRICTION = 168; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration while braking. */
-   private static final int BRAKE_DECEL = 140;
+   private static int BRAKE_DECEL = 140; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration while braking with ABILITY_BOOST. */
-   private static final int BRAKE_DECEL_BOOST = 588;
+   private static int BRAKE_DECEL_BOOST = 588; // PORT (stages125): not final, see stages125Physics
    /** Ground deceleration above MAX_SPEED_BOOST. */
-   private static final int OVERSPEED_DECEL = 112;
+   private static int OVERSPEED_DECEL = 112; // PORT (stages125): not final, see stages125Physics
+   private static int TARGET_ROW_TOLERANCE = 512; // PORT (stages125): not final (that build: 1280)
+   private static int SPIN_UNCURL_SPEED = 392; // PORT (stages125): not final, see stages125Physics
+   // PORT (stages125): the path speed steps written as numbers in the code (here named), set by stages125Physics
+   private static int PATH_ACCEL_FLAG512 = 290, PATH_ACCEL_FLAG2048 = 448, PATH_SLOW_SPIN = 784, PATH_SLOW_FLAG256 = 1008,
+      PATH_SLOW_FLAG2048 = 672, PATH_SLIDE_BACK_DECEL = 224, PATH_FRICTION_FLAG256 = 672, PATH_FRICTION_FLAG2048 = 224, PATH_FRICTION = 448;
    /** Ground deceleration while walking or running with no key pressed. */
-   private static final int RUN_FRICTION = 294;
+   private static int RUN_FRICTION = 294; // PORT (stages125): not final, see stages125Physics
    /** Path acceleration while pressing toward the facing direction. */
-   private static final int PATH_ACCEL = 336;
+   private static int PATH_ACCEL = 336; // PORT (stages125): not final, see stages125Physics
    /** Top speed. */
-   private static final int MAX_SPEED = 2482;
+   private static int MAX_SPEED = 2482; // PORT (stages125): not final, see stages125Physics
    /** Top speed with ABILITY_BOOST. */
-   private static final int MAX_SPEED_BOOST = 5824;
+   private static int MAX_SPEED_BOOST = 5824; // PORT (stages125): not final, see stages125Physics
    /** Top speed on a path with flag 2048. */
-   private static final int MAX_SPEED_HANGING = 1344;
+   private static int MAX_SPEED_HANGING = 1344; // PORT (stages125): not final, see stages125Physics
    /** Below this path speed the player falls off a steep segment (and the least speed on a flag-512 segment). */
-   private static final int MIN_PATH_SPEED = 1344;
+   private static int MIN_PATH_SPEED = 1344; // PORT (stages125): not final, see stages125Physics
    /** Least speed to stay on (or attach to) a path with flag 4096. */
-   private static final int MIN_FLAG4096_PATH_SPEED = 3449;
+   private static int MIN_FLAG4096_PATH_SPEED = 3449; // PORT (stages125): not final, see stages125Physics
    /** Path speed on a PATH_FLAG_AUTO_SPIN path. */
-   private static final int AUTO_SPIN_PATH_SPEED = 4480;
+   private static int AUTO_SPIN_PATH_SPEED = 4480; // PORT (stages125): not final, see stages125Physics
    /** Speed, along the segment's normal, of a fall off a path that is too steep for the current speed. */
-   private static final int PATH_FALL_OFF_SPEED = 2240;
+   private static int PATH_FALL_OFF_SPEED = 2240; // PORT (stages125): not final, see stages125Physics
    /** Speed given when starting to walk from standing. */
-   private static final int START_WALK_SPEED = 896;
+   private static int START_WALK_SPEED = 896; // PORT (stages125): not final, see stages125Physics
    /** Inside a region (probably water) ground speeds below this are cut by 10% each update. */
-   private static final int WATER_SLOW_SPEED_LIMIT = 3360;
+   private static int WATER_SLOW_SPEED_LIMIT = 3360; // PORT (stages125): not final, see stages125Physics
    /** Least horizontal speed, mostly horizontal, to attach to a flag-256 (loop) segment. */
-   private static final int MIN_LOOP_ATTACH_SPEED = 3017;
+   private static int MIN_LOOP_ATTACH_SPEED = 3017; // PORT (stages125): not final, see stages125Physics
    /** Rising slower than this (horizontally, not spinning), the player does not attach to paths. */
-   private static final int MIN_RISING_ATTACH_SPEED_X = 896;
+   private static int MIN_RISING_ATTACH_SPEED_X = 896; // PORT (stages125): not final, see stages125Physics
    /**
     * Walk threshold of selectMoveAnimationBySpeed (idle below it), and the least speed that
     * updateLandingAnimation gives a player landing with a direction held. Not a general minimum:
     * updateSpeedAnimation switches from idle to ANIM_WALK at any nonzero speed and keeps walking
     * at any speed below RUN_SPEED.
     */
-   private static final int WALK_SELECTION_SPEED = 448;
+   private static int WALK_SELECTION_SPEED = 448; // PORT (stages125): not final, see stages125Physics
    /** Least speed for ANIM_RUN. */
-   private static final int RUN_SPEED = 1792;
+   private static int RUN_SPEED = 1792; // PORT (stages125): not final, see stages125Physics
    /** Least speed for ANIM_DASH. */
-   private static final int DASH_SPEED = 4928;
+   private static int DASH_SPEED = 4928; // PORT (stages125): not final, see stages125Physics
    /** Speed given by the boost (fire held with ABILITY_BOOST). */
-   private static final int BOOST_SPEED = 7168;
+   private static int BOOST_SPEED = 7168; // PORT (stages125): not final, see stages125Physics
    /** Speed given by releasing a spin dash started from standing. */
-   private static final int SPIN_DASH_SPEED = 4076;
+   private static int SPIN_DASH_SPEED = 4076; // PORT (stages125): not final, see stages125Physics
    /** Speed of the homing attack. */
-   private static final int HOMING_SPEED = 7168;
+   private static int HOMING_SPEED = 7168; // PORT (stages125): not final, see stages125Physics
    /** Range of the homing attack and of target search (128 pixels). */
    private static final int TARGET_RANGE = 32768;
    /** Range of the grab, of a combo that needs no approach, and of the "too close to throw" test (48 pixels). */
    private static final int CLOSE_RANGE = 12288;
    /** Upward speed of a jump off a swinging attachment. */
-   private static final int SWING_JUMP_SPEED = 5600;
+   private static int SWING_JUMP_SPEED = 5600; // PORT (stages125): not final, see stages125Physics
    /** Sideways push of a diagonal jump off a swinging attachment. */
-   private static final int SWING_JUMP_PUSH_X = 672;
+   private static int SWING_JUMP_PUSH_X = 672; // PORT (stages125): not final, see stages125Physics
    /** Horizontal speed of a jump off a swinging attachment near the end of its swing. */
-   private static final int SWING_FLING_SPEED_X = 1792;
+   private static int SWING_FLING_SPEED_X = 1792; // PORT (stages125): not final, see stages125Physics
    /** Speed of the launch out of a grab. */
-   private static final int GRAB_LAUNCH_SPEED = 1792;
+   private static int GRAB_LAUNCH_SPEED = 1792; // PORT (stages125): not final, see stages125Physics
    /** Least horizontal speed of the launch out of a grab. */
    private static final int GRAB_LAUNCH_MIN_SPEED_X = 512;
    /** Speed of the move toward a combo target (state 11). */
@@ -435,9 +440,9 @@ final class Player extends Actor {
    /** Extra arm-throw speed per unit of power. */
    private static final int ARM_THROW_SPEED_PER_POWER = 768;
    /** Horizontal and vertical speed of the hurt knockback. */
-   private static final int KNOCKBACK_SPEED = 2688;
+   private static int KNOCKBACK_SPEED = 2688; // PORT (stages125): not final, see stages125Physics
    /** Frames of damage protection after a hit. */
-   private static final int HURT_COOLDOWN_FRAMES = 25;
+   private static int HURT_COOLDOWN_FRAMES = 25; // PORT (stages125): not final, see stages125Physics (that build: 50)
    /** Full air meter (params[P_AIR_LEFT]). */
    private static final int AIR_FULL = 20000;
    /** Energy used by a ground pound. */
@@ -512,6 +517,7 @@ final class Player extends Actor {
       super.drawFlags &= -536870913;
       super.drawFlags &= ~DRAW_HIDDEN;
       super.drawFlags |= 33554432;
+      Actor.stages125PlayerOnly = false; // PORT (stages125): no protection pose left over from a restart
       if (facingLeft) {
          super.drawFlags |= DRAW_FLIP_X;
       } else {
@@ -521,7 +527,9 @@ final class Player extends Actor {
       super.drawFlags |= -1073741824;
       super.flags |= 1050624;
       super.tileCollisionFlags |= 4;
-      super.tileCollisionFlags &= -9;
+      if (!unleashed.stages125.Stages125.scalesPlayer()) { // PORT (stages125): that build's player keeps "stop at walls"
+         super.tileCollisionFlags &= -9;
+      }
       super.xFixed = pixelX << 8;
       super.yFixed = pixelY << 8;
       super.layer = PLAYER_LAYER;
@@ -633,7 +641,34 @@ final class Player extends Actor {
     */
    public final void advanceAlongPath() {
       int segmentKeyBefore = (super.pathIndex << 16) + super.pathSegmentIndex;
-      this.advanceAlongPath(super.pathSpeedFixed, 0);
+      if (Actor.stages125HasJarPath(super.pathIndex) && !Actor.stages125InJarSpace) {
+         // PORT (stages125, docs/STAGES125.md): on a stage checked against the 240x320 jar the path is followed
+         // in that build's own units (its path table, its pixels, its speed), as that build does
+         int[][] gamePaths = Actor.pathData;
+         int jx = this.s125JarX(), jy = this.s125JarY(), jpx = this.s125JarPathX(), jpy = this.s125JarPathY();
+         Actor.pathData = Actor.stages125JarPaths;
+         Actor.stages125InJarSpace = true;
+         super.xFixed = jx;
+         super.yFixed = jy;
+         super.pathXFixed = jpx;
+         super.pathYFixed = jpy;
+         try {
+            this.advanceAlongPath(super.pathSpeedFixed, 0);
+         } finally {
+            Actor.pathData = gamePaths;
+            Actor.stages125InJarSpace = false;
+            Actor.stages125MovedInJarSpace = true;
+            this.s125SetJarPosition(super.xFixed, super.yFixed);
+            this.s125SetJarPathPosition(super.pathXFixed, super.pathYFixed);
+         }
+         if (segmentKeyBefore == (super.pathIndex << 16) + super.pathSegmentIndex) {
+            this.setAnim(this.selectPathAnimation(this.getAnim()), ANIM_KEEP_MOTION);
+            super.drawFlags = Actor.scratchInts[0];
+         }
+         return;
+      }
+      // PORT (stages125): on a 240x320 stage 4/5 of the path speed in game pixels (see Actor.moveWithCollisionChecks)
+      this.advanceAlongPath(unleashed.stages125.Stages125.scalesPlayer() ? unleashed.stages125.Stages125.toGame(super.pathSpeedFixed) : super.pathSpeedFixed, 0);
       if (segmentKeyBefore == (super.pathIndex << 16) + super.pathSegmentIndex) {
          this.setAnim(this.selectPathAnimation(this.getAnim()), ANIM_KEEP_MOTION);
          super.drawFlags = Actor.scratchInts[0];
@@ -760,6 +795,7 @@ final class Player extends Actor {
             this.params[P_HOMING_TARGET_X] = homingTarget.xFixed;
             this.params[P_HOMING_TARGET_Y] = homingTarget.yFixed;
             this.stateArg |= AIR_HOMING;
+            this.stages125BoostTimer = 30; // PORT (stages125): as the boost (240x320 build); 0 otherwise unused
          } else {
             // Homing attack under way: fly at the target until reached or stopped
             if ((this.stateArg & AIR_HOMING) != 0) {
@@ -792,7 +828,8 @@ final class Player extends Actor {
                      this.velY = 0;
                   }
 
-                  this.yFixed = ((this.yFixed + this.bbox[3] + 256) / 4096 << 12) - 256 - this.bbox[3];
+                  int px = stages125On ? 205 : 256; // PORT (stages125): one of the 240x320 build's pixels
+                  this.yFixed = ((this.yFixed + this.bbox[3] + px) / 4096 << 12) - px - this.bbox[3];
                   if (Game.isKeyMaskActive(KEYS_DOWN, true)) {
                      this.setAnim(ANIM_CROUCH, ANIM_PLAY_ONCE);
                   }
@@ -894,7 +931,8 @@ final class Player extends Actor {
       this.handleGroundControls();
       if (this.velY == 0 && (this.tileCollisionResults[2][0] & 16) != 0) {
          this.yFixed += this.bbox[3];
-         this.yFixed = ((this.yFixed + this.bbox[3] + 256 >> 8) / 16 << 8 << 4) - 256 - this.bbox[3];
+         int px = stages125On ? 205 : 256; // PORT (stages125): one of the 240x320 build's pixels
+         this.yFixed = ((this.yFixed + this.bbox[3] + px >> 8) / 16 << 8 << 4) - px - this.bbox[3];
          this.setPlayerState(STATE_GROUND, 0);
          this.setAnim(ANIM_IDLE, 0);
          if (this.checkDestroyed()) {
@@ -931,6 +969,10 @@ final class Player extends Actor {
          this.params[P_JUMP_KEYS] = jumpUp ? KEYS_UP : (jumpLeft ? KEY_NUM1 : KEY_NUM3);
          int swingFrameCount = Actor.player.sprite.getAFrameCount(ANIM_SWING);
          int swingFrame = this.attachedActor.params[6] / 2275;
+         if (stages125On) { // PORT (stages125): the 240x320 build's swing (see Actor.updateSwingingActor)
+            swingFrameCount = unleashed.stages125.Stages125.SWING_FRAMES;
+            swingFrame = this.attachedActor.params[6] / unleashed.stages125.Stages125.SWING_STEP;
+         }
          int lastSwingFrame = swingFrameCount / 2 - 1;
          if (Math.abs(swingFrame) >= lastSwingFrame) {
             this.drawFlags &= ~DRAW_FLIP_X;
@@ -1112,7 +1154,7 @@ final class Player extends Actor {
                   }
 
                   // Cap the falling speed (only on this path; see MAX_FALL_SPEED)
-                  if (self.velY >= MAX_FALL_SPEED) {
+                  if (self.velY >= MAX_FALL_SPEED && !stages125On) { // PORT (stages125): no cap in the 240x320 build
                      self.velY = MAX_FALL_SPEED;
                   }
                }
@@ -1173,7 +1215,9 @@ final class Player extends Actor {
                   }
                }
             } else if (this.velX > MAX_SPEED_BOOST) {
-               this.adjustFacingRelativeVelocityX(OVERSPEED_DECEL, false, true, this.maxMoveSpeedFixed);
+               if (stages125SpinDashTimer <= 0) { // PORT (stages125): none just after a spin dash (only ever set on a 240x320 stage)
+                  this.adjustFacingRelativeVelocityX(OVERSPEED_DECEL, false, true, this.maxMoveSpeedFixed);
+               }
             } else if (this.getAnim() != ANIM_SPIN && (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_RUN)) {
                this.adjustFacingRelativeVelocityX(RUN_FRICTION, false, true, this.maxMoveSpeedFixed);
             } else {
@@ -1255,12 +1299,12 @@ final class Player extends Actor {
             if (speedUp) {
                if ((Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 2048) == 0 || this.hasCurrentSegmentFlag256()) {
                   if ((Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 512) != 0) {
-                     this.pathSpeedFixed += 290;
+                     this.pathSpeedFixed += PATH_ACCEL_FLAG512;
                   } else {
                      this.pathSpeedFixed += PATH_ACCEL;
                   }
                } else {
-                  this.pathSpeedFixed += 448;
+                  this.pathSpeedFixed += PATH_ACCEL_FLAG2048;
                }
             } else if (this.isFollowingPath() && (Actor.getSegmentFlags(this.pathIndex, this.pathSegmentIndex) & 512) == 0) {
                if (this.getAnim() == ANIM_BRAKE_FAST || this.getAnim() == ANIM_BRAKE || this.getAnim() == ANIM_CHAIN_START || this.getAnim() == ANIM_TURN_STRIKE) {
@@ -1272,11 +1316,11 @@ final class Player extends Actor {
                } else {
                   if (slowDown) {
                      if (this.getAnim() == ANIM_SPIN) {
-                        this.pathSpeedFixed -= 784;
+                        this.pathSpeedFixed -= PATH_SLOW_SPIN;
                      } else if (this.hasCurrentSegmentFlag256()) {
-                        this.pathSpeedFixed -= 1008;
+                        this.pathSpeedFixed -= PATH_SLOW_FLAG256;
                      } else if (this.isOnPathFlag2048()) {
-                        this.pathSpeedFixed -= 672;
+                        this.pathSpeedFixed -= PATH_SLOW_FLAG2048;
                      } else {
                         if (isActionChainAnimation(this.getAnim())) {
                            // ORIGINAL BEHAVIOR: leftover debug print.
@@ -1291,20 +1335,22 @@ final class Player extends Actor {
                         }
                      }
                   } else if (this.pathSpeedFixed > MAX_SPEED_BOOST) {
-                     this.pathSpeedFixed -= OVERSPEED_DECEL;
+                     if (!stages125On || stages125SpinDashTimer <= 0) { // PORT (stages125): none just after a spin dash there
+                        this.pathSpeedFixed -= OVERSPEED_DECEL;
+                     }
                   } else if (this.stateArg == PATH_SLIDING_BACK) {
                      if (!this.requiresSlopeMotion()) {
-                        this.pathSpeedFixed -= 224;
+                        this.pathSpeedFixed -= PATH_SLIDE_BACK_DECEL;
                      }
                   } else if (!this.requiresSlopeMotion()) {
                      if (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_RUN) {
                         this.pathSpeedFixed -= RUN_FRICTION;
                      } else if (this.hasCurrentSegmentFlag256()) {
-                        this.pathSpeedFixed -= 672;
+                        this.pathSpeedFixed -= PATH_FRICTION_FLAG256;
                      } else if (this.isOnPathFlag2048()) {
-                        this.pathSpeedFixed -= 224;
+                        this.pathSpeedFixed -= PATH_FRICTION_FLAG2048;
                      } else {
-                        this.pathSpeedFixed -= 448;
+                        this.pathSpeedFixed -= PATH_FRICTION;
                      }
                   }
                }
@@ -1403,7 +1449,9 @@ final class Player extends Actor {
                boolean reprojectDirection = true;
                if (this.requiresSlopeMotion()) {
                   if (this.pathSlopeAccelerationFixed < 0) {
-                     if (this.isPressingAgainstFacing(true)) {
+                     // PORT (stages125, docs/STAGES125.md): the 240x320 build turns round here whatever is pressed
+                     // (and does not slide back)
+                     if (stages125On || this.isPressingAgainstFacing(true)) {
                         this.reverseFacing();
                         break label793;
                      }
@@ -1414,7 +1462,7 @@ final class Player extends Actor {
                      this.stateArg = PATH_SLIDING_BACK;
                   } else {
                      this.updatePathSlopeAcceleration();
-                     this.pathSpeedFixed = 896;
+                     this.pathSpeedFixed = stages125On ? 1024 : 896; // PORT (stages125): that build's start down a slope
                   }
 
                   reprojectDirection = false;
@@ -1458,6 +1506,10 @@ final class Player extends Actor {
     * sequence, the current state's controls, the top speed and the state's movement rules.
     */
    final void updateActor() {
+      if (stages125On && this.getAnim() == ANIM_S125_PROTECTION) {
+         this.stages125ProtectionPose();
+         return;
+      }
       this.handleActorCollisions();
       // Count down the hurt, timed-protection and forced-input timers, and remember this frame's motion
       if (super.params[P_HURT_COOLDOWN] > 0) {
@@ -1505,7 +1557,9 @@ final class Player extends Actor {
          super.yFixed = super.params[P_PREV_Y];
          return;
       } else {
-         super.layer = PLAYER_LAYER;
+         // PORT (stages125, docs/STAGES125.md): the 240x320 build puts the player under the ground layer
+         // on a segment with flag 512 (behind the scenery there, e.g. on rails and through loops)
+         super.layer = (byte) (stages125On && this.isOnSegmentFlag512() ? -10 : PLAYER_LAYER);
          // Never set in this class: makes a diagonal jump key held toward the facing count as the d-pad direction
          if ((syntheticDirectionInputFlags & 1) != 0) {
             if (Game.isKeyMaskActive(KEY_NUM3, true) && (super.drawFlags & DRAW_FLIP_X) == 0 || Game.isKeyMaskActive(KEY_NUM1, true) && (super.drawFlags & DRAW_FLIP_X) != 0) {
@@ -1598,7 +1652,11 @@ final class Player extends Actor {
 
          // Top speed for this frame (applyMeteredSpeedBoost may raise it)
          if (hasAbilityFlag(ABILITY_BOOST)) {
-            if (this.isFollowingPath()) {
+            if (stages125On && (this.stages125BoostTimer > 0 || this.getAnim() == ANIM_SPIN)) {
+               // PORT (stages125): the 240x320 build keeps the boost's top speed for 30 updates after the
+               // boost (or a homing attack), and while in the ball
+               this.maxMoveSpeedFixed = BOOST_SPEED;
+            } else if (this.isFollowingPath()) {
                this.maxMoveSpeedFixed = MAX_SPEED_BOOST;
             } else {
                this.maxMoveSpeedFixed = MAX_SPEED_BOOST;
@@ -1719,7 +1777,7 @@ final class Player extends Actor {
               }
               break;
           case ANIM_SPIN:
-              if (speed < 392 && !pressingAhead) {
+              if (speed < SPIN_UNCURL_SPEED && !pressingAhead) { // PORT (stages125): 392, that build 512
                   this.setAnim(ANIM_WALK, ANIM_KEEP_MOTION);
               } else {
                   allowsControl = true;
@@ -1935,6 +1993,21 @@ final class Player extends Actor {
     * travel direction.
     */
    public final void updatePathSlopeAcceleration() {
+      if (Actor.stages125HasJarPath(super.pathIndex) && !Actor.stages125InJarSpace) {
+         // PORT (stages125): the slope worked out on the 240x320 path table (its integer maths depends on the scale)
+         int[][] gamePaths = Actor.pathData;
+         Actor.pathData = Actor.stages125JarPaths;
+         try {
+            this.updatePathSlopeAccelerationAsOriginal();
+         } finally {
+            Actor.pathData = gamePaths;
+         }
+         return;
+      }
+      this.updatePathSlopeAccelerationAsOriginal();
+   }
+
+   private void updatePathSlopeAccelerationAsOriginal() {
       short slopeGravity = SLOPE_GRAVITY;
       if (super.state == STATE_ON_KIND1_PATH) {
          slopeGravity = SLOPE_GRAVITY_KIND1;
@@ -1956,6 +2029,22 @@ final class Player extends Actor {
     * {@code path}, signed for the travel direction. Inlined by the original's optimizer.
     */
    private static int computeSlopeAcceleration(int path, int segment, int acceleration, boolean forward) {
+      // PORT (stages125): on a 240x320 stage on its path in its pixels (see Actor.adjustSpeedForSegmentTransition)
+      int[] p125 = Actor.stages125JarPath(path);
+      if (p125 == null || path < 0) {
+         return computeSlopeAccelerationAsOriginal(path, segment, acceleration, forward);
+      }
+      int[] saved = Actor.pathData[path];
+      Actor.pathData[path] = p125;
+      try {
+         return computeSlopeAccelerationAsOriginal(path, segment, acceleration, forward);
+      } finally {
+         Actor.pathData[path] = saved;
+         Actor.loadSegmentEndpoints(path, segment);
+      }
+   }
+
+   private static int computeSlopeAccelerationAsOriginal(int path, int segment, int acceleration, boolean forward) {
       Actor.loadSegmentEndpoints(path, segment);
       if (Actor.segmentStartYFixed == Actor.segmentEndYFixed) {
          return 0;
@@ -2410,6 +2499,9 @@ final class Player extends Actor {
                   if (super.params[P_SPIN_DASH_PENDING] == 1) {
                      // PORT (enhancements): SPIN_DASH_SPEED unless the faster spin dash is on.
                      this.applyMeteredSpeedBoost(Enhancements.spinDashSpeed(SPIN_DASH_SPEED));
+                     if (stages125On) {
+                        stages125SpinDashTimer = 22; // PORT (stages125): as the 240x320 build
+                     }
                      super.params[P_SPIN_DASH_PENDING] = 0;
                   }
 
@@ -2595,8 +2687,11 @@ final class Player extends Actor {
     * Returns false to stop the rest of this frame's movement.
     */
    public final boolean resolveMovementStep() {
-      int tileX = super.xFixed / TILE_SIZE_FIXED;
-      int tileY = (super.yFixed + 512) / TILE_SIZE_FIXED;
+      // PORT (stages125): in the 240x320 build's units (Actor.stages125InJarSpace) the tiles are found in game
+      // pixels; the tile under the feet 2 of its pixels down there
+      boolean jarSpace = Actor.stages125InJarSpace;
+      int tileX = (jarSpace ? unleashed.stages125.Stages125.toGame(super.xFixed) : super.xFixed) / TILE_SIZE_FIXED;
+      int tileY = ((jarSpace ? unleashed.stages125.Stages125.toGame(super.yFixed) : super.yFixed) + (stages125On ? 410 : 512)) / TILE_SIZE_FIXED;
       if (this.isFollowingPath()) {
          // Passed the end of the segment: carry the speed over to the next one
          if (Actor.tryAdvancePathSegment(super.pathXFixed, super.pathYFixed, super.pathIndex, super.pathSegmentIndex, super.pathForward, false)) {
@@ -2619,6 +2714,28 @@ final class Player extends Actor {
             super.pathYFixed = Actor.scratchInts[2];
             super.xFixed = super.pathXFixed;
             super.yFixed = super.pathYFixed;
+            return false;
+         }
+      } else if (jarSpace) {
+         // PORT (stages125): off the path inside the 240x320 units: the tile tests in game pixels
+         int jx = super.xFixed, jy = super.yFixed;
+         int gx = unleashed.stages125.Stages125.toGame(jx), gy = unleashed.stages125.Stages125.toGame(jy);
+         super.xFixed = gx;
+         super.yFixed = gy;
+         boolean ground, lethal = false;
+         try {
+            ground = this.resolveGroundContact();
+            if (!ground) {
+               lethal = this.checkLethalTileContact();
+            }
+         } finally {
+            super.xFixed = super.xFixed == gx ? jx : unleashed.stages125.Stages125.jarPosition(super.xFixed);
+            super.yFixed = super.yFixed == gy ? jy : unleashed.stages125.Stages125.jarPosition(super.yFixed);
+         }
+         if (ground) {
+            return true;
+         }
+         if (lethal) {
             return false;
          }
       } else {
@@ -2651,7 +2768,10 @@ final class Player extends Actor {
 
                if (Actor.isSolidCollisionCode(Game.getCollisionTileCode(tileX, tileY))) {
                   this.setPlayerState(STATE_GROUND, 0);
-                  super.yFixed = (tileY << 12) - 256;
+                  super.yFixed = (tileY << 12) - (stages125On ? 205 : 256);
+                  if (jarSpace) {
+                     super.yFixed = unleashed.stages125.Stages125.jarPosition(super.yFixed); // PORT (stages125)
+                  }
                   super.velY = 0;
                }
 
@@ -2674,7 +2794,8 @@ final class Player extends Actor {
          boolean collided = this.resolveTileCollisions();
          if (super.state == STATE_GROUND) {
             byte[] groundProbe;
-            if ((groundProbe = super.tileCollisionResults[2])[0] == 0) {
+            // PORT (stages125): in the 240x320 build a player standing on an actor does not fall here
+            if ((groundProbe = super.tileCollisionResults[2])[0] == 0 && !(stages125On && super.attachedActor != null)) {
                if (Game.isWerehogStage(Game.levelIndex) && getBaseAnimationId(this.getAnim()) == ANIM_GROUND_POUND_LAND) {
                   return false;
                }
@@ -2693,7 +2814,9 @@ final class Player extends Actor {
                snapReach = 1024;
             }
 
-            super.yFixed = ((super.yFixed + super.bbox[3] + snapReach >> 8) / 16 << 8 << 4) - 256 - super.bbox[3];
+            if (!stages125On) { // PORT (stages125): the 240x320 build does not hold the player on the tile top here
+               super.yFixed = ((super.yFixed + super.bbox[3] + snapReach >> 8) / 16 << 8 << 4) - 256 - super.bbox[3];
+            }
             if (hasAbilityFlag(ABILITY_BOOST) && (this.getAnim() == ANIM_WALK || this.getAnim() == ANIM_IDLE)) {
                this.tryLedgeBalance();
             }
@@ -2778,6 +2901,22 @@ final class Player extends Actor {
          boolean facingRight = (super.drawFlags & DRAW_FLIP_X) == 0;
          int segmentWidth = Math.abs(Actor.segmentStartXFixed - Actor.segmentEndXFixed) >> 8;
          int segmentHeight = Math.abs(Actor.segmentStartYFixed - Actor.segmentEndYFixed) >> 8;
+         int[] p125 = Actor.stages125JarPath(super.pathIndex);
+         if (p125 != null) {
+            // PORT (stages125, docs/STAGES125.md): on any 240x320 stage the slope step (which sprite, which way
+            // up) is read from its own segment in its pixels: a wall 1 of its px off vertical is a steep slope
+            // there, not a vertical one (4/5 of it rounds to 0 here and turned Sonic upside down)
+            int[] saved = Actor.pathData[super.pathIndex];
+            Actor.pathData[super.pathIndex] = p125;
+            try {
+               Actor.loadSegmentEndpoints(super.pathIndex, super.pathSegmentIndex);
+               segmentWidth = Math.abs(Actor.segmentStartXFixed - Actor.segmentEndXFixed) >> 8;
+               segmentHeight = Math.abs(Actor.segmentStartYFixed - Actor.segmentEndYFixed) >> 8;
+            } finally {
+               Actor.pathData[super.pathIndex] = saved;
+               Actor.loadSegmentEndpoints(super.pathIndex, super.pathSegmentIndex);
+            }
+         }
          int slopeStep = 2;
          int orientation = Actor.getSegmentOrientationCode(super.pathIndex, super.pathSegmentIndex);
          if (loopSegment) {
@@ -3075,8 +3214,20 @@ final class Player extends Actor {
             super.pathSegmentIndex = (short)foundSegment;
             super.xFixed = Actor.scratchInts[0];
             super.yFixed = Actor.scratchInts[1];
+            if (unleashed.stages125.Stages125.scalesPlayer() && super.xFixed == Actor.stages125CrossGameX && super.yFixed == Actor.stages125CrossGameY) {
+               this.s125SetJarPosition(Actor.stages125CrossJarX, Actor.stages125CrossJarY); // PORT (stages125): exact
+            }
             super.pathForward = (super.drawFlags & DRAW_FLIP_X) == 0;
-            this.projectVelocityOntoPath(super.pathIndex, super.pathSegmentIndex, super.velX, super.velY, (super.drawFlags & DRAW_FLIP_X) == 0);
+            if (Actor.stages125ScaledMove && Actor.stages125HasJarPath(super.pathIndex)) {
+               // PORT (stages125): the latch's speed from the move's 240x320 speeds on its path table
+               this.projectVelocityOntoPath(super.pathIndex, super.pathSegmentIndex, Actor.stages125MoveSpeedX, Actor.stages125MoveSpeedY, (super.drawFlags & DRAW_FLIP_X) == 0);
+               Actor.stages125LatchedInJarUnits = true;
+            } else {
+               this.projectVelocityOntoPath(super.pathIndex, super.pathSegmentIndex, super.velX, super.velY, (super.drawFlags & DRAW_FLIP_X) == 0);
+               if (Actor.stages125ScaledMove) { // PORT (stages125): projected from the game-pixel move: back to a speed
+                  Actor.scratchInts[0] = unleashed.stages125.Stages125.fromGame(Actor.scratchInts[0]);
+               }
+            }
             super.pathSpeedFixed = Actor.scratchInts[0];
             this.updatePathSlopeAcceleration();
             Actor.loadSegmentEndpoints(foundPath, 0);
@@ -3252,6 +3403,7 @@ final class Player extends Actor {
       if (Game.cameraCatchupXFixed8 == 0 && !Game.cameraCatchupLatched) {
          Game.cameraCatchupElapsedMs = 0;
          Game.cameraCatchupXFixed8 = super.xFixed;
+         Game.stages125CatchupJX = this.s125JarX(); // PORT (stages125): the point in the 240x320 build's pixels
          Game.cameraCatchupLatched = true;
       }
 
@@ -3273,6 +3425,7 @@ final class Player extends Actor {
          Actor.spawnAnimatedActor(1073741824, 3, 0, super.xFixed >> 8, super.yFixed >> 8, 30, super.drawFlags);
          Game.playGameSound(1, -1, false);
       }
+      this.stages125BoostTimer = 30; // PORT (stages125): the 240x320 build's after-boost time (top speed, after-images)
    }
 
    /**
@@ -3283,6 +3436,24 @@ final class Player extends Actor {
     * steer velX itself, and the loop also ends when velY stops being positive, not only on landing.
     * The argument is not used. Called by Actor's launcher contact code before it repositions the player.
     */
+   /**
+    * PORT (stages125, docs/STAGES125.md): the 240x320 build's drop after a dash panel or side spring
+    * (launchers): as {@link #dropUntilGroundContact}, but from any state (also on the ground or a path),
+    * from 20 of its pixels higher and falling at 20480 (its units, the player's on its stages).
+    */
+   public final void stages125DropUntilGroundContact() {
+      int animBefore = this.getAnim();
+      super.yFixed -= unleashed.stages125.Stages125.toGame(5120);
+      this.setPlayerState(STATE_AIRBORNE, 0);
+      this.setAnim(ANIM_FALL, 0);
+      super.velY = 20480;
+      for (int guard = 0; guard < 600 && super.state == STATE_AIRBORNE && super.velY > 0; guard++) { // (a cap the 240x320 build lacks)
+         this.moveWithCollisionChecks();
+         this.updateActor();
+      }
+      this.setAnim(animBefore, 0);
+   }
+
    public final void dropUntilGroundContact(int unusedDistance) {
       if (!(super.state != STATE_GROUND && !this.isFollowingPath())) {
           return;
@@ -3431,6 +3602,10 @@ final class Player extends Actor {
                Game.playGameSound(1, -1, false);
                Actor.suppressRingSpawnSoundFlag = 0;
            }
+           if (stages125On) {
+               this.stages125ScatterRings(x, y, rewardRings); // PORT (stages125): the 240x320 build's rings
+               return true;
+           }
            int ringCount;
            if (rewardRings <= 0) {
                ringCount = super.params[P_RINGS];
@@ -3462,7 +3637,7 @@ final class Player extends Actor {
                int ringVelY = 10 * GameLib.cos((angleDegrees << 8) / 360);
                int spawnY;
                if (rewardRings <= 0) {
-                   spawnY = y - 5120;
+                   spawnY = y - (stages125On ? 4096 : 5120); // PORT (stages125): 20 of the 240x320 build's pixels there
                } else {
                    spawnY = y;
                }
@@ -3502,20 +3677,47 @@ final class Player extends Actor {
       if ((super.drawFlags & DRAW_HIDDEN) != 0) {
           return;
       }
-      if (super.params[P_TIMED_PROTECTION_FRAMES] > 0) {
+      if (super.params[P_TIMED_PROTECTION_FRAMES] > 0 && !stages125On) { // PORT (stages125): the 240x320 build keeps palette 0
             super.sprite.setPalette(1);
          } else {
             super.sprite.setPalette(0);
          }
+      if (stages125On && hasAbilityFlag(ABILITY_BOOST) && super.params[P_TIMED_PROTECTION_FRAMES] > 0) {
+         this.stages125DrawSparkleTrail(); // PORT (stages125): the 240x320 build's protection sparkles, behind everything
+      }
       if (super.params[P_HURT_COOLDOWN] % 2 == 0) {
+            this.stages125DrawAfterImages(); // PORT (stages125): the 240x320 build's after-images; nothing otherwise
             ExtrasHooks.beforePlayerDrawn(this); // PORT (extras): boost aura, Time Attack ghost
             // PORT (ART: MOBILE JAVA): the 240x320 build's boost aura, behind Sonic, replaces the streak
-            boolean hdAura = hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)
+            boolean hdAura = !stages125On && hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)
                && unleashed.hdart.HdArt.boostAura(GameLib.graphics, this.getAnim(), Game.frameCounter,
                   // where drawActor puts Sonic (the level view starts viewOffsetY rows down the screen)
                   (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags & 1);
             super.drawActor();
-            if (!hdAura && hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)) {
+            if (stages125On && super.params[P_TIMED_PROTECTION_FRAMES] > 0) {
+               // PORT (stages125): and its sparkles over Sonic, in his animation's own frame, opaque (that build has set
+               // the sparkle palette's alpha back to 255 after the trail, its half-transparent colours included)
+               GameLib.graphics.setPortAlphaOpaque();
+               try {
+                  unleashed.hdart.HdArt.sparkle(GameLib.graphics, this.getAnim(), this.getClampedAFrame(),
+                     (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags);
+               } finally {
+                  GameLib.graphics.setPortAlpha(255);
+               }
+            }
+            if (stages125On && hasAbilityFlag(ABILITY_BOOST) && this.stages125BoostTimer > 0 && Game.isKeyMaskActive(KEYS_FIRE, true)
+               && this.getAnim() != ANIM_S125_PROTECTION) {
+               // PORT (stages125): the 240x320 build draws the aura over Sonic, its colours at alpha 179
+               GameLib.graphics.setPortAlpha(179);
+               try {
+                  hdAura = unleashed.hdart.HdArt.boostAura(GameLib.graphics, this.getAnim(), Game.frameCounter,
+                     (this.xFixed >> 8) - Entity.getScrollX(1), (this.yFixed >> 8) - (Entity.getScrollY(1) - Game.viewOffsetY), this.drawFlags & 1);
+               } finally {
+                  GameLib.graphics.setPortAlpha(255);
+               }
+            }
+            // PORT (stages125): no streak on a 240x320 stage (that build has its aura only; the streak frame count is this Sonic's)
+            if (!stages125On && !hdAura && hasAbilityFlag(ABILITY_BOOST) && Game.cameraCatchupLatched && Game.isKeyMaskActive(KEYS_FIRE, true)) {
                Player self = Actor.player;
                Game.sprites[3]
                   .paintAFrame(
@@ -3663,10 +3865,10 @@ final class Player extends Actor {
          }
 
          if (below) {
-            if (actor.yFixed - super.yFixed < 512) {
+            if (actor.yFixed - super.yFixed < TARGET_ROW_TOLERANCE) {
                continue;
             }
-         } else if (actor.yFixed - super.yFixed > 512) {
+         } else if (actor.yFixed - super.yFixed > TARGET_ROW_TOLERANCE) {
             continue;
          }
 
@@ -3810,5 +4012,266 @@ final class Player extends Actor {
             this.setAnim(ANIM_IDLE, 0);
          }
       }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md "Rings lost"): on a 240x320 stage the rings are lost as that build
+    * loses them (port code from the behaviour notes): every ring flies out on its own and is worth one when
+    * taken back, in rings of up to 18, 20 degrees apart (one ring when only 1 to 5 are left over, at most
+    * three rings of rings), the first at 10 of its pixels a tick and each next one faster (+4 per ring, as it
+    * counts); a single ring of rings goes up, more go every way. They start 20 of its pixels above the
+    * player (at the point given for a reward). Their speeds are in its pixels (moved 4/5 in game pixels).
+    */
+   private void stages125ScatterRings(int x, int y, int rewardRings) {
+      int left = rewardRings > 0 ? rewardRings : super.params[P_RINGS];
+      int perRing = 18;
+      int rounds = left / perRing;
+      if (left % perRing > 5) {
+         rounds++;
+      }
+      rounds = Math.max(1, Math.min(3, rounds));
+      int speed = 10;
+      for (int r = 0; r < rounds; r++) {
+         if (left < perRing) {
+            perRing = left;
+         }
+         for (int k = 0, angle = 0; k < perRing; k++, angle += 20) {
+            short[] ringParams = {0, 8, 10};
+            int vx = speed * GameLib.sin((angle << 8) / 360);
+            int vy = speed * GameLib.cos((angle << 8) / 360);
+            allocateCollisionResultsForNextActor = 1;
+            Actor ring = Actor.createDynamicActor(TYPE_COLLECTIBLE, 6, x >> 8, (rewardRings > 0 ? y : y - 4096) >> 8, ringParams);
+            if (ring == null) {
+               continue;
+            }
+            ring.params[2] = 1;
+            ring.tileCollisionFlags = 123;
+            ring.drawFlags |= 1073741824;
+            ring.velX = vx;
+            ring.velY = rounds == 1 ? -vy : vy;
+            ring.activate();
+         }
+         left -= perRing;
+         speed += r * 4;
+      }
+      if (rewardRings <= 0) {
+         super.params[P_RINGS] = 0;
+      }
+   }
+
+   /** PORT (stages125): the 240x320 build's boost after-time (updates left; see stages125EndOfUpdate). */
+   int stages125BoostTimer;
+   /** PORT (stages125): updates left after a spin dash (the 240x320 build: 22; no speed lost at path segment ends meanwhile). */
+   static int stages125SpinDashTimer;
+   /** PORT (stages125): stages125Physics is on. */
+   static boolean stages125On;
+   /** PORT (stages125): the 240x320 build's protection pose (its Sonic sprite's animation 166). */
+   static final int ANIM_S125_PROTECTION = 166;
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the player's whole update while the protection pose plays, as the
+    * 240x320 build does it: one of its pixels up, and when the pose has played through, the move with the
+    * animation and the other actors are back and the idle pose starts; the state is the ground state. Nothing
+    * else of the update runs (no timers, controls or contacts).
+    */
+   private void stages125ProtectionPose() {
+      this.s125SetJarPosition(this.s125JarX(), this.s125JarY() - 256);
+      if (this.hasAnimationCompleted()) {
+         super.drawFlags |= 33554432; // moves with its animation again
+         this.setAnim(ANIM_IDLE, ANIM_RESTART);
+         Actor.stages125PlayerOnly = false;
+      }
+      this.updateBoundingBox();
+      super.state = STATE_GROUND;
+   }
+
+   /**
+    * PORT (stages125): end of the player's update on a 240x320 stage: the after-boost time counts down
+    * (not on the hurt blink's odd updates, as that build counts it where it draws the player) and the
+    * after-image history moves on (Stages125Trail).
+    */
+   final void stages125EndOfUpdate() {
+      if (stages125SpinDashTimer > 0) {
+         stages125SpinDashTimer--;
+      }
+      if (hasAbilityFlag(ABILITY_BOOST) && super.params[P_HURT_COOLDOWN] % 2 == 0) {
+         if (this.stages125BoostTimer > 0 && --this.stages125BoostTimer <= 0) {
+            this.stages125TrailFading = true;
+         }
+         if (this.stages125TrailFading && --this.stages125TrailLength <= 0) {
+            this.stages125TrailLength = 3;
+            this.stages125TrailFading = false;
+         }
+      }
+      // the history: two updates ago, one update ago, now (position in its pixels, animation, frame, flip)
+      System.arraycopy(this.stages125Trail, 5, this.stages125Trail, 0, 10);
+      this.stages125Trail[10] = this.s125JarX();
+      this.stages125Trail[11] = this.s125JarY();
+      this.stages125Trail[12] = this.getAnim();
+      this.stages125Trail[13] = this.getClampedAFrame();
+      this.stages125Trail[14] = super.drawFlags;
+   }
+
+   /** PORT (stages125): the after-image history, 3 entries of {x, y (240x320 pixels, 8.8), anim, frame, flags}, oldest first. */
+   private final int[] stages125Trail = new int[15];
+   /** PORT (stages125): the after-images' length (3, shorter while fading) and fading flag (240x320 build). */
+   private int stages125TrailLength = 3;
+   private boolean stages125TrailFading;
+
+   /**
+    * PORT (stages125, docs/STAGES125.md "Speed effect"): the 240x320 build's after-images, drawn behind
+    * the player while the after-boost time runs: Sonic's own sprite at the history's older entries and
+    * half-way between each and the next, the oldest faintest (alpha 51 + k * 153 / (2 * length - 1), k =
+    * 0, 1, 2, 3 from the oldest), each pixel of the sprite at that alpha (Graphics.setPortAlpha: the
+    * build sets its palette's alpha). Whole pixels; nothing smoothed.
+    */
+   private void stages125DrawAfterImages() {
+      if (!stages125On || !hasAbilityFlag(ABILITY_BOOST) || this.stages125BoostTimer <= 0 || super.sprite == null) {
+         return;
+      }
+      javax.microedition.lcdui.Graphics g = GameLib.graphics;
+      int len = this.stages125TrailLength;
+      int[] t = this.stages125Trail;
+      int oldX = javax.microedition.lcdui.Graphics.nativeShiftX, oldY = javax.microedition.lcdui.Graphics.nativeShiftY;
+      try {
+         for (int i = 3 - len; i < 2; i++) {
+            int e = i * 5, n = (i + 1) * 5;
+            int anim = t[e + 2], frame = t[e + 3], flags = t[e + 4];
+            if (anim < 0 || anim >= super.sprite.animFirstAFrame.length || frame < 0 || frame >= super.sprite.getAFrameCount(anim)) {
+               continue;
+            }
+            g.setPortAlpha(51 + (i << 1) * 153 / ((len << 1) - 1));
+            this.stages125PaintAt(g, -1, anim, frame, t[e], t[e + 1], flags);
+            g.setPortAlpha(51 + ((i << 1) + 1) * 153 / ((len << 1) - 1));
+            this.stages125PaintAt(g, -1, anim, frame, (t[e] + t[n]) / 2, (t[e + 1] + t[n + 1]) / 2, flags);
+         }
+      } finally {
+         g.setPortAlpha(255);
+         javax.microedition.lcdui.Graphics.nativeShiftX = oldX;
+         javax.microedition.lcdui.Graphics.nativeShiftY = oldY;
+      }
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md "Protection"): while the protection lasts, the 240x320 build draws its
+    * sparkle sprite (its 7/40, one animation per Sonic animation) at the after-image history's places, behind
+    * everything of the player's and whatever the after-boost time: in each copy's animation, at the frame
+    * counter's frame of it (animation 81 at the copy's own frame), each pixel at alpha 102 + k * 153 / (2 *
+    * length - 1), k = 0..3 from the oldest. Whole pixels, nothing smoothed; the 240x320 sprite at run time.
+    */
+   private void stages125DrawSparkleTrail() {
+      javax.microedition.lcdui.Graphics g = GameLib.graphics;
+      int len = this.stages125TrailLength;
+      int[] t = this.stages125Trail;
+      int oldX = javax.microedition.lcdui.Graphics.nativeShiftX, oldY = javax.microedition.lcdui.Graphics.nativeShiftY;
+      try {
+         for (int i = 3 - len; i < 2; i++) {
+            int e = i * 5, n = (i + 1) * 5;
+            int anim = t[e + 2], count = unleashed.hdart.HdArt.sparkleFrames(anim);
+            if (count <= 0) {
+               continue;
+            }
+            int frame = anim == 81 ? t[e + 3] : Game.frameCounter % count;
+            g.setPortAlpha(102 + (i << 1) * 153 / ((len << 1) - 1));
+            this.stages125PaintAt(g, frame, anim, frame, t[e], t[e + 1], t[e + 4]);
+            g.setPortAlpha(102 + ((i << 1) + 1) * 153 / ((len << 1) - 1));
+            this.stages125PaintAt(g, frame, anim, frame, (t[e] + t[n]) / 2, (t[e + 1] + t[n + 1]) / 2, t[e + 4]);
+         }
+      } finally {
+         g.setPortAlpha(255);
+         javax.microedition.lcdui.Graphics.nativeShiftX = oldX;
+         javax.microedition.lcdui.Graphics.nativeShiftY = oldY;
+      }
+   }
+
+   /**
+    * PORT (stages125): draws at 240x320 place (jx, jy) (that build's pixels, 8.8), on its exact pixel from the
+    * ground's origin (as Game.stages125DrawExact places actors): Sonic's frame {@code frame} of {@code anim}, or,
+    * with {@code sparkle} >= 0, that frame of the sparkle sprite's animation {@code anim}.
+    */
+   private void stages125PaintAt(javax.microedition.lcdui.Graphics g, int sparkle, int anim, int frame, int jx, int jy, int flags) {
+      int sx = Entity.getScrollX(1), sy = Entity.getScrollY(1) - Game.viewOffsetY;
+      int gx = (unleashed.stages125.Stages125.toGame(jx) >> 8) - sx, gy = (unleashed.stages125.Stages125.toGame(jy) >> 8) - sy;
+      javax.microedition.lcdui.Graphics.nativeShiftX = Math.floorDiv(-sx * 5, 4) + (jx >> 8) - Math.floorDiv(gx * 5, 4);
+      javax.microedition.lcdui.Graphics.nativeShiftY = Math.floorDiv(-sy * 5, 4) + (jy >> 8) - Math.floorDiv(gy * 5, 4);
+      if (sparkle >= 0) {
+         unleashed.hdart.HdArt.sparkle(g, anim, frame, gx, gy, flags);
+      } else {
+         super.sprite.paintAFrame(g, anim, frame, gx, gy, flags, 0, 0);
+      }
+   }
+
+   /** PORT (stages125): the speed above which the player is "fast" for the 240x320 enemies (that build's e.i(): its top boost speed). */
+   static int stages125FastSpeed() {
+      return MAX_SPEED_BOOST;
+   }
+
+   /**
+    * PORT (stages125, docs/STAGES125.md): the player's speeds, accelerations and the stronger gravities
+    * as the 240x320 build has them (read in its player class, method by method against this one's: most
+    * are this game's x 8/7, the jump x 5/4, the top speeds more) while a 240x320 stage is played
+    * ({@code on}); this game's own values otherwise. Together with the 4/5 scale of the player's
+    * movement (Actor.moveWithCollisionChecks, advanceAlongPath) the player moves as on the 240x320 build,
+    * in game pixels. Gravity (512, 1024), air acceleration and drag and the slope gravities are the same
+    * in both builds.
+    */
+   static void stages125Physics(boolean on) {
+      stages125On = on;
+      Actor.setStages125Tiles(on);
+      stages125SpinDashTimer = 0;
+      OVERSPEED_DECEL = on ? 25 : 112;
+      HURT_COOLDOWN_FRAMES = on ? 50 : 25;
+      TARGET_ROW_TOLERANCE = on ? 1024 : 512; // that build 1280 = 5 of its px: 4 game px
+      SPIN_UNCURL_SPEED = on ? 512 : 392;
+      PATH_ACCEL_FLAG512 = on ? 332 : 290;
+      PATH_ACCEL_FLAG2048 = on ? 512 : 448;
+      PATH_SLOW_SPIN = on ? 691 : 784;
+      PATH_SLOW_FLAG256 = on ? 1152 : 1008;
+      PATH_SLOW_FLAG2048 = on ? 768 : 672;
+      PATH_SLIDE_BACK_DECEL = on ? 256 : 224;
+      PATH_FRICTION_FLAG256 = on ? 768 : 672;
+      PATH_FRICTION_FLAG2048 = on ? 256 : 224;
+      PATH_FRICTION = on ? 307 : 448;
+      JUMP_SPEED = (on ? 6400 : 5152);
+      JUMP_SPEED_ALT_STAGE = (on ? 6400 : 5600);
+      HANG_JUMP_SPEED = (on ? 7680 : 6720);
+      DIAGONAL_JUMP_SPEED_X = (on ? 1280 : 1120);
+      PATH_JUMP_SPEED = (on ? 4096 : 3584);
+      MAX_JUMP_HOLD_RISE_SPEED = (on ? 7680 : 5376);
+      JUMP_HOLD_LIFT = (short) (on ? 320 : 280);
+      JUMP_HOLD_LIFT_WATER = (short) (on ? 224 : 196);
+      SWING_JUMP_SPEED = (on ? 6400 : 5600);
+      SWING_JUMP_PUSH_X = (on ? 768 : 672);
+      SWING_FLING_SPEED_X = (on ? 2048 : 1792);
+      GRAVITY_HURT = (on ? 768 : 672);
+      KNOCKBACK_SPEED = (on ? 3072 : 2688);
+      MAX_SPEED_BOOST = (on ? 6656 : 5824);
+      MAX_SPEED_HANGING = (on ? 1536 : 1344);
+      MAX_SPEED = (on ? 3242 : 2482);
+      BRAKE_DECEL_BOOST = (on ? 672 : 588);
+      BRAKE_DECEL = (on ? 160 : 140);
+      GROUND_ACCEL = (on ? 192 : 168);
+      GROUND_FRICTION = (on ? 192 : 168);
+      SPIN_DASH_SPEED = (on ? 7679 : 4076); // 7679: that build's spin dash, unlike the boost's 7680, never stops at 0 energy
+      RUN_FRICTION = (on ? 336 : 294);
+      AUTO_SPIN_PATH_SPEED = (on ? 5120 : 4480);
+      PATH_ACCEL = (on ? 384 : 336);
+      WALK_SELECTION_SPEED = (on ? 512 : 448);
+      MIN_PATH_SPEED = (on ? 1536 : 1344);
+      MIN_FLAG4096_PATH_SPEED = (on ? 4505 : 3449);
+      PATH_FALL_OFF_SPEED = (on ? 2560 : 2240);
+      GRAVITY_HEAVY = (short) (on ? 1536 : 1280);
+      GRAVITY_HEAVY_WATER = (short) (on ? 1228 : 1024);
+      MAX_AIR_SPEED_X = (on ? 1536 : 1792);
+      MIN_LOOP_ATTACH_SPEED = (on ? 3942 : 3017);
+      WATER_SLOW_SPEED_LIMIT = (on ? 3840 : 3360);
+      DASH_SPEED = (on ? 5632 : 4928);
+      MIN_RISING_ATTACH_SPEED_X = (on ? 1024 : 896);
+      START_WALK_SPEED = (on ? 1024 : 896);
+      RUN_SPEED = (on ? 2048 : 1792);
+      BOOST_SPEED = (on ? 7680 : 7168);
+      HOMING_SPEED = (on ? 7680 : 7168);
+      GRAB_LAUNCH_SPEED = (on ? 3072 : 1792);
+      GROUND_POUND_FALL_SPEED = (on ? 4608 : 4032);
    }
 }

@@ -53,6 +53,8 @@ final class PcBugReport {
                 + "\nQuick restart: " + p.getBoolean(X, PrefKeys.QUICK_RESTART, false)
                 + "\nBest time banner: " + p.getBoolean(X, PrefKeys.BEST_TIME, false)
                 + "\nGhost run: " + p.getBoolean(X, PrefKeys.GHOST, false)
+                + "\n240x320 stages: " + p.getBoolean(X, PrefKeys.STAGES125, false)
+                + "\nChun-Nan 3: " + p.getBoolean(X, PrefKeys.CHUNNAN3, false)
                 + "\nLauncher track: " + PrefKeys.validLauncherTrack(p.getInt(X, PrefKeys.LAUNCHER_TRACK, 0))
                 + "\nLauncher music: " + p.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true)
                 + "\nUpdate check at start: " + p.getBoolean(PrefKeys.LAUNCHER, unleashed.launcher.LauncherUpdates.AUTO_KEY, true)

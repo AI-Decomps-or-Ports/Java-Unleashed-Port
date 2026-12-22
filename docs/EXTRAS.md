@@ -25,11 +25,14 @@ on Time Attack (best time, ghost).
 
 ## The extras
 
-Settings: SharedPreferences file `extras` (`unleashed.android.ExtrasSettings`), handed to the game in
-`unleashed.port.Extras` by `AndroidHost` before the game starts (the game screen is its own process
-and reads the file when it opens, so the launcher writes with `commit()`). Desktop runner: the system
-property `unleashed.extras` (`skipNight,unlockAll,sfx,aura,quickRestart,bestTime,ghost,logSfx`) or the
-script command `<t> extras <names>`.
+The screen is the shared launcher's (`unleashed.launcher.Launcher.screenExtras`), the same on Android and
+PC; the keys are in `unleashed.launcher.PrefKeys`. Android: SharedPreferences file `extras`
+(`unleashed.android.ExtrasSettings`), handed to the game in `unleashed.port.Extras` by `AndroidHost`
+before the game starts (the game screen is its own process and reads the file when it opens, so the
+launcher writes with `commit()`). PC: the settings files, handed over by `unleashed.pc.PcGame` (docs/PC.md).
+Desktop runner: the system property `unleashed.extras`
+(`skipNight,unlockAll,sfx,aura,quickRestart,bestTime,ghost,logSfx,stages125,chunnan3`) or the script
+command `<t> extras <names>`.
 
 | Extra (screen row) | Key, default | `Extras` field |
 | --- | --- | --- |
@@ -44,6 +47,8 @@ script command `<t> extras <names>`.
 | BEST TIME | `best_time` false | `bestTimeBanner` |
 | GHOST RUN | `ghost` false | `ghostRun` |
 | SOUND TEST (left soft key) | | |
+| MAZURI: OFF / ON (greyed out without the 240x320 jar) | `stages125` false | `stages125` |
+| CHUN-NAN 3: OFF / ON (greyed out without the 240x320 jar) | `chunnan3` false | `chunnan3` |
 
 ### Night stages: skip
 
@@ -142,6 +147,15 @@ the ghost keeps its own record store `xaghost<stage>` (Advance positions and fra
 one entry per update of the stage clock (so a respawn rewinds it), saved when a run reaches the goal faster than
 the stored one (or there is none), and drawn as the same pale silhouette with a dark edge. Unit-tested
 (`AdvanceStageTest.timeAttackGhostIsKeptAndRaced`); not yet seen on a phone.
+
+### 240x320 stages (MAZURI, CHUN-NAN 3)
+
+`stages125`: stages of the player's own 240x320 jar that this game doesn't have, played with this game's
+code (first: Mazuri act 1, the stage selection's ZONE4 and in story mode after Spagonia act 2). Only with
+MOBILE JAVA art and that jar: the row is greyed out ("NO JAR") without the jar, like ART, and pressing it
+then opens the jar picker. `chunnan3` is its own switch for the 240x320 build's Chun-Nan act 3 (ZONE1's
+third act, and in story mode after Chun-Nan act 2), with the same needs. Details, what is converted and
+what is still missing: `docs/STAGES125.md`.
 
 ## Tests
 

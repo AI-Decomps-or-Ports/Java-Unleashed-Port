@@ -165,9 +165,13 @@ public final class MapObjects implements AreaMap {
      * v1.2.9 level -> v1.2.5 level pack whose painted background replaces layer 0: Chun-Nan day
      * (p12), Chun-Nan night (p13), Apotos 1, 2 and boss (p15, p16, p17), Spagonia day (p18),
      * Spagonia night (p19), Spagonia boss (p18: v1.2.5's last boss stage p22 is drawn with the
-     * Mazuri tileset, a desert town, so it isn't Spagonia's city).
+     * Mazuri tileset, a desert town, so it isn't Spagonia's city). Level 8 (only with the stages125
+     * extra): Mazuri act 1, p20; level 9 (only with the chunnan3 extra): Chun-Nan act 3, p14.
      */
-    private static final int[] BG_LEVEL = {12, 13, 15, 16, 17, 18, 19, 18};
+    private static final int[] BG_LEVEL = {12, 13, 15, 16, 17, 18, 19, 18,
+        20, // PORT (stages125): level 8 is Mazuri act 1 (only while it is played, docs/STAGES125.md)
+        14, // PORT (stages125): level 9 is Chun-Nan act 3 (only while it is played)
+    };
 
     private static final Object LOCK = new Object();
     private static Object bgPacks;
@@ -236,6 +240,46 @@ public final class MapObjects implements AreaMap {
         }
         for (long ox = -floorMod((int) (sx % bw), bw); ox < ws; ox += bw) {
             g.drawNative(bg, x0, y0, (int) ox, (int) -sy, 0);
+        }
+        g.setClip(cx, cy, cw, ch);
+        return true;
+    }
+
+    /**
+     * PORT (stages125, docs/STAGES125.md): a 240x320 stage's background as that build places it: its
+     * picture (its background layer) with its top-left at ({@code sx}, {@code sy}) of the picture in that
+     * build's pixels (repeating across), drawn from ({@code x0}, {@code y0}) over {@code w} x {@code h} and
+     * the bands above and below. Returns false when there is no picture.
+     */
+    public static boolean drawBackgroundAt(Graphics g, int level, int sx, int sy, int x0, int y0, int w, int h, int extTop, int extBottom) {
+        if (!HdArt.active() || g == null || level < 0 || level >= BG_LEVEL.length) {
+            return false;
+        }
+        Image base = background(level);
+        int[] eff = HdArt.effectiveScale(g, 4, 5);
+        Image bg = background(level, eff[0], eff[1]);
+        if (bg == null || base == null) {
+            return false;
+        }
+        int rn = eff[2] != 0 ? g.renderScaleNum() : 1, rd = eff[2] != 0 ? g.renderScaleDen() : 1;
+        int bw = bg.getWidth();
+        // its pixels -> the picture's drawn pixels
+        long sxs = (long) sx * bw / base.getWidth(), sys = (long) sy * bw / base.getWidth();
+        long ws = (long) w * rn / rd + 1;
+        int cx = g.getClipX(), cy = g.getClipY(), cw = g.getClipWidth(), ch = g.getClipHeight();
+        g.clipRect(x0, y0 - extTop, w, h + extTop + extBottom);
+        long topGap = (-(sys - (long) extTop * rn / rd) * rd + rn - 1) / rn; // game rows above the picture's top
+        if (topGap > 0) {
+            g.setColor(topColor[level]);
+            g.fillRect(x0, y0 - extTop, w, (int) Math.min(topGap, h + extTop + extBottom));
+        }
+        long picBottom = ((long) bg.getHeight() - sys) * rd / rn;
+        if (picBottom < h + extBottom) {
+            g.setColor(bottomColor[level]);
+            g.fillRect(x0, y0 + (int) Math.max(-extTop, picBottom), w, (int) (h + extBottom - Math.max(-extTop, picBottom)));
+        }
+        for (long ox = -floorMod((int) (sxs % bw), bw); ox < ws; ox += bw) {
+            g.drawNative(bg, x0, y0, (int) ox, (int) -sys, 0);
         }
         g.setClip(cx, cy, cw, ch);
         return true;

@@ -92,6 +92,8 @@ final class AndroidBugReport {
                 + "\nQuick restart: " + bool(extras, ExtrasSettings.KEY_QUICK_RESTART, false)
                 + "\nBest time banner: " + bool(extras, ExtrasSettings.KEY_BEST_TIME, false)
                 + "\nGhost run: " + bool(extras, ExtrasSettings.KEY_GHOST, false)
+                + "\n240x320 stages: " + bool(extras, ExtrasSettings.KEY_STAGES125, false)
+                + "\nChun-Nan 3: " + bool(extras, ExtrasSettings.KEY_CHUNNAN3, false)
                 + "\nLauncher track: " + ExtrasSettings.validLauncherTrack(number(extras, ExtrasSettings.KEY_LAUNCHER_TRACK, 0))
                 + "\nLauncher music: " + bool(launcher, "music", true) + "\n";
     }

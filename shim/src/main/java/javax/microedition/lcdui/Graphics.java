@@ -52,6 +52,12 @@ public class Graphics {
     private int color;
     private Font font;
     private int strokeStyle;
+    /**
+     * PORT (stages125): 255 = images drawn as they are (always, unless set). Below 255, every image pixel
+     * that is not fully transparent is drawn with this alpha instead of its own, as the 240x320 build
+     * draws its after-images (it sets the alpha of a sprite palette's colours).
+     */
+    private int portAlpha = 255;
 
     Graphics(int[] pixels, int width, int height, Image target) {
         this(pixels, width, height, target, 1, 1);
@@ -136,12 +142,18 @@ public class Graphics {
      * {@code transform}) at the device pixel of game position (x, y) plus ({@code ox}, {@code oy})
      * device pixels. On a plain screen that is just drawRegion at (x + ox, y + oy).
      */
+    /**
+     * PORT (stages125): device pixels added to every drawNative on a scaled screen while set (the game sets it
+     * around one actor's drawing, so a piece lands on its exact 240x320 pixel); 0 otherwise.
+     */
+    public static int nativeShiftX, nativeShiftY;
+
     public void drawNative(Image img, int x, int y, int ox, int oy, int transform) {
         if (sn == sd || inDevice) {
             drawRegion(img, 0, 0, img.width, img.height, transform, x + ox, y + oy, TOP | LEFT);
             return;
         }
-        long dx = dev((long) x + transX) + ox, dy = dev((long) y + transY) + oy;
+        long dx = dev((long) x + transX) + ox + nativeShiftX, dy = dev((long) y + transY) + oy + nativeShiftY;
         enterDevice();
         try {
             drawRegion(img, 0, 0, img.width, img.height, transform, (int) dx, (int) dy, TOP | LEFT);
@@ -172,9 +184,29 @@ public class Graphics {
         color = 0;
         font = Font.getDefaultFont();
         strokeStyle = SOLID;
+        portAlpha = 255;
     }
 
     // ---------------------------------------------------------------- state
+
+    /** PORT (stages125): see {@link #portAlpha}; 255 turns it off. */
+    public void setPortAlpha(int alpha) {
+        portAlpha = Math.max(0, Math.min(255, alpha));
+    }
+
+    /**
+     * PORT (stages125): see {@link #portAlpha}: every image pixel that is not fully transparent is drawn opaque (its
+     * own colour at alpha 255), as the 240x320 build draws a sprite whose palette alpha it has set back to 255.
+     * {@link #setPortAlpha}(255) turns it off.
+     */
+    public void setPortAlphaOpaque() {
+        portAlpha = 256;
+    }
+
+    /** PORT (stages125): see {@link #portAlpha}. */
+    public int getPortAlpha() {
+        return portAlpha;
+    }
 
     public void translate(int x, int y) {
         transX += x;
@@ -1035,8 +1067,9 @@ public class Graphics {
         int v0 = (int) (ay0 - dy0);
         int base = (ys + sy0) * sw + (xs + sx0) + u0 * stepU + v0 * stepV;
         int cols = (int) (ax1 - ax0);
-        boolean opaque = !src.alpha;
-        if (!opaque && transform == TRANS_NONE && !src.mutable) {
+        final int pa = portAlpha;
+        boolean opaque = !src.alpha && pa == 255;
+        if (!opaque && pa == 255 && transform == TRANS_NONE && !src.mutable) {
             int[] runs = src.runs();
             if (runs != Image.NO_RUNS) {
                 // all pixels fully opaque or fully transparent: copy each opaque run whole
@@ -1068,7 +1101,14 @@ public class Graphics {
                 for (int i = 0; i < cols; i++) {
                     int s = sp[si];
                     int a = s >>> 24;
-                    if (a == 0xFF) {
+                    if (pa != 255 && a != 0) {
+                        a = pa; // PORT (stages125): see portAlpha
+                        if (a == 256) {
+                            pixels[di + i] = s | 0xFF000000;
+                        } else if (a != 0) {
+                            pixels[di + i] = blend(s, pixels[di + i], a);
+                        }
+                    } else if (a == 0xFF) {
                         pixels[di + i] = s;
                     } else if (a != 0) {
                         pixels[di + i] = blend(s, pixels[di + i], a);
@@ -1130,7 +1170,8 @@ public class Graphics {
             int u = (int) Math.min(dw - 1, Math.max(0, logical(ax0 + i) - lx0));
             colOff[i] = sxu * u + syu * u * sw;
         }
-        boolean opaque = !src.alpha;
+        final int pa = portAlpha;
+        boolean opaque = !src.alpha && pa == 255;
         for (long y = ay0; y < ay1; y++) {
             int v = (int) Math.min(dh - 1, Math.max(0, logical(y) - ly0));
             int base = (ys + sy0) * sw + (xs + sx0) + sxv * v + syv * v * sw;
@@ -1142,7 +1183,13 @@ public class Graphics {
                     continue;
                 }
                 int a = s >>> 24;
-                if (a == 0xFF) {
+                if (pa != 255 && a != 0) {
+                    if (pa == 256) {
+                        pixels[di + i] = s | 0xFF000000; // PORT (stages125): see setPortAlphaOpaque
+                    } else if (pa != 0) {
+                        pixels[di + i] = blend(s, pixels[di + i], pa); // PORT (stages125): see portAlpha
+                    }
+                } else if (a == 0xFF) {
                     pixels[di + i] = s;
                 } else if (a != 0) {
                     pixels[di + i] = blend(s, pixels[di + i], a);

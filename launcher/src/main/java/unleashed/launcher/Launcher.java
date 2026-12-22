@@ -399,7 +399,12 @@ public final class Launcher {
 
     /** The ART and HUD rows: greyed out (value "NO JAR") without the 240x320 jar; pressing one then opens the picker. */
     public boolean artChoice(float x, float y, float w, String label, boolean enabled, boolean mobile) {
-        if (enabled) return choice(x, y, w, label, mobile ? "MOBILE" : "CLASSIC");
+        return jarChoice(x, y, w, label, enabled, mobile ? "MOBILE" : "CLASSIC");
+    }
+
+    /** A row that needs the 240x320 jar: a normal row showing {@code value}, or greyed out ("NO JAR") without the jar. */
+    public boolean jarChoice(float x, float y, float w, String label, boolean enabled, String value) {
+        if (enabled) return choice(x, y, w, label, value);
         int s = ui.widget(x, y, w, 40);
         boolean sel = (s & 1) != 0;
         if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));
@@ -854,6 +859,19 @@ public final class Launcher {
         }
     }
 
+    /** An EXTRAS stage row that needs the 240x320 jar: without it, pressing opens the jar picker. */
+    private void stageToggle(float x, float y, float w, String label, String key, boolean hasHd, String hint, String hintClassicArt) {
+        boolean value = prefs.getBoolean(PrefKeys.EXTRAS, key, false);
+        if (!jarChoice(x, y, w, label, hasHd, value ? "ON" : "OFF")) return;
+        if (hasHd) {
+            prefs.putBoolean(PrefKeys.EXTRAS, key, !value);
+            if (!value) toast(PrefKeys.mobileArt(prefs, true) ? hint : hintClassicArt);
+        } else {
+            toast("CHOOSE YOUR 240x320 JAR");
+            platform.chooseHdJar();
+        }
+    }
+
     private boolean volume(float x, float y, float w, String label, String key, int def) {
         int value = prefs.getInt(PrefKeys.EXTRAS, key, def);
         if (choice(x, y, w, label, value + "%")) {
@@ -866,16 +884,24 @@ public final class Launcher {
     void screenExtras() {
         background();
         header("EXTRAS");
-        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 82;
-        panel(x, y, w, 404);
-        float rx = x + 30, rw = w - 60, ry = y + 40, half = (rw - 20) / 2, rx2 = rx + half + 20;
+        float w = Math.min(820, ui.vw - 80), x = (ui.vw - w) / 2, y = 76;
+        panel(x, y, w, 410);
+        // (rows 46 apart, sections 48, headings 26: room for the STAGES section's second row)
+        float rx = x + 30, rw = w - 60, ry = y + 30, half = (rw - 20) / 2, rx2 = rx + half + 20;
         heading(rx, ry, "STAGES");
-        ry += 28;
+        ry += 26;
         toggle(rx, ry, half, "NIGHT STAGES", PrefKeys.SKIP_NIGHT, "SKIP", "PLAY", "STORY MODE SKIPS THE WEREHOG STAGES");
         toggle(rx2, ry, half, "ALL STAGES", PrefKeys.UNLOCK_ALL, "OPEN", "OFF", "EVERY STAGE IN CONTINUE AND TIME ATTACK");
-        ry += 52;
+        ry += 46;
+        // MAZURI and CHUN-NAN 3: the 240x320 build's stages (docs/STAGES125.md); greyed out without that jar, like ART
+        boolean hasHd = platform.hasHdJar();
+        stageToggle(rx, ry, half, "MAZURI", PrefKeys.STAGES125, hasHd,
+                "ZONE 4 AND IN THE STORY AFTER SPAGONIA ACT 2", "ZONE 4 AFTER SPAGONIA: NEEDS ART: MOBILE JAVA");
+        stageToggle(rx2, ry, half, "CHUN-NAN 3", PrefKeys.CHUNNAN3, hasHd,
+                "ZONE 1 ACT 3 AND IN THE STORY AFTER CHUN-NAN ACT 2", "ZONE 1 ACT 3: NEEDS ART: MOBILE JAVA");
+        ry += 48;
         heading(rx, ry, "SOUND");
-        ry += 28;
+        ry += 26;
         toggle(rx, ry, half, "SOUND EFFECTS", PrefKeys.SFX, "ON", "OFF", "NEW CHIP SOUNDS FOR JUMPS, RINGS AND MORE");
         volume(rx2, ry, half, "EFFECTS VOLUME", PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME);
         ry += 46;
@@ -885,9 +911,9 @@ public final class Launcher {
             prefs.putInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, PrefKeys.nextLauncherTrack(track));
             platform.playTrack(TRACK_LAUNCHER);
         }
-        ry += 52;
+        ry += 48;
         heading(rx, ry, "PLAY");
-        ry += 28;
+        ry += 26;
         toggle(rx, ry, half, "BOOST AURA", PrefKeys.AURA, "ON", "OFF", "A GLOW AND AFTER-IMAGES WHILE BOOSTING");
         toggle(rx2, ry, half, "QUICK RESTART", PrefKeys.QUICK_RESTART, "ON", "OFF", "PAUSE, RESTART: NO QUESTION ASKED");
         ry += 46;
