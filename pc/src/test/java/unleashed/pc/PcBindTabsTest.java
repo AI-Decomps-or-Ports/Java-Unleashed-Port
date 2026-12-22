@@ -37,9 +37,32 @@ public class PcBindTabsTest {
     }
 
     @Test
+    public void everySettingsTabFitsItsPanel() throws Exception {
+        // the merged tabs (docs: one kind of option per tab): every page's rows end above the panel's foot
+        // (FILES has WINDOW NOT ACTIVE as its seventh row); a still of each at 1920x1080
+        PcLauncher p = launcher();
+        Launcher l = p.launcher();
+        for (int[] s : SIZES) {
+            for (int t = 0; t < PcScreens.TABS.length; t++) {
+                p.pcScreens().openTab(t);
+                p.render(s[0], s[1]);
+                String m = s[0] + "x" + s[1] + " " + PcScreens.TABS[t];
+                for (int i = PcScreens.TABS.length; i < l.ui.widgetCount(); i++) {
+                    float[] r = l.ui.widgetRect(i);
+                    if (r[1] >= 490) continue; // the hint bar
+                    assertTrue(m + ": widget " + i + " inside the panel", r[0] >= 272 && r[2] <= l.ui.vw - 24 && r[3] <= 488);
+                }
+                if (s[0] == 1920 && s[1] == 1080) {
+                    still(p, "pc-settings-" + (t + 1) + "-" + PcScreens.TABS[t].toLowerCase(java.util.Locale.ROOT) + "-1920x1080", 1920, 1080);
+                }
+            }
+        }
+    }
+
+    @Test
     public void settingsHasKeyboardAndControllerTabsAndTheyFitEverySize() throws Exception {
-        assertArrayEquals(new String[] {"DISPLAY", "SOUND", "CONTROLS", "KEYBOARD", "CONTROLLER", "GAME", "VERSION", "FILES"},
-                PcScreens.TABS);
+        assertArrayEquals(new String[] {"DISPLAY", "SOUND", "CONTROLS", "KEYBOARD", "CONTROLLER", "GAME", "MENUS", "VERSION",
+                "FILES"}, PcScreens.TABS);
         PcLauncher p = launcher();
         Launcher l = p.launcher();
         for (int[] s : SIZES) {

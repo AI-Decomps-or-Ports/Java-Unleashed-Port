@@ -97,15 +97,24 @@ public class OptionsControlsTabsTest {
         g.begin(new Canvas(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)), 1);
         for (int[] s : SIZES) {
             draw(s[0], s[1]);
-            float vw = 540f * s[0] / s[1], right = -1;
+            float vw = 540f * s[0] / s[1], right = -1, rowY = v.ui.widgetRect(0)[1];
+            // eight tabs (the merged OPTIONS): one row, or two rows on the 4:3 screen, each left to right
+            boolean twoRows = false;
             for (int i = 0; i < Launcher.OPTIONS_TABS.length; i++) {
                 float[] r = v.ui.widgetRect(i);
                 String m = s[0] + "x" + s[1] + " " + Launcher.OPTIONS_TABS[i];
+                if (r[1] != rowY) {
+                    assertTrue(m + " starts the second row below the first", r[1] > rowY && !twoRows);
+                    twoRows = true;
+                    rowY = r[1];
+                    right = -1;
+                }
                 assertTrue(m + " after the one before", r[0] > right);
                 assertTrue(m + " on the screen", r[0] >= 0 && r[2] <= vw);
                 assertTrue(m + "'s name fits", g.textWidth(Ui.F_REG, 16, Launcher.OPTIONS_TABS[i], 0) + 8 <= r[2] - r[0]);
                 right = r[2];
             }
+            assertEquals(s[0] + "x" + s[1] + ": two rows only on 4:3", s[0] * 3 == s[1] * 4, twoRows);
         }
         g.end();
     }

@@ -117,15 +117,17 @@ paths; its 28 launcher pictures stay identical) switches the shared screens to a
     name in the launcher's lettering without that jar. NEWS shows this build's version and the latest
     release's tag and notes as plain text; they are read by the same request as the update check at
     start (so AUTO CHECK AT START off means no news), and kept in `news.properties` for offline use.
-  - **Settings** in tabs: DISPLAY (screen: window / borderless / fullscreen, window size presets
-    1280x720 to 2560x1440 or auto, V-Sync, pixels whole / fill, widescreen, frame rate), SOUND (music
-    and effects volume, launcher music, what happens when the window isn't active: pause the game,
-    mute, or keep playing; the sound output), CONTROLS (controller on / off, rows that open KEYBOARD
-    and CONTROLLER), KEYBOARD (the keys as key caps), CONTROLLER (a controller picture with each
-    button's action, and the actions with their buttons), GAME
-    (gameplay, fast spin dash, extras, menus), VERSION (VERSION: CLASSIC / MOBILE, HUD, and the 240x320
-    STAGES MAZURI and CHUN-NAN 3, with room below for a 240x320 BOSS switch), FILES (the 240x320 jar, forget game data, back up and
-    restore saves and settings, F12 screenshot size, the screenshots folder).
+  - **Settings** in tabs (one kind of option per tab): DISPLAY (screen: window / borderless /
+    fullscreen, window size presets 1280x720 to 2560x1440 or auto, V-Sync, scaling, pixels whole /
+    fill, widescreen, frame rate), SOUND (music and effects volume, music sound, launcher and menu
+    music, the extra sound effects; the sound output), CONTROLS (controller on / off, rows that open
+    KEYBOARD and CONTROLLER), KEYBOARD (the keys as key caps), CONTROLLER (a controller picture with each
+    button's action, and the actions with their buttons), GAME (gameplay, fast spin dash, ring loss,
+    drown warning), MENUS (menus original / new, menu background and its rows, menu effects), VERSION
+    (VERSION: CLASSIC / MOBILE, HUD, the 240x320 STAGES MAZURI and CHUN-NAN 3, background scroll), FILES
+    (the 240x320 jar, forget game data, back up and restore saves and settings, F12 screenshot size, the
+    screenshots folder, and what happens when the window isn't active: pause the game, mute, or keep
+    playing).
   - **KEYBOARD and CONTROLLER** (SETTINGS tabs; the main menu's CONTROLS opens one of them, CONTROLLER
     when a controller was used last): every game action with its keys as key caps, or the controller
     with its buttons' actions; choose an action (click, Enter, A) and press a key or button to add it

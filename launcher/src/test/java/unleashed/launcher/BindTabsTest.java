@@ -318,14 +318,19 @@ public class BindTabsTest {
             Launcher l = new Launcher(p, new MemPrefs());
             l.screen = Launcher.S_OPTIONS;
             l.frame(new SilkscreenWidths(), vw, 1);
-            float left = -1, right = 0;
+            // the merged OPTIONS has eight tabs: one row where they fit, two rows on a 4:3 screen (720 wide)
+            boolean twoRows = false;
             for (int i = 0; i < Launcher.OPTIONS_TABS.length; i++) {
                 float[] r = l.ui.widgetRect(i);
-                if (i > 0) assertTrue("tabs don't overlap at " + vw, r[0] > right);
-                if (i == 0) left = r[0];
-                right = r[2];
+                assertTrue("the row fits the screen at " + vw, r[0] >= 20 && r[2] <= vw - 20);
+                for (int j = 0; j < i; j++) {
+                    float[] o = l.ui.widgetRect(j);
+                    boolean apart = r[0] > o[2] || o[0] > r[2] || r[1] >= o[3] || o[1] >= r[3];
+                    assertTrue("tabs don't overlap at " + vw, apart);
+                }
+                twoRows |= r[1] != l.ui.widgetRect(0)[1];
             }
-            assertTrue("the row fits the screen at " + vw, left >= 20 && right <= vw - 20);
+            assertEquals("two rows only on the 4:3 screen", vw == 720, twoRows);
         }
     }
 

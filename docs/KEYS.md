@@ -112,11 +112,12 @@ puts it back to its first places (it asks first). CONTROLS keeps rows that open 
 
 ## Settings tabs: room for more
 
-One kind of option per tab. The tab strips make room for more tabs by themselves (a MENUS tab is
-planned): Android's OPTIONS row (`Launcher.tabs`) uses equal tabs while the names fit, then tabs as wide
+One kind of option per tab: Android's OPTIONS has DISPLAY, SOUND, CONTROLS, CONTROLLER, TOUCH, GAME,
+MENUS and VERSION; the PC's SETTINGS DISPLAY, SOUND, CONTROLS, KEYBOARD, CONTROLLER, GAME, MENUS, VERSION
+and FILES. The tab strips make room for more tabs by themselves: Android's OPTIONS row (`Launcher.tabs`) uses equal tabs while the names fit, then tabs as wide
 as their names (bold, then the regular lettering), then two shorter rows in the same room above the
 panel, so the pages never move (a 4:3 screen with eight tabs). The PC's SETTINGS column
-(`PcScreens.tabPitch`) brings its tabs closer once there are more than eight. A new tab is one more name
+(`PcScreens.tabPitch`) brings its tabs closer once there are more than eight (nine with MENUS). A new tab is one more name
 in `Launcher.OPTIONS_TABS` / `PcScreens.TABS` (and its `OT_` / `TAB_` number).
 
 ## Desktop runner names (FreeJ2ME's default mapping)

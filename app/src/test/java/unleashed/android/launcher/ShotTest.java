@@ -57,7 +57,7 @@ public class ShotTest {
         v.launcher.screen = Launcher.S_WORK; v.launcher.jobStep = 2; v.launcher.jobFrac = 0.6; v.launcher.jobStatus = "7.2"; v.launcher.jobDone = 0;
         shot(v, "4-work", w, h);
         v.launcher.screen = Launcher.S_HOME; shot(v, "5-home", w, h);
-        // OPTIONS: every category, at 20:9, 16:9 and 800x480
+        // OPTIONS: every category, at 20:9, 16:9, 800x480 and 4:3
         v.launcher.screen = Launcher.S_OPTIONS;
         for (int t = 0; t < Launcher.OPTIONS_TABS.length; t++) {
             v.launcher.optionsTab = t;
@@ -65,6 +65,7 @@ public class ShotTest {
             shot(v, n, w, h);
             shot(v, n + "-16x9", 1920, 1080);
             shot(v, n + "-800x480", 800, 480);
+            shot(v, n + "-4x3", 1440, 1080);
         }
         // DISPLAY: PIXELS: WHOLE (SHARPEST), and greyed out (SHARP ONLY) with SCALING: SOFT
         v.launcher.optionsTab = Launcher.OT_DISPLAY;
