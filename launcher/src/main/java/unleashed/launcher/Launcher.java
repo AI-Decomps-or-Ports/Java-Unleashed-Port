@@ -536,28 +536,40 @@ public final class Launcher {
     int communityWidget = -1;
 
     /**
-     * Our own pixel icon for the community button (not Discord's logo): a chat bubble with two dot eyes
-     * and a tail, 24 x 20 units (12 x 10 launcher pixels), its top left at (x, y), in whole launcher pixels.
+     * Our own pixel icon for the community button (not Discord's logo; the same as the website's): a
+     * "typing" chat bubble with three white dots in a row and a tail at the bottom left, 13 x 11 launcher
+     * pixels (26 x 22 units), its top left at (x, y). O outline, F bubble, D its shadow, W the dots.
      */
+    static final String[] COMMUNITY_ICON = {
+        ".OOOOOOOOOOO.",
+        "OFFFFFFFFFFFO",
+        "OFFFFFFFFFFFO",
+        "OFFFFFFFFFFFO",
+        "OFFWWFWWFWWFO",
+        "OFFWWFWWFWWFO",
+        "OFFFFFFFFFFFO",
+        "ODDDDDDDDDDDO",
+        ".OFFOOOOOOOO.",
+        ".OFO.........",
+        ".OO..........",
+    };
+
     public void communityIcon(float x, float y) {
         x = snap2(x);
         y = snap2(y);
-        int navy = rgb(K_NAVY), blue = rgb(K_BLURPLE), dark = rgb(K_BLURPLE_DK), white = rgb(0xFFFFFF);
-        ui.rect(x + 2, y, 20, 2, navy);           // outline, corners cut
-        ui.rect(x, y + 2, 24, 12, navy);
-        ui.rect(x + 2, y + 14, 20, 2, navy);
-        ui.rect(x + 4, y + 16, 6, 2, navy);       // the tail
-        ui.rect(x + 4, y + 18, 2, 2, navy);
-        ui.rect(x + 2, y + 2, 20, 12, blue);      // the bubble
-        ui.rect(x + 4, y + 14, 4, 2, blue);
-        ui.rect(x + 2, y + 12, 20, 2, dark);      // its shadow
-        ui.rect(x + 7, y + 5, 4, 4, white);       // two eyes
-        ui.rect(x + 13, y + 5, 4, 4, white);
+        for (int r = 0; r < COMMUNITY_ICON.length; r++) {
+            String row = COMMUNITY_ICON[r];
+            for (int c = 0; c < row.length(); c++) {
+                char k = row.charAt(c);
+                int hex = k == 'O' ? K_NAVY : k == 'F' ? K_BLURPLE : k == 'D' ? K_BLURPLE_DK : k == 'W' ? 0xFFFFFF : -1;
+                if (hex >= 0) ui.rect(x + c * 2, y + r * 2, 2, 2, rgb(hex));
+            }
+        }
     }
 
     /** The width of {@link #communityButton}. */
     public float communityButtonW() {
-        return snap2(14 + 24 + 10 + ui.textW(F_BOLD, 16, DISCORD, 1) + 14);
+        return snap2(14 + 26 + 10 + ui.textW(F_BOLD, 16, DISCORD, 1) + 14);
     }
 
     /**
@@ -580,8 +592,8 @@ public final class Launcher {
         ui.rect(x, y, w, h, rgb(K_BEVEL));
         ui.rect(x + 4, y + 4, w - 8, h - 8, rgb(K_AZURE));
         ui.rect(x + 4, y + h - 10, w - 8, 6, rgb(K_AZURE_DK));
-        communityIcon(x + 14, y + (h - 20) / 2 - 1);
-        ui.outlined(F_BOLD, 16, x + 14 + 24 + 10, y + (h - 16 * 1.1f) / 2, rgb(sel ? K_TEXT_Y : 0xFFFFFF), DISCORD, 1, 2, K_NAVY);
+        communityIcon(x + 14, y + (h - 22) / 2);
+        ui.outlined(F_BOLD, 16, x + 14 + 26 + 10, y + (h - 16 * 1.1f) / 2, rgb(sel ? K_TEXT_Y : 0xFFFFFF), DISCORD, 1, 2, K_NAVY);
         if ((s & 2) != 0) askDiscord();
     }
 

@@ -59,6 +59,17 @@ public class CommunityTest {
     }
 
     @Test
+    public void theIconIsTheWebsitesTypingBubble() {
+        assertEquals("13 x 11 launcher pixels", 11, Launcher.COMMUNITY_ICON.length);
+        for (String row : Launcher.COMMUNITY_ICON) assertEquals(13, row.length());
+        assertEquals("three two-pixel dots in a row", "OFFWWFWWFWWFO", Launcher.COMMUNITY_ICON[4]);
+        assertEquals("OFFWWFWWFWWFO", Launcher.COMMUNITY_ICON[5]);
+        int white = 0;
+        for (String row : Launcher.COMMUNITY_ICON) for (char c : row.toCharArray()) if (c == 'W') white++;
+        assertEquals("no other white (no eyes)", 12, white);
+    }
+
+    @Test
     public void theInviteIsTheProjectsServer() {
         assertEquals("https://discord.gg/H9gEXphVtw", Links.DISCORD);
         assertTrue(Links.DISCORD.endsWith(Links.DISCORD_SHOWN));

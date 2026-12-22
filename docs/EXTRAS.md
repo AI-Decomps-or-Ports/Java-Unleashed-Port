@@ -174,7 +174,7 @@ the main menu's **▲ EDITOR** drawer, shown whenever the game file is installed
 
 The project's Discord server, `unleashed.launcher.Links.DISCORD` (https://discord.gg/H9gEXphVtw, a
 permanent invite; the website and README use the same address). Only in the launcher, never in the game:
-- **Main menu**: a small **DISCORD** button with our own chat-bubble icon (a blurple bubble with two eyes,
+- **Main menu**: a small **DISCORD** button with our own chat-bubble icon (a blurple "typing" bubble with three white dots, the website's icon,
   whole pixels; not Discord's logo). Phone: at the top right of the READY TO PLAY panel (under its heading
   where that row is short; on its own where the panel doesn't fit). PC: at the foot of the NEWS panel, with
   JOIN THE COMMUNITY beside it.
