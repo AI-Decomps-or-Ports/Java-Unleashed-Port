@@ -384,9 +384,15 @@ public final class Launcher {
         }
         hintsRight = x - 26;
         if (!pad) {
-            float w = hintWidth("F11", "FULLSCREEN");
-            if (keyHint(footerRight - w, "F11", "FULLSCREEN", true)) platform.toggleFullscreen();
-            footerRight -= w + 26;
+            // a window narrower than 16:9 has less bar: FULLSCREEN, then FULL, then the key alone, so it
+            // never covers the key hints ([Tab] NEXT TAB on the EXTRAS tabs); with no room at all F11 still works
+            for (String label : new String[] {"FULLSCREEN", "FULL", ""}) {
+                float w = hintWidth("F11", label);
+                if (footerRight - w < hintsRight + 16) continue;
+                if (keyHint(footerRight - w, "F11", label, true)) platform.toggleFullscreen();
+                footerRight -= w + 26;
+                break;
+            }
         }
         return r;
     }
