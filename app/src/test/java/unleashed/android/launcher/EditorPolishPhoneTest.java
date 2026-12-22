@@ -333,6 +333,7 @@ public class EditorPolishPhoneTest {
         ShadowLooper.idleMainLooper(EditorView.LONG_PRESS_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS);
         touch(v, MotionEvent.ACTION_UP, tx, ty);
         assertTrue("pinned", v.pins.pinned(third));
+        assertTrue("the pin says so", v.toastShowing() && v.toast.startsWith("PINNED "));
         v.buildGroup = -1;
         assertEquals("pinned first", third, v.shownObjects().get(0));
         shot(v, "tray-objects-pinned");
@@ -340,6 +341,7 @@ public class EditorPolishPhoneTest {
         assertFalse(v.pins.pinned(third));
         // tiles: SOLID shows only solid tiles; a held tile's ground line in the caption
         v.chooseTab(EditorView.TAB_TILES);
+        assertFalse("a tab change clears the OBJECTS tab's pin message", v.toastShowing());
         int all = v.itemCount();
         v.tileGroup = Palettes.TileGroup.SOLID;
         int solid = v.itemCount();
@@ -349,6 +351,9 @@ public class EditorPolishPhoneTest {
         assertNotNull(v.heldTile);
         assertEquals("the held tile is the brush", v.heldTile.tile, v.editor.brushTile);
         shot(v, "tray-tiles-solid-held");
+        v.chooseTab(EditorView.TAB_OBJECTS);
+        assertNull("a tab change clears the held tile's ground line", v.heldTile);
+        v.chooseTab(EditorView.TAB_TILES);
         v.tileGroup = Palettes.TileGroup.ALL;
         EditorView s = view(d, 800, 480, new Host("pins-small"));
         s.chooseTab(EditorView.TAB_TILES);

@@ -143,6 +143,10 @@ public class EditorDuoPanelTest {
             }
         }
         assertEquals("the bottom panel is drawn at 4 x 4 screen px a pixel", 0, mixed);
+        // the limits meter: a bar per table for a 176x220 stage; a 240x320 stage (Budget.hard false): counts only
+        unleashed.editor.Budget budget = unleashed.editor.Budget.of(ed.editor);
+        assertTrue("the meter knows the counts", budget.known);
+        assertEquals("meter bars (" + slug + ")", budget.hard ? unleashed.editor.Budget.Table.values().length : 0, map.meterBars());
         shot(map, "duo-bottom-1080x1240-" + slug + "-tiles");
         shot(ed, "duo-top-1920x1080-" + slug);
 
@@ -165,7 +169,8 @@ public class EditorDuoPanelTest {
         ShadowLooper.idleMainLooper(EditorDuoScreen.MapView.LONG_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS);
         map.onTouchEvent(MotionEvent.obtain(t, t + 700, MotionEvent.ACTION_UP, at[0], at[1], 0));
         EditorPhoneTest.frame(map);
-        assertTrue("the hold pinned " + held.name, ed.pins.pinned(held) || ed.pins.list().isEmpty() /* Pins still a stub */);
+        assertTrue("the hold pinned " + held.name, ed.pins.pinned(held));
+        assertTrue("the footer says so: " + map.footerHint(), map.footerHint().startsWith("PINNED "));
         assertSame("a hold takes the part too (as the top tray's)", held, ed.objectBrush);
         shot(map, "duo-bottom-1080x1240-" + slug + "-parts-first");
         shot(ed, "duo-top-1920x1080-" + slug + "-objects");
@@ -180,9 +185,20 @@ public class EditorDuoPanelTest {
         assertTrue("FIND lists what matches", hit instanceof Palettes.ObjectEntry && ((Palettes.ObjectEntry) hit).matches("spring"));
         shot(map, "duo-bottom-1080x1240-" + slug + "-find");
 
-        // tiles by what their ground does
+        // tiles by what their ground does; the OBJECTS page's pin message doesn't follow to the TILES page
         ed.objectQuery = "";
+        ed.chooseTab(EditorView.TAB_OBJECTS);
+        EditorPhoneTest.frame(map);
+        float[] at0 = map.cellCentre(0);
+        long t0 = android.os.SystemClock.uptimeMillis();
+        map.onTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, at0[0], at0[1], 0));
+        ShadowLooper.idleMainLooper(EditorDuoScreen.MapView.LONG_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS);
+        map.onTouchEvent(MotionEvent.obtain(t0, t0 + 700, MotionEvent.ACTION_UP, at0[0], at0[1], 0));
+        EditorPhoneTest.frame(map);
+        assertTrue("a hold on the OBJECTS page says so: " + map.footerHint(), map.footerHint().contains("PINNED"));
         ed.chooseTab(EditorView.TAB_TILES);
+        EditorPhoneTest.frame(map);
+        assertTrue("a tab change clears the pin message: " + map.footerHint(), !map.footerHint().contains("PINNED"));
         ed.tileGroup = Palettes.TileGroup.SLOPES;
         EditorPhoneTest.frame(map);
         Object tile = map.cellItem(0);

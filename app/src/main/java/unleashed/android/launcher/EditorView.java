@@ -284,6 +284,21 @@ final class EditorView extends View {
     void toast(String s) {
         toast = s;
         toastUntil = SystemClock.uptimeMillis() + 2400;
+        toastFromTray = false;
+    }
+
+    /** True when the toast is about the tray's page (a pin): a tab change clears it. */
+    boolean toastFromTray;
+
+    /** A toast about what the tray's page shows (PINNED ...): gone when the tray shows another tab. */
+    void trayToast(String s) {
+        toast(s);
+        toastFromTray = true;
+    }
+
+    /** Whether a toast is up now. */
+    boolean toastShowing() {
+        return !toast.isEmpty() && SystemClock.uptimeMillis() <= toastUntil;
     }
 
     // ======================================================================== layout (virtual units)
@@ -1278,8 +1293,8 @@ final class EditorView extends View {
     void setTool(int t) {
         if (t != tool) showHint();
         tool = t;
-        if (t == T_OBJECT && tab != TAB_OBJECTS) tab = TAB_OBJECTS;
-        if (t == T_STAMP && tab != TAB_STAMPS) tab = TAB_STAMPS;
+        if (t == T_OBJECT && tab != TAB_OBJECTS) { leaveTab(); tab = TAB_OBJECTS; }
+        if (t == T_STAMP && tab != TAB_STAMPS) { leaveTab(); tab = TAB_STAMPS; }
         if (t == T_POINTS || t == T_LINE) showCollision = true;
         dragFrom = dragTo = null;
     }
@@ -2421,8 +2436,16 @@ final class EditorView extends View {
         if (ui.textW(F_REG, 16, legend, 0) <= ui.vw - cx - 16) ui.text(F_REG, 16, cx + 4, cy + 3, rgb(K_PALE), legend, 0);
     }
 
+    /** The tray leaves its tab: that page's messages don't follow to the next one (a pin's toast, a held tile's ground line). */
+    private void leaveTab() {
+        if (toastFromTray) toastUntil = 0;
+        heldTile = null;
+        heldUntil = 0;
+    }
+
     /** The tray shows tab i (the tool follows: OBJECTS places, STAMPS stamps, the tile tabs paint). */
     void chooseTab(int i) {
+        if (i != tab) leaveTab();
         tab = i;
         trayScroll = 0;
         if (i == TAB_OBJECTS) setTool(T_OBJECT);
@@ -2549,8 +2572,12 @@ final class EditorView extends View {
         if (tab == TAB_OBJECTS) {
             Palettes.ObjectEntry e = shownObjects().get(i);
             pickItem(i); // it is the brush as well
-            boolean on = pins.toggle(e);
-            toast(on ? "PINNED " + e.name + ": IT COMES FIRST IN THE TRAY" : "UNPINNED " + e.name);
+            if (!pins.pinned(e) && pins.list().size() >= unleashed.editor.Pins.MAX) {
+                trayToast("PINS ARE FULL (" + unleashed.editor.Pins.MAX + "): HOLD ONE TO UNPIN IT");
+            } else {
+                boolean on = pins.toggle(e);
+                trayToast(on ? "PINNED " + e.name + ": IT COMES FIRST IN THE TRAY" : "UNPINNED " + e.name);
+            }
             tick();
         } else if (tab == TAB_TILES || tab == TAB_BG) {
             heldTile = shownTiles(tab == TAB_TILES ? 1 : 0).get(i);

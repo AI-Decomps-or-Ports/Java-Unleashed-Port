@@ -179,9 +179,13 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         private final List<Object> cellItems = new ArrayList<>();
         /** Each cell's index in the tray's list (EditorView.pickItem). */
         private final List<Integer> cellIndex = new ArrayList<>();
-        /** A short line in the footer (PINNED ...), until this time. */
+        /** A short line in the footer (PINNED ...), until this time, for the page it was said on (a tab change clears it). */
         private String note = "";
         private long noteUntil;
+        private int noteTab = -1;
+        /** The footer's hint and the number of meter bars as last drawn (tests). */
+        private String lastHint = "";
+        private int lastBars;
 
         MapView(Context ctx, EditorView ed) {
             super(ctx);
@@ -263,6 +267,17 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
         private void say(String s) {
             note = s;
             noteUntil = System.currentTimeMillis() + 2500;
+            noteTab = ed.tab;
+        }
+
+        /** The footer's hint as last drawn (tests). */
+        String footerHint() {
+            return lastHint;
+        }
+
+        /** How many limit bars the meter drew last frame: none for a 240x320 stage (counts only) (tests). */
+        int meterBars() {
+            return lastBars;
         }
 
         @Override
@@ -426,26 +441,32 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
 
         /**
          * The limits meter: one column per table of the Java game (Budget), its label, its count and a bar,
-         * yellow from 90% and red over the limit. Returns its bottom.
+         * yellow from 90% and red over the limit. A 240x320 stage isn't held to those limits
+         * ({@link Budget#hard} false): its counts only, with no bars (as the phone's and the PC's meters).
+         * Returns its bottom.
          */
         private float meter(float top) {
             float W = ui.vw;
             Budget b = Budget.of(ed.editor);
             Budget.Table[] ts = Budget.Table.values();
             float cw = even((W - 32 - (ts.length - 1) * 4) / ts.length);
+            int bars = 0;
             for (int i = 0; i < ts.length; i++) {
                 Budget.Table t = ts[i];
                 float x = 16 + i * (cw + 4);
                 int col = b.known ? b.colour(t) : rgb(K_AZURE_DK);
                 ui.text(F_REG, 16, x, top, rgb(K_PALE), fit(F_REG, 16, t.label, 0, cw), 0);
-                String n = b.known ? b.used(t) + "/" + t.limit : "-/" + t.limit;
+                String n = !b.known ? "-/" + t.limit : b.hard ? b.used(t) + "/" + t.limit : String.valueOf(b.used(t));
                 ui.text(F_REG, 16, x, top + 18, b.known && b.level(t) != Budget.Level.OK ? col : rgb(0xFFFFFF), fit(F_REG, 16, n, 0, cw), 0);
+                if (b.known && !b.hard) continue; // counts only
+                bars++;
                 float by = top + 38;
                 ui.rect(x, by, cw, 6, rgb(0x0E1A40));
                 float f = b.known ? Math.min(1f, b.fill(t)) : 0;
                 if (f > 0) ui.rect(x, by, Math.max(2, even(cw * f)), 6, col);
                 if (b.known && b.level(t) == Budget.Level.OVER) ui.rect(x + cw - 4, by - 4, 4, 14, col);
             }
+            lastBars = bars;
             return top + 46;
         }
 
@@ -462,6 +483,7 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
             y += 40;
             float footer = VH - 46;
             int tab = ed.tab;
+            if (noteTab != tab) noteUntil = 0; // said on another page (from either screen's tabs): not this one's
             if (tab != EditorView.TAB_TILES && tab != EditorView.TAB_BG && tab != EditorView.TAB_OBJECTS && tab != EditorView.TAB_STAMPS) {
                 ui.textWrap(F_REG, 16, 16, y, W - 32, 20, rgb(K_PALE), "THIS TAB IS ON THE TOP SCREEN'S TRAY: TAP ONE ABOVE FOR THIS PANEL", 0);
                 return;
@@ -491,6 +513,7 @@ final class EditorDuoScreen implements DisplayManager.DisplayListener {
                 hint = held != null && onLayer ? Palettes.groundLine(ed.editor.doc().tileset, held) : list.isEmpty() ? "NO TILES IN THIS GROUP" : "TAP A TILE, THEN PAINT THE STAGE";
             }
             if (System.currentTimeMillis() < noteUntil) hint = note;
+            lastHint = hint;
             footer(footer, hint);
         }
 
