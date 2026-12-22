@@ -79,9 +79,18 @@ public final class Stages125 {
     private static int testKeyIndex, testLastX = Integer.MIN_VALUE, testStart = -1, testUpdates;
     private static boolean testRight, testRightHeld;
 
-    /** Desktop testing: the script holds Right now (Game presses it again if the game forgot it). */
+    /**
+     * Desktop testing: the script holds Right now (Game presses it again if the game forgot it); a release
+     * the game makes itself on purpose (a side launcher, {@link #testRightCleared}) stays, as in the other
+     * build's harness.
+     */
     public static boolean testHoldsRight() {
         return TEST_KEYS != null && testRightHeld;
+    }
+
+    /** Desktop testing: the game let go of Right itself (a side launcher): it stays released until pressed again. */
+    public static void testRightCleared() {
+        testRightHeld = false;
     }
 
     /** Game.onFrame, only with {@link #TEST_KEYS}: the key events due now, as (key code, 1 down / 0 up) pairs. */

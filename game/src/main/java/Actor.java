@@ -8719,6 +8719,7 @@ public class Actor extends Entity {
                      Game.clearKeyMask(KEYS_LEFT);
                   } else if (player.velX < 0) {
                      Game.clearKeyMask(KEYS_RIGHT);
+                     unleashed.stages125.Stages125.testRightCleared(); // (desktop testing only)
                   }
                }
                if (this.params[5] == 16) {
