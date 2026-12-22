@@ -332,7 +332,7 @@ air) agree within 2 px except where the table says.
 | Checkpoint touched, then a death (still drop at 4006,875) | saved where Sonic was on the update after the touch by the 176x220 box | saved an update earlier (7.75 px back): the checkpoint's box was the 176x220 sprite's | fixed: the checkpoint sprite (7/26) is the 240x320 one on both stages (its box and picture) |
 | Background (layer 0) | its background layer (the picture built from its level's layer 0), x = its camera x the layer's columns / the ground's, y = its camera x rows / rows, at most the layer's height less its 320 (here 20) | the same picture, placed by that rule from its camera and shown as the middle of its screen | fixed (read from the jar's layer table at run time; same picture in the loop and rail stills) |
 | Camera right after the first loop | | same | fixed (paths followed on its own path table, both stages) |
-| Corkscrews | | | not compared (not identified among the path records yet; the same-keys route never reaches them) |
+| Corkscrews | | | come from the stage's own path records (read from the jar as every other path); not compared separately (not identified among the path records; the same-keys route never reaches them) |
 | Ground layer, big block at 57.7 s (the replay's view) | drawn whole | a 1-px light row across the block: the scenery piece on it was drawn from its whole game pixel x 5/4, a pixel off its 240x320 pixel | fixed: on a 240x320 stage every actor is drawn at its exact 240x320 pixel from the ground layer's origin (`Game.stages125DrawExact`, `Graphics.nativeShiftX/Y`) |
 | Big multi-piece objects (Chun-Nan act 3's first dragon loop, updates 105-125) | every piece whose drawn frame is on its screen is drawn | a piece was left out while its collision box was off the screen: the loop cut off at a straight edge | fixed (`Actor.stages125DrawnInView`, `Game.shouldDrawActor`) |
 | The loop's two top pieces (update 117) | meet without a gap | a 1-px gap: the unflipped piece, at 240x320 x 1936, was drawn at 1935 (its game place, the 4/5 truncated, taken back up at 5/4 gives the smallest place with that 4/5, 1/256 short of the whole pixel for one place in five) | fixed: an actor placed at its record keeps that record's 240x320 place as its exact place there (`Actor.s125JarX`), and is drawn from it; the frame is now the jar's pixel for pixel outside the HUD |
@@ -485,7 +485,8 @@ Chun-Nan act 3 in step from the stage start through the goal (update 1405) to th
 (anim 41) and the protection item's pose 166 included). Where
 each parts: "Checked against the 240x320 jar" (Mazuri) and "Not matched yet" (Chun-Nan act 3).
 
-**Still different, and why**: Mazuri's corkscrews (not compared: not identified among the path records);
+**Still different, and why**: Mazuri's corkscrews are not compared separately (they come from the stage's path
+records like every path; not identified among them, and the same-keys route never reaches them);
 lost rings taken back 1-3 updates apart on Chun-Nan act 3; the idle
 animation's phase before the first move (the 240x320 build's loading takes 10 more updates: a harness
 timing, equal when aligned); the level clock on Chun-Nan act 3 (the headless jar closes its dialogs at once); the protection item's
