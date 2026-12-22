@@ -687,6 +687,38 @@ public final class BindTabs {
         endScreen();
     }
 
+    /** No button is bound to any of {@code midps}. */
+    boolean none(PadBinds b, int[] midps) {
+        for (int m : midps) if (!buttons(b, m).isEmpty()) return false;
+        return true;
+    }
+
+    /** The buttons bound to {@code midps}, as many as fit {@code w} ("+2" for the rest, "-" for none), in a row {@code h} high. */
+    void glyphs(PadBinds b, int[] midps, float x, float y, float w, float h) {
+        List<String> bs = new ArrayList<String>();
+        for (int m : midps) bs.addAll(buttons(b, m));
+        if (bs.isEmpty()) {
+            ui.text(F_BOLD, 16, x, mid(y, h), rgb(0x6080A0), "-", 0);
+            return;
+        }
+        PromptSheet sheet = PromptSheet.get();
+        float gx = x;
+        for (int k = 0; k < bs.size(); k++) {
+            PromptSheet.Glyph g = sheet.glyph(padGlyph(bs.get(k), style), "L");
+            float gw = g != null ? PromptSheet.width(g) : ui.textW(F_BOLD, 16, bs.get(k), 0) + 12;
+            String more = "+" + (bs.size() - k);
+            boolean last = k == bs.size() - 1;
+            if (gx + gw > x + w - (last ? 0 : ui.textW(F_BOLD, 16, more, 0) + 6)) {
+                ui.text(F_BOLD, 16, gx, mid(y, h), rgb(K_INK), more, 0);
+                return;
+            }
+            float gy = PromptSheet.snap(y + (h - 22) / 2);
+            if (g != null) PromptSheet.draw(ui, g, PromptSheet.snap(gx), gy + (22 - g.h * PromptSheet.PX) / 2);
+            else textCap(gx, gy, gw, bs.get(k));
+            gx += gw + 4;
+        }
+    }
+
     /** A picture label: the button's action, "MOVE" for the left stick (it follows the D-pad), "-" for none. */
     String label(PadBinds b, String button) {
         if (button.equals("LS")) return "MOVE";

@@ -89,4 +89,18 @@ public class ChipSfxTest {
             Extras.soundEffects = was;
         }
     }
+
+    /** The launcher's menu sounds: there, short (they play often), and starting and ending in silence. */
+    @Test
+    public void menuSoundsAreShortAndClean() {
+        assertEquals(5, ChipSfx.MENU_COUNT);
+        for (int i = 0; i < ChipSfx.MENU_COUNT; i++) {
+            short[] pcm = ChipSfx.renderMenu(i);
+            assertTrue("sound " + i, pcm.length > 200 && pcm.length <= ChipSfx.SAMPLE_RATE * 45 / 100);
+            int peak = 0;
+            for (short v : pcm) peak = Math.max(peak, Math.abs(v));
+            assertTrue("sound " + i + " peak " + peak, peak > 1500 && peak < 20000);
+            assertTrue("no click at the start or the end", Math.abs(pcm[0]) < 400 && Math.abs(pcm[pcm.length - 1]) < 400);
+        }
+    }
 }

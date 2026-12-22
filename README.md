@@ -213,7 +213,7 @@ instead of TOUCH, and FILES):
 | 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On. VERSION MOBILE only (and your 240x320 file): with CLASSIC they show NEEDS MOBILE, and pressing one offers to switch |
 | Background scroll | ORIGINAL (default: the 240x320 backgrounds stay still up and down, as in the 240x320 game), PARALLAX (they also move up and down with the camera); Mazuri, Chun-Nan 3 and every stage with Version MOBILE (needs your 240x320 file) |
 
-SOUND holds music volume, MUSIC SOUND, LAUNCHER MUSIC and MENU MUSIC, and the extra sound effects and
+SOUND holds music volume, MUSIC SOUND, LAUNCHER SOUND (the launcher's music and menu sounds) and MENU MUSIC, and the extra sound effects and
 their volume. **MUSIC SOUND** picks the synthesizer that plays the game's MIDI music: PHONE (the
 default: Android's own, Sonivox EAS, closest to the phones of 2009) or PC (Gervill, the PC version's
 sound). On the PC the same choice is SETTINGS > SOUND > MUSIC SOUND, where PHONE plays the music with

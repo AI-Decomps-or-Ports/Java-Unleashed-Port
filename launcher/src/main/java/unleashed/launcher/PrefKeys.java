@@ -153,6 +153,30 @@ public final class PrefKeys {
     public static final String LAUNCHER = "launcher";
     /** boolean [true]: the title music in the launcher. */
     public static final String MUSIC = "music";
+    /** boolean: the launcher's own menu sounds; until it is set, on when {@link #MUSIC} is ({@link #launcherSounds}). */
+    public static final String UI_SOUNDS = "ui_sounds";
+
+    /** LAUNCHER SOUND: the menu sounds are on. */
+    public static boolean launcherSounds(Prefs p) {
+        return p.getBoolean(LAUNCHER, UI_SOUNDS, p.getBoolean(LAUNCHER, MUSIC, true));
+    }
+
+    /** What the DISPLAY rows say when they change (Android and PC). */
+    public static final String SCALING_SHARP_TOAST = "SHARP PIXELS: NO BLUR, AS ON THE PHONE",
+            SCALING_SMOOTH_TOAST = "SMOOTH: ROUNDED EDGES, A LITTLE SOFT",
+            SCALING_SOFT_TOAST = "SOFT: BLURRED PIXELS",
+            PIXELS_FILL_TOAST = "PIXELS: THE PICTURE FILLS THE SCREEN",
+            PIXELS_WHOLE_TOAST = "PIXELS: ALL THE SAME SIZE, WITH A BORDER",
+            WIDESCREEN_ON_TOAST = "WIDESCREEN: SEE MORE OF THE STAGE",
+            WIDESCREEN_OFF_TOAST = "WIDESCREEN OFF: THE PHONE'S OWN SHAPE",
+            FPS_ORIGINAL_TOAST = "FRAME RATE: AS THE PHONE GAME",
+            FPS_60_TOAST = "FRAME RATE: SMOOTH 60", FPS_120_TOAST = "FRAME RATE: 120, FOR FAST SCREENS",
+            FAST_DASH_ON_TOAST = "FAST SPIN DASH: HOLD LONGER, LAUNCH FASTER";
+
+    /** What FRAME RATE says for {@code fps} (0: ORIGINAL). */
+    public static String fpsToast(int fps) {
+        return fps <= 0 ? FPS_ORIGINAL_TOAST : fps >= 100 ? FPS_120_TOAST : FPS_60_TOAST;
+    }
     /** boolean: the AI notice was read (versioned: a changed notice is shown again). */
     public static final String AI_ACKNOWLEDGED = "ai_disclosure_acknowledged_v1";
 

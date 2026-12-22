@@ -107,7 +107,7 @@ final class PcScreens implements Screens {
 
     private void menu(int i) {
         switch (i) {
-            case 0: pc.play(); break;
+            case 0: l.startGame(); break;
             case 1: l.screen = Launcher.S_OPTIONS; break;
             case 2: l.screen = Launcher.S_EXTRAS; break;
             case 3: openTab(pc.padInUse() ? TAB_CONTROLLER : TAB_KEYBOARD); break;
@@ -332,16 +332,19 @@ final class PcScreens implements Screens {
         boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
         if (l.choice(x, y, w, "WIDESCREEN", wide ? "ON" : "OFF")) {
             prefs.putInt(D, PrefKeys.WIDTH, wide ? PrefKeys.DEFAULT_WIDTH : pc.widescreenWidth());
+            l.toast(wide ? PrefKeys.WIDESCREEN_OFF_TOAST : PrefKeys.WIDESCREEN_ON_TOAST);
         }
         y += ROW;
         int fps = prefs.getInt(D, PrefKeys.FPS, 60);
         if (l.choice(x, y, w, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
-            prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
+            int next = fps <= 0 ? 60 : fps < 100 ? 120 : 0;
+            prefs.putInt(D, PrefKeys.FPS, next);
+            l.toast(PrefKeys.fpsToast(next));
         }
     }
 
     /**
-     * SOUND: the shared sound rows (MUSIC VOLUME, MUSIC SOUND, LAUNCHER MUSIC, MENU MUSIC, the extra
+     * SOUND: the shared sound rows (MUSIC VOLUME, MUSIC SOUND, LAUNCHER SOUND, MENU MUSIC, the extra
      * SOUND EFFECTS and their volume, as Android's OPTIONS > SOUND), then the output. Rows 44 apart, so
      * seven fit the panel.
      */
@@ -388,6 +391,7 @@ final class PcScreens implements Screens {
         boolean fastDash = prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false);
         if (l.choice(x, y, w, "FAST SPIN DASH", fastDash ? "ON" : "OFF")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
+            if (!fastDash) l.toast(PrefKeys.FAST_DASH_ON_TOAST);
         }
         y += ROW;
         l.gameOptionRows(x, y, w, ROW); // RING LOSS, DROWN WARNING (the shared launcher's rows)

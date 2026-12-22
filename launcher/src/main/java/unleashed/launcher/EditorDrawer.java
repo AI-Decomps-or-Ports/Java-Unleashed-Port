@@ -300,6 +300,11 @@ public final class EditorDrawer {
 
     /** A night over a city with a moon, and the Java phone in front of it. */
     private void night(float x, float y, float w, float h) {
+        night(x, y, w, h, true);
+    }
+
+    /** The same night, {@code phone}: with the moon and the phone in the middle (the main menu's picture can go without). */
+    void night(float x, float y, float w, float h, boolean phone) {
         int[] sky = {K_NIGHT, 0x0A0C5A, 0x1A1080, 0x271087, 0x35229C};
         float bh = h / sky.length;
         for (int i = 0; i < sky.length; i++) ui.rect(x, y + Launcher.snap2(i * bh), w, Launcher.snap2(bh) + 2, rgb(sky[i]));
@@ -312,11 +317,13 @@ public final class EditorDrawer {
         }
         float cx = Launcher.snap2(x + w / 2), cy = y + 54;
         // the moon, its two rings of dots and a crater shadow
-        ring(cx, cy, 58, rgba(0x7CBDEB, 90));
-        ring(cx, cy, 48, rgba(0x9DDDFF, 120));
-        disc(cx, cy, 38, rgb(0x4E78CB));
-        disc(cx - 4, cy - 6, 30, rgb(0xAFE3FE));
-        disc(cx + 14, cy - 14, 10, rgb(0x6FAFE6));
+        if (phone) {
+            ring(cx, cy, 58, rgba(0x7CBDEB, 90));
+            ring(cx, cy, 48, rgba(0x9DDDFF, 120));
+            disc(cx, cy, 38, rgb(0x4E78CB));
+            disc(cx - 4, cy - 6, 30, rgb(0xAFE3FE));
+            disc(cx + 14, cy - 14, 10, rgb(0x6FAFE6));
+        }
         // hills and a city along the bottom
         for (float hx = x - 40; hx < x + w + 40; hx += 40) {
             float top = y + h - 34 - Launcher.snap2((hash((int) hx, 3) % 12));
@@ -327,7 +334,7 @@ public final class EditorDrawer {
         while (bx < x + w) {
             float bw = 18 + (hash(n, 13) % 4) * 6, bht = 14 + (hash(n, 17) % 6) * 4;
             float by = y + h - bht;
-            if (Math.abs(bx + bw / 2 - cx) > 40) { // the phone stands in the middle
+            if (!phone || Math.abs(bx + bw / 2 - cx) > 40) { // the phone stands in the middle
                 ui.rect(bx, by, bw, bht, rgb(0x101247));
                 ui.rect(bx, by, bw, 2, rgb(0x303783));
                 for (float wy = by + 6; wy < y + h - 4; wy += 8)
@@ -337,7 +344,7 @@ public final class EditorDrawer {
             bx += bw + 2;
             n++;
         }
-        phone(cx, cy + 4);
+        if (phone) phone(cx, cy + 4);
     }
 
     /** The Java port's phone (24 x 36 launcher pixels), centred on (cx, cy): our own drawing. */

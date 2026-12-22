@@ -1,7 +1,7 @@
 package unleashed.launcher;
 
 /** A Gfx that draws nothing; text is 8 units a letter (plus spacing). */
-final class FakeGfx implements Gfx {
+class FakeGfx implements Gfx {
     @Override public void fillRect(float x, float y, float w, float h, int argb) {}
     @Override public void fillPolygon(float[] xy, int argb) {}
     @Override public float textWidth(int font, float size, String s, float spacing) { return s.length() * (size / 2 + spacing); }

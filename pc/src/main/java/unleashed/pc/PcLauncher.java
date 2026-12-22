@@ -392,6 +392,14 @@ final class PcLauncher extends JPanel implements Platform {
     /** MUSIC SOUND: PHONE (Sonivox EAS's instruments, in the jar) and PC (Gervill's own). */
     @Override public boolean musicSounds() { return PcAudio.hasPhoneSound(); }
     @Override public boolean desktop() { return true; }
+
+    private final PcMenuSounds menuSounds = new PcMenuSounds();
+
+    @Override
+    public void uiSound(int sound) {
+        if (frame == null || game != null) return; // no window (tests), or the game is running
+        menuSounds.play(sound, PrefKeys.clampPercent(prefs.getInt(PrefKeys.EXTRAS, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME)));
+    }
     @Override public boolean padInUse() { return padInUse; }
     /** BUTTON STYLE: AUTO: the SDL type of the controller used last is a PlayStation one. */
     volatile boolean padPlaystation;

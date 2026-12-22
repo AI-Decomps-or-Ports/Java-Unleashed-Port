@@ -80,6 +80,20 @@ public final class Ui {
     boolean usingPad;        // last input came from keys (show the focus ring)
     boolean inert;           // widgets are drawn but don't react (the screen behind a dialog)
     private int pendingMove = -1;
+    /** Settings rows (Launcher.choice) among this frame's and the last frame's widgets: RIGHT changes their value. */
+    private final java.util.Set<Integer> rows = new java.util.HashSet<Integer>(), lastRows = new java.util.HashSet<Integer>();
+    /** The widget pressed last (its index on the screen it was on), or -1. */
+    int pressed = -1;
+
+    /** The launcher's menu sounds ({@link Platform#uiSound}); when a frame asks for two, the higher one plays. */
+    public static final int SND_MOVE = 0, SND_CHANGE = 1, SND_OK = 2, SND_BACK = 3, SND_PLAY = 4, SND_COUNT = 5;
+    /** The sound this frame asks for, or -1. */
+    int sound = -1;
+
+    /** Asks for a menu sound (SND_*) at the end of this frame. */
+    public void sound(int s) {
+        sound = Math.max(sound, s);
+    }
 
     /**
      * Starts a frame. The platform has set {@code gfx} up so that one virtual unit is
@@ -105,10 +119,18 @@ public final class Ui {
         lastFocusables.clear();
         lastFocusables.addAll(focusables);
         focusables.clear();
+        lastRows.clear();
+        lastRows.addAll(rows);
+        rows.clear();
         movedFrom = -1;
-        if (pendingMove >= 0) {
+        sound = -1;
+        if (pendingMove == NAV_RIGHT && lastRows.contains(focus) && !besideRight(lastFocusables, focus)) {
+            activate = true; // RIGHT on a settings row, with nothing beside it: its next value, as its arrow says
+            pendingMove = -1;
+        } else if (pendingMove >= 0) {
             movedFrom = focus;
             focus = moveFocus(lastFocusables, focus, pendingMove);
+            if (focus != movedFrom) sound(SND_MOVE);
             pendingMove = -1;
         }
         if (focus >= lastFocusables.size()) focus = lastFocusables.isEmpty() ? -1 : 0;
@@ -251,6 +273,15 @@ public final class Ui {
         return best;
     }
 
+    /** Whether a widget stands to the right of {@code from}, at its height. */
+    static boolean besideRight(List<float[]> rs, int from) {
+        if (from < 0 || from >= rs.size()) return false;
+        float[] a = rs.get(from);
+        float ay = (a[1] + a[3]) / 2;
+        for (float[] b : rs) if (b[0] >= a[2] && b[1] < ay && b[3] > ay) return true;
+        return false;
+    }
+
     private static boolean contains(float[] r, float x, float y) {
         return x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
     }
@@ -310,6 +341,14 @@ public final class Ui {
         }
     }
 
+    /** A settings row: {@link #widget}, and RIGHT presses it too. */
+    int row(float x, float y, float w, float h) {
+        if (!inert) rows.add(focusables.size());
+        int s = widget(x, y, w, h);
+        if ((s & 2) != 0 && sound == SND_OK) sound = SND_CHANGE;
+        return s;
+    }
+
     /** Registers a widget for focus; returns its state: bit 1 hovered/pressed or focused, bit 2 clicked. */
     public int widget(float x, float y, float w, float h) {
         if (inert) return 0;
@@ -327,6 +366,10 @@ public final class Ui {
         if (focused && activate) {
             activate = false;
             s |= 2;
+        }
+        if ((s & 2) != 0) {
+            pressed = idx;
+            sound(SND_OK);
         }
         return s;
     }

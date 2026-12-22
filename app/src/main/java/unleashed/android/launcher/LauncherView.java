@@ -55,6 +55,9 @@ final class LauncherView extends View implements Platform {
         /** Launcher music should start or stop (setting changed, game data installed or removed). */
         void musicChanged();
 
+        /** Plays one of the launcher's menu sounds (Ui.SND_*). */
+        default void uiSound(int sound) {}
+
         /** Extras sound test: plays track {@code track} of the game's sounds; -1 goes back to the launcher music. */
         default void playTrack(int track) {}
 
@@ -288,6 +291,39 @@ final class LauncherView extends View implements Platform {
     @Override public void playTrack(int track) { actions.playTrack(track); }
     @Override public int playingTrack() { return actions.playingTrack(); }
     @Override public boolean touchScreen() { return true; }
+    @Override public void uiSound(int sound) { actions.uiSound(sound); }
+
+    /** The logo from the player's own 240x320 jar: read once on a thread, again when that jar changes. */
+    private volatile Bitmap title;
+    private long titleOf = -1;
+
+    @Override
+    public boolean drawTitle(unleashed.launcher.Gfx g, float x, float y, float w, float h) {
+        File jar = ArtSettings.jar(getContext());
+        long stamp = jar.isFile() ? jar.lastModified() ^ jar.length() : 0;
+        if (stamp != titleOf) {
+            titleOf = stamp;
+            title = null;
+            if (stamp != 0) {
+                Thread t = new Thread(() -> {
+                    unleashed.hdart.TitleLogo l = unleashed.hdart.TitleLogo.load(jar);
+                    if (l != null) title = Bitmap.createBitmap(l.argb, l.width, l.height, Bitmap.Config.ARGB_8888);
+                }, "title-picture");
+                t.setDaemon(true);
+                t.start();
+            }
+        }
+        Bitmap b = title;
+        Canvas c = gfx.canvas();
+        if (b == null || c == null) return false;
+        // whole launcher pixels (2 units each), never blurred
+        int s = (int) Math.floor(Math.min(w / 2 / b.getWidth(), h / 2 / b.getHeight()));
+        if (s < 1) return false;
+        float dw = b.getWidth() * s * 2, dh = b.getHeight() * s * 2;
+        float dx = Math.round((x + (w - dw) / 2) / 2) * 2, dy = Math.round((y + (h - dh) / 2) / 2) * 2;
+        c.drawBitmap(b, null, new android.graphics.RectF(dx, dy, dx + dw, dy + dh), blit);
+        return true;
+    }
     /** MUSIC SOUND: PHONE (Android's own MIDI synthesizer) and PC (Gervill, unleashed.android.pcsound). */
     @Override public boolean musicSounds() { return true; }
     @Override public void displayChanged() {}

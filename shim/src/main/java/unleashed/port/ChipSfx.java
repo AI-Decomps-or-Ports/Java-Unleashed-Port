@@ -51,6 +51,32 @@ public final class ChipSfx {
         {{SQUARE50, 900, 70, 650, 70, 0, 9, 10}},
     };
 
+    /**
+     * The launcher's own menu sounds (unleashed.launcher.Ui SND_MOVE, SND_CHANGE, SND_OK, SND_BACK, SND_PLAY), in the
+     * same form: short and quiet, as they play often.
+     */
+    private static final int[][][] MENU = {
+        // move: a tick
+        {{TRIANGLE, 1180, 1180, 26, 45, 10, 0, 0}},
+        // change a setting: a small step up
+        {{SQUARE25, 784, 784, 34, 30, 26, 0, 0}, {SQUARE25, 1047, 1047, 60, 30, 0, 0, 0}},
+        // OK: two bright notes
+        {{SQUARE25, 988, 988, 42, 34, 30, 0, 0}, {SQUARE25, 1319, 1319, 100, 34, 0, 0, 0}},
+        // back: two notes down
+        {{SQUARE25, 880, 880, 42, 32, 28, 0, 0}, {SQUARE25, 587, 587, 95, 32, 0, 0, 0}},
+        // PLAY: a run up that ends in a long note
+        {{SQUARE25, 784, 784, 52, 36, 32, 0, 0}, {SQUARE25, 988, 988, 52, 36, 32, 0, 0},
+            {SQUARE25, 1175, 1175, 52, 36, 32, 0, 0}, {SQUARE25, 1568, 1568, 230, 38, 0, 0, 0}},
+    };
+
+    /** How many menu sounds there are ({@link #renderMenu}). */
+    public static final int MENU_COUNT = MENU.length;
+
+    /** Synthesizes menu sound {@code sound} as mono 16-bit PCM at {@link #SAMPLE_RATE}. */
+    public static short[] renderMenu(int sound) {
+        return render(MENU[sound], 100 + sound);
+    }
+
     /** Length of effect {@code effect} in milliseconds. */
     public static int durationMs(int effect) {
         int ms = 0;
@@ -64,8 +90,12 @@ public final class ChipSfx {
 
     /** Length of effect {@code effect} in samples. */
     public static int lengthSamples(int effect) {
+        return lengthSamples(EFFECTS[effect]);
+    }
+
+    private static int lengthSamples(int[][] segs) {
         int samples = 0;
-        for (int[] seg : EFFECTS[effect]) {
+        for (int[] seg : segs) {
             if (seg[3] > 0) {
                 samples += seg[3] * SAMPLE_RATE / 1000;
             }
@@ -75,8 +105,11 @@ public final class ChipSfx {
 
     /** Synthesizes effect {@code effect} (an Extras SFX_ value) as mono 16-bit PCM at {@link #SAMPLE_RATE}. */
     public static short[] render(int effect) {
-        int[][] segs = EFFECTS[effect];
-        float[] mix = new float[lengthSamples(effect)];
+        return render(EFFECTS[effect], effect);
+    }
+
+    private static short[] render(int[][] segs, int effect) {
+        float[] mix = new float[lengthSamples(segs)];
         int pos = 0;
         long seed = 0x9E3779B97F4A7C15L ^ effect;
         int layerStart = -1;

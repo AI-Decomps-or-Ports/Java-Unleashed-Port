@@ -9,7 +9,7 @@ import org.junit.Test;
 
 /** The shared launcher's flow, with a fake platform (no drawing, no game files). */
 public class LauncherTest {
-    static final class FakePlatform implements Platform {
+    static class FakePlatform implements Platform {
         final List<String> calls = new ArrayList<String>();
         File game = new File("/nonexistent/game");
         boolean hdJar;
@@ -137,7 +137,7 @@ public class LauncherTest {
         l.optionsTab = Launcher.OT_SOUND;
         frames(l, 1);
         int first = Launcher.OPTIONS_TABS.length;
-        // MUSIC VOLUME, LAUNCHER MUSIC, MENU MUSIC, SOUND EFFECTS, EFFECTS VOLUME (no MUSIC SOUND here)
+        // MUSIC VOLUME, LAUNCHER SOUND, MENU MUSIC, SOUND EFFECTS, EFFECTS VOLUME (no MUSIC SOUND here)
         tap(l, first + 1);
         assertEquals("false", prefs.m.get(PrefKeys.LAUNCHER + "/" + PrefKeys.MUSIC));
         tap(l, first + 2);

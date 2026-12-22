@@ -27,6 +27,7 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
     private static final int PICK_GAME = 1;
     private static final int PICK_HD_ART = 2;
     private LauncherView view;
+    private LauncherSounds sounds;
     private UpdateController updater;
     private final LauncherMusic music = new LauncherMusic();
     private boolean resumed;
@@ -49,6 +50,7 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
         view = new LauncherView(this, this, new File(getFilesDir(), "game"), version);
         setContentView(view);
         view.requestFocus();
+        sounds = new LauncherSounds(this);
         updater = new UpdateController(this, view);
         updater.start();
     }
@@ -74,7 +76,13 @@ public final class LauncherActivity extends Activity implements LauncherView.Act
     protected void onDestroy() {
         if (updater != null) updater.destroy();
         music.release();
+        if (sounds != null) sounds.release();
         super.onDestroy();
+    }
+
+    @Override
+    public void uiSound(int sound) {
+        if (sounds != null) sounds.play(sound, unleashed.android.ExtrasSettings.load(this).sfxVolume);
     }
 
     @Override

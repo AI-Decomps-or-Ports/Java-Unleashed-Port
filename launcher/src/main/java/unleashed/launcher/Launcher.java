@@ -46,6 +46,8 @@ public final class Launcher {
     public int optionsTab = OT_DISPLAY, extrasTab = ET_STAGES;
     /** The screen the last frame drew (a screen with tabs puts the selection on its open tab when entered). */
     private int drawnScreen = -1;
+    /** The main menu's selection when it was left: coming back finds it there. */
+    private int homeFocus = -1;
 
     public final Ui ui = new Ui();
     final Platform platform;
@@ -168,6 +170,8 @@ public final class Launcher {
             focusBehind = -1;
         }
         if (screen != drawnScreen) {
+            if (drawnScreen == S_HOME) homeFocus = ui.pressed;
+            else if (screen == S_HOME && homeFocus >= 0) ui.focus = homeFocus;
             // a screen with tabs starts with the selection on its open tab (its first widgets are the tabs)
             if (screen == S_OPTIONS && !platform.desktop()) ui.focus = optionsTab;
             else if (screen == S_EXTRAS) ui.focus = extrasTab;
@@ -175,6 +179,8 @@ public final class Launcher {
             drawnScreen = screen;
         }
         boolean back = ui.back;
+        int wasScreen = screen, wasModal = modal;
+        ui.pressed = -1;
         footerRight = ui.vw - 24;
         hintsRight = 0;
         // the main menu's STAGE EDITOR drawer: its tab keeps the middle of the bottom bar free
@@ -201,6 +207,15 @@ public final class Launcher {
         drawToast();
         ui.end();
         if (back) handleBack();
+        menuSound(wasScreen, wasModal, back);
+    }
+
+    /** The frame's menu sound (LAUNCHER SOUND): what the screens asked for, or going back's. */
+    private void menuSound(int wasScreen, int wasModal, boolean back) {
+        boolean left = screen == S_HOME && wasScreen != S_HOME && wasScreen != S_WORK || modal == M_NONE && wasModal != M_NONE;
+        if (left || back) ui.sound(Ui.SND_BACK);
+        if (ui.sound >= 0 && PrefKeys.launcherSounds(prefs)) platform.uiSound(ui.sound);
+        ui.sound = -1;
     }
 
     /** The platform's own screen, or the shared one. */
@@ -642,7 +657,7 @@ public final class Launcher {
 
     /** A settings row: an azure bar with the setting's name and its value; pressing changes it. */
     public boolean choice(float x, float y, float w, String label, String value) {
-        int s = ui.widget(x, y, w, 40);
+        int s = ui.row(x, y, w, 40);
         boolean sel = (s & 1) != 0;
         if (sel) ui.rect(x - 6, y - 6, w + 12, 52, rgb(K_YELLOW));
         ui.rect(x - 2, y - 2, w + 4, 44, rgb(K_NAVY));
@@ -900,54 +915,73 @@ public final class Launcher {
         header("MAIN MENU");
         float bw = 360, bh = 42, gap = 11, x = right() - bw - 20, y = 92;
         menuArrows(x + bw / 2, y - 10, y + 6 * (bh + gap) - gap + 10);
-        if (button(x, y, bw, bh, "PLAY", true, true)) platform.play();
+        if (button(x, y, bw, bh, "PLAY", true, true)) startGame();
         if (button(x, y + (bh + gap), bw, bh, "OPTIONS")) screen = S_OPTIONS;
         if (button(x, y + 2 * (bh + gap), bw, bh, "EXTRAS")) screen = S_EXTRAS;
         if (button(x, y + 3 * (bh + gap), bw, bh, "CONTROLS")) screen = S_CONTROLS;
         if (button(x, y + 4 * (bh + gap), bw, bh, "CREDITS")) screen = S_CREDITS;
         if (button(x, y + 5 * (bh + gap), bw, bh, "REPORT BUG")) bugReport.enter(S_HOME);
         float pw = Math.min(520, x - 80);
-        float linkY = 338;
-        // DISCORD (Links.DISCORD): at the panel's top right, beside READY TO PLAY; where it doesn't fit
-        // there, under the heading (the text moves down); with no room for the panel, on its own there
+        // DISCORD (Links.DISCORD): at the panel's top right, beside READY TO PLAY; with no room for the panel, on its own there
         float cw = communityButtonW();
-        if (pw > 300) {
-            panel(36, 96, pw, 340);
-            heading(60, 140, "READY TO PLAY");
-            boolean beside = 60 + ui.textW(F_BOLD, 16, "READY TO PLAY", 0.5f) + 16 <= 36 + pw - 20 - cw;
-            communityButton(beside ? 36 + pw - 20 - cw : 60, beside ? 120 : 166, 32);
-            float paraTop = beside ? 176 : 212;
-            String[] para = {
-                "Built from your game file (1.2.9, English, 176x220).",
-                "Port " + platform.version() + " for " + platform.name() + ", with "
-                        + (platform.touchScreen() ? "controller and touch controls." : "keyboard and controller."),
-                "Sonic Unleashed (Java) by Gameloft. Sonic (c) SEGA. Made with the help of AI.",
-            };
-            float size = 16, lineH = 22;
-            while (size > 11) {
-                float need = 0;
-                for (String p : para) need += ui.textLines(F_REG, size, pw - 48, p, 0) * lineH + 6;
-                if (paraTop + need + 12 <= linkY) break;
-                size -= 1;
-                lineH = size + 6;
-            }
-            float ty = paraTop;
-            for (String p : para) ty += ui.textWrap(F_REG, size, 60, ty, pw - 48, lineH, rgb(K_INK), p, 0) + 6;
-            linkY = Math.max(linkY, ty + 12);
-        } else if (x - 36 - 24 >= cw) {
-            communityButton(36, 100, 32);
-        }
+        if (pw > 300) homePanel(36, 88, pw, 384, cw);
+        else if (x - 36 - 24 >= cw) communityButton(36, 100, 32);
         int sk = softKeys("SELECT", "EXIT");
-        if (sk == 1) platform.play();
+        if (sk == 1) startGame();
         if (sk == 2) requestQuit();
         if (pw > 300) {
-            if ((link(60, linkY + 32, "FORGET MY GAME DATA") & 2) != 0) modal = M_FORGET;
             boolean hasHd = platform.hasHdJar();
-            if ((link(60, linkY, hasHd ? "FORGET MY 240x320 JAR" : "ADD MY 240x320 JAR (MOBILE)") & 2) != 0) {
+            if ((link(60, 398, hasHd ? "FORGET MY 240x320 JAR" : "ADD MY 240x320 JAR (MOBILE)") & 2) != 0) {
                 if (hasHd) modal = M_FORGET_ART;
                 else platform.chooseHdJar();
             }
+            if ((link(60, 424, "FORGET MY GAME DATA") & 2) != 0) modal = M_FORGET;
         }
+    }
+
+    /** PLAY, with its own menu sound. */
+    public void startGame() {
+        ui.sound(Ui.SND_PLAY);
+        platform.play();
+    }
+
+    /**
+     * The main menu's panel: READY TO PLAY and DISCORD, a picture (the logo from the player's own 240x320 jar over the
+     * port's own night city; without that jar the city with the phone), what the game starts with, and whose game it is.
+     */
+    private void homePanel(float px, float py, float pw, float ph, float cw) {
+        panel(px, py, pw, ph);
+        float x = px + 24, w = pw - 48;
+        heading(x, py + 40, "READY TO PLAY");
+        boolean beside = x + ui.textW(F_BOLD, 16, "READY TO PLAY", 0.5f) + 16 <= px + pw - 20 - cw;
+        if (beside) communityButton(px + pw - 20 - cw, py + 24, 32);
+        // the logo is 74 launcher pixels high (148 units)
+        float y = snap2(py + 64), h = 154, bx = snap2(px + 16), bw = snap2(pw - 32);
+        ui.rect(bx - 2, y - 2, bw + 4, h + 4, rgb(K_NAVY));
+        ui.clip(bx, y, bw, h);
+        boolean logo = platform.hasHdJar();
+        editorDrawer.night(bx, y, bw, h, !logo);
+        if (logo) platform.drawTitle(ui.g, bx, y, bw, h);
+        ui.noclip();
+        y += h + 10;
+        // what PLAY starts with: two by two
+        boolean wide = prefs.getInt(PrefKeys.DISPLAY, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
+        String[][] setup = {
+            {"VERSION", PrefKeys.mobileArt(prefs, logo) ? "MOBILE" : "CLASSIC"},
+            {"WIDESCREEN", wide ? "ON" : "OFF"},
+            {"GAMEPLAY", PrefKeys.advance(prefs) ? "ADVANCE" : "CLASSIC"},
+            {"PORT", platform.version()},
+        };
+        float col = w / 2;
+        for (int i = 0; i < setup.length; i += 2) {
+            col = Math.max(col, ui.textW(F_REG, 16, setup[i][0], 0) + ui.textW(F_BOLD, 16, setup[i][1], 0) + 20);
+        }
+        for (int i = 0; i < setup.length; i++) {
+            float sx = x + (i % 2) * col, sy = y + (i / 2) * 20;
+            ui.text(F_REG, 16, sx, sy, rgb(K_INK), setup[i][0], 0);
+            ui.text(F_BOLD, 16, sx + ui.textW(F_REG, 16, setup[i][0], 0) + 8, sy, rgb(K_AZURE_DK2), setup[i][1], 0);
+        }
+        ui.textWrap(F_REG, 16, x, y + 46, w, 18, rgb(K_INK), "Game by Gameloft. Sonic (c) SEGA. Port made with the help of AI.", 0);
     }
 
     /** OPTIONS (the PC draws its own settings screen through {@link Platform#screens}). */
@@ -1130,11 +1164,14 @@ public final class Launcher {
         boolean wide = prefs.getInt(D, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
         if (choice(x, y, w, "WIDESCREEN", wide ? "ON" : "OFF")) {
             prefs.putInt(D, PrefKeys.WIDTH, wide ? PrefKeys.DEFAULT_WIDTH : platform.widescreenWidth());
+            toast(wide ? PrefKeys.WIDESCREEN_OFF_TOAST : PrefKeys.WIDESCREEN_ON_TOAST);
         }
         y += PAGE_ROW;
         int fps = prefs.getInt(D, PrefKeys.FPS, 60);
         if (choice(x, y, w, "FRAME RATE", fps <= 0 ? "ORIGINAL" : fps >= 100 ? "120 FPS" : "60 FPS")) {
-            prefs.putInt(D, PrefKeys.FPS, fps <= 0 ? 60 : fps < 100 ? 120 : 0);
+            int next = fps <= 0 ? 60 : fps < 100 ? 120 : 0;
+            prefs.putInt(D, PrefKeys.FPS, next);
+            toast(PrefKeys.fpsToast(next));
         }
     }
 
@@ -1149,6 +1186,7 @@ public final class Launcher {
         if (choice(x, y, w, "SCALING", up ? "SMOOTH" : soft ? "SOFT" : "SHARP PIXELS")) {
             prefs.putString(PrefKeys.DISPLAY, PrefKeys.SCALING,
                     up ? PrefKeys.SCALING_SOFT : soft ? PrefKeys.SCALING_SHARP : PrefKeys.SCALING_UPSCALE);
+            toast(up ? PrefKeys.SCALING_SOFT_TOAST : soft ? PrefKeys.SCALING_SHARP_TOAST : PrefKeys.SCALING_SMOOTH_TOAST);
         }
     }
 
@@ -1163,6 +1201,7 @@ public final class Launcher {
         if (PrefKeys.sharpPicture(prefs, platform.hasHdJar())) {
             if (choice(x, y, w, "PIXELS", whole ? "WHOLE (SHARPEST)" : "FILL")) {
                 prefs.putBoolean(PrefKeys.DISPLAY, PrefKeys.INTEGER_SCALE, !whole);
+                toast(whole ? PrefKeys.PIXELS_FILL_TOAST : PrefKeys.PIXELS_WHOLE_TOAST);
             }
         } else if (greyedChoice(x, y, w, "PIXELS", "SHARP ONLY")) {
             toast(PIXELS_SHARP_ONLY_TOAST);
@@ -1175,7 +1214,7 @@ public final class Launcher {
     /**
      * The sound settings, one row each, {@code pitch} apart (Android: OPTIONS > SOUND; the PC's SETTINGS
      * > SOUND has them too, with its own rows after them): MUSIC VOLUME, MUSIC SOUND (where the
-     * platform has both sounds), LAUNCHER MUSIC and MENU MUSIC, the extra SOUND EFFECTS and their
+     * platform has both sounds), LAUNCHER SOUND and MENU MUSIC, the extra SOUND EFFECTS and their
      * volume. Returns where the next row would go.
      */
     public float soundRows(float x, float y, float w, float pitch) {
@@ -1190,11 +1229,14 @@ public final class Launcher {
             }
             y += pitch;
         }
-        // LAUNCHER MUSIC: the launcher's own music on or off; MENU MUSIC: which of the game's tracks it is
-        boolean music = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true);
-        if (choice(x, y, w, "LAUNCHER MUSIC", music ? "ON" : "OFF")) {
-            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, !music);
-            platform.musicChanged();
+        // LAUNCHER SOUND: the launcher's music and its menu sounds; MENU MUSIC: which of the game's tracks the music is
+        boolean music = prefs.getBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, true), sounds = PrefKeys.launcherSounds(prefs);
+        if (choice(x, y, w, "LAUNCHER SOUND", music ? sounds ? "MUSIC + SOUNDS" : "MUSIC ONLY" : sounds ? "SOUNDS ONLY" : "OFF")) {
+            // MUSIC + SOUNDS -> SOUNDS ONLY -> MUSIC ONLY -> OFF -> MUSIC + SOUNDS
+            boolean nextMusic = !music, nextSounds = music == sounds; // see the order above
+            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.MUSIC, nextMusic);
+            prefs.putBoolean(PrefKeys.LAUNCHER, PrefKeys.UI_SOUNDS, nextSounds);
+            if (nextMusic != music) platform.musicChanged();
         }
         y += pitch;
         int track = PrefKeys.validLauncherTrack(prefs.getInt(PrefKeys.EXTRAS, PrefKeys.LAUNCHER_TRACK, 0));
@@ -1337,6 +1379,7 @@ public final class Launcher {
         boolean fastDash = prefs.getBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, false);
         if (choice(x, y, w, "FAST SPIN DASH", fastDash ? "ON" : "OFF")) {
             prefs.putBoolean(PrefKeys.ENHANCE, PrefKeys.FAST_SPIN_DASH, !fastDash);
+            if (!fastDash) toast(PrefKeys.FAST_DASH_ON_TOAST);
         }
         y += PAGE_ROW;
         gameOptionRows(x, y, w, PAGE_ROW);
@@ -1553,6 +1596,11 @@ public final class Launcher {
     }
 
     void screenControls() {
+        BindTabs.PadBinds pad = platform.padBinds();
+        if (pad != null) {
+            controlsTable(pad);
+            return;
+        }
         background();
         header("CONTROLS");
         String[][] keys = platform.controls();
@@ -1567,6 +1615,52 @@ public final class Launcher {
             ui.outlined(F_BOLD, 16, x + w * 0.44f, ty, rgb(K_TEXT_Y), keys[i][1], 1, 2, 0x000000);
         }
         if (softKeys(null, "BACK") == 2) screen = S_HOME;
+    }
+
+    /** CONTROLS' rows on a phone: what, the action codes (BindTabs.ACTIONS) its buttons come from, the touch control. */
+    private static final Object[][] CONTROL_ROWS = {
+        {"MOVE", new int[] {52, 54}, "D-PAD"},
+        {"JUMP", new int[] {50}, "JUMP BUTTON"},
+        {"BOOST / ATTACK / OK", new int[] {53}, "BOOST BUTTON"},
+        {"CROUCH / ROLL", new int[] {56}, "D-PAD, DOWN"},
+        {"WEREHOG'S SIDE JUMPS", new int[] {49, 51}, "ARROW BUTTONS"},
+        {"PAUSE / BACK", new int[] {-7}, "PAUSE BUTTON"},
+    };
+
+    /** CONTROLS on a phone: each action with the controller's buttons as they are set now, and its touch control. */
+    private void controlsTable(BindTabs.PadBinds pad) {
+        applyButtonStyle();
+        background();
+        header("CONTROLS");
+        float w = Math.min(900, ui.vw - 40), x = (ui.vw - w) / 2, y = 82;
+        panel(x, y, w, 396);
+        float in = w < 760 ? 24 : 30, l0 = x + in, c1 = x + w * (w < 760 ? 0.44f : 0.40f), c2 = x + w * 0.70f;
+        heading(c1, y + 38, "CONTROLLER");
+        heading(c2, y + 38, "TOUCH");
+        float ry = y + 64, rowH = 42;
+        for (int i = 0; i < CONTROL_ROWS.length; i++) {
+            Object[] r = CONTROL_ROWS[i];
+            ui.rect(x + in - 8, ry, w - 2 * in + 16, rowH - 4, rgb(i % 2 == 0 ? 0xC8F4FF : 0xDCF8FF));
+            float ty = ry + (rowH - 4 - 16) / 2;
+            float spacing = ui.textW(F_BOLD, 16, (String) r[0], 1) <= c1 - l0 - 8 ? 1 : 0;
+            ui.text(ui.textW(F_BOLD, 16, (String) r[0], spacing) <= c1 - l0 - 8 ? F_BOLD : F_REG, 16, l0, ty, rgb(K_INK), (String) r[0], spacing);
+            if (i == 4 && binds.none(pad, (int[]) r[1])) {
+                // the Werehog's side jumps have no buttons of their own at first: a direction with JUMP does them
+                ui.text(F_REG, 16, c1, ty, rgb(K_INK), "SIDE + JUMP", 0);
+            } else {
+                binds.glyphs(pad, (int[]) r[1], c1, ry, c2 - c1 - 12, rowH - 4);
+            }
+            ui.text(F_REG, 16, c2, ty, rgb(K_INK), (String) r[2], 0);
+            ry += rowH;
+        }
+        ui.text(F_REG, 16, l0, ry + 8, rgb(K_INK), "TO LEAVE THE GAME: HOLD BACK, OR PRESS IT TWICE.", 0);
+        ui.text(F_REG, 16, l0, ry + 28, rgb(K_INK), "THE BUTTONS SHOWN ARE THE ONES YOU SET.", 0);
+        int sk = softKeys("CHANGE", "BACK");
+        if (sk == 1) {
+            optionsTab = OT_CONTROLS;
+            screen = S_OPTIONS;
+        }
+        if (sk == 2) screen = S_HOME;
     }
 
     void screenCredits() {
@@ -1788,9 +1882,17 @@ public final class Launcher {
 
     void drawToast() {
         if (toast.isEmpty() || platform.uptimeMillis() > toastUntil) return;
-        float tw = ui.textW(F_BOLD, 16, toast, 1);
-        float x = (ui.vw - tw - 48) / 2, y = 426;
-        bar(x, y, tw + 48, 40, 14, 14);
-        ui.outlined(F_BOLD, 16, x + 24, y + 12, rgb(K_TEXT_Y), toast, 1, 2, K_NAVY);
+        // on a narrow screen (4:3) a long one gets closer letters, then a second line
+        float room = ui.vw - 24 - 48;
+        float spacing = ui.textW(F_BOLD, 16, toast, 1) <= room ? 1 : 0;
+        java.util.List<String> lines = ui.wrap(F_BOLD, 16, room, toast, spacing);
+        float tw = 0, h = 20 + 20 * lines.size();
+        for (String s : lines) tw = Math.max(tw, ui.textW(F_BOLD, 16, s, spacing));
+        float x = (ui.vw - tw - 48) / 2, y = 466 - h;
+        bar(x, y, tw + 48, h, 14, 14);
+        for (int i = 0; i < lines.size(); i++) {
+            float lw = ui.textW(F_BOLD, 16, lines.get(i), spacing);
+            ui.outlined(F_BOLD, 16, x + 24 + (tw - lw) / 2, y + 12 + 20 * i, rgb(K_TEXT_Y), lines.get(i), spacing, 2, K_NAVY);
+        }
     }
 }

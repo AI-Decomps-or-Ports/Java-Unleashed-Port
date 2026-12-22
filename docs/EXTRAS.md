@@ -45,7 +45,7 @@ command `<t> extras <names>`.
 | MUSIC VOLUME (on OPTIONS > SOUND) | `music_volume` 100 | `musicVolume` |
 | MUSIC SOUND: PHONE / PC (on OPTIONS > SOUND) | `music_sound` "phone" ("phone" / "pc") | (the platform's sound player) |
 | MENU MUSIC (on OPTIONS > SOUND) | `launcher_track` 0 (0, 7, 6, 5, 8, 4, 9) | (launcher) |
-| LAUNCHER MUSIC: ON / OFF (on OPTIONS > SOUND; for a while on EXTRAS, before that OPTIONS > LAUNCHER > MUSIC) | file `launcher`, `music` true | (launcher) |
+| LAUNCHER SOUND: MUSIC + SOUNDS / SOUNDS ONLY / MUSIC ONLY / OFF (on OPTIONS > SOUND; up to 0.3.0 LAUNCHER MUSIC: ON / OFF) | file `launcher`, `music` true, `ui_sounds` (as `music` until it is set) | (launcher) |
 | PLAY: BOOST AURA | `aura` false | `boostAura` |
 | PLAY: QUICK RESTART | `quick_restart` false | `quickRestart` |
 | PLAY: BEST TIME | `best_time` false | `bestTimeBanner` |
