@@ -13,7 +13,8 @@ please mention that it was made with AI.
 NO GAME FILES ARE INCLUDED. You need your own legally obtained copy of the game:
   Sonic Unleashed 1.2.9 (English), 176x220, the game's .jar file,
   SHA-1 0e42b102ca01b7796f9c4185e11b29e49d17d0cd
-Optional, for the MOBILE JAVA art: your own copy of the 240x320 build (v1.2.5, .jar).
+Optional, for the MOBILE JAVA art and the extra stages Mazuri 1 and Chun-Nan 3 (EXTRAS):
+your own copy of the 240x320 build (v1.2.5, .jar).
 
 Starting
 --------

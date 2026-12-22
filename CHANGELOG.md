@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0
+
+- **PC version (Windows):** a portable zip, `SonicUnleashed-PC-Windows-x64-<number>.zip`, with its
+  own Java runtime inside: unzip it anywhere and run `SonicUnleashed.exe` (nothing to install). Like
+  the Android app it needs your own game file. It has the same launcher, in a desktop style (side
+  menu, settings in tabs), keyboard and mouse first, controller support, key rebinding, a resizable
+  window with windowed, borderless and fullscreen modes, V-Sync, F12 screenshots, and save backups.
+  The download is not code-signed, so Windows SmartScreen asks the first time (**More info**, then
+  **Run anyway**). macOS and Linux are still to come. See [docs/PC.md](docs/PC.md).
+- **One launcher for Android and PC:** the launcher's screens are now shared by both, so EXTRAS,
+  REPORT BUG and UPDATES work the same on each.
+- **MENUS: ORIGINAL / NEW** (Android: OPTIONS, under FAST DASH; PC: SETTINGS, GAME): with NEW, the
+  game's own OPTIONS page holds the port's settings (sound, music and effects volume, HUD, ART,
+  SCREEN, gameplay style, touch layout, reset game), and the pause menu shows the stage behind a
+  panel with its name, time and rings, with QUICK OPTIONS. ORIGINAL (the default) keeps the
+  original menus. Changes made in the game show in the launcher, and the other way round.
+- **Mazuri act 1 and Chun-Nan act 3** (EXTRAS > STAGES > MAZURI, CHUN-NAN 3; off by default): the
+  two day stages only the 240x320 build (v1.2.5) has, played from **your own** 240x320 game file
+  with this game's code and that build's rules (physics, enemies, items, camera). Mazuri is the
+  stage selection's fourth zone and comes after Spagonia act 2 in the story; Chun-Nan act 3 is
+  zone 1's third act, after Chun-Nan act 2. Both need the 240x320 file and ART: MOBILE JAVA;
+  without the file the rows are greyed out. On these stages Sonic shows that build's speed effect
+  (after-images) when running fast. On Android and PC. See [docs/STAGES125.md](docs/STAGES125.md).
+
 ## 0.2.5
 
 - **Widescreen boss fights:** the arena's edges now show as walls. Before, the wider picture showed

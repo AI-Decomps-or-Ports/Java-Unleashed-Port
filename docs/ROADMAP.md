@@ -12,14 +12,21 @@ What's planned for the port, roughly in order. Nothing here has a date.
 - [x] A bug report button in the launcher (REPORT BUG; nothing is sent without you choosing to).
 - [x] The first release on the GitHub Releases page.
 
+## Done: 0.3.0
+- [x] PC version for Windows: a portable zip with the same launcher in a desktop style, keyboard,
+      mouse and controller, key rebinding, window modes. Like the Android app, it needs your own
+      game file. See [PC.md](PC.md).
+- [x] One launcher shared by Android and PC.
+- [x] MENUS: NEW, the port's settings in the game's own OPTIONS and pause menus (optional).
+- [x] The 240x320 build's Mazuri act 1 and Chun-Nan act 3 as optional extras, played from your own
+      240x320 file (see [STAGES125.md](STAGES125.md)).
+
 ## Now
 - [ ] Bug fixes from your reports.
 
-## Later: PC release
-- [ ] PC release (Windows, macOS, Linux), one system at a time, Windows first: the launcher,
-      controller support, and a download for each system. Like the Android app, it will need your
-      own game file. The plan and the order of work: [PC.md](PC.md). A first prototype is on the
-      `pc` branch; nothing is released yet.
+## Later: PC release for macOS and Linux
+- [ ] macOS, then Linux, one system at a time, each with its own download. The plan and the order
+      of work: [PC.md](PC.md).
 
 ## Later: the stage editor
 A stage editor (make and change the day stages, test-play them) is being worked on separately. It
@@ -37,10 +44,11 @@ Mods that players make and share themselves; the port never ships or hosts any.
 Mods that run their own code are not planned for now (running other people's code on players'
 devices is a security risk, and game updates would break them).
 
-## Maybe later: the 240x320 build's own stages
-The 240x320 build (v1.2.5) has longer stages, a third Chun-Nan act, and Mazuri 1 and 2 (night),
-which the 176x220 build this port runs (v1.2.9) never had. MOBILE JAVA already uses that build's
-art. Playing its stages would first need a decompilation of that version.
+## Maybe later: more of the 240x320 build
+The 240x320 build (v1.2.5) also has longer versions of the other stages and its own final boss.
+Mazuri act 1 and Chun-Nan act 3, which the 176x220 build this port runs (v1.2.9) never had, are
+already playable as optional extras (0.3.0); its longer stages would first need a decompilation of
+that version.
 
 ## Not planned
 - Bundling any game files. The port always needs your own copy of the game.

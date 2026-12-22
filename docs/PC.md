@@ -5,9 +5,9 @@ the Android app it runs the game's own code (the decompilation) on the shim, and
 graphics, music and levels from **the player's own game file** at runtime. Nothing from the game is
 in the repository, the download or any CI artifact.
 
-Status: **phase 3** on the `pc` branch: one launcher for Android and PC, the PC one in a desktop style
-of its own (side menu, settings in tabs, key and button binding, news); the Windows zip is built by
-hand on GitHub Actions. Nothing is released yet.
+Status: **Windows, from 0.3.0** (phase 3): one launcher for Android and PC, the PC one in a desktop
+style of its own (side menu, settings in tabs, key and button binding, news); the Windows zip is built
+by hand on GitHub Actions. macOS and Linux are still to come.
 
 ## Rules the PC version keeps
 
@@ -241,7 +241,7 @@ in the data folder, and only then replaces them.
 
 `jpackage` can't build for another system, so each system is built on its own GitHub Actions runner.
 
-**Windows (first):** `.github/workflows/pc-windows.yml` (on the `pc` branch, started by hand from
+**Windows (first):** `.github/workflows/pc-windows.yml` (started by hand from
 the Actions tab) builds on `windows-latest`: the tests, `gradle :pc:installDist`, a guard that fails
 the build if anything but the port's own jars is in the app, then `jpackage --type app-image` with a
 jlink'd Java runtime holding only the modules the app uses (`jdeps`, plus `jdk.crypto.ec` for the

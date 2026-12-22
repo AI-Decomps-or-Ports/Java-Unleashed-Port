@@ -37,8 +37,9 @@ own code, rebuilt by the public decompilation
 reimplementation of the phone APIs the game used, and loads the graphics, music and levels from
 **your own** game file.
 
-The port is **Android-first**. A **PC release (Windows, macOS, Linux)** is planned; the desktop
-test runner in this repository is a developer tool, not that release.
+The port runs on **Android** and on **Windows PCs** (a portable zip, from 0.3.0). macOS and Linux
+are still to come. The desktop test runner in this repository is a developer tool, not the PC
+version.
 
 **This port was made with heavy AI assistance.** See [AI disclosure](#ai-disclosure).
 
@@ -52,7 +53,7 @@ test runner in this repository is a developer tool, not that release.
 | ✅ | Real devices | Played on a Samsung phone, the Retroid Pocket Duo and a vivo V25 (see [Verified and works](#verified-and-works)) |
 | 🧪 | Advance gameplay | Experimental, off by default (see [Options](#options)) |
 | ✅ | Releases | Android: [0.2.4](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
-| 📋 | PC release | Planned: Windows, macOS, Linux |
+| ✅ | PC version | Windows (zip, from 0.3.0); macOS and Linux still to come (see [docs/PC.md](docs/PC.md)) |
 
 What's next: [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -86,6 +87,13 @@ checked one by one yet; if something doesn't work on yours, please report it.
   options.
 - **A launcher styled after the game's own menus**, which plays the game's title music (from your
   game file) and works with touch or a controller.
+- **PC version (Windows).** The same launcher in a desktop style, keyboard and mouse first, with
+  controller support, key rebinding and a resizable window (windowed, borderless or fullscreen).
+  A portable zip with its own Java runtime; needs your own game file too. See
+  [docs/PC.md](docs/PC.md).
+- **MENUS: ORIGINAL / NEW.** With NEW, the game's own OPTIONS and pause menus hold the port's
+  settings (volume, HUD, ART, widescreen, touch layout and more), with QUICK OPTIONS in the pause
+  menu. ORIGINAL (the default) keeps the original menus.
 - **ART: JAVA CLASSIC or MOBILE JAVA.** Play with the 176x220 game's art, or switch to the
   bigger, more detailed art of the 240x320 build (v1.2.5), taken from **your own** 240x320 game
   file. Only the pictures change; the game itself stays version 1.2.9. A HUD setting picks the
@@ -93,9 +101,13 @@ checked one by one yet; if something doesn't work on yours, please report it.
 - **Classic / Advance gameplay switch.** *Classic* is the original game. *Advance* (experimental)
   replays the day stages on a Sonic Advance-style physics engine: momentum, slopes, loops,
   rolling and spin dash. See [docs/ADVANCE.md](docs/ADVANCE.md).
+- **Mazuri act 1 and Chun-Nan act 3**, optional (EXTRAS): the two day stages only the 240x320
+  build has, played from **your own** 240x320 game file with that build's rules and its speed
+  effect; they need ART: MOBILE JAVA. See [docs/STAGES125.md](docs/STAGES125.md).
 - **EXTRAS**, all off by default: skip the night (Werehog) stages, open every stage, sound
   effects (the port's own synthesized ones), music and effects volume, a sound test, a boost aura,
-  quick restart, and Time Attack best time and ghost run. See [docs/EXTRAS.md](docs/EXTRAS.md).
+  quick restart, Time Attack best time and ghost run, and the 240x320 stages above. See
+  [docs/EXTRAS.md](docs/EXTRAS.md).
 - **Dual-screen handhelds:** a second screen (such as a bottom screen) can show the stage map,
   time, rings and lives.
 - Your saves and the game's own records are kept, as in the original.
@@ -119,7 +131,9 @@ the bridge to the dragon loop now leads up the ramp instead of into a dead end (
   | SHA-1 | `0e42b102ca01b7796f9c4185e11b29e49d17d0cd` |
 
   The launcher checks the file and tells you if it's a different version.
-- Optional, for the **MOBILE JAVA** art: your own copy of the **240x320** build (v1.2.5, `.jar`).
+- Optional, for the **MOBILE JAVA** art and the extra stages Mazuri 1 and Chun-Nan 3: your own copy
+  of the **240x320** build (v1.2.5, `.jar`).
+- For the PC version: a 64-bit (x64) Windows PC; Java comes inside the zip (see [docs/PC.md](docs/PC.md)).
 
 We can't tell you where to get the game and won't link to downloads. Please use a copy you own.
 
@@ -140,6 +154,18 @@ We can't tell you where to get the game and won't link to downloads. Please use 
 To remove the unpacked game data, use **FORGET MY GAME DATA** on the launcher's main menu. Your
 saves are kept.
 
+### PC (Windows)
+
+1. Download `SonicUnleashed-PC-Windows-x64-<number>.zip` from the
+   [latest release](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest)
+   and unzip it anywhere.
+2. Run `SonicUnleashed.exe` (Java is included; nothing to install). The download is not
+   code-signed, so Windows SmartScreen may ask the first time: **More info**, then **Run anyway**.
+   Each release lists the zip's SHA-256 to compare.
+3. Choose **CHOOSE FILE**, pick your game's `.jar`, then **INSTALL** and **PLAY**.
+
+More in `README-PC.txt` inside the zip and in [docs/PC.md](docs/PC.md).
+
 ## Options
 
 On the launcher's **OPTIONS** screen:
@@ -154,6 +180,7 @@ On the launcher's **OPTIONS** screen:
 | Faster spin dash | Off (default), On |
 | Title music | On (default), Off |
 | Gameplay (left soft key) | Classic (default), Advance (experimental) |
+| Menus | ORIGINAL (default), NEW (the port's settings in the game's own menus) |
 
 The **EXTRAS** screen holds the optional additions listed under [Features](#features).
 The **CONTROLS** screen shows the buttons.
@@ -164,9 +191,10 @@ The **CONTROLS** screen shows the buttons.
 (v1.2.9) has 8 stages: Chun-Nan 1 and 2 (night), Apotos 1 and 2, the Apotos boss, Spagonia 1
 and 2 (night), and the final boss. Mazuri 1 and 2 (night), and a third Chun-Nan act, are only in
 the 240x320 build (v1.2.5). The 176x220 game still lists "LV 9 - Mazuri" in its text, a leftover
-from the bigger build, but has no Mazuri stage data. The **MOBILE JAVA** option borrows that
-build's art, not its stages; playing its stages would need a decompilation of that version,
-listed on the [roadmap](docs/ROADMAP.md) as a maybe for later.
+from the bigger build, but has no Mazuri stage data. From 0.3.0, Mazuri act 1 and Chun-Nan act 3
+can be played as optional extras: add your own 240x320 file, choose ART: MOBILE JAVA, and turn on
+EXTRAS > STAGES > MAZURI or CHUN-NAN 3 (see [docs/STAGES125.md](docs/STAGES125.md)). Mazuri 2 is a
+night stage, which the port doesn't add.
 
 ## Building from source
 
