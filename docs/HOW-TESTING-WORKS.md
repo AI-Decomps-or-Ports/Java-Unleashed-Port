@@ -2,8 +2,9 @@
 
 Updates to this port come out quickly. This page explains why that is possible, and how each change
 is checked before it reaches a release. In short: most of the checking is automatic and runs on
-every change, AI helpers do the building and the first round of checks, and a person plays every
-release on real devices before it is published.
+every change, AI helpers do the building, AI testers play test builds and write reports, the project
+owner confirms every report and every fix, and plays every release on real devices before it is
+published.
 
 None of this makes the port bug-free. It is still young, and bugs do get through; please
 [report them](BUG-REPORT.md). What the checks below do is catch most mistakes early, and make sure a
@@ -19,6 +20,8 @@ bug that was fixed once stays fixed.
   full manual play-through before problems show up.
 - **Work happens in parallel.** Several AI helpers can work on separate fixes at once, each in its
   own copy of the code, and their work is merged only after it is checked.
+- **Testing runs in parallel too.** AI testers play test builds while fixes are being made, and every
+  report and fix is confirmed by the project owner (see below).
 - **Players' devices are part of the loop.** Bug reports from players feed straight into the next
   fix, usually together with a test for that bug.
 
@@ -78,7 +81,46 @@ AI helpers write most of the code (see the README's AI disclosure). They follow 
 - **No game data anywhere.** No game file, graphics, sounds or recordings go into the repositories,
   the releases or the automatic builds.
 
-## 4. Testing on real devices
+## 4. Tester helpers
+
+Besides the helpers that build things, AI tester helpers play test builds and write reports, the
+way a group of players would. Two kinds are used on purpose, because they notice different things:
+
+- **The picky fan:** a Sonic fan who is very particular and points out everything: a sprite a pixel
+  off, a sound that starts late, a menu that differs from the original, a word out of place.
+- **The fan who loves the game:** a Sonic fan who plays it as a fan would, enjoys it, and writes
+  clear, well-organized bug reports about what actually gets in the way of playing.
+
+Their reports go through the project owner first:
+
+- **Every report is read and confirmed** by the owner before anything is fixed.
+- **Things the owner has already approved are not changed** (for example, something that looks odd
+  but is how the original game works, or a choice made on purpose). Testers still report them
+  anyway, just in case something has changed, so nothing is skipped by assumption.
+- **A fix plan is shown before fixing starts,** and the owner decides what gets fixed and in what
+  order.
+
+## 5. The fix-and-confirm loop
+
+1. **Fixes are split up.** Separate helpers fix separate problems, each in its own copy of the code.
+2. **Each fix comes back with proof:** screenshots and short videos from the test runner, made
+   following the project's rules (for example, no blurred art, the original look unless an option
+   changes it, and no game data in anything shared).
+3. **The proof is checked** against those rules before it is shown to the owner; work that doesn't
+   meet them is sent back.
+4. **The owner confirms** each fix from the screenshots and videos.
+5. **The fixes are merged,** the full test suite runs again, and a test build is made.
+6. **The owner plays the test build as a player would,** on Android and on PC, with touch and with a
+   controller, to make sure everything looks and feels right.
+7. **Anything still wrong goes back to step 1.** Only when the owner is happy is it released.
+
+Some examples of what this loop has caught: the background not following the camera on some
+stages, parts of the picture cut off at the top and bottom in PC full screen, a swing showing the
+wrong sprite, and the controller's Back button closing the wrong screen. When a still looked wrong
+but wasn't a game bug (once, a test setup had placed Sonic inside the floor), the cause was found
+and the test setup fixed instead of the game.
+
+## 6. Testing on real devices
 
 Before a release is published, the project owner installs it and plays it on real devices. The
 devices tested so far are listed in the README under
@@ -86,17 +128,21 @@ devices tested so far are listed in the README under
 Duo (both screens) and the ROG Xbox Ally X for the PC version. Touch, controllers and the second
 screen are tested by hand, because automatic tests can't judge how a game feels.
 
-## 5. Approval and release
+## 7. Approval and release
 
 Nothing reaches the public repositories or the Releases page without the project owner's approval.
 Larger fixes are shown to the owner before they are made, and every release is a deliberate step,
 not an automatic one.
 
-## 6. After a release
+## 8. After a release
 
 - Players report bugs with the launcher's **REPORT BUG** button ([BUG-REPORT.md](BUG-REPORT.md)) or
   on the project's Discord.
+- Player reports go through the same loop as the tester helpers' reports: confirmed by the owner,
+  fixed with proof, checked, then played again before the next release.
 - A confirmed bug gets a fix and, where possible, a test that reproduces it, so it can't quietly
   come back.
 - When it's unclear whether something is a bug or how the original game behaved, the original is
-  checked first, and the answer is written down.
+  checked first, and the answer is written down. For example, when testing raised whether a hit
+  should scatter all rings, the original was checked (it drops one ring), so the original stays
+  the default and scattering became an option.
