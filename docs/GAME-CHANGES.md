@@ -299,11 +299,13 @@ build without the advance module plays Classic.
 | File | Method | What |
 | --- | --- | --- |
 | `Game.java` | `runLevelPhase` (enter) | `AdvanceHooks.onLevelEnter`: a day stage in Advance mode starts the Advance stage (with the player's lives and the sound choice). In the original pacing (16 fps) the loop is put in smooth mode at 60 fps while it runs (the Advance engine updates 60 times a second); put back when the level is left. |
-| `Game.java` | `runLevelPhase` (update) | `AdvanceHooks.levelUpdate`: when it handles level play, `updateLevelFrame` and `ExtrasHooks.afterLevelUpdate` are skipped (the music keeps playing through `ensureLevelMusic`). It copies the Advance numbers into the game (`advanceMirror`), opens the Advance pause overlay after a resume (`GameLib.justResumed`), and on the Advance result calls the original's `onLevelCompleted` (after `advanceScore`: enemies and item boxes for the trick bonus), `onLevelFailed`, or the main menu (`advanceQuitToMenu`, as the pause menu's quit). |
+| `Game.java` | `runLevelPhase` (update) | `AdvanceHooks.levelUpdate`: when it handles level play, `updateLevelFrame` and `ExtrasHooks.afterLevelUpdate` are skipped (the music keeps playing through `ensureLevelMusic`). It copies the Advance numbers into the game (`advanceMirror`), opens the Advance pause overlay after a resume (`GameLib.justResumed`), or, with MENUS: NEW, the game's pause menu when the frozen stage asks for it (`takePauseRequest`, `Game.advanceOpenPauseMenu`, docs/ADVANCE.md "Pause with MENUS: NEW"), and on the Advance result calls the original's `onLevelCompleted` (after `advanceScore`: enemies and item boxes for the trick bonus), `onLevelFailed`, or the main menu (`advanceQuitToMenu`, as the pause menu's quit). |
 | `Game.java` | `drawLevelAndHud` (start) | `AdvanceHooks.drawLevel`: the Advance stage is drawn instead of the level (behind the results and the failed dialog too); in level play in smooth mode nothing, as the in-between frame follows at once. |
 | `Game.java` | `drawsInBetween`, `drawInBetween` | While the Advance stage plays, every display frame is one of its frames (`AdvanceHooks.drawInBetween`, then the soft key labels), timed by the display rate. |
 | `Game.java` | `keyPressed`, `keyReleased` | `AdvanceHooks.key`: the Advance stage reads the MIDP key codes itself (docs/ADVANCE.md, "Runner", keys). |
 | `Game.java` | `unloadLevelStep` | `AdvanceHooks.release`: the level is left; the Advance stage ends and the frame rate is put back. |
+| `Game.java` | `runPauseMenuPhase` (RESTART: "try again?" yes, and quick restart) | `AdvanceHooks.restartFromPauseMenu()` after the original's `restartLevelState`: an Advance stage starts again too (only reached with MENUS: NEW; nothing without an Advance stage). |
+| `Game.java` | new `advanceOpenPauseMenu` | Opens the pause menu as `updateLevelFrame`'s pause check does (`hasAutoPaused`, keys cleared, STATE_PAUSE_MENU). |
 | `Game.java` | new `advanceInLevelPlay`, `advanceMirror`, `advanceScore`, `advanceQuitToMenu` | Accessors for AdvanceHooks (the fields are private). |
 | `AdvanceHooks.java` (new) | whole class | The hooks' code. |
 
@@ -325,28 +327,28 @@ edited stage is never touched. Appended records keep every original record's ind
 | --- | --- | --- |
 | F-ART8 (owner, 2026-12-21: "he's supposed to go up not under it") | Chun-Nan act 1 (pack 12, actor entry 8) | Under the vine that ends on the bridge to the ramp and the dragon loop, the level has a collision floor that isn't drawn (tile row 17, y 272, x 2548-3104), 13 px under the vine. A player who comes off the vine lands on it, runs under the bridge and the ramp and is stuck in the pocket under the ramp (x 3013, a wall at 3024): in the original code too (Classic) and in Advance. The fix adds one ground path, an incline from that floor up onto the bridge: (2812, 272) - (2840, 258) - (2856, 256), kind 0, no segment flags, ids 900-903. Running right on the hidden floor, Classic attaches to it (the move crosses it) and Advance walks up its one-way band; both then go up the ramp to the loop. Nothing is drawn for it. Riding the vine (the normal route) never touches it: frame hashes of the whole Chun-Nan 1 regression run (4687 frames Advance, 1654 Classic) are identical with and without the fix. Tests: `LevelPatchesTest` (game), `RampFixTest` (advance). `-Dunleashed.levelfix=off` turns the fixes off for comparisons. |
 
-## ART: JAVA CLASSIC / MOBILE JAVA (docs/ART.md)
+## VERSION: CLASSIC / MOBILE (docs/ART.md)
 
 The player can draw the game with the art of their own 240x320 jar (Sonic Unleashed v1.2.5). Off by default
-(JAVA CLASSIC) and always off without that jar; then every hook below does nothing and the game is unchanged.
+(CLASSIC) and always off without that jar; then every hook below does nothing and the game is unchanged.
 Only drawing changes: levels, timing, frame counts, bounds and hitboxes stay v1.2.9's (the Classic sprite
 is still loaded and used for all of them).
 
 | File | Method | What |
 | --- | --- | --- |
 | `Sprite.java` | `load` | After parsing, `HdArt.bindClassic(data)` finds the 240x320 art for this sprite (by payload CRC32, `unleashed.hdart.ClassicIds`); null without a jar. |
-| `Sprite.java` | `paintAFrame`, `paintFrame` | When MOBILE JAVA is on and the sprite has a binding, the binding draws the v1.2.5 frame (scaled to the Classic size) and the Classic drawing is skipped; when the binding has nothing for that animation or frame it returns false and the Classic art is drawn. Measuring (bounds, `g == null`) always uses the Classic sprite. |
+| `Sprite.java` | `paintAFrame`, `paintFrame` | When MOBILE is on and the sprite has a binding, the binding draws the v1.2.5 frame (scaled to the Classic size) and the Classic drawing is skipped; when the binding has nothing for that animation or frame it returns false and the Classic art is drawn. Measuring (bounds, `g == null`) always uses the Classic sprite. |
 | `Sprite.java` | `decodePixels` | The 3000-pixel decode buffer grows when a module is bigger (v1.2.5 modules are; v1.2.9's never are, so Classic is unchanged). |
 | `Sprite.java` | new `hd...` methods and fields at the end | Read-only accessors for `HdArtBridge` (the fields are private). |
 | `HdArtBridge.java` (new) | whole class | Loads v1.2.5 sprites with this Sprite class and draws their frames for the art switch and the extractor. |
-| `Entity.java` | `drawLayer`, new `drawHdLayer`, `hdBackgroundDrawn` | MOBILE JAVA: layer 0 is v1.2.5's painted background (`unleashed.hdart.MapObjects.drawBackground`); layer 1 is then drawn straight to the screen (the original's unbuffered path), because layers 0 and 1 share one opaque buffer; the buffer is marked out of date so JAVA CLASSIC redraws it whole. Without MOBILE JAVA nothing changes. |
-| `Player.java` | `drawActor` | MOBILE JAVA: while boosting, v1.2.5's boost aura is drawn behind Sonic in place of the lightning streak (`HdArt.boostAura`); JAVA CLASSIC draws the streak as before. |
-| `Game.java` | `runLevelPhase` (enter) | `HdArt.enterLevel`: starts MOBILE JAVA's animation clock for the level. It only feeds that clock (own-clock animations run on level time, so they stop when the level does); nothing changes in JAVA CLASSIC. |
-| `Game.java` | `runLevelPhase` (update) | `HdArt.levelUpdate`: moves that clock on by the time since the last level update. Only feeds MOBILE JAVA's animation clock; nothing changes in JAVA CLASSIC. |
+| `Entity.java` | `drawLayer`, new `drawHdLayer`, `hdBackgroundDrawn` | MOBILE: layer 0 is v1.2.5's painted background (`unleashed.hdart.MapObjects.drawBackground`); layer 1 is then drawn straight to the screen (the original's unbuffered path), because layers 0 and 1 share one opaque buffer; the buffer is marked out of date so CLASSIC redraws it whole. Without MOBILE nothing changes. |
+| `Player.java` | `drawActor` | MOBILE: while boosting, v1.2.5's boost aura is drawn behind Sonic in place of the lightning streak (`HdArt.boostAura`); CLASSIC draws the streak as before. |
+| `Game.java` | `runLevelPhase` (enter) | `HdArt.enterLevel`: starts MOBILE's animation clock for the level. It only feeds that clock (own-clock animations run on level time, so they stop when the level does); nothing changes in CLASSIC. |
+| `Game.java` | `runLevelPhase` (update) | `HdArt.levelUpdate`: moves that clock on by the time since the last level update. Only feeds MOBILE's animation clock; nothing changes in CLASSIC. |
 | `Game.java` | `drawLevelAndHud` (HUD step), new `paintMobileHud` | HUD = MOBILE (docs/ART.md): `paintMobileHud` replaces the Classic HUD step. It advances the level clock (and its 9:59 cap) and caps the rings at 999 exactly as that step does, skips both during a cutscene dialog as that step does, and hands the values the Classic HUD would show to `unleashed.hdart.MobileHud`, which draws the 240x320 HUD. With HUD = CLASSIC (default without the jar) the Classic step runs unchanged. |
 | `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
 | `Sprite.java` | `hdCharFrame`, `hdCharAdvance`, `hdSpaceWidth` (new, at the end) | Read-only font accessors for `HdArtBridge.loadFont` (the 240x320 fonts for the MOBILE HUD). |
-| `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE JAVA's animation clock; nothing changes in JAVA CLASSIC. |
+| `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE's animation clock; nothing changes in CLASSIC. |
 
 ## Settings in game
 
@@ -363,10 +365,12 @@ NEW (on):
 
 - **OPTIONS** (main menu) is a new page over the dimmed title art: the menu bar titled OPTIONS, yellow
   section headers (font palette 4) and two-part rows drawn with the game's Time Attack row frames
-  (menuSprites anims 19 / 20 / 21: label in the blue part, value in the white part; the selected row shows
+  (menuSprites anims 19 / 20 / 21: label in the blue part, value in the white part; the selected row is
+  drawn over a normal one, because the 240x320 build's selected frame has a see-through right part (the
+  title art showed through the value) and the 176x220 one a 1-px see-through column there; the selected row shows
   `<value>`, Left and Right change it, SELECT flips an on/off row). SOUND: SOUND (the game's own sound
-  choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), ART (CLASSIC /
-  MOBILE; HUD and ART are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE). PLAY: STYLE (CLASSIC /
+  choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), VERSION (CLASSIC /
+  MOBILE, the launcher's VERSION, row id `OptionsPage.ART`; HUD and VERSION are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE). PLAY: STYLE (CLASSIC /
   ADVANCE), TOUCH (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset
   and its question; greyed when nothing is saved). The list scrolls with the game's arrows (hudSprites).
 - **Pause menu**: the stage as it was when the game paused stays behind, dimmed; a dark panel in the
@@ -378,7 +382,7 @@ NEW (on):
 - The settings are the launcher's own (same files, keys and values through `InGameSettings.Platform`), so a
   change in one shows in the other. MUSIC and EFFECTS change the volume at once (music that is playing too;
   EFFECTS plays a ring as a sample when the port's sound effects are on). STYLE applies from the next stage.
-  HUD and ART are drawn the new way at once, unless the 240x320 art would need the 5/4 screen (HIRES) and
+  HUD and VERSION are drawn the new way at once, unless the 240x320 art would need the 5/4 screen (HIRES) and
   the game was started without it; SCREEN always needs the width chosen at start. Those are saved and a
   short notice says "APPLIES ON NEXT START".
 
@@ -406,14 +410,15 @@ Platforms: Android (`InGameSettingsStore`: SharedPreferences with commit(), live
 the launcher reads the files again when it comes back, `SharedPrefs.reload`), PC (`PcInGameSettings`: the
 settings files, `MidiPlayer.volumeChanged`, `PcSfx.setVolume`; the launcher already reads the files again
 after a game). The PC has no TOUCH row and no KEYS row: the launcher's KEYS & BUTTONS screen is in the
-launcher's process and can't be opened from the game. Advance stages have their own pause overlay
-(docs/ADVANCE.md), which is not changed.
+launcher's process and can't be opened from the game. Advance day stages use this pause menu too (they
+freeze and hand over to it, docs/ADVANCE.md "Pause with MENUS: NEW"); with ORIGINAL they keep their own
+overlay.
 
 ## 240x320 stages (stages125, docs/STAGES125.md)
 
 The extra `unleashed.port.Extras.stages125` plays stages of the player's 240x320 jar that the 176x220 game
 doesn't have (first: Mazuri act 1 as level 8), with the game's own code. Off by default; also off without
-MOBILE JAVA art and the 240x320 jar. Every hook below returns the game's own value unless such a stage was
+MOBILE art and the 240x320 jar. Every hook below returns the game's own value unless such a stage was
 started (`Stages125.current() >= 0`), so with the option off, or on with no such stage played, the game is
 unchanged (Classic regression hashes unchanged; Chun-Nan act 1 frame-identical with the option on and off).
 The code is in `unleashed.stages125` (`Stages125`: switch, packs, drawing; `LevelConvert`: the data).

@@ -1896,6 +1896,7 @@ public final class Game extends GameLib implements Constants {
                savedPlayerState = null;
                levelElapsedMs = 0L;
                restartLevelState(RESTART_FULL);
+               AdvanceHooks.restartFromPauseMenu(); // PORT (advance, menus new): an Advance stage starts again too
                requestGameState(STATE_LEVEL);
                return;
             }
@@ -1920,6 +1921,7 @@ public final class Game extends GameLib implements Constants {
                   savedPlayerState = null;
                   levelElapsedMs = 0L;
                   restartLevelState(RESTART_FULL);
+                  AdvanceHooks.restartFromPauseMenu(); // PORT (advance, menus new): an Advance stage starts again too
                   requestGameState(STATE_LEVEL);
                   return;
                } else if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_RESTART) {
@@ -8252,6 +8254,16 @@ public final class Game extends GameLib implements Constants {
    static void advanceScore(int enemies, int items) {
       scoredEnemyDefeatCount = enemies;
       scoredRewardPickupCount = items;
+   }
+
+   /**
+    * Advance with MENUS: NEW: the Advance stage froze for the pause menu; it opens as from level play
+    * (the original's pause check in updateLevelFrame, which the Advance stage skips).
+    */
+   static void advanceOpenPauseMenu() {
+      hasAutoPaused = true;
+      clearKeyMask(KEYMASK_ALL);
+      requestGameState(STATE_PAUSE_MENU);
    }
 
    /** Advance: Quit in the Advance pause overlay, as the pause menu's "main menu? yes". */

@@ -11,7 +11,9 @@ import unleashed.port.Gameplay;
 
 /**
  * An {@link AdvanceStage} as the game's hooks see it ({@link Gameplay.DayStage}): keys in, frames
- * out, the pause overlay (right soft key: RESUME, RESTART, QUIT) and the timing.
+ * out, the pause overlay (right soft key: RESUME, RESTART, QUIT) and the timing. With MENUS: NEW
+ * ({@link #useGamePauseMenu}) the game's own pause menu is used instead: the pause key freezes the
+ * stage and asks the game for it ({@link #takePauseRequest}); the game resumes or restarts it.
  *
  * <p>Timing: the engine runs 60 updates a second. At a 60 Hz display each frame is exactly one
  * update. At 120 Hz every second frame runs an update and the frames are drawn half an update
@@ -23,6 +25,11 @@ public final class AdvanceSession implements Gameplay.DayStage {
     private final AdvanceStage stage;
     private final Keys keys = new Keys();
     private boolean paused;
+    /**
+     * MENUS: NEW: the game's pause menu instead of the overlay; frozen for it (until {@link #resume});
+     * the request not yet taken by the game.
+     */
+    private boolean gamePauseMenu, pauseRequested, requestWaiting;
     private int menu, prevKeys;
     private int status = Gameplay.RUNNING;
     private long lastMs = -1;
@@ -79,9 +86,16 @@ public final class AdvanceSession implements Gameplay.DayStage {
             menuInput(pressed);
             return;
         }
+        if (pauseRequested) {
+            return; // frozen until the game's pause menu is open and closed again
+        }
         if ((pressed & Keys.SOFT_RIGHT) != 0 && stage.status() == AdvanceStage.RUNNING) {
-            paused = true;
-            menu = 0;
+            if (gamePauseMenu) {
+                pauseRequested = requestWaiting = true;
+            } else {
+                paused = true;
+                menu = 0;
+            }
             return;
         }
         if (test != null && stage.frames() == 120) {
@@ -153,7 +167,7 @@ public final class AdvanceSession implements Gameplay.DayStage {
         for (int i = 0; i < steps && status == Gameplay.RUNNING; i++) {
             tick();
         }
-        draw(g, width, height, paused ? 256 : alpha);
+        draw(g, width, height, paused || pauseRequested ? 256 : alpha);
     }
 
     /** Draws without updating. */
@@ -195,10 +209,42 @@ public final class AdvanceSession implements Gameplay.DayStage {
     @Override
     public void pause() {
         if (stage.status() == AdvanceStage.RUNNING) {
-            paused = true;
-            menu = 0;
+            if (gamePauseMenu) {
+                pauseRequested = requestWaiting = true;
+            } else {
+                paused = true;
+                menu = 0;
+            }
         }
         lastMs = -1;
+    }
+
+    @Override
+    public void useGamePauseMenu(boolean on) {
+        gamePauseMenu = on;
+    }
+
+    @Override
+    public boolean takePauseRequest() {
+        boolean r = requestWaiting;
+        requestWaiting = false;
+        if (r) lastMs = -1;
+        return r;
+    }
+
+    @Override
+    public void resume() {
+        pauseRequested = requestWaiting = false;
+        paused = false;
+        // keys still held count again, but nothing pressed during the menu (its BACK or SELECT)
+        prevKeys = keys.poll();
+        lastMs = -1;
+    }
+
+    @Override
+    public void restart() {
+        stage.restart();
+        resume();
     }
 
     @Override public int status() { return status; }

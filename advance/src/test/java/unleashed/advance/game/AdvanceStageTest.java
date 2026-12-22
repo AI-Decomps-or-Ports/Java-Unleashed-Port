@@ -338,6 +338,53 @@ public class AdvanceStageTest {
         }
     }
 
+    /**
+     * MENUS: NEW: the pause key freezes the stage and asks for the game's pause menu (no overlay of its
+     * own); resume carries on with the keys pressed in the menu not counted; restart starts it again.
+     */
+    @Test
+    public void gamePauseMenuFreezesAndResumes() throws Exception {
+        Assume.assumeTrue("game jar not available", haveJar);
+        for (int level : StageLoader.DAY_STAGES) {
+            AdvanceSession s = AdvanceSession.start(level, 3, false);
+            s.useGamePauseMenu(true);
+            for (int i = 0; i < 30; i++) s.tick();
+            int frames = s.stage().frames();
+            assertTrue(frames > 0);
+            s.keyEvent(-7, true); // right soft key: pause
+            s.tick();
+            s.keyEvent(-7, false);
+            assertFalse("no overlay of its own", s.isPaused());
+            assertTrue("asks for the game's menu", s.takePauseRequest());
+            assertFalse("once", s.takePauseRequest());
+            int frozen = s.stage().frames();
+            for (int i = 0; i < 20; i++) s.tick();
+            assertEquals("frozen until resumed", frozen, s.stage().frames());
+            // the menu's keys (BACK, SELECT) reach the stage too; after resume they don't count
+            s.keyEvent(-7, true);
+            s.keyEvent(-7, false);
+            s.keyEvent(-5, true);
+            s.keyEvent(-5, false);
+            s.resume();
+            s.tick();
+            assertFalse(s.takePauseRequest());
+            assertEquals(frozen + 1, s.stage().frames());
+            s.pause(); // the app went to the background: the game's menu too
+            assertFalse(s.isPaused());
+            assertTrue(s.takePauseRequest());
+            s.restart();
+            s.tick();
+            assertTrue("starts again: " + s.timeMs(), s.timeMs() <= 34);
+            assertEquals(AdvanceStage.RUNNING, s.status());
+        }
+        // MENUS: ORIGINAL: the stage's own overlay, as before
+        AdvanceSession s = AdvanceSession.start(StageLoader.DAY_STAGES[0], 3, false);
+        s.keyEvent(-7, true);
+        s.tick();
+        assertTrue(s.isPaused());
+        assertFalse(s.takePauseRequest());
+    }
+
     @Test
     public void slopeVariantsFollowTheAngle() {
         assertEquals(0, OriginalSonicSkin.slopeStep(0, false));

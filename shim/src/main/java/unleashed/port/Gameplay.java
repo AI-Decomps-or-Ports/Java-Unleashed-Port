@@ -61,6 +61,22 @@ public final class Gameplay {
         /** Opens the pause overlay (the app went to the background). */
         void pause();
 
+        /**
+         * MENUS: NEW (InGameSettings): {@code true} = the game's own (restyled) pause menu is used.
+         * The stage then opens no overlay of its own: the pause key, or {@link #pause()}, freezes it
+         * and asks for the game's menu ({@link #takePauseRequest()}). Off by default (own overlay).
+         */
+        void useGamePauseMenu(boolean on);
+
+        /** True once (then cleared) when the stage, frozen, asks for the game's pause menu. */
+        boolean takePauseRequest();
+
+        /** Back from the game's pause menu: carry on (keys pressed during the menu don't count). */
+        void resume();
+
+        /** The game's pause menu chose RESTART: the stage starts again (lives kept). */
+        void restart();
+
         /** RUNNING, CLEARED, FAILED or QUIT. */
         int status();
 

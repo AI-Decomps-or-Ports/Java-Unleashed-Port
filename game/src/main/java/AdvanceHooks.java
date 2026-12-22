@@ -39,7 +39,8 @@ final class AdvanceHooks {
     */
    static void onLevelEnter(int levelIndex, boolean timeAttack, int lives, boolean soundOn) {
       if (stage != null && !finished && stage.status() == Gameplay.RUNNING) {
-         return; // back in level play from somewhere else: carry on
+         stage.resume(); // back in level play from somewhere else (the game's pause menu): carry on
+         return;
       }
       release();
       if (!Gameplay.advance || !Gameplay.isDayStage(levelIndex)) {
@@ -59,6 +60,10 @@ final class AdvanceHooks {
          stage = null;
       }
       finished = false;
+      if (stage != null) {
+         // PORT (settings in game): MENUS: NEW pauses with the game's restyled pause menu, not the stage's overlay
+         stage.useGamePauseMenu(unleashed.port.InGameSettings.enabled);
+      }
       if (stage != null && FrameRate.getTargetFps() == FrameRate.ORIGINAL) {
          savedFps = FrameRate.ORIGINAL;
          FrameRate.setTargetFps(60);
@@ -79,6 +84,12 @@ final class AdvanceHooks {
       }
       if (GameLib.justResumed) {
          stage.pause();
+      }
+      if (stage.takePauseRequest()) {
+         // MENUS: NEW: the stage froze for the game's own pause menu (only asked when that is on)
+         Game.advanceMirror(stage.timeMs(), stage.rings(), stage.lives(), stage.playerX(), stage.playerY());
+         Game.advanceOpenPauseMenu();
+         return true;
       }
       Game.advanceMirror(stage.timeMs(), stage.rings(), stage.lives(), stage.playerX(), stage.playerY());
       switch (stage.status()) {
@@ -140,6 +151,18 @@ final class AdvanceHooks {
       if (s != null) {
          s.keyEvent(keyCode, down);
       }
+   }
+
+   /**
+    * The game's pause menu (MENUS: NEW) chose RESTART during an Advance stage: the stage starts again.
+    * Returns false when no Advance stage is playing (the original restart is all there is).
+    */
+   static boolean restartFromPauseMenu() {
+      if (stage == null || finished) {
+         return false;
+      }
+      stage.restart();
+      return true;
    }
 
    /** The level is unloaded, or another level begins: the Advance stage is done. */

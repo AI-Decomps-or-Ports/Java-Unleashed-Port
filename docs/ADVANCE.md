@@ -340,6 +340,21 @@ the air), 1 / 3 jump left / right, 4 / 6 / d-pad run, 8 down (7 / 9 down-left / 
 roll, spin dash with jump), 5 / fire boost, * look up, right soft key pause (RESUME, RESTART, QUIT;
 up / down and 5 or the left soft key choose). A tap shorter than one update still counts once.
 
+**Pause with MENUS: NEW** (docs/GAME-CHANGES.md, "Settings in game"): the game's own restyled pause
+menu instead of the overlay above. `AdvanceHooks` turns it on at the stage's start
+(`DayStage.useGamePauseMenu(InGameSettings.enabled)`); the right soft key (or the app coming back from
+the background) then freezes the stage (no updates, drawn at its last state) and asks the game for its
+menu (`takePauseRequest`); `AdvanceHooks.levelUpdate` opens STATE_PAUSE_MENU (`Game.advanceOpenPauseMenu`).
+The menu is the Classic stages' one: the stage dimmed behind, the navy panel with the stage name and
+TIME / RINGS (the Advance numbers, `advanceMirror`), RESUME, RESTART, OPTIONS (QUICK OPTIONS: SOUND,
+MUSIC, EFFECTS, HUD, TOUCH), HELP, MAIN MENU, EXIT. RESUME / BACK go back to level play, where the stage
+carries on (`resume`: keys pressed in the menu don't count, keys still held do); RESTART (after "try
+again?", or at once with QUICK RESTART) also restarts the Advance stage (`AdvanceHooks.restartFromPauseMenu`,
+lives kept, as the overlay's RESTART); MAIN MENU and EXIT are the original's. With MENUS: ORIGINAL the
+overlay is unchanged. Unit test: `AdvanceStageTest.gamePauseMenuFreezesAndResumes` (all four day stages);
+checked on desktop on levels 0, 2, 3 and 5 (pause, QUICK OPTIONS with a live HUD change, resume, restart,
+main menu), 176 and 391 wide.
+
 **Timing.** At a 60 Hz display each frame is one update. At 120 Hz every second frame runs an update
 and each frame is drawn half an update behind (camera, Sonic and moving objects interpolated), so
 motion stays even. Other rates: updates follow the clock, frames interpolated. In the original
