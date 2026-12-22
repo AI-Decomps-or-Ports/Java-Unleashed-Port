@@ -91,6 +91,16 @@
   stage, decoded its art and built the whole stage all at once on the screen's own thread: seconds on a
   phone. Now that runs behind a small LOADING THE EDITOR screen, the trail is read in the background, and
   the stage is drawn over a few frames. A zoomed-out view also no longer draws every piece again each frame.
+- **STYLE changes over like Mario Maker's style change**: switching between CLASSIC and MOBILE no longer
+  swaps the stage's art at once. The new style sweeps across the view in about half a second, tile column by
+  tile column, with a bright edge, a few sparkles and a short chime of our own (at the launcher's effects
+  volume). Editing isn't held up: the style is set at once, any tap, key, click or button ends the sweep, and
+  switching again mid-sweep goes straight to the new target. The new pictures are made before the sweep
+  starts, so it doesn't stutter. Phone, Retroid Pocket Duo (both screens) and PC. See
+  [docs/EDITOR.md](docs/EDITOR.md), "Style: CLASSIC / MOBILE".
+- **No freeze on the first STYLE switch**: the other jar is read and its counterparts worked out in the
+  background from when the editor opens, so the first switch is as quick as the rest. Pressed before that is
+  done, the STYLE button says LOADING... and the editor keeps working; the switch comes by itself once ready.
 
 ### Menus
 

@@ -131,6 +131,10 @@ final class EditorView extends View {
     boolean showGates;
     int angleLayer = -1;
     final unleashed.editor.UndoFlash flash = new unleashed.editor.UndoFlash();
+    /** STYLE's change-over (Mario Maker's style change): the old picture swept away tile column by tile column. */
+    final unleashed.editor.StyleSweep sweep = new unleashed.editor.StyleSweep();
+    /** The Duo's bottom panel while it is shown (it sweeps along). */
+    View duoPanel;
 
     /** Whether a tool's button is shown in the current view (BUILD hides LINE and POINTS). */
     boolean toolShown(int t) {
@@ -439,6 +443,8 @@ final class EditorView extends View {
             return true;
         }
         float vx = e.getX() / Math.max(0.01f, ui.scale), vy = e.getY() / Math.max(0.01f, ui.scale);
+        // any touch ends STYLE's change-over at once (the touch itself goes on as always)
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) sweep.finish();
         if (action == MotionEvent.ACTION_DOWN) {
             gesture = G_UI;
             cursorOn = false;
@@ -1152,12 +1158,17 @@ final class EditorView extends View {
 
     /** Our own synthesized blip (PlaceFeel), played once without waiting. */
     private static void blip() {
+        if (blipPcm == null) blipPcm = unleashed.editor.PlaceFeel.blip();
+        play(blipPcm);
+    }
+
+    /** One of our own synthesized sounds (16-bit mono at PlaceFeel.RATE), played once without waiting. */
+    private static void play(short[] pcm) {
         try {
-            if (blipPcm == null) blipPcm = unleashed.editor.PlaceFeel.blip();
             android.media.AudioTrack t = new android.media.AudioTrack(android.media.AudioManager.STREAM_MUSIC, unleashed.editor.PlaceFeel.RATE,
-                    android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, blipPcm.length * 2, android.media.AudioTrack.MODE_STATIC);
-            t.write(blipPcm, 0, blipPcm.length);
-            t.setNotificationMarkerPosition(blipPcm.length - 1);
+                    android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT, pcm.length * 2, android.media.AudioTrack.MODE_STATIC);
+            t.write(pcm, 0, pcm.length);
+            t.setNotificationMarkerPosition(pcm.length - 1);
             t.setPlaybackPositionUpdateListener(new android.media.AudioTrack.OnPlaybackPositionUpdateListener() {
                 @Override public void onMarkerReached(android.media.AudioTrack a) { a.release(); }
                 @Override public void onPeriodicNotification(android.media.AudioTrack a) {}
@@ -1188,6 +1199,7 @@ final class EditorView extends View {
             }
             return controllers.onKeyEvent(event) || super.onKeyDown(keyCode, event);
         }
+        if (sweep.finish()) invalidate(); // any key or button ends STYLE's change-over at once
         if (modal == M_NONE && padKey(keyCode, event.getRepeatCount())) {
             invalidate();
             return true;
@@ -1566,12 +1578,22 @@ final class EditorView extends View {
         int sw = doc.widthTiles() * T(), sh = doc.heightTiles() * T();
         Rect src = new Rect(0, 0, s, s);
         RectF dst = new RectF();
+        // STYLE's change-over: right of the front the old picture (a piece wholly there isn't even made yet)
+        long now = SystemClock.uptimeMillis();
+        boolean sweeping = !sweepKeeping && sweep.active(now);
+        if (sweeping && (sweepOld == null || sweepOld.getWidth() != w || sweepOld.getHeight() != h)) {
+            sweeping = false; // the screen changed size: the kept picture doesn't fit, the new style at once
+            sweep.finish();
+        }
+        float front = sweeping ? sweepFront(now) : 0;
         drawBackdrop(c, sw, sh);
         for (int cy = Math.max(0, cy0); cy <= cy1 && cy * s < sh; cy++) {
             for (int cx = Math.max(0, cx0); cx <= cx1 && cx * s < sw; cx++) {
                 dst.set(screenX(cx * s), screenY(cy * s), screenX((cx + 1) * s), screenY((cy + 1) * s));
-                Bitmap p = piece(ChunkRenderer.PICTURE, cx, cy);
+                Bitmap p = sweeping && dst.left >= front ? null : piece(ChunkRenderer.PICTURE, cx, cy);
                 if (p != null) c.drawBitmap(p, src, dst, stagePaint);
+                if (sweeping) drawSweepOld(c, dst, front);
+                if (sweepKeeping) continue;
                 overlayPaint.setAlpha(Math.round(255 * Math.max(0.1f, Math.min(1, overlayAlpha))));
                 if (showCollision) {
                     p = piece(ChunkRenderer.COLLISION, cx, cy);
@@ -1583,6 +1605,7 @@ final class EditorView extends View {
                 }
             }
         }
+        if (sweepKeeping) return; // the old picture only
         float u = unit();
         if (showGrid && zoom >= 3) {
             line.setColor(0x1CFFFFFF);
@@ -1683,6 +1706,10 @@ final class EditorView extends View {
             float tx = Math.floorDiv(cursorX, T()) * T();
             float ty = Math.floorDiv(cursorY, T()) * T();
             c.drawRect(screenX(tx), screenY(ty), screenX(tx + T()), screenY(ty + T()), line);
+        }
+        if (sweeping && !sweep.preparing()) {
+            drawSweepEdge(c, front, now);
+            postInvalidateOnAnimation();
         }
     }
 
@@ -2011,7 +2038,8 @@ final class EditorView extends View {
         if (button(8, 6, 64, 34, "BACK", false)) leave();
         if (button(78, 6, 64, 34, "FILE", false)) modal = M_FILE;
         unleashed.advance.stage.GameVariant shown = unleashed.editor.StyleSwitch.style() == null ? editor.doc().variant : unleashed.editor.StyleSwitch.style();
-        String[] names = {"UNDO", "REDO", "SAVE", shown == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC", "VIEW", "GO", "CHECK", "PLAY", "?"};
+        String styleName = styleLoading ? "LOADING..." : shown == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC";
+        String[] names = {"UNDO", "REDO", "SAVE", styleName, "VIEW", "GO", "CHECK", "PLAY", "?"};
         float gap = 4, total = 0;
         float[] bws = new float[names.length];
         for (int i = 0; i < names.length; i++) {
@@ -3418,14 +3446,56 @@ final class EditorView extends View {
      */
     void toggleStyle(unleashed.advance.stage.GameVariant shown) {
         unleashed.advance.stage.GameVariant own = editor.doc().variant;
+        if (styleLoading) {
+            // STYLE again while the other style is still loading: it stays as it is (as two quick switches)
+            styleLoading = false;
+            toast("STYLE: " + (own == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC") + " (AS IT WAS)");
+            invalidate();
+            return;
+        }
         unleashed.advance.stage.GameVariant to = shown == unleashed.advance.stage.GameVariant.MOBILE ? unleashed.advance.stage.GameVariant.CLASSIC
                 : unleashed.advance.stage.GameVariant.MOBILE;
         if (to != own && !GameData.available(to)) {
             toast(to == unleashed.advance.stage.GameVariant.MOBILE ? "NO 240x320 JAR: ADD IT ON THE MAIN MENU (ADD MY 240x320 JAR)" : "NO CLASSIC GAME FILES");
             return;
         }
-        unleashed.editor.StyleSwitch.setStyle(to == own ? null : to);
+        if (to != own && !styleWarm.ready(editor.doc())) {
+            // the other jar isn't read yet: the editor goes on, the button says LOADING..., the switch comes when ready
+            styleLoading = true;
+            toast("STYLE: LOADING THE " + (to == unleashed.advance.stage.GameVariant.MOBILE ? "240x320" : "176x220") + " ART (KEEP EDITING)");
+            StageDoc doc = editor.doc();
+            styleWarm.whenReady(doc, () -> {
+                if (!styleLoading || editor.doc() != doc) return; // pressed again, or another stage opened
+                styleLoading = false;
+                switchStyle(own, to);
+            });
+            invalidate();
+            return;
+        }
+        switchStyle(own, to);
+    }
+
+    /** True while a STYLE press waits for the other style to be ready (the button says LOADING...). */
+    boolean styleLoading;
+    /** Gets the other style ready in the background (StyleSwitch.prepare), from when the editor is shown. */
+    final unleashed.editor.StyleWarm styleWarm = new unleashed.editor.StyleWarm(r -> handler.post(r));
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // the editor is up: get the other style ready while the player looks around (low priority)
+        handler.postDelayed(() -> styleWarm.start(editor.doc()), 400);
+    }
+
+    /** Switches the style now: the old picture kept, the style set, the new pictures made, then the sweep runs. */
+    private void switchStyle(unleashed.advance.stage.GameVariant own, unleashed.advance.stage.GameVariant to) {
+        // the change-over: the old picture is kept, the style set, the new pictures made, then the sweep runs
+        sweep.finish();
+        keepOldPicture();
+        int n = sweep.begin(to == own ? null : to);
         restyled();
+        if (duoPanel != null) duoPanel.invalidate();
+        handler.post(() -> prepareSweep(n));
         toast("STYLE: " + (to == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE (240x320 ART)" : "CLASSIC (176x220 ART)") + (to == own ? "" : " - GREY: NONE IN THIS STYLE"));
     }
 
@@ -3438,8 +3508,115 @@ final class EditorView extends View {
         invalidate();
     }
 
+    // ---- STYLE's change-over (unleashed.editor.StyleSweep)
+    /** The stage's picture (background, tiles, parts) as it was before the switch, screen-sized; drawn where the front hasn't been. */
+    private Bitmap sweepOld;
+    private Canvas sweepOldCanvas;
+    /** True while {@link #drawStage} draws only the picture, into {@link #sweepOld}. */
+    private boolean sweepKeeping;
+
+    /** Keeps the stage's picture as it is now (the old style), before the switch. */
+    private void keepOldPicture() {
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) {
+            sweepOld = null;
+            return;
+        }
+        if (sweepOld == null || sweepOld.getWidth() != w || sweepOld.getHeight() != h) {
+            sweepOld = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            sweepOldCanvas = new Canvas(sweepOld);
+        }
+        sweepOld.eraseColor(0xFF10101A); // onDraw's own ground under a see-through sky
+        sweepKeeping = true;
+        try {
+            drawStage(sweepOldCanvas);
+        } finally {
+            sweepKeeping = false;
+        }
+    }
+
+    /**
+     * Makes the new style's pictures of the view (the pieces and the backdrop), then starts sweep {@code n} with its
+     * chime: the front never waits on a picture. Nothing if input ended it meanwhile or another switch replaced it.
+     */
+    private void prepareSweep(int n) {
+        if (!sweep.preparing() || sweep.serial() != n) return;
+        StageDoc doc = editor.doc();
+        int s = ChunkRenderer.SIZE, w = getWidth(), h = getHeight();
+        int sw = doc.widthTiles() * T(), sh = doc.heightTiles() * T();
+        int cx0 = (int) Math.floor(viewX / s), cx1 = (int) Math.floor((viewX + w / zoom) / s);
+        int cy0 = (int) Math.floor(viewY / s), cy1 = (int) Math.floor((viewY + h / zoom) / s);
+        for (int cy = Math.max(0, cy0); cy <= cy1 && cy * s < sh; cy++) {
+            for (int cx = Math.max(0, cx0); cx <= cx1 && cx * s < sw; cx++) renderer.piece(doc, ChunkRenderer.PICTURE, cx, cy, null);
+        }
+        drawBackdrop(new Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)), sw, sh);
+        if (sweep.ready(n, SystemClock.uptimeMillis())) chime();
+        if (duoPanel != null) duoPanel.invalidate();
+        invalidate();
+    }
+
+    /** The sweep's front on the screen (x px, on a tile's edge): the new style left of it, the old one from it on. */
+    float sweepFront(long now) {
+        int left = stageX(TOOLS_W * unit()), right = stageX(getWidth()) + 1;
+        return screenX(sweep.front(now, left, right, T()));
+    }
+
+    /** The old picture over the part of {@code dst} (a piece on the screen) right of the front. */
+    private void drawSweepOld(Canvas c, RectF dst, float front) {
+        if (dst.right <= front) return;
+        c.save();
+        c.clipRect(Math.max(dst.left, front), dst.top, dst.right, dst.bottom);
+        c.drawBitmap(sweepOld, 0, 0, blit);
+        c.restore();
+    }
+
+    /** The front's edge and sparkles (our own pixel shapes, whole frame pixels) over the stage's part of the screen. */
+    private void drawSweepEdge(Canvas c, float front, long now) {
+        int sw = editor.doc().widthTiles() * T(), sh = editor.doc().heightTiles() * T();
+        if (front <= screenX(0) || front >= screenX(sw)) return;
+        int k = Math.max(1, Math.round(2 * unit())); // a frame pixel of the launcher's UI
+        float top = Math.max(TOP * unit(), screenY(0)), bottom = Math.min(stageBottom() * unit(), screenY(sh));
+        if (bottom <= top) return;
+        int fx = Math.round(front);
+        fillPaint.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < unleashed.editor.StyleSweep.EDGE.length; i++) {
+            fillPaint.setColor(unleashed.editor.StyleSweep.EDGE[i]);
+            int x = fx + (i - unleashed.editor.StyleSweep.EDGE_LEFT) * k;
+            c.drawRect(x, top, x + k, bottom, fillPaint);
+        }
+        int col = unleashed.editor.StyleSweep.column(sweep.front(now, stageX(TOOLS_W * unit()), stageX(getWidth()) + 1, T()), T());
+        int n = unleashed.editor.StyleSweep.SPARK;
+        for (int[] sp : unleashed.editor.StyleSweep.sparkles(col, Math.round((bottom - top) / k))) {
+            int[] px = unleashed.editor.StyleSweep.spark(sp[2]);
+            float x0 = fx + sp[0] * k, y0 = top + sp[1] * k;
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    int v = px[x + y * n];
+                    if (v == 0) continue;
+                    fillPaint.setColor(v);
+                    c.drawRect(x0 + x * k, y0 + y * k, x0 + (x + 1) * k, y0 + (y + 1) * k, fillPaint);
+                }
+            }
+        }
+    }
+
+    /** The change-over's chime (ours, synthesized), at the launcher's effects volume (EXTRAS: SFX VOLUME). */
+    private void chime() {
+        int volume;
+        try {
+            volume = unleashed.android.ExtrasSettings.load(getContext()).sfxVolume;
+        } catch (RuntimeException e) {
+            volume = unleashed.android.ExtrasSettings.DEFAULT_SFX_VOLUME;
+        }
+        short[] pcm = unleashed.editor.StyleSweep.chime(volume);
+        if (pcm != null) play(pcm);
+    }
+
     void openDoc(StageDoc d, String name) {
+        sweep.finish();
+        styleLoading = false;
         editor.open(d);
+        handler.post(() -> styleWarm.start(editor.doc())); // the other style for this stage's zone, in the background
         if (unleashed.editor.StyleSwitch.style() == d.variant) unleashed.editor.StyleSwitch.setStyle(null); // its own art
         objectThumbs.clear();
         fileName = name;

@@ -348,8 +348,17 @@ public final class EditorApp {
      * cursor in the game, START check, BACK the BUILD / PRO view.
      */
     public static void padButton(String name) {
-        if (current != null && current.frame.isActive()) current.pad(name);
+        if (current != null && current.frame.isActive()) {
+            current.canvas.endSweep(); // a button ends STYLE's change-over at once
+            current.pad(name);
+        }
     }
+
+    /**
+     * The launcher's effects volume (EXTRAS: SFX VOLUME, 0..100) for the editor's own sounds (STYLE's chime); the
+     * editor's process (unleashed.pc.PcEditor) reads it from the launcher's settings.
+     */
+    public static volatile java.util.function.IntSupplier effectsVolume = () -> 70;
 
     private void pad(String name) {
         int t = T();
@@ -408,6 +417,14 @@ public final class EditorApp {
         editor = new Editor(doc);
         canvas = new EditorCanvas(editor);
         canvas.onPlaced = this::blip;
+        // any key, click or wheel in the editor's window ends STYLE's change-over at once (it goes on as always)
+        java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(ev -> {
+            int id = ev.getID();
+            if (id != java.awt.event.KeyEvent.KEY_PRESSED && id != java.awt.event.MouseEvent.MOUSE_PRESSED && id != java.awt.event.MouseEvent.MOUSE_WHEEL) return;
+            Object src = ev.getSource();
+            if (src instanceof java.awt.Component && SwingUtilities.getWindowAncestor((java.awt.Component) src) == frame
+                    || src == frame) canvas.endSweep();
+        }, java.awt.AWTEvent.KEY_EVENT_MASK | java.awt.AWTEvent.MOUSE_EVENT_MASK | java.awt.AWTEvent.MOUSE_WHEEL_EVENT_MASK);
         minimap = new EditorMinimap(editor, canvas);
         loadFont();
         styleUi();
@@ -1153,6 +1170,10 @@ public final class EditorApp {
         frame.setLocationRelativeTo(null);
         if (!forShots && (screen.width < 1700 || screen.height < 960)) frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
         frame.setVisible(true);
+        // the window is up: get the other style ready while the player looks around (low priority, in the background)
+        javax.swing.Timer warm = new javax.swing.Timer(400, e -> styleWarm.start(editor.doc()));
+        warm.setRepeats(false);
+        warm.start();
         SwingUtilities.invokeLater(() -> {
             // the palettes take about a third of the room beside the sections (the stage view the rest),
             // so a 1366 px screen still has a wide stage view
@@ -2078,7 +2099,10 @@ public final class EditorApp {
     }
 
     private void opened(StageDoc d, File f, String what) {
+        canvas.endSweep();
+        styleLoading = false;
         editor.open(d);
+        SwingUtilities.invokeLater(() -> styleWarm.start(editor.doc())); // the other style for this stage's zone
         if (unleashed.editor.StyleSwitch.style() == d.variant) unleashed.editor.StyleSwitch.setStyle(null); // its own art
         if (styleButton != null) restyled();
         file = f;
@@ -2457,6 +2481,27 @@ public final class EditorApp {
     }
 
     /** PLACE FEEL's blip (our own synthesized sound), played without waiting. */
+    /** STYLE's chime (ours, synthesized), at the launcher's effects volume. */
+    private void chime() {
+        byte[] b = unleashed.editor.StyleSweep.chimeBytes(effectsVolume.getAsInt());
+        if (b != null) play(b);
+    }
+
+    /** One of our own synthesized sounds (16-bit mono little-endian at PlaceFeel.RATE), played once without waiting. */
+    private static void play(byte[] b) {
+        new Thread(() -> {
+            try {
+                javax.sound.sampled.AudioFormat f = new javax.sound.sampled.AudioFormat(unleashed.editor.PlaceFeel.RATE, 16, 1, true, false);
+                javax.sound.sampled.Clip c = javax.sound.sampled.AudioSystem.getClip();
+                c.open(f, b, 0, b.length);
+                c.addLineListener(ev -> { if (ev.getType() == javax.sound.sampled.LineEvent.Type.STOP) c.close(); });
+                c.start();
+            } catch (Exception | LinkageError e) {
+                // no sound device (a server, Xvfb): silent
+            }
+        }, "editor-sound").start();
+    }
+
     private void blip() {
         if (!unleashed.editor.PlaceFeel.sound) return;
         new Thread(() -> {
@@ -2564,12 +2609,20 @@ public final class EditorApp {
     }
 
     private String styleLabel() {
+        if (styleLoading) return "STYLE: LOADING...";
         return "STYLE: " + (shownStyle() == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE" : "CLASSIC");
     }
 
     /** STYLE: flips the art between the stage's own build and the other one (asks for the other jar first). */
     private void toggleStyle() {
         unleashed.advance.stage.GameVariant own = editor.doc().variant, to = otherBuild(shownStyle());
+        if (styleLoading) {
+            // STYLE again while the other style is still loading: it stays as it is (as two quick switches)
+            styleLoading = false;
+            styleButton.setText(styleLabel());
+            showStatus(styleLabel() + " (AS IT WAS)");
+            return;
+        }
         if (to != own && !GameData.available(to)) {
             JFileChooser fc = new JFileChooser();
             pixelText(fc);
@@ -2591,8 +2644,37 @@ public final class EditorApp {
             }
             otherJarPath = fc.getSelectedFile().getPath();
         }
-        unleashed.editor.StyleSwitch.setStyle(to == own ? null : to);
+        if (to != own && !styleWarm.ready(editor.doc())) {
+            // the other jar isn't read yet: the editor goes on, the button says LOADING..., the switch comes when ready
+            styleLoading = true;
+            styleButton.setText(styleLabel());
+            showStatus("STYLE: LOADING THE " + (to == unleashed.advance.stage.GameVariant.MOBILE ? "240x320" : "176x220") + " ART (KEEP EDITING)");
+            StageDoc doc = editor.doc();
+            styleWarm.whenReady(doc, () -> {
+                if (!styleLoading || editor.doc() != doc) return; // pressed again, or another stage opened
+                styleLoading = false;
+                switchStyle(own, to);
+            });
+            return;
+        }
+        switchStyle(own, to);
+    }
+
+    /** True while a STYLE press waits for the other style to be ready (the button says LOADING...). */
+    private boolean styleLoading;
+    /** Gets the other style ready in the background (StyleSwitch.prepare), from when the window is shown. */
+    final unleashed.editor.StyleWarm styleWarm = new unleashed.editor.StyleWarm(SwingUtilities::invokeLater);
+
+    /** Switches the style now: the old picture kept, the style set, the new pictures made, then the sweep runs. */
+    private void switchStyle(unleashed.advance.stage.GameVariant own, unleashed.advance.stage.GameVariant to) {
+        // the change-over: the old picture is kept, the style set, the new pictures made, then the sweep runs
+        canvas.endSweep();
+        canvas.keepOldPicture();
+        int n = canvas.sweep.begin(to == own ? null : to);
         restyled();
+        SwingUtilities.invokeLater(() -> {
+            if (canvas.prepareSweep(n)) chime();
+        });
         showStatus("STYLE: " + (to == unleashed.advance.stage.GameVariant.MOBILE ? "MOBILE (240x320 ART)" : "CLASSIC (176x220 ART)")
                 + (to == own ? "" : ": GREY = NO COUNTERPART IN THIS STYLE"));
     }

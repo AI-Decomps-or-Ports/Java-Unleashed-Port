@@ -29,6 +29,8 @@ final class PcEditor {
         Prefs prefs = new PcPrefs(paths.settings);
         // BACKGROUND SCROLL: the editor's backdrop places the 240x320 backgrounds as the game will
         unleashed.port.GameOptions.backgroundParallax = PrefKeys.backgroundParallax(prefs);
+        // the editor's own sounds (STYLE's chime) at the launcher's effects volume
+        EditorApp.effectsVolume = () -> PrefKeys.clampPercent(prefs.getInt(PrefKeys.EXTRAS, PrefKeys.SFX_VOLUME, PrefKeys.DEFAULT_SFX_VOLUME));
         paths.logs.mkdirs();
         File testLog = new File(paths.logs, "editor-test.log");
         EditorApp.openForPc(paths.game, paths.hdJar.isFile() ? paths.hdJar : null, paths.editor, paths.stages, (stage, level) -> {

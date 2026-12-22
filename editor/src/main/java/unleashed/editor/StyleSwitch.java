@@ -81,11 +81,16 @@ public final class StyleSwitch {
 
     private static final Map<String, TileArt> ART = new HashMap<String, TileArt>();
 
-    /** Tile pictures of build {@code v}'s tileset (layer 0 background, 1 stage), with each tile's usual collision code. */
-    static synchronized TileArt art(GameVariant v, int tileset, int layer) {
+    /**
+     * Tile pictures of build {@code v}'s tileset (layer 0 background, 1 stage), with each tile's usual collision code.
+     * Made outside the lock and published whole (a thread getting ready in the background never holds up drawing).
+     */
+    static TileArt art(GameVariant v, int tileset, int layer) {
         String key = v.name() + tileset + "/" + layer;
-        TileArt a = ART.get(key);
-        if (a != null || ART.containsKey(key)) return a;
+        synchronized (StyleSwitch.class) {
+            if (ART.containsKey(key)) return ART.get(key);
+        }
+        TileArt a;
         try {
             OriginalSprite ts = OriginalSprite.load(Pack.open("/" + (8 + tileset), v).entry(layer), 1);
             ts.setPalette(0);
@@ -110,7 +115,10 @@ public final class StyleSwitch {
         } catch (Exception e) {
             a = null;
         }
-        ART.put(key, a);
+        synchronized (StyleSwitch.class) {
+            if (ART.containsKey(key)) return ART.get(key); // made meanwhile on another thread: one copy for all
+            ART.put(key, a);
+        }
         return a;
     }
 
@@ -189,10 +197,12 @@ public final class StyleSwitch {
 
     private static final Map<String, Table> TABLES = new HashMap<String, Table>();
 
-    /** The counterpart table from build {@code from}'s tileset layer into build {@code to} (cached). */
-    public static synchronized Table table(GameVariant from, int tileset, int layer, GameVariant to) {
+    /** The counterpart table from build {@code from}'s tileset layer into build {@code to} (cached; made outside the lock, published whole). */
+    public static Table table(GameVariant from, int tileset, int layer, GameVariant to) {
         String key = from.name() + tileset + "/" + layer + ">" + to.name();
-        if (TABLES.containsKey(key)) return TABLES.get(key);
+        synchronized (StyleSwitch.class) {
+            if (TABLES.containsKey(key)) return TABLES.get(key);
+        }
         int other = zoneTileset(from, tileset, to);
         TileArt src = art(from, tileset, layer), dst = other < 0 || !GameData.available(to) ? null : art(to, other, layer);
         Table t = new Table(other, dst);
@@ -215,7 +225,10 @@ public final class StyleSwitch {
                 if (best >= 0 && bestD <= POOR) t.to[i] = best;
             }
         }
-        TABLES.put(key, t);
+        synchronized (StyleSwitch.class) {
+            if (TABLES.containsKey(key)) return TABLES.get(key);
+            TABLES.put(key, t);
+        }
         return t;
     }
 
@@ -223,6 +236,74 @@ public final class StyleSwitch {
     public static int counterpart(GameVariant from, int tileset, int layer, int tile, GameVariant to) {
         if (tile < 0 || tile > 255) return -1;
         return table(from, tileset, layer, to).to[tile];
+    }
+
+    // ------------------------------------------------------------------ getting the other style ready (StyleWarm)
+
+    /** The zones made ready by {@link #prepare}: "from tileset > to / cell". */
+    private static final java.util.Set<String> PREPARED = new java.util.HashSet<String>();
+
+    private static String preparedKey(GameVariant from, int tileset, GameVariant to, int cell) {
+        return from.name() + tileset + ">" + to.name() + "/" + cell;
+    }
+
+    /**
+     * Makes everything the other style draws for a stage of build {@code from} in tileset {@code tileset} now, on the
+     * calling thread (the editors call it on a low-priority background thread, {@link StyleWarm}, so a STYLE press
+     * never waits on the other jar): both builds' tile pictures and the counterpart table (with the collision codes
+     * read from the level packs), the counterpart zone's background, the other build's sprites of {@code objects}'
+     * kinds and looks, and every stage tile drawn at {@code cell} px in each flip. Every cache entry is made whole
+     * first and only then put where drawing finds it (under this class's lock), so drawing never reads one half-made;
+     * drawing in the stage's own style doesn't take the lock at all. Returns false if the other build's files aren't
+     * here (nothing to make).
+     */
+    public static boolean prepare(GameVariant from, int tileset, GameVariant to, int cell, Iterable<DocObject> objects) {
+        if (from == null || to == null || from == to || !GameData.available(to)) return false;
+        table(from, tileset, 1, to);
+        background(from, tileset, to);
+        backgroundPicture(from, tileset, to); // the backdrop's whole picture too, so the first switch doesn't build it
+        for (DocObject o : objects) {
+            int[] l = look(o, from, to);
+            if (l != null) sprite(to, l[0]);
+        }
+        for (int tile = 0; tile < 255; tile++) {
+            for (int flip = 0; flip < 4; flip++) drawn(from, to, tileset, 1, tile, flip, cell);
+        }
+        synchronized (StyleSwitch.class) {
+            PREPARED.add(preparedKey(from, tileset, to, cell));
+        }
+        return true;
+    }
+
+    /** True once {@link #prepare} has made that zone's other style (and nothing has been forgotten since). */
+    public static synchronized boolean prepared(GameVariant from, int tileset, GameVariant to, int cell) {
+        if (from == null || to == null || from == to) return true;
+        return PREPARED.contains(preparedKey(from, tileset, to, cell)) && TABLES.containsKey(from.name() + tileset + "/1>" + to.name());
+    }
+
+    /** A stage tile as {@link #paintTile} draws it in style {@code to} (the same cache and key), made now if it isn't. */
+    private static void drawn(GameVariant from, GameVariant to, int tileset, int layer, int tile, int flip, int cell) {
+        long key = ((long) to.ordinal() << 40) ^ ((long) tileset << 32) ^ ((long) layer << 24) ^ ((long) (flip & 3) << 16) ^ ((long) cell << 8) ^ tile;
+        synchronized (StyleSwitch.class) {
+            if (DRAWN.containsKey(key)) return;
+        }
+        Table t = table(from, tileset, layer, to);
+        int[] px;
+        int c = t.to[tile];
+        if (c >= 0 && t.target != null && t.target.px[c] != null) {
+            px = nearest(t.target.px[c], t.target.size, cell, flip);
+        } else {
+            TileArt own = art(from, tileset, layer);
+            px = own == null || own.px[tile] == null ? null : greyed(nearest(own.px[tile], own.size, cell, flip), cell, cell);
+        }
+        synchronized (StyleSwitch.class) {
+            if (!DRAWN.containsKey(key)) DRAWN.put(key, px);
+        }
+    }
+
+    /** How many tiles have been drawn into the cache (tests: a switch after {@link #prepare} draws none anew). */
+    static synchronized int drawnCount() {
+        return DRAWN.size();
     }
 
     /** A picture scaled to {@code cell} px with nearest-neighbour only, flipped (bit 0 x, bit 1 y). */
@@ -294,10 +375,12 @@ public final class StyleSwitch {
 
     private static final Map<String, OriginalSprite> SPRITES = new HashMap<String, OriginalSprite>();
 
-    /** Sprite pack 7 entry {@code kind} of build {@code v}, or null. */
-    static synchronized OriginalSprite sprite(GameVariant v, int kind) {
+    /** Sprite pack 7 entry {@code kind} of build {@code v}, or null (made outside the lock, published whole). */
+    static OriginalSprite sprite(GameVariant v, int kind) {
         String key = v.name() + kind;
-        if (SPRITES.containsKey(key)) return SPRITES.get(key);
+        synchronized (StyleSwitch.class) {
+            if (SPRITES.containsKey(key)) return SPRITES.get(key);
+        }
         OriginalSprite s = null;
         try {
             Pack p = Pack.open("/7", v);
@@ -311,7 +394,10 @@ public final class StyleSwitch {
         } catch (Exception e) {
             s = null;
         }
-        SPRITES.put(key, s);
+        synchronized (StyleSwitch.class) {
+            if (SPRITES.containsKey(key)) return SPRITES.get(key);
+            SPRITES.put(key, s);
+        }
         return s;
     }
 
@@ -366,13 +452,16 @@ public final class StyleSwitch {
     private static final Map<String, int[]> LOOKS = new HashMap<String, int[]>();
     private static final int[] NONE = new int[0];
 
-    private static synchronized int[] look(DocObject o, GameVariant from, GameVariant to) {
+    private static int[] look(DocObject o, GameVariant from, GameVariant to) {
         String key = from.name() + ">" + to.name() + "/" + o.sprite() + "/" + o.anim();
-        int[] l = LOOKS.get(key);
+        int[] l;
+        synchronized (StyleSwitch.class) {
+            l = LOOKS.get(key);
+        }
         if (l == null) {
-            l = counterpartLook(o, from, to);
+            l = counterpartLook(o, from, to); // reads the other jar: outside the lock
             if (l == null) l = NONE;
-            LOOKS.put(key, l);
+            synchronized (StyleSwitch.class) { LOOKS.put(key, l); }
         }
         return l == NONE ? null : l;
     }
@@ -550,6 +639,7 @@ public final class StyleSwitch {
 
     /** Forgets everything worked out (tests, another jar). */
     public static synchronized void clear() {
+        PREPARED.clear();
         ART.clear();
         TABLES.clear();
         DRAWN.clear();
