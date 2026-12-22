@@ -1,5 +1,6 @@
 package unleashed.android.launcher;
 
+import unleashed.launcher.Launcher;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -46,16 +47,16 @@ public class ExtrasShotTest {
         Context ctx = RuntimeEnvironment.getApplication();
         LauncherView v = new LauncherView(ctx, actions, new File(ctx.getFilesDir(), "game"), "0.1.0");
         int w = 2400, h = 1080;
-        v.screen = LauncherView.S_HOME;
+        v.launcher.screen = Launcher.S_HOME;
         shot(v, "extras-1-home", w, h);
-        v.screen = LauncherView.S_EXTRAS;
+        v.launcher.screen = Launcher.S_EXTRAS;
         shot(v, "extras-2-off", w, h);
         ctx.getSharedPreferences("extras", Context.MODE_PRIVATE).edit()
                 .putBoolean("skip_night", true).putBoolean("sfx", true).putBoolean("aura", true)
                 .putBoolean("ghost", true).putInt("sfx_volume", 50).putInt("launcher_track", 7).commit();
         shot(v, "extras-3-on", w, h);
         shot(v, "extras-4-16x9", 1920, 1080);
-        v.screen = LauncherView.S_SOUND_TEST;
+        v.launcher.screen = Launcher.S_SOUND_TEST;
         playing = 6;
         shot(v, "extras-5-sound-test", w, h);
         shot(v, "extras-6-sound-test-16x9", 1920, 1080);

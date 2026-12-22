@@ -36,6 +36,9 @@ import unleashed.port.Port;
  * is how long after the game starts the script's time 0 is: play.sh launches FreeJ2ME 4 seconds
  * before its time 0, and FreeJ2ME's own start-up takes about half a second of that (measured from
  * the boot screens, which change on a timer).
+ * SETTINGS IN GAME (the game's own OPTIONS page and restyled pause menu, docs/GAME-CHANGES.md):
+ * {@code -Dunleashed.ingame=on}; {@code -Dunleashed.ingame.touch=on} adds Android's TOUCH row
+ * ({@link DesktopInGameSettings}).
  */
 public final class DesktopMain {
     private DesktopMain() {
@@ -154,6 +157,7 @@ public final class DesktopMain {
         if ((jar == null) == (data == null)) {
             usage("give --jar or --data");
         }
+        DesktopInGameSettings.installIfOn(width); // SETTINGS IN GAME: -Dunleashed.ingame=on
         if (fixedClock && window) {
             usage("--fixed-clock runs as fast as it can; it does not go with --window");
         }

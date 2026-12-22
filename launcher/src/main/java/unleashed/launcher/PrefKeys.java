@@ -1,0 +1,147 @@
+package unleashed.launcher;
+
+/**
+ * The settings' files, keys and defaults, the same as the Android app's (unleashed.android.Settings,
+ * ArtSettings, GameplaySettings, ExtrasSettings), so both platforms read and write the same names.
+ * Platform-only keys are marked.
+ */
+public final class PrefKeys {
+    private PrefKeys() {}
+
+    // ---- "display" ----
+    public static final String DISPLAY = "display";
+    /** int [176]: the width the game draws (height stays 220); widescreen when above 176. */
+    public static final String WIDTH = "width";
+    /** int [60]: 0 = the original 16 fps, else 60 or 120 (in-between frames). */
+    public static final String FPS = "fps";
+    /** Android: "sharp" | "upscale" | "smooth". The PC is always sharp (no blur). */
+    public static final String SCALING = "scaling";
+    /** boolean: whole-number scale. PC default true (sharp whole pixels), Android default false. */
+    public static final String INTEGER_SCALE = "integer_scale";
+    /** PC: boolean [false]: borderless fullscreen (else a window). */
+    public static final String FULLSCREEN = "fullscreen";
+    public static final int DEFAULT_WIDTH = 176, MIN_WIDTH = 176, MAX_WIDTH = 528, HEIGHT = 220;
+
+    // ---- "input" ----
+    public static final String INPUT = "input";
+    /** Android: touch controls "auto" | "on" | "off" and their look. */
+    public static final String TOUCH = "touch", TOUCH_STYLE = "touch_style", TOUCH_OPACITY = "touch_opacity", VIBRATE = "vibrate";
+    /** The key table, serialized by the platform's key map. */
+    public static final String KEYMAP = "keymap";
+    /** PC: boolean [true]: read game controllers. */
+    public static final String GAMEPAD = "gamepad";
+
+    // ---- "enhance" ----
+    public static final String ENHANCE = "enhance";
+    public static final String FAST_SPIN_DASH = "fast_spin_dash";
+    /**
+     * boolean [false]: the launcher's MENUS row (ORIGINAL / NEW): NEW puts the port's settings in the
+     * game's own OPTIONS and pause menus, in their new style ("settings in game").
+     */
+    public static final String SETTINGS_IN_GAME = "settings_in_game";
+    /** What MENUS says when it changes (Android and PC). */
+    public static final String MENUS_NEW_TOAST = "MENUS: NEW - OPTIONS AND PAUSE IN THE NEW STYLE",
+            MENUS_ORIGINAL_TOAST = "MENUS: ORIGINAL - AS THE JAVA GAME";
+
+    // ---- "launcher" ----
+    public static final String LAUNCHER = "launcher";
+    /** boolean [true]: the title music in the launcher. */
+    public static final String MUSIC = "music";
+    /** boolean: the AI notice was read (versioned: a changed notice is shown again). */
+    public static final String AI_ACKNOWLEDGED = "ai_disclosure_acknowledged_v1";
+
+    // ---- "art" (ART: JAVA CLASSIC / MOBILE JAVA, and the HUD) ----
+    public static final String ART = "art";
+    public static final String KEY_ART = "art", KEY_HUD = "hud";
+    public static final String CLASSIC = "classic", MOBILE = "mobile";
+
+    // ---- "gameplay" ----
+    public static final String GAMEPLAY = "gameplay";
+    public static final String MODE = "mode";
+    public static final String ADVANCE = "advance";
+
+    // ---- "extras" (docs/EXTRAS.md) ----
+    public static final String EXTRAS = "extras";
+    public static final String SKIP_NIGHT = "skip_night", UNLOCK_ALL = "unlock_all", SFX = "sfx",
+            SFX_VOLUME = "sfx_volume", MUSIC_VOLUME = "music_volume", AURA = "aura",
+            QUICK_RESTART = "quick_restart", BEST_TIME = "best_time", GHOST = "ghost",
+            LAUNCHER_TRACK = "launcher_track";
+    public static final int DEFAULT_SFX_VOLUME = 70, DEFAULT_MUSIC_VOLUME = 100;
+
+    /** The game's sounds (pack "3", entries 0 to 9), named after what plays them. */
+    public static final String[] TRACKS = {
+        "TITLE", "MENU OK", "LEVEL CLEAR", "LEVEL FAILED", "BOSS", "SPAGONIA", "APOTOS", "CHUN-NAN",
+        "NIGHT STAGES", "FINAL BOSS",
+    };
+    /** What each track is, for the sound test. */
+    public static final String[] TRACK_INFO = {
+        "Title screen and menus", "Menu confirm jingle", "Stage clear jingle", "Stage failed jingle",
+        "Apotos boss, and big enemies", "Spagonia act 1", "Apotos acts 1 and 2", "Chun-Nan act 1",
+        "Werehog stages", "Spagonia boss (the last stage)",
+    };
+    /** The tracks the launcher can play, in the order the setting cycles through them. */
+    public static final int[] LAUNCHER_TRACKS = {0, 7, 6, 5, 8, 4, 9};
+
+    /** The tracks that loop as music (the others are short jingles). */
+    public static boolean isMusic(int track) {
+        return track == 0 || track >= 4 && track <= 9;
+    }
+
+    /** A track the launcher can play; anything else is the title music. */
+    public static int validLauncherTrack(int t) {
+        for (int x : LAUNCHER_TRACKS) if (x == t) return t;
+        return 0;
+    }
+
+    public static int nextLauncherTrack(int t) {
+        for (int i = 0; i < LAUNCHER_TRACKS.length; i++) {
+            if (LAUNCHER_TRACKS[i] == t) return LAUNCHER_TRACKS[(i + 1) % LAUNCHER_TRACKS.length];
+        }
+        return LAUNCHER_TRACKS[0];
+    }
+
+    /** The next step of a volume setting: up by 10, then back to 0 after 100. */
+    public static int nextVolume(int v) {
+        return v >= 100 ? 0 : Math.min(100, (v / 10 + 1) * 10);
+    }
+
+    public static int clampPercent(int v) {
+        return Math.max(0, Math.min(100, v));
+    }
+
+    /** Widths outside what the game can use fall back into range. */
+    public static int clampWidth(int w) {
+        return w < MIN_WIDTH ? DEFAULT_WIDTH : Math.min(w, MAX_WIDTH);
+    }
+
+    /** The game width for a screen of this aspect (even, 176 to 528), as the Android launcher picks it. */
+    public static int widescreenWidth(int screenW, int screenH) {
+        float aspect = screenW / (float) Math.max(1, screenH);
+        int w = Math.round(220 * aspect) & ~1;
+        return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, w));
+    }
+
+    // ---- ART and HUD, as ArtSettings reads them ----
+
+    /** ART: MOBILE JAVA (only with the 240x320 jar). */
+    public static boolean mobileArt(Prefs p, boolean hasJar) {
+        return hasJar && MOBILE.equals(p.getString(ART, KEY_ART, CLASSIC));
+    }
+
+    /** HUD: MOBILE (only with the jar; follows the art until chosen). */
+    public static boolean mobileHud(Prefs p, boolean hasJar) {
+        if (!hasJar) return false;
+        String hud = p.getString(ART, KEY_HUD, null);
+        return hud == null ? mobileArt(p, true) : MOBILE.equals(hud);
+    }
+
+    /** MENUS: NEW (settings in game); off by default: the game's menus are the original's. */
+    public static boolean settingsInGame(Prefs p) {
+        return p.getBoolean(ENHANCE, SETTINGS_IN_GAME, false);
+    }
+
+    /** Gameplay: Advance (else Classic, the original). Default Classic. */
+    public static boolean advance(Prefs p) {
+        return ADVANCE.equals(p.getString(GAMEPLAY, MODE, CLASSIC));
+    }
+}

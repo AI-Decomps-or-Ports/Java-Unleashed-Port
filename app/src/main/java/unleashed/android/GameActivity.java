@@ -140,6 +140,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
                 applyFrameRate(settings.fps);
                 applyEnhancements();
                 ArtSettings.load(this).apply(this); // ART: JAVA CLASSIC / MOBILE JAVA
+                InGameSettingsStore.apply(this, host); // SETTINGS IN GAME (off: the game's menus are the original's)
                 Port.start(host);
             } else {
                 // The system recreated this screen while the game kept running in this process.
@@ -147,7 +148,7 @@ public final class GameActivity extends Activity implements InputManager.InputDe
             }
         } catch (Throwable t) {
             try {
-                LastCrash.record(getNoBackupFilesDir(), t);
+                unleashed.launcher.LastCrash.record(getNoBackupFilesDir(), t);
             } catch (Throwable ignored) {
                 // A failure to collect diagnostics must not replace the existing startup error.
             }
@@ -174,6 +175,20 @@ public final class GameActivity extends Activity implements InputManager.InputDe
         }
         touch = new TouchControls(this, settings, touchOverlay, gameView, this::sendKey);
         touch.setShown(touchControlsWanted());
+    }
+
+    /** SETTINGS IN GAME: the TOUCH row can open the layout editor (the touch controls are on). */
+    boolean canEditTouchLayout() {
+        return touch != null;
+    }
+
+    /** SETTINGS IN GAME: opens the touch controls' layout editor (from the game's thread). */
+    void editTouchLayout() {
+        runOnUiThread(() -> {
+            if (touch != null) {
+                touch.openEditor();
+            }
+        });
     }
 
     /** The layer above the game view for touch controls (a FrameLayout filling the screen). */

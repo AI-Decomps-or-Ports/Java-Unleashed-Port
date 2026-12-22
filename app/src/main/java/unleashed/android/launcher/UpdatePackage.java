@@ -1,5 +1,6 @@
 package unleashed.android.launcher;
 
+import unleashed.launcher.ReleaseUpdate;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;

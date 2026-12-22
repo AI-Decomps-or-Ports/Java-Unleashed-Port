@@ -1,5 +1,7 @@
 package unleashed.android.launcher;
 
+import unleashed.launcher.PrefKeys;
+import unleashed.launcher.Launcher;
 import static org.junit.Assert.*;
 
 import android.content.Context;
@@ -45,7 +47,7 @@ public class BugReportViewTest {
         Context c = RuntimeEnvironment.getApplication();
         Actions actions = new Actions();
         // the first-run AI notice was already accepted (AiDisclosureTest covers it)
-        c.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit().putBoolean(AiDisclosure.ACKNOWLEDGED, true).commit();
+        c.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit().putBoolean(PrefKeys.AI_ACKNOWLEDGED, true).commit();
         LauncherView v = new LauncherView(c, actions, new File(c.getFilesDir(), "not-installed"), "0.1");
         // Use the UI's virtual screen size directly to exercise the touch hit rectangles.
         int w = 960, h = 540;
@@ -55,7 +57,7 @@ public class BugReportViewTest {
         Canvas canvas = new Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888));
         v.draw(canvas);
         tap(v, canvas, 480, 505); // setup's central REPORT BUG button
-        assertEquals(LauncherView.S_BUG_REPORT, v.screen);
+        assertEquals(Launcher.S_BUG_REPORT, v.launcher.screen);
         v.draw(canvas);
         assertNull(actions.copied);
         assertNull(actions.opened);
@@ -72,6 +74,6 @@ public class BugReportViewTest {
 
         v.onKeyDown(KeyEvent.KEYCODE_BUTTON_B, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_B));
         v.draw(canvas);
-        assertEquals(LauncherView.S_SETUP, v.screen);
+        assertEquals(Launcher.S_SETUP, v.launcher.screen);
     }
 }

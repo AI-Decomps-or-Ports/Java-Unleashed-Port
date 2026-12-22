@@ -1,0 +1,2 @@
+# No extra controller mappings: SDL's built-in list is used.
+# (Jamepad asks for a mappings file; this one keeps it from looking for a missing one.)

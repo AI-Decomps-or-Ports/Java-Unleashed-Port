@@ -1665,6 +1665,7 @@ public final class Game extends GameLib implements Constants {
          settingsSelectionIndex = 0;
          setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
          screenDirty = true;
+         menusOptionsEnter(); // PORT (settings in game): opens the new OPTIONS page; does nothing when off
       }
 
       if (phase == PHASE_EXIT) {
@@ -1695,7 +1696,7 @@ public final class Game extends GameLib implements Constants {
                screenDirty = true;
                dialogVisible = true;
             }
-         } else {
+         } else if (!menusOptionsUpdate()) { // PORT (settings in game): the new OPTIONS page's keys; false when off
             if (isKeyMaskActive(KEYS_UP, false)) {
                if (--settingsSelectionIndex < 0) {
                   settingsSelectionIndex = lastOption;
@@ -1748,7 +1749,9 @@ public final class Game extends GameLib implements Constants {
       if (phase == PHASE_DRAW && (screenDirty || GameLib.justResumed)) {
          drawMenuBackground();
          if (!dialogVisible) {
-            drawSettingsMenu();
+            if (!menusDrawOptions()) { // PORT (settings in game): the new OPTIONS page; false when off
+               drawSettingsMenu();
+            }
             GameLib.setClip(0, 0, GameLib.getScreenWidth(), GameLib.getScreenHeight());
          }
 
@@ -1804,6 +1807,7 @@ public final class Game extends GameLib implements Constants {
             menuTextIds[2] = TEXT_SOUND_ON;
          }
 
+         menusPauseEnter(); // PORT (settings in game): OPTIONS in place of SOUND; does nothing when off
          setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
          stopGameSounds();
          menuTransitionDirection = 1;
@@ -1817,6 +1821,7 @@ public final class Game extends GameLib implements Constants {
             menuSelectionIndex = 0;
             hasAutoPaused = false;
             showMenuScrollArrows = false;
+            menusStageBehind = null; // PORT (settings in game): the stage picture is from this pause only
          }
 
          savedMenuSelectionIndices[MENU_SLOT_PAUSE] = menuSelectionIndex;
@@ -1847,7 +1852,7 @@ public final class Game extends GameLib implements Constants {
                GameLib.requestExit();
                return;
             }
-         } else {
+         } else if (!menusPauseUpdate()) { // PORT (settings in game): OPTIONS and QUICK OPTIONS; false when off
             updateMenuSelection();
             if (isKeyMaskActive(KEYS_SELECT, false)) {
                if ((menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_RESUME) {
@@ -1912,12 +1917,14 @@ public final class Game extends GameLib implements Constants {
          }
 
          if (screenDirty || GameLib.justResumed || pauseMenuDirty) {
-            if (screenDirty) {
+            if (screenDirty && !menusDrawStageBehind()) { // PORT (settings in game): the dimmed stage; false when off
                drawLevelAndHud();
             }
 
             setSoftKeyLabels(TEXT_BACK, TEXT_SELECT, false);
-            if (!dialogVisible) {
+            if (menusDrawPause()) {
+               // PORT (settings in game): the restyled pause menu was drawn; false when off
+            } else if (!dialogVisible) {
                GameLib.graphics.setColor(COLOR_PANEL);
                GameLib.fillRect(20, 25, GameLib.getScreenWidth() - 40, GameLib.getScreenHeight() - 51);
                GameLib.graphics.setColor(0);
@@ -7777,5 +7784,305 @@ public final class Game extends GameLib implements Constants {
       deferredGameState = STATE_MAIN_MENU;
       restartMenuMusic = 1;
       requestGameState(STATE_LOADING);
+   }
+
+   // ---------------------------------------------------------------------------------------
+   // Settings in game (port addition, not original code): the new OPTIONS page, the restyled pause
+   // menu and QUICK OPTIONS (docs/GAME-CHANGES.md, "Settings in game"). Every method does nothing
+   // (or returns false, so the original code runs) unless unleashed.port.InGameSettings.enabled is
+   // on. Drawing: InGameMenus; the look: unleashed.menus.MenuStyle; the page:
+   // unleashed.menus.OptionsPage; the settings: unleashed.menus.PortSettings.
+   // ---------------------------------------------------------------------------------------
+
+   /** The page on screen (the main menu's OPTIONS, or QUICK OPTIONS in the pause menu), or null. */
+   private static unleashed.menus.OptionsPage menusPage;
+   private static unleashed.menus.PortSettings menusSettings;
+   /** Pause menu: QUICK OPTIONS is open in the panel. */
+   private static boolean menusQuickOpen;
+   /** Pause menu: the stage as it was when the game paused, dimmed (screen pixels), or null. */
+   private static int[] menusStageBehind;
+   /** A short notice (a change that applies at the next start) and how long it still shows (ms). */
+   private static String menusNotice;
+   private static int menusNoticeMs;
+
+   private static boolean menusOn() {
+      return unleashed.port.InGameSettings.enabled;
+   }
+
+   /** Reads the settings and makes a page: the main menu's OPTIONS or QUICK OPTIONS. */
+   private static void menusOpenPage(boolean quick) {
+      menusSettings = unleashed.menus.PortSettings.load(GameLib.getScreenWidth());
+      String touch = menusSettings.canEditTouch() ? "TOUCH" : null;
+      menusPage = quick ? unleashed.menus.OptionsPage.quick(touch) : unleashed.menus.OptionsPage.main(touch);
+      menusNotice = null;
+      menusRefreshEnabled();
+   }
+
+   /** Greys what can't be changed now: HUD and ART without the 240x320 jar, RESET GAME with nothing saved. */
+   private static void menusRefreshEnabled() {
+      menusPage.setEnabled(unleashed.menus.OptionsPage.HUD, menusSettings.available(unleashed.menus.OptionsPage.HUD));
+      menusPage.setEnabled(unleashed.menus.OptionsPage.ART, menusSettings.available(unleashed.menus.OptionsPage.ART));
+      menusPage.setEnabled(unleashed.menus.OptionsPage.RESET, hasSavedLevel());
+   }
+
+   /** STATE_OPTIONS opens: the new OPTIONS page. */
+   private static void menusOptionsEnter() {
+      if (menusOn()) {
+         menusOpenPage(false);
+      }
+   }
+
+   /**
+    * STATE_OPTIONS update (no dialog open): the new page's keys, in place of the original's. Up and
+    * Down choose a row; Left and Right change it (SELECT flips an on/off row); SELECT on RESET GAME
+    * asks the original's question (its answer is handled by the original code); BACK leaves as the
+    * original does. False when off.
+    */
+   private static boolean menusOptionsUpdate() {
+      if (!menusOn() || menusPage == null) {
+         return false;
+      }
+      menusRefreshEnabled();
+      if (isKeyMaskActive(KEYS_UP, false)) {
+         menusPage.move(-1);
+         screenDirty = true;
+      }
+      if (isKeyMaskActive(KEYS_DOWN, false)) {
+         menusPage.move(1);
+         screenDirty = true;
+      }
+      if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+         pendingMenuAction = MENU_ACTION_CHANGE_STATE;
+         if ((deferredGameState = menuReturnState) == STATE_MAIN_MENU && !isPrimarySoundPlaying(CHANNEL_MUSIC)) {
+            playGameSound(CHANNEL_MUSIC, SOUND_TITLE_MUSIC, true);
+         }
+      }
+      int id = menusPage.selectedId();
+      boolean select = isKeyMaskActive(KEYS_SELECT, false);
+      if (id == unleashed.menus.OptionsPage.SOUND) {
+         if (isKeyMaskActive(KEYS_RIGHT, false) || isKeyMaskActive(KEYS_LEFT, false) || select) {
+            // the original OPTIONS' sound line
+            soundEnabled = !soundEnabled;
+            screenDirty = true;
+            if (soundEnabled) {
+               playGameSound(CHANNEL_EFFECTS, SOUND_MENU_CONFIRM, false);
+               restartMenuMusic = 1;
+            } else {
+               stopGameSounds();
+               restartMenuMusic = 0;
+            }
+         }
+      } else if (id == unleashed.menus.OptionsPage.RESET) {
+         if (select) {
+            pendingMenuAction = MENU_ACTION_OPEN_DIALOG;
+            prepareConfirmationDialog(TEXT_ASK_RESET, 0, true);
+            screenDirty = true;
+         }
+      } else if (menusChangeRow(id) != unleashed.menus.PortSettings.NOTHING) {
+         screenDirty = true;
+      }
+      if (menusTickNotice()) {
+         screenDirty = true;
+      }
+      updateMenuTransition(true);
+      return true;
+   }
+
+   /**
+    * The selected row's keys for MUSIC, EFFECTS, HUD, ART, SCREEN, STYLE (Left / Right; SELECT also
+    * flips the two-value rows) and TOUCH (SELECT opens the layout editor). Returns what the change
+    * did (PortSettings.LIVE, NEXT_START or NOTHING); NEXT_START shows the notice.
+    */
+   private static int menusChangeRow(int id) {
+      boolean left = isKeyMaskActive(KEYS_LEFT, false);
+      boolean right = isKeyMaskActive(KEYS_RIGHT, false);
+      boolean select = isKeyMaskActive(KEYS_SELECT, false);
+      if (id == unleashed.menus.OptionsPage.TOUCH) {
+         if (select && unleashed.port.InGameSettings.platform != null) {
+            clearKeyMask(KEYMASK_ALL);
+            unleashed.port.InGameSettings.platform.editTouch();
+         }
+         return unleashed.menus.PortSettings.NOTHING;
+      }
+      boolean volume = id == unleashed.menus.OptionsPage.MUSIC || id == unleashed.menus.OptionsPage.EFFECTS;
+      if (!left && !right && !(select && !volume)) {
+         return unleashed.menus.PortSettings.NOTHING;
+      }
+      int result = menusSettings.change(id, left ? -1 : 1);
+      if (result == unleashed.menus.PortSettings.NEXT_START) {
+         menusNotice = unleashed.menus.MenuStyle.NOTICE_NEXT_START;
+         menusNoticeMs = unleashed.menus.MenuStyle.NOTICE_MS;
+      }
+      if (result == unleashed.menus.PortSettings.LIVE && id == unleashed.menus.OptionsPage.EFFECTS && soundEnabled) {
+         unleashed.port.Extras.sfx(unleashed.port.Extras.SFX_RING); // a sample at the new volume (if the effects are on)
+      }
+      return result;
+   }
+
+   /** Counts the notice down; true when it has just gone (the screen needs drawing again). */
+   private static boolean menusTickNotice() {
+      if (menusNotice == null) {
+         return false;
+      }
+      menusNoticeMs -= GameLib.frameDeltaMs;
+      if (menusNoticeMs > 0) {
+         return false;
+      }
+      menusNotice = null;
+      return true;
+   }
+
+   /** STATE_OPTIONS draw (no dialog open): the new page over the dimmed title art. False when off. */
+   private static boolean menusDrawOptions() {
+      if (!menusOn() || menusPage == null) {
+         return false;
+      }
+      Graphics g = GameLib.graphics;
+      int width = GameLib.getScreenWidth();
+      InGameMenus.use(menuSprites, hudSprites, fontSprites[0]);
+      InGameMenus.dimBackground(g, width, GameLib.getScreenHeight());
+      paintMenuBar(g, 0, 0);
+      InGameMenus.text(g, GameLib.getText(TEXT_OPTIONS).toUpperCase(), width >> 1, 8, unleashed.menus.MenuStyle.PAL_NORMAL);
+      InGameMenus.page(g, menusPage, menusSettings, soundEnabled, width >> 1, unleashed.menus.MenuStyle.OPTIONS_TOP, menusNotice == null,
+         isKeyMaskActive(KEYS_UP, false), isKeyMaskActive(KEYS_DOWN, false));
+      if (menusNotice != null) {
+         InGameMenus.notice(g, menusNotice, width);
+      }
+      return true;
+   }
+
+   /** The pause menu opens: OPTIONS (QUICK OPTIONS) in place of SOUND: ON/OFF. */
+   private static void menusPauseEnter() {
+      if (menusOn()) {
+         menuTextIds[2] = TEXT_OPTIONS;
+         menusQuickOpen = false;
+         menusNotice = null;
+         if (menusStageBehind == null) {
+            // the stage as it was when the game paused (its actors and HUD too), dimmed, kept until the
+            // pause ends (HELP and the questions draw over the screen)
+            menusStageBehind = javax.microedition.lcdui.DisplayAccess.copyScreen(null);
+            InGameMenus.dimPixels(menusStageBehind);
+         }
+      }
+   }
+
+   /** Pause menu draw: the dimmed stage picture in place of drawing the stage again. False when off. */
+   private static boolean menusDrawStageBehind() {
+      return menusOn() && javax.microedition.lcdui.DisplayAccess.restoreScreen(menusStageBehind);
+   }
+
+   /**
+    * Pause menu update (no dialog open): SELECT on OPTIONS opens QUICK OPTIONS in the panel; while
+    * it is open it takes the keys (BACK closes it). False when off, and for everything the original
+    * pause menu does itself.
+    */
+   private static boolean menusPauseUpdate() {
+      if (!menusOn()) {
+         return false;
+      }
+      if (!menusQuickOpen) {
+         if (isKeyMaskActive(KEYS_SELECT, false) && (menuTextIds[menuSelectionIndex] & MENU_TEXT_ID_MASK) == TEXT_OPTIONS) {
+            menusOpenPage(true);
+            menusQuickOpen = true;
+            pauseMenuDirty = true;
+            updateMenuTransition(true);
+            return true;
+         }
+         return false;
+      }
+      menusRefreshEnabled();
+      if (isKeyMaskActive(KEYS_UP, false)) {
+         menusPage.move(-1);
+         pauseMenuDirty = true;
+      }
+      if (isKeyMaskActive(KEYS_DOWN, false)) {
+         menusPage.move(1);
+         pauseMenuDirty = true;
+      }
+      if (isKeyMaskActive(KEYMASK_SOFT_RIGHT, false)) {
+         menusQuickOpen = false;
+         menusNotice = null;
+         pauseMenuDirty = true;
+         updateMenuTransition(true);
+         return true;
+      }
+      int id = menusPage.selectedId();
+      if (id == unleashed.menus.OptionsPage.SOUND) {
+         if (isKeyMaskActive(KEYS_RIGHT, false) || isKeyMaskActive(KEYS_LEFT, false) || isKeyMaskActive(KEYS_SELECT, false)) {
+            // the original pause menu's SOUND line
+            pauseMenuDirty = true;
+            if (soundEnabled = !soundEnabled) {
+               playGameSound(CHANNEL_EFFECTS, SOUND_MENU_CONFIRM, false);
+            } else {
+               stopGameSounds();
+            }
+         }
+      } else if (menusChangeRow(id) != unleashed.menus.PortSettings.NOTHING) {
+         pauseMenuDirty = true;
+         if (id == unleashed.menus.OptionsPage.HUD) {
+            hudBackgroundDirty = true; // the HUD is drawn whole again when the stage goes on
+            hudValuesDirty = true;
+         }
+      }
+      if (menusTickNotice()) {
+         pauseMenuDirty = true;
+      }
+      updateMenuTransition(true);
+      return true;
+   }
+
+   /**
+    * Pause menu draw (no dialog open): the stage dimmed (when it was just drawn again), the dark
+    * panel with the stage name, TIME and RINGS and the buttons, or QUICK OPTIONS. False when off.
+    */
+   private static boolean menusDrawPause() {
+      if (!menusOn() || dialogVisible) {
+         return false;
+      }
+      Graphics g = GameLib.graphics;
+      int width = GameLib.getScreenWidth();
+      int height = GameLib.getScreenHeight();
+      int cx = width >> 1;
+      InGameMenus.use(menuSprites, hudSprites, fontSprites[0]);
+      GameLib.setClip(0, 0, width, height);
+      GameLib.graphics.setColor(0);
+      GameLib.fillRect(0, 0, width, 16);
+      GameLib.fillRect(0, height - 16, width, 16);
+      paintMenuBar(g, 0, 0);
+      InGameMenus.text(g, GameLib.getText(TEXT_PAUSED).toUpperCase(), cx, 8, unleashed.menus.MenuStyle.PAL_NORMAL);
+      InGameMenus.panel(g, width);
+      if (menusQuickOpen && menusPage != null) {
+         InGameMenus.quick(g, menusPage, menusSettings, soundEnabled, cx);
+         if (menusNotice != null) {
+            InGameMenus.notice(g, menusNotice, width);
+         }
+         GameLib.setClip(0, 0, width, height);
+         return true;
+      }
+      String title = levelIndex >= 0 && levelIndex < levelTitleTextIds.length ? GameLib.getText(levelTitleTextIds[levelIndex]).toUpperCase().replace('\n', ' ') : "";
+      InGameMenus.text(g, title, cx, unleashed.menus.MenuStyle.PAUSE_TITLE_Y, unleashed.menus.MenuStyle.PAL_YELLOW);
+      int rings = Actor.player != null ? Math.min(Actor.player.params[13], 999) : 0;
+      InGameMenus.text(g, unleashed.menus.MenuStyle.TIME + menusTime(levelElapsedMs) + unleashed.menus.MenuStyle.RINGS + rings, cx,
+         unleashed.menus.MenuStyle.PAUSE_STATS_Y, unleashed.menus.MenuStyle.PAL_NORMAL);
+      int shown = menuItemCount < menuVisibleItemLimit ? menuItemCount : menuVisibleItemLimit;
+      for (int row = 0; row < shown; row++) {
+         int item = (menuFirstVisibleIndex + row) % menuItemCount;
+         boolean selected = item == menuSelectionIndex;
+         boolean disabled = (menuTextIds[item] & MENU_ITEM_DISABLED) == MENU_ITEM_DISABLED;
+         boolean pressed = selected && frameCounter % 2 == 1 && pendingMenuAction != MENU_ACTION_NONE;
+         InGameMenus.button(g, GameLib.getText(menuTextIds[item] & MENU_TEXT_ID_MASK).toUpperCase(), cx,
+            unleashed.menus.MenuStyle.PAUSE_FIRST_Y + row * unleashed.menus.MenuStyle.PAUSE_PITCH, selected, disabled, pressed);
+      }
+      InGameMenus.arrows(g, cx, unleashed.menus.MenuStyle.PAUSE_ARROW_UP_Y, unleashed.menus.MenuStyle.PAUSE_ARROW_DOWN_Y,
+         menuFirstVisibleIndex > 0, menuFirstVisibleIndex + shown < menuItemCount, isKeyMaskActive(KEYS_UP, false), isKeyMaskActive(KEYS_DOWN, false));
+      GameLib.setClip(0, 0, width, height);
+      return true;
+   }
+
+   /** The pause panel's time: "m:ss.hh". */
+   private static String menusTime(long ms) {
+      long hundredths = ms / 10L % 100L;
+      long seconds = ms / 1000L % 60L;
+      return ms / 60000L + ":" + (seconds < 10L ? "0" : "") + seconds + "." + (hundredths < 10L ? "0" : "") + hundredths;
    }
 }

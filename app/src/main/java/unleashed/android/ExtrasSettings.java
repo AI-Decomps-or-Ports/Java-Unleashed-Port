@@ -2,6 +2,7 @@ package unleashed.android;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import unleashed.launcher.PrefKeys;
 
 /**
  * The extras the launcher's EXTRAS screen sets (docs/EXTRAS.md), in their own SharedPreferences
@@ -20,44 +21,31 @@ import android.content.SharedPreferences;
  * writes with commit().
  */
 public final class ExtrasSettings {
-    public static final String FILE = "extras";
+    public static final String FILE = PrefKeys.EXTRAS;
 
-    public static final String KEY_SKIP_NIGHT = "skip_night";
-    public static final String KEY_UNLOCK_ALL = "unlock_all";
-    public static final String KEY_SFX = "sfx";
-    public static final String KEY_SFX_VOLUME = "sfx_volume";
-    public static final String KEY_MUSIC_VOLUME = "music_volume";
-    public static final String KEY_AURA = "aura";
-    public static final String KEY_QUICK_RESTART = "quick_restart";
-    public static final String KEY_BEST_TIME = "best_time";
-    public static final String KEY_GHOST = "ghost";
-    public static final String KEY_LAUNCHER_TRACK = "launcher_track";
+    public static final String KEY_SKIP_NIGHT = PrefKeys.SKIP_NIGHT;
+    public static final String KEY_UNLOCK_ALL = PrefKeys.UNLOCK_ALL;
+    public static final String KEY_SFX = PrefKeys.SFX;
+    public static final String KEY_SFX_VOLUME = PrefKeys.SFX_VOLUME;
+    public static final String KEY_MUSIC_VOLUME = PrefKeys.MUSIC_VOLUME;
+    public static final String KEY_AURA = PrefKeys.AURA;
+    public static final String KEY_QUICK_RESTART = PrefKeys.QUICK_RESTART;
+    public static final String KEY_BEST_TIME = PrefKeys.BEST_TIME;
+    public static final String KEY_GHOST = PrefKeys.GHOST;
+    public static final String KEY_LAUNCHER_TRACK = PrefKeys.LAUNCHER_TRACK;
 
-    public static final int DEFAULT_SFX_VOLUME = 70;
-    public static final int DEFAULT_MUSIC_VOLUME = 100;
+    public static final int DEFAULT_SFX_VOLUME = PrefKeys.DEFAULT_SFX_VOLUME;
+    public static final int DEFAULT_MUSIC_VOLUME = PrefKeys.DEFAULT_MUSIC_VOLUME;
 
-    /**
-     * The game's sounds (pack "3", entries 0 to 9), named by what plays them in the game code:
-     * the menus' sounds, then the music, named after the stages that load it
-     * (Game.loadLevelMusic; zones as the stage selection names them).
-     */
-    public static final String[] TRACKS = {
-        "TITLE", "MENU OK", "LEVEL CLEAR", "LEVEL FAILED", "BOSS", "SPAGONIA", "APOTOS", "CHUN-NAN",
-        "NIGHT STAGES", "FINAL BOSS",
-    };
-    /** What each track is, for the sound test. */
-    public static final String[] TRACK_INFO = {
-        "Title screen and menus", "Menu confirm jingle", "Stage clear jingle", "Stage failed jingle",
-        "Apotos boss, and big enemies", "Spagonia act 1", "Apotos acts 1 and 2", "Chun-Nan act 1",
-        "Werehog stages", "Spagonia boss (the last stage)",
-    };
+    /** The game's sounds, what each is, and the launcher's choices: the shared launcher's tables. */
+    public static final String[] TRACKS = PrefKeys.TRACKS;
+    public static final String[] TRACK_INFO = PrefKeys.TRACK_INFO;
+    public static final int[] LAUNCHER_TRACKS = PrefKeys.LAUNCHER_TRACKS;
+
     /** The tracks that loop as music (the others are short jingles). */
     public static boolean isMusic(int track) {
-        return track == 0 || track >= 4 && track <= 9;
+        return PrefKeys.isMusic(track);
     }
-
-    /** The tracks the launcher can play, in the order the setting cycles through them. */
-    public static final int[] LAUNCHER_TRACKS = {0, 7, 6, 5, 8, 4, 9};
 
     public final boolean skipNight, unlockAll, sfx, aura, quickRestart, bestTime, ghost;
     public final int sfxVolume, musicVolume, launcherTrack;
@@ -92,31 +80,21 @@ public final class ExtrasSettings {
     }
 
     static int clampPercent(int v) {
-        return Math.max(0, Math.min(100, v));
+        return PrefKeys.clampPercent(v);
     }
 
     /** A track the launcher can play; anything else is the title music. */
     public static int validLauncherTrack(int t) {
-        for (int x : LAUNCHER_TRACKS) {
-            if (x == t) {
-                return t;
-            }
-        }
-        return 0;
+        return PrefKeys.validLauncherTrack(t);
     }
 
     /** The launcher track after {@code t} in {@link #LAUNCHER_TRACKS}. */
     public static int nextLauncherTrack(int t) {
-        for (int i = 0; i < LAUNCHER_TRACKS.length; i++) {
-            if (LAUNCHER_TRACKS[i] == t) {
-                return LAUNCHER_TRACKS[(i + 1) % LAUNCHER_TRACKS.length];
-            }
-        }
-        return LAUNCHER_TRACKS[0];
+        return PrefKeys.nextLauncherTrack(t);
     }
 
     /** The next step of a volume setting: up by 10, then back to 0 after 100. */
     public static int nextVolume(int v) {
-        return v >= 100 ? 0 : Math.min(100, (v / 10 + 1) * 10);
+        return PrefKeys.nextVolume(v);
     }
 }

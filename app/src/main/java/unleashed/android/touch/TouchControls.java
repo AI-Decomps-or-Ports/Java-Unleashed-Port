@@ -91,7 +91,8 @@ public final class TouchControls {
         view.releaseAll();
     }
 
-    private void openEditor() {
+    /** Opens the layout editor (held PAUSE, or the game's TOUCH row with SETTINGS IN GAME). */
+    public void openEditor() {
         Intent i = TouchLayoutEditorActivity.intent(activity, view.viewport(), view.getWidth(), view.getHeight());
         activity.startActivityForResult(i, REQUEST_EDIT_LAYOUT);
     }

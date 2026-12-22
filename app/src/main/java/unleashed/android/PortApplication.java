@@ -15,7 +15,7 @@ public final class PortApplication extends Application {
         final AtomicBoolean recording = new AtomicBoolean();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             try {
-                if (recording.compareAndSet(false, true)) LastCrash.record(directory, error);
+                if (recording.compareAndSet(false, true)) unleashed.launcher.LastCrash.record(directory, error);
             } finally {
                 if (previous != null) {
                     previous.uncaughtException(thread, error);

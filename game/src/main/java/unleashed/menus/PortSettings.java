@@ -1,0 +1,269 @@
+package unleashed.menus;
+
+import java.util.HashMap;
+import java.util.Map;
+import unleashed.hdart.HdArt;
+import unleashed.hdart.MobileHud;
+import unleashed.port.Extras;
+import unleashed.port.Gameplay;
+import unleashed.port.InGameSettings;
+
+/**
+ * PORT (SETTINGS IN GAME): the port's settings as the game's OPTIONS page and QUICK OPTIONS show
+ * and change them. They are the launcher's own settings (read and written through
+ * {@link InGameSettings#platform}, same files, keys and values), so a change here shows in the
+ * launcher and the other way round. Read when a page opens.
+ *
+ * <p>What a change does now:
+ * <ul>
+ *   <li>MUSIC, EFFECTS: the volume changes at once (music that is playing too).</li>
+ *   <li>HUD, ART: drawn the new way at once, unless the 240x320 art would then need the sharper
+ *       5/4 screen and the game was started without it: then {@link #NEXT_START} (the setting is
+ *       saved and applies when the game starts again, as the launcher applies it).</li>
+ *   <li>SCREEN: the width is fixed when the game starts: {@link #NEXT_START} (unless it goes back to
+ *       the width the game runs at).</li>
+ *   <li>STYLE: Classic or Advance from the next stage on.</li>
+ * </ul>
+ * SOUND (the game's own sound choice, kept in its save), TOUCH and RESET GAME are the game's to do.
+ */
+public final class PortSettings {
+    /** What {@link #change} did: shown now, shown after the game starts again, nothing. */
+    public static final int LIVE = 0, NEXT_START = 1, NOTHING = 2;
+
+    private final InGameSettings.Platform store;
+    private final int runningWidth;
+    private final boolean hasJar;
+    private final boolean canEditTouch;
+
+    private PortSettings(InGameSettings.Platform store, int runningWidth) {
+        this.store = store;
+        this.runningWidth = runningWidth;
+        this.hasJar = store.hasHdJar();
+        this.canEditTouch = store.canEditTouch();
+    }
+
+    /**
+     * The settings as stored now. {@code runningWidth}: the width the game runs at (SCREEN shows
+     * the stored choice, which applies at the next start).
+     */
+    public static PortSettings load(int runningWidth) {
+        InGameSettings.Platform p = InGameSettings.platform;
+        return new PortSettings(p != null ? p : memory(runningWidth), runningWidth);
+    }
+
+    /** For tests: the settings in {@code store}. */
+    public static PortSettings load(InGameSettings.Platform store, int runningWidth) {
+        return new PortSettings(store, runningWidth);
+    }
+
+    // ---- the values ----
+
+    /** Music volume, 0 to 10 (stored as percent). */
+    public int music() {
+        return steps(store.getInt(InGameSettings.FILE_EXTRAS, InGameSettings.KEY_MUSIC_VOLUME, InGameSettings.DEFAULT_MUSIC_VOLUME));
+    }
+
+    /** Effects volume, 0 to 10 (stored as percent). */
+    public int effects() {
+        return steps(store.getInt(InGameSettings.FILE_EXTRAS, InGameSettings.KEY_SFX_VOLUME, InGameSettings.DEFAULT_SFX_VOLUME));
+    }
+
+    /** ART: MOBILE JAVA (only with the 240x320 jar). */
+    public boolean mobileArt() {
+        return hasJar && InGameSettings.MOBILE.equals(store.getString(InGameSettings.FILE_ART, InGameSettings.KEY_ART, InGameSettings.CLASSIC));
+    }
+
+    /** HUD: MOBILE (only with the jar; follows the art until chosen, as the launcher reads it). */
+    public boolean mobileHud() {
+        if (!hasJar) {
+            return false;
+        }
+        String hud = store.getString(InGameSettings.FILE_ART, InGameSettings.KEY_HUD, null);
+        return hud == null ? mobileArt() : InGameSettings.MOBILE.equals(hud);
+    }
+
+    /** SCREEN: WIDE (a stored width above 176). */
+    public boolean wide() {
+        return store.getInt(InGameSettings.FILE_DISPLAY, InGameSettings.KEY_WIDTH, InGameSettings.ORIGINAL_WIDTH) > InGameSettings.ORIGINAL_WIDTH;
+    }
+
+    /** STYLE: ADVANCE (else CLASSIC, the original). */
+    public boolean advance() {
+        return InGameSettings.ADVANCE.equals(store.getString(InGameSettings.FILE_GAMEPLAY, InGameSettings.KEY_MODE, InGameSettings.CLASSIC));
+    }
+
+    /** True if row {@code id} can be changed here (HUD and ART need the 240x320 jar, TOUCH the platform). */
+    public boolean available(int id) {
+        switch (id) {
+            case OptionsPage.HUD:
+            case OptionsPage.ART:
+                return hasJar;
+            case OptionsPage.TOUCH:
+                return canEditTouch;
+            default:
+                return true;
+        }
+    }
+
+    /** True if the platform can open the touch layout editor. */
+    public boolean canEditTouch() {
+        return canEditTouch;
+    }
+
+    /** The value row {@code id} shows ({@code soundOn}: the game's own sound choice). */
+    public String value(int id, boolean soundOn) {
+        switch (id) {
+            case OptionsPage.SOUND:
+                return soundOn ? "ON" : "OFF";
+            case OptionsPage.MUSIC:
+                return String.valueOf(music());
+            case OptionsPage.EFFECTS:
+                return String.valueOf(effects());
+            case OptionsPage.HUD:
+                return mobileHud() ? "MOBILE" : "CLASSIC";
+            case OptionsPage.ART:
+                return mobileArt() ? "MOBILE" : "CLASSIC";
+            case OptionsPage.SCREEN:
+                return wide() ? "WIDE" : "ORIGINAL";
+            case OptionsPage.STYLE:
+                return advance() ? "ADVANCE" : "CLASSIC";
+            case OptionsPage.TOUCH:
+                return "EDIT";
+            default:
+                return "";
+        }
+    }
+
+    /** True for rows whose value Left and Right step through (the others: SELECT does it). */
+    public static boolean hasValue(int id) {
+        return id != OptionsPage.TOUCH && id != OptionsPage.RESET && id != OptionsPage.NONE;
+    }
+
+    // ---- changes ----
+
+    /**
+     * Changes row {@code id} one step ({@code dir} -1 Left, +1 Right; on/off rows flip either way),
+     * saves it in the launcher's settings and applies it as far as it can now: {@link #LIVE},
+     * {@link #NEXT_START} or {@link #NOTHING} (an unknown row, a volume already at its end, or a
+     * setting that needs the 240x320 jar).
+     */
+    public int change(int id, int dir) {
+        switch (id) {
+            case OptionsPage.MUSIC: {
+                int v = clampSteps(music() + dir);
+                if (v == music()) {
+                    return NOTHING;
+                }
+                store.putInt(InGameSettings.FILE_EXTRAS, InGameSettings.KEY_MUSIC_VOLUME, v * 10);
+                Extras.musicVolume = v * 10;
+                store.musicVolumeChanged();
+                return LIVE;
+            }
+            case OptionsPage.EFFECTS: {
+                int v = clampSteps(effects() + dir);
+                if (v == effects()) {
+                    return NOTHING;
+                }
+                store.putInt(InGameSettings.FILE_EXTRAS, InGameSettings.KEY_SFX_VOLUME, v * 10);
+                store.effectsVolumeChanged(v * 10);
+                return LIVE;
+            }
+            case OptionsPage.HUD:
+                if (!hasJar) {
+                    return NOTHING;
+                }
+                store.putString(InGameSettings.FILE_ART, InGameSettings.KEY_HUD, mobileHud() ? InGameSettings.CLASSIC : InGameSettings.MOBILE);
+                return applyArt();
+            case OptionsPage.ART:
+                if (!hasJar) {
+                    return NOTHING;
+                }
+                store.putString(InGameSettings.FILE_ART, InGameSettings.KEY_ART, mobileArt() ? InGameSettings.CLASSIC : InGameSettings.MOBILE);
+                return applyArt();
+            case OptionsPage.SCREEN: {
+                boolean wide = !wide();
+                int width = wide ? Math.max(InGameSettings.ORIGINAL_WIDTH, store.wideWidth()) : InGameSettings.ORIGINAL_WIDTH;
+                store.putInt(InGameSettings.FILE_DISPLAY, InGameSettings.KEY_WIDTH, width);
+                return width == runningWidth || wide == runningWidth > InGameSettings.ORIGINAL_WIDTH ? LIVE : NEXT_START;
+            }
+            case OptionsPage.STYLE: {
+                boolean advance = !advance();
+                store.putString(InGameSettings.FILE_GAMEPLAY, InGameSettings.KEY_MODE, advance ? InGameSettings.ADVANCE : InGameSettings.CLASSIC);
+                Gameplay.advance = advance;
+                return LIVE;
+            }
+            default:
+                return NOTHING;
+        }
+    }
+
+    /**
+     * ART and HUD as stored now: drawn that way at once, unless the 240x320 art would need the 5/4
+     * screen (HdArt HIRES) and the game runs without it (it is set when the game starts).
+     */
+    private int applyArt() {
+        boolean art = mobileArt(), hud = mobileHud();
+        boolean needsHires = (art || hud) && HdArt.drawMode() == HdArt.HIRES;
+        boolean screenHires = javax.microedition.lcdui.DisplayAccess.renderScaleNum() != javax.microedition.lcdui.DisplayAccess.renderScaleDen();
+        if (needsHires && !screenHires) {
+            return NEXT_START;
+        }
+        HdArt.setMobile(art);
+        MobileHud.setMobile(hud);
+        return LIVE;
+    }
+
+    private static int steps(int percent) {
+        return clampSteps((Math.max(0, Math.min(100, percent)) + 5) / 10);
+    }
+
+    private static int clampSteps(int v) {
+        return Math.max(0, Math.min(10, v));
+    }
+
+    // ---- no platform: kept in memory (desktop runs without a settings store) ----
+
+    /** A settings store in memory, filled from what the game runs with now. */
+    public static InGameSettings.Platform memory(final int runningWidth) {
+        final boolean jar = HdArt.packs() != null;
+        final Map<String, Object> values = new HashMap<String, Object>();
+        values.put(InGameSettings.FILE_EXTRAS + "/" + InGameSettings.KEY_MUSIC_VOLUME, Extras.musicVolume);
+        values.put(InGameSettings.FILE_ART + "/" + InGameSettings.KEY_ART, HdArt.mobileChosen() ? InGameSettings.MOBILE : InGameSettings.CLASSIC);
+        values.put(InGameSettings.FILE_ART + "/" + InGameSettings.KEY_HUD, MobileHud.mobileChosen() ? InGameSettings.MOBILE : InGameSettings.CLASSIC);
+        values.put(InGameSettings.FILE_DISPLAY + "/" + InGameSettings.KEY_WIDTH, runningWidth);
+        values.put(InGameSettings.FILE_GAMEPLAY + "/" + InGameSettings.KEY_MODE, Gameplay.advance ? InGameSettings.ADVANCE : InGameSettings.CLASSIC);
+        return new InGameSettings.Platform() {
+            @Override
+            public String getString(String file, String key, String def) {
+                Object v = values.get(file + "/" + key);
+                return v instanceof String ? (String) v : def;
+            }
+
+            @Override
+            public int getInt(String file, String key, int def) {
+                Object v = values.get(file + "/" + key);
+                return v instanceof Integer ? (Integer) v : def;
+            }
+
+            @Override
+            public void putString(String file, String key, String value) {
+                values.put(file + "/" + key, value);
+            }
+
+            @Override
+            public void putInt(String file, String key, int value) {
+                values.put(file + "/" + key, value);
+            }
+
+            @Override
+            public boolean hasHdJar() {
+                return jar;
+            }
+
+            @Override
+            public int wideWidth() {
+                return runningWidth > InGameSettings.ORIGINAL_WIDTH ? runningWidth : 391;
+            }
+        };
+    }
+}

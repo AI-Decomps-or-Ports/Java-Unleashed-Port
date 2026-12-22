@@ -347,3 +347,64 @@ is still loaded and used for all of them).
 | `Game.java`, `Entity.java` | `drawLevelAndHud` (level drawing), `fillViewOverlay`; new `Entity.bandTop` / `bandBottom`, `drawLayerDirect`, `drawReachableRows`, `rowReachable`; `drawHdLayer`; `MapObjects.drawBackground` (band overload) | HUD = MOBILE only: the stage is also drawn in the 16-row bands above and below the level view, so the 240x320 HUD hangs over the picture as on that build, and fades cover the bands too. Drawing only: the camera, the view size and the updated area are unchanged. With HUD = CLASSIC every path is the original's (the bands are 0). |
 | `Sprite.java` | `hdCharFrame`, `hdCharAdvance`, `hdSpaceWidth` (new, at the end) | Read-only font accessors for `HdArtBridge.loadFont` (the 240x320 fonts for the MOBILE HUD). |
 | `Game.java` | `unloadLevelStep` | `HdArt.leaveLevel`: the level is left; menus go back to the wall clock. Only feeds MOBILE JAVA's animation clock; nothing changes in JAVA CLASSIC. |
+
+## Settings in game
+
+The launcher row **MENUS: ORIGINAL / NEW** ("settings in game"; Android: OPTIONS, under FAST DASH; PC: SETTINGS,
+GAME; ORIGINAL by default, stored as `enhance` / `settings_in_game`) puts the port's settings in the game's own menus (NEW). With
+ORIGINAL (off) every hook below does nothing (or returns false, so the original code runs) and the menus are the
+original's: the Classic regression runs `menus-176` and `pause-176` (the pause menu: every row, SOUND
+off and on, HELP, a question, resume) give the same frames with the switch off, and `lv1-176` (main menu,
+New Game, a stage) gives the same frames with it on (`ClassicRegressionTest`). The switch is
+`unleashed.port.InGameSettings.enabled` (shim), set by the platform before the game starts; desktop runs
+use `-Dunleashed.ingame=on` (and `-Dunleashed.ingame.touch=on` to show Android's TOUCH row).
+
+NEW (on):
+
+- **OPTIONS** (main menu) is a new page over the dimmed title art: the menu bar titled OPTIONS, yellow
+  section headers (font palette 4) and two-part rows drawn with the game's Time Attack row frames
+  (menuSprites anims 19 / 20 / 21: label in the blue part, value in the white part; the selected row shows
+  `<value>`, Left and Right change it, SELECT flips an on/off row). SOUND: SOUND (the game's own sound
+  choice, as the original line), MUSIC 0-10, EFFECTS 0-10. DISPLAY: HUD (CLASSIC / MOBILE), ART (CLASSIC /
+  MOBILE; HUD and ART are greyed without the 240x320 jar), SCREEN (ORIGINAL / WIDE). PLAY: STYLE (CLASSIC /
+  ADVANCE), TOUCH (Android: opens the touch controls' layout editor). SAVE: RESET GAME (the original reset
+  and its question; greyed when nothing is saved). The list scrolls with the game's arrows (hudSprites).
+- **Pause menu**: the stage as it was when the game paused stays behind, dimmed; a dark panel in the
+  middle with the stage name (yellow), TIME and RINGS, and the original list with OPTIONS in place of SOUND:
+  ON/OFF (the same scrolling, questions, SELECT / BACK soft keys). The arrows show only when there is more
+  that way.
+- **QUICK OPTIONS** (pause, OPTIONS): SOUND, MUSIC, EFFECTS, HUD, TOUCH in the panel, "MORE IN MAIN MENU" in
+  grey; BACK goes back to the pause list.
+- The settings are the launcher's own (same files, keys and values through `InGameSettings.Platform`), so a
+  change in one shows in the other. MUSIC and EFFECTS change the volume at once (music that is playing too;
+  EFFECTS plays a ring as a sample when the port's sound effects are on). STYLE applies from the next stage.
+  HUD and ART are drawn the new way at once, unless the 240x320 art would need the 5/4 screen (HIRES) and
+  the game was started without it; SCREEN always needs the width chosen at start. Those are saved and a
+  short notice says "APPLIES ON NEXT START".
+
+The look (positions, colours, palettes, words) is in one class, `unleashed.menus.MenuStyle`.
+
+| File | Method | What |
+| --- | --- | --- |
+| `Game.java` | `runSettingsPhase` (enter) | `menusOptionsEnter()`: reads the settings and opens the new page. |
+| `Game.java` | `runSettingsPhase` (update, no dialog) | `else if (!menusOptionsUpdate())` before the original's key handling: the new page's keys (Up / Down, BACK as the original's, SOUND as the original's line, RESET GAME opens the original's question, whose answer the original code handles). |
+| `Game.java` | `runSettingsPhase` (draw) | `if (!menusDrawOptions()) drawSettingsMenu();`: the new page over the dimmed title art. |
+| `Game.java` | `runPauseMenuPhase` (enter) | `menusPauseEnter()`: OPTIONS in place of SOUND (`menuTextIds[2] = TEXT_OPTIONS`); keeps the screen as it was when the game paused (dimmed pixels, `DisplayAccess.copyScreen`), once per pause. |
+| `Game.java` | `runPauseMenuPhase` (exit to the level or loading) | Forgets that picture (`menusStageBehind = null`). |
+| `Game.java` | `runPauseMenuPhase` (update, no dialog) | `else if (!menusPauseUpdate())` before the original's: SELECT on OPTIONS opens QUICK OPTIONS, which then takes the keys. |
+| `Game.java` | `runPauseMenuPhase` (draw) | `if (screenDirty && !menusDrawStageBehind()) drawLevelAndHud();`: the kept picture in place of the stage drawn again (the original's redraw has no actors or HUD, hidden by its big panel). `if (menusDrawPause()) {} else if (!dialogVisible) {...}`: the dark panel. With a question open the original drawing runs. |
+| `Game.java` | new `menus...` methods and fields at the end | The new pages' flow (they need Game's private state). |
+| `InGameMenus.java` (new) | whole class | Drawing with the game's sprites and plain shapes. |
+| `unleashed/menus/OptionsPage.java` (new) | whole class | The entries, selection (skips headers and greyed rows, wraps) and scrolling. |
+| `unleashed/menus/PortSettings.java` (new) | whole class | Reading, changing and applying the settings. |
+| `unleashed/menus/MenuStyle.java` (new) | whole class | The look. |
+| shim `unleashed/port/InGameSettings.java` (new) | whole class | The switch, the keys, the platform interface. |
+| shim `javax/microedition/lcdui/DisplayAccess.java` | new `copyScreen`, `restoreScreen` | The pause menu's kept stage picture (device pixels, no scaling). |
+
+Platforms: Android (`InGameSettingsStore`: SharedPreferences with commit(), live music volume through
+`AudioEngine.volumeChanged`, effects through `SfxPlayer.setVolume`, TOUCH through `TouchControls.openEditor`;
+the launcher reads the files again when it comes back, `SharedPrefs.reload`), PC (`PcInGameSettings`: the
+settings files, `MidiPlayer.volumeChanged`, `PcSfx.setVolume`; the launcher already reads the files again
+after a game). The PC has no TOUCH row and no KEYS row: the launcher's KEYS & BUTTONS screen is in the
+launcher's process and can't be opened from the game. Advance stages have their own pause overlay
+(docs/ADVANCE.md), which is not changed.

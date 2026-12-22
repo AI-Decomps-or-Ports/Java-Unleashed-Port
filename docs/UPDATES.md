@@ -106,13 +106,12 @@ installers cause a safe failure.
 
 ## Validation
 
-`ReleaseUpdateTest` exercises synthetic release metadata, strict version
+`ReleaseUpdateTest` (in the shared `launcher` module, `gradle :launcher:test`) exercises synthetic release metadata, strict version
 selection, malformed/missing digests, URL/redirect restrictions, length/digest
 mismatch, cancellation, re-checking staged bytes, and exact signing certificate
 sets. There are no network requests or original game assets in these tests.
-The pure Java core can also be exercised without Android by compiling
-`ReleaseUpdate.java` and `ReleaseUpdateChecks.java` and running
-`unleashed.android.launcher.ReleaseUpdateChecks`.
+The protocol is plain Java in `launcher/` (`unleashed.launcher.ReleaseUpdate`), shared by the
+Android app and the PC version; its checks are `unleashed.launcher.ReleaseUpdateChecks`.
 
 These tests do not replace device validation. Before shipping the updater,
 test a deliberately signed, newer synthetic APK on API 24–27, API 28–32 and
@@ -122,3 +121,25 @@ offline/rate-limit behavior, opt-out across restarts, background lifecycle
 and cache/grant cleanup on rotation and app replacement. Verify the public
 release contract with a real **public** release when one is authorized.
 This development change does not itself publish or verify a real release.
+
+## The PC version
+
+The PC version (docs/PC.md) reads the same latest release with the same rules (stable, public,
+nonempty changelog, tag format, digest, derived GitHub URL) and takes its own asset, so one release
+can carry both the APK and the PC zip; the Android app ignores the zip and the PC ignores the APK.
+
+For each PC release, in addition to the steps above:
+
+1. Increment `pcVersionCode` in `pc/build.gradle`, a positive integer strictly greater than every
+   earlier PC build's. It is separate from Android's `versionCode`.
+2. Build the zip with the `pc-windows` workflow (started by hand) and attach it unchanged, named
+   `SonicUnleashed-PC-Windows-x64-<pcVersionCode>.zip` (example: `SonicUnleashed-PC-Windows-x64-3.zip`),
+   canonical decimal, 1 byte to 512 MiB. It must be the only asset whose name starts with
+   `SonicUnleashed-PC-Windows-`. Later macOS and Linux downloads will get names of their own.
+3. Confirm that the Releases API shows its `sha256:` digest, as for the APK.
+
+The PC launcher shows a newer release's version and changelog and opens its release page in the
+browser; it does not download or replace itself. The player unzips the new version; saves and
+settings are in the user's folders and are kept. There is no in-app installer on PC, so no signing
+check takes place in the app (the download is unsigned for now; README-PC.txt explains Windows
+SmartScreen).
