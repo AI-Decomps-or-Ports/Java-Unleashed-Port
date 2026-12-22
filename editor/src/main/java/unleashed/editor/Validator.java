@@ -110,8 +110,9 @@ public final class Validator {
         if (goals.isEmpty()) r.issues.add(new Issue(true, "No GOAL.", null).hint("OBJECTS > CHECKPOINTS & GOAL > GOAL, at the stage's end."));
         if (goals.size() > 1) r.issues.add(at(new Issue(false, goals.size() + " GOALs: the first one ends the stage.", null), goals.get(1)).hint("Delete the extra one."));
         if (r.widthPx > MAX_PX || r.heightPx > MAX_PX) {
-            r.issues.add(new Issue(true, String.format(Locale.ROOT, "Stage is %d x %d px: the Redux build allows at most %d px each way.", r.widthPx, r.heightPx, MAX_PX), null));
-        } else if (r.widthPx > KNOWN_W || r.heightPx > KNOWN_H) {
+            r.issues.add(new Issue(true, String.format(Locale.ROOT, EditorFeatures.ADVANCE ? "Stage is %d x %d px: the Redux build allows at most %d px each way."
+                    : "Stage is %d x %d px: the game's level format keeps positions in 16 bits, at most %d px each way.", r.widthPx, r.heightPx, MAX_PX), null));
+        } else if (EditorFeatures.ADVANCE && (r.widthPx > KNOWN_W || r.heightPx > KNOWN_H)) {
             r.issues.add(new Issue(false, String.format(Locale.ROOT, "Stage is %d x %d px, bigger than SA2's largest act (%d x %d): may not convert.",
                     r.widthPx, r.heightPx, KNOWN_W, KNOWN_H), null));
         }
@@ -132,6 +133,7 @@ public final class Validator {
             }
         }
         overlapping(doc, r);
+        if (!EditorFeatures.ADVANCE) javaLimits(doc, r);
         if (r.widthPx > MAX_PX || r.heightPx > MAX_PX) {
             r.issues.get(r.issues.size() - 1).hint("Remove or shorten sections.");
         }
@@ -201,15 +203,15 @@ public final class Validator {
         r.tiles8 = countTiles(stage, doc, colours);
         countBackground(stage, colours);
         r.colours = colours.size();
-        if (r.colours > MAX_COLOURS) {
+        if (EditorFeatures.ADVANCE && r.colours > MAX_COLOURS) {
             r.issues.add(new Issue(false, String.format(Locale.ROOT, "About %d colours in the stage and background: the Redux build allows %d with the sprites.", r.colours, MAX_COLOURS), null));
         }
         r.shapes8 = countShapes(stage.collision());
         // the 240x320 build's stages are drawn per pixel in Redux (sa2convert --direct-only): no tile budget
-        if (r.tiles8 > MAX_TILES && doc.variant != unleashed.advance.stage.GameVariant.MOBILE) {
+        if (EditorFeatures.ADVANCE && r.tiles8 > MAX_TILES && doc.variant != unleashed.advance.stage.GameVariant.MOBILE) {
             r.issues.add(new Issue(false, String.format(Locale.ROOT, "About %d different 8x8 tiles: an SA2 act holds %d (reuse tiles more).", r.tiles8, MAX_TILES), null));
         }
-        if (r.shapes8 > MAX_SHAPES) {
+        if (EditorFeatures.ADVANCE && r.shapes8 > MAX_SHAPES) {
             r.issues.add(new Issue(false, String.format(Locale.ROOT, "About %d different 8x8 collision shapes: the converter allows %d.", r.shapes8, MAX_SHAPES), null));
         }
         return r;
@@ -427,4 +429,29 @@ public final class Validator {
             }
         }
     }
+
+    /**
+     * The Java game's own limits: its record table holds {@link #JAVA_RECORDS} records on the 176x220 levels
+     * (Game.parseLevelActorData; the 240x320 stages get room for theirs), and it has no layer-switch record
+     * (the editor's LAYER SWITCH is left out of the Java stage file).
+     */
+    static void javaLimits(StageDoc doc, Report r) {
+        int records = 0, switches = 0;
+        for (Section s : doc.sections) {
+            records += s.objects.size();
+            for (DocPath p : s.paths) records += 1 + p.xs.length;
+            for (DocObject o : s.objects) if (o.kind == DocObject.SWITCH) switches++;
+        }
+        if (!JavaStages.isMobile(JavaStages.levelOf(doc)) && records > JAVA_RECORDS) {
+            r.issues.add(new Issue(true, String.format(Locale.ROOT, "About %d objects and line points: the game holds %d on a 176x220 level.", records, JAVA_RECORDS), null)
+                    .hint("Remove some objects or rings, or line points (EDIT POINTS)."));
+        }
+        if (switches > 0) {
+            r.issues.add(new Issue(false, switches + " LAYER SWITCH part(s): the Java game has no such object; they are left out when it plays.", null)
+                    .hint("Delete them; loops switch layers by their own lines."));
+        }
+    }
+
+    /** Records the 176x220 levels' table holds (Game.parseLevelActorData: 360). */
+    public static final int JAVA_RECORDS = 360;
 }

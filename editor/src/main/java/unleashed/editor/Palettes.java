@@ -184,7 +184,7 @@ public final class Palettes {
         add(byKey, "PLAYER START", new DocObject(0, 0, 0, new int[] {0}));
         // the goal region: placed by its bottom centre
         add(byKey, "GOAL", new DocObject(102, -48, -128, new int[] {96, 128, 3}));
-        add(byKey, "LAYER SWITCH", new DocObject(DocObject.SWITCH, 0, 0, new int[] {16, 80, 0, 1, 0}));
+        if (EditorFeatures.ADVANCE) add(byKey, "LAYER SWITCH", new DocObject(DocObject.SWITCH, 0, 0, new int[] {16, 80, 0, 1, 0})); // the Java game has no layer-switch record
         for (int level : build.dayStages()) {
             LevelData d = StageDoc.level(build, level);
             for (short[] r : d.records) {
@@ -399,17 +399,20 @@ public final class Palettes {
         }
     }
 
-    /** Names of a record's params for the inspector (docs/STAGE-FORMAT.md, "Objects"). */
+    /**
+     * Names of a record's params for the inspector. "draw layer" is the order the game draws the actor in
+     * (10 in front, -10 behind the ground), not a collision layer (F-ED10: it showed as "LAYER 10").
+     */
     public static String[] paramNames(DocObject o) {
         switch (o.kind) {
             case 0: case 19: return new String[] {"facing left"};
-            case 1: case 37: return new String[] {"mirrored", "variant (look)", "speed x", "speed y", "layer", "no gravity", "no control"};
-            case 4: case 39: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "layer", "group", "order", "hits"};
-            case 38: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "layer"};
-            case 6: return new String[] {"mirrored", "variant", "layer", "copies", "step x", "step y"};
-            case 10: return new String[] {"base look", "variant", "layer", "segments", "palette", "start direction"};
+            case 1: case 37: return new String[] {"mirrored", "variant (look)", "speed x", "speed y", "draw layer", "no gravity", "no control"};
+            case 4: case 39: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "draw layer", "group", "order", "hits"};
+            case 38: return new String[] {"facing left", "variant", "box left", "box top", "box width", "box height", "draw layer"};
+            case 6: return new String[] {"mirrored", "variant", "draw layer", "copies", "step x", "step y"};
+            case 10: return new String[] {"base look", "variant", "draw layer", "segments", "palette", "start direction"};
             case 12: return new String[] {"variant", "p1", "p2", "axis (0 x, 1 y)", "speed", "wait", "travel (px)"};
-            case 26: return new String[] {"mirrored", "variant", "layer"};
+            case 26: return new String[] {"mirrored", "variant", "draw layer"};
             case 13: return new String[] {"variant", "duration"};
             case 27: return new String[] {"mirrored", "box left", "box top", "box width", "box height", "axis", "direction", "speed"};
             case 28: return new String[] {"mirrored", "variant"};
@@ -421,7 +424,7 @@ public final class Palettes {
             case 105: return new String[] {"width", "height"};
             case 106: return new String[] {"width", "height", "flags"};
             case DocObject.SWITCH: return new String[] {"width", "height", "layer moving right", "layer moving left", "grounded only"};
-            default: return new String[] {"mirrored", "variant", "layer"};
+            default: return new String[] {"mirrored", "variant", "draw layer"};
         }
     }
 
