@@ -23,11 +23,18 @@ What's planned for the port, roughly in order. Nothing here has a date.
 - [x] The stage editor on phone and PC, opened from the launcher's EDITOR tab: change the day stages
       or start a new one, save it as your own file and test-play it (see [EDITOR.md](EDITOR.md)).
 
-## Now: the next update
-- [ ] Bug fixes and options from your reports, on Android and PC. Being put together and tested.
+## Done: 0.3.5
+- [x] Bug fixes from your reports, on Android and PC.
+- [x] Button prompts that show your own keys, buttons or touch buttons, with tabs to change them, and
+      separate touch layouts for the day and Werehog stages.
+- [x] Optional backgrounds and effects for the game's menus.
+- [x] A new launcher main menu, with menu sounds, and a tab for every kind of setting.
+
+## Now
+- [ ] Bug fixes from your reports.
 
 ## Next: mod support
-The next big feature, after the update above. Mods are made and shared by players; the port never
+The next big feature. Mods are made and shared by players; the port never
 ships or hosts anyone's.
 - [ ] A MODS screen in the launcher (Android and PC): import a mod, turn mods on and off, set their
       order, remove them.

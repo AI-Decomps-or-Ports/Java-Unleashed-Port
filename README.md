@@ -54,7 +54,7 @@ version.
 | ✅ | Automated tests | Unit and launcher screenshot tests on every push; frame-hash regression runs (need your game file) locally |
 | ✅ | Real devices | Played on a Samsung phone, the Retroid Pocket Duo, a vivo V25 and the ROG Xbox Ally X (see [Verified and works](#verified-and-works)) |
 | 🧪 | Advance gameplay | Experimental, off by default (see [Options](#options)) |
-| ✅ | Releases | Android and Windows: [0.3.0](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
+| ✅ | Releases | Android and Windows: [0.3.5](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest) on the Releases page |
 | ✅ | PC version | Windows: `UnleashedJava-PC-Windows-x64-<number>.zip` (from 0.3.0); macOS and Linux still to come (see [docs/PC.md](docs/PC.md)) |
 | ✅ | Stage editor | On phone and PC, from the launcher's ▲ EDITOR tab (see [docs/EDITOR.md](docs/EDITOR.md)) |
 
@@ -95,7 +95,8 @@ checked one by one yet; if something doesn't work on yours, please report it.
   sizes can vary slightly) or WHOLE (every pixel the same size, black borders), on Android and PC.
   Smooth and soft scaling are options too (the MOBILE art always stays sharp).
 - **A launcher styled after the game's own menus**, which plays the game's title music (from your
-  game file) and works with touch or a controller.
+  game file) and its own menu sounds, and works with touch or a controller. Its main menu has a pixel-art
+  coast that follows the time of day.
 - **PC version (Windows).** The same launcher in a desktop style, keyboard and mouse first, with
   controller support, key rebinding and a resizable window (windowed, borderless or fullscreen).
   A portable zip with its own Java runtime; needs your own game file too. See
@@ -121,7 +122,7 @@ checked one by one yet; if something doesn't work on yours, please report it.
   effect; they need VERSION: MOBILE. See [docs/STAGES125.md](docs/STAGES125.md).
 - **EXTRAS**, all off by default: skip the night (Werehog) stages, open every stage, sound
   effects (the port's own synthesized ones), music and effects volume, a sound test, a boost aura,
-  quick restart, Time Attack best time and ghost run, and launcher music on or off. See
+  quick restart, and Time Attack best time and ghost run. See
   [docs/EXTRAS.md](docs/EXTRAS.md).
 - **Dual-screen handhelds:** a second screen (such as a bottom screen) can show the stage map,
   time, rings and lives.
@@ -156,7 +157,7 @@ We can't tell you where to get the game and won't link to downloads. Please use 
 
 1. Download the APK from the
    [latest release](https://github.com/AI-Decomps-or-Ports/Java-Unleashed-Port/releases/latest)
-   (version 0.2.4).
+   (`SonicUnleashed-<number>.apk`).
 2. Open it on your device. Android may ask you to allow installing apps from your browser or file
    manager.
 3. Start **Sonic Unleashed**. The launcher asks for your game file: tap **CHOOSE FILE** and pick
@@ -185,7 +186,7 @@ More in `README-PC.txt` inside the zip and in [docs/PC.md](docs/PC.md).
 
 On the launcher's **OPTIONS** screen, in the tabs DISPLAY, SOUND, CONTROLS, CONTROLLER, TOUCH, GAME, MENUS
 and VERSION (tap a tab, or L1 / R1 on a controller; the PC's SETTINGS has the same tabs with KEYBOARD
-instead of TOUCH, and FILES):
+instead of TOUCH, and FILES at the end):
 
 | Option | Choices |
 | --- | --- |
@@ -213,14 +214,15 @@ instead of TOUCH, and FILES):
 | 240x320 stages | Mazuri, Chun-Nan 3: Off (default), On. VERSION MOBILE only (and your 240x320 file): with CLASSIC they show NEEDS MOBILE, and pressing one offers to switch |
 | Background scroll | ORIGINAL (default: the 240x320 backgrounds stay still up and down, as in the 240x320 game), PARALLAX (they also move up and down with the camera); Mazuri, Chun-Nan 3 and every stage with Version MOBILE (needs your 240x320 file) |
 
-SOUND holds music volume, MUSIC SOUND, LAUNCHER SOUND (the launcher's music and menu sounds) and MENU MUSIC, and the extra sound effects and
-their volume. **MUSIC SOUND** picks the synthesizer that plays the game's MIDI music: PHONE (the
+SOUND holds music volume, MUSIC SOUND, LAUNCHER SOUND (the launcher's music and menu sounds) and MENU
+MUSIC, and the extra sound effects and their volume. **MUSIC SOUND** picks the synthesizer that plays the game's MIDI music: PHONE (the
 default: Android's own, Sonivox EAS, closest to the phones of 2009) or PC (Gervill, the PC version's
 sound). On the PC the same choice is SETTINGS > SOUND > MUSIC SOUND, where PHONE plays the music with
 Sonivox EAS's instruments.
 The **EXTRAS** screen holds the optional additions listed under [Features](#features), in the tabs
 STAGES, PLAY and SOUND TEST.
-The **CONTROLS** screen shows the buttons. The touch buttons have two layouts, one for the day stages and
+The **CONTROLS** screen shows each action with your own buttons (on the PC it opens the KEYBOARD or
+CONTROLLER tab). The touch buttons have two layouts, one for the day stages and
 one for the Werehog's, and the game switches between them by itself; see [docs/KEYS.md](docs/KEYS.md).
 
 ## FAQ
