@@ -59,6 +59,29 @@ public class PcBindTabsTest {
         }
     }
 
+    /** Stills of the main menu (its picture behind the title), without and with the 240x320 file when it is here. */
+    @Test
+    public void mainMenuStills() throws Exception {
+        File jar = new File(System.getProperty("unleashed.mobileJar", "/home/claude/gamefiles/game_240x320_v125.jar"));
+        for (boolean logo : new boolean[] {false, true}) {
+            if (logo && !jar.isFile()) continue;
+            File d = Files.createTempDirectory("home").toFile();
+            PcPaths paths = new PcPaths(new File(d, "settings"), new File(d, "saves"), new File(d, "data"), new File(d, "logs"));
+            if (logo) {
+                paths.hdJar.getParentFile().mkdirs();
+                Files.copy(jar.toPath(), paths.hdJar.toPath());
+            }
+            PcLauncher p = PcLauncher.offscreen(paths);
+            p.launcher().screen = Launcher.S_HOME;
+            for (int i = 0; i < 40 && (i < 2 || logo && p.titleImage() == null); i++) {
+                p.render(1280, 720);
+                Thread.sleep(50);
+            }
+            still(p, "pc-home" + (logo ? "-logo" : ""), 1920, 1080);
+            still(p, "pc-home-1280x720" + (logo ? "-logo" : ""), 1280, 720);
+        }
+    }
+
     /** Every tab's text ends above the panel's foot: the foot looks the same as on GAME, whose page is short. */
     @Test
     public void everySettingsTabsTextEndsAboveThePanelsFoot() throws Exception {

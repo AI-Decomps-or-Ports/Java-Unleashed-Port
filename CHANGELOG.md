@@ -7,8 +7,9 @@
 - **Menu sounds**: moving, choosing, changing a setting, going back and PLAY each have a short sound, made by the
   port itself (nothing from the game). OPTIONS / SETTINGS > SOUND > **LAUNCHER SOUND** (was LAUNCHER MUSIC): MUSIC +
   SOUNDS, SOUNDS ONLY, MUSIC ONLY or OFF; whoever had the launcher's music off keeps a silent launcher.
-- **Main menu (Android)**: the panel has a picture (the logo from your own 240x320 file over a pixel-art night city,
-  or the city alone without that file) and shows what the game starts with: version, gameplay, widescreen.
+- **Main menu**: a new pixel-art picture, a coast with a windmill, a lighthouse and a boat, that follows the clock
+  (day, sunset, night). On Android it is on the panel, which now shows what the game starts with (version, gameplay,
+  widescreen); on the PC it is behind the title.
 - **CONTROLS (Android)** shows each action with the controller buttons as you set them and its touch control, and
   CHANGE opens their settings. Its text no longer runs off the screen.
 - SCALING, PIXELS, WIDESCREEN, FRAME RATE and FAST SPIN DASH say in a few words what the new value does.

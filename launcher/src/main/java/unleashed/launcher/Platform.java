@@ -64,14 +64,6 @@ public interface Platform {
     /** The launcher's own menu sounds ({@link Ui#SND_MOVE} and the others): plays one at once, over the music. */
     default void uiSound(int sound) {}
 
-    /**
-     * The main menu's picture: the game's logo from the player's own 240x320 jar, in whole launcher pixels, in
-     * the middle of the box {@code x, y, w, h} (virtual units). False without that jar (nothing is drawn).
-     */
-    default boolean drawTitle(Gfx g, float x, float y, float w, float h) {
-        return false;
-    }
-
     /** The game width that fills this screen at 220 lines high (even, 176 to 528). */
     int widescreenWidth();
 

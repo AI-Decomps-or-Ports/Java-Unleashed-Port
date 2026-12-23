@@ -1,22 +1,17 @@
 package unleashed.android.launcher;
 
-import static org.junit.Assert.*;
-
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.view.View;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
-import unleashed.android.ArtSettings;
 import unleashed.launcher.Launcher;
 import unleashed.launcher.PrefKeys;
 
@@ -63,7 +58,15 @@ public class LauncherPolishShotTest {
     @Test
     public void homeAndControls() throws Exception {
         LauncherView v = view();
-        shots(v, "polish-home");
+        String[] times = {"day", "sunset", "night"};
+        java.lang.reflect.Field pic = Launcher.class.getDeclaredField("homePicture");
+        pic.setAccessible(true);
+        java.lang.reflect.Field fixed = pic.getType().getDeclaredField("fixed");
+        fixed.setAccessible(true);
+        for (int t = 0; t < 3; t++) {
+            fixed.setInt(pic.get(v.launcher), t);
+            shots(v, "polish-home-" + times[t]);
+        }
         v.launcher.screen = Launcher.S_CONTROLS;
         shots(v, "polish-controls");
         v.launcher.screen = Launcher.S_OPTIONS;
@@ -72,25 +75,5 @@ public class LauncherPolishShotTest {
         v.launcher.optionsTab = Launcher.OT_VERSION;
         v.toast(PrefKeys.BG_PARALLAX_TOAST);
         shots(v, "polish-notice");
-    }
-
-    /** With the player's own 240x320 jar the logo is on the picture (skipped without the file). */
-    @Test
-    public void homeWithTheLogo() throws Exception {
-        String m = System.getProperty("unleashed.mobileJar");
-        File jar = new File(m == null || m.isEmpty() ? "/home/claude/gamefiles/game_240x320_v125.jar" : m);
-        org.junit.Assume.assumeTrue(jar.isFile());
-        LauncherView v = view();
-        Bitmap before = draw(v, 1920, 1080);
-        File to = ArtSettings.jar(RuntimeEnvironment.getApplication());
-        to.getParentFile().mkdirs();
-        Files.copy(jar.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        draw(v, 1920, 1080);
-        for (int i = 0; i < 100; i++) {
-            Thread.sleep(50);
-            if (v.drawTitle(null, 0, 0, 400, 200) || i > 40) break;
-        }
-        shots(v, "polish-home-logo");
-        assertFalse(before.sameAs(draw(v, 1920, 1080)));
     }
 }

@@ -120,11 +120,15 @@ final class PcScreens implements Screens {
 
     /**
      * The title picture from the player's own 240x320 jar, scaled by a whole number of launcher pixels
-     * (nearest neighbour), in a navy frame; without that jar, the name in the launcher's lettering.
+     * (nearest neighbour), in a navy frame, over the port's own coast (unleashed.launcher.HomePicture);
+     * without that jar, the coast alone.
      */
     private void titleArea(float x, float y, float w, float h) {
+        x = (float) Math.floor(x / 2) * 2;
+        w = (float) Math.floor(w / 2) * 2;
         ui.rect(x - 2, y - 2, w + 4, h + 4, rgb(K_NAVY));
-        ui.rect(x, y, w, h, rgba(K_NIGHT, 150));
+        // the port's own coast (HomePicture) behind it, following the clock
+        l.homeScene(x, y, w, h);
         BufferedImage img = pc.titleImage();
         if (img != null) {
             float unit = pc.unit(); // launcher pixels per virtual unit
@@ -135,15 +139,10 @@ final class PcScreens implements Screens {
                 return;
             }
         }
-        float tw = ui.textW(F_BOLD, 32, "SONIC UNLEASHED", 2);
-        float size = tw <= w - 40 ? 32 : 16;
-        tw = ui.textW(F_BOLD, size, "SONIC UNLEASHED", size == 32 ? 2 : 1);
-        ui.outlined(F_BOLD, size, x + (w - tw) / 2, y + h / 2 - 40, rgb(K_TEXT_Y), "SONIC UNLEASHED", size == 32 ? 2 : 1, 2, 0x000000);
-        String sub = "JAVA EDITION - PC";
-        ui.outlined(F_BOLD, 16, x + (w - ui.textW(F_BOLD, 16, sub, 1)) / 2, y + h / 2 + 4, rgb(0xFFFFFF), sub, 1, 2, K_NAVY);
         String hint = "ADD YOUR 240x320 JAR IN SETTINGS > FILES FOR THE TITLE PICTURE";
         if (ui.textW(F_REG, 16, hint, 0) <= w - 24) {
-            ui.text(F_REG, 16, x + (w - ui.textW(F_REG, 16, hint, 0)) / 2, y + h - 30, rgb(K_PALE), hint, 0);
+            ui.rect(x, y + h - 26, w, 26, rgb(K_NAVY));
+            ui.text(F_REG, 16, x + (w - ui.textW(F_REG, 16, hint, 0)) / 2, y + h - 22, rgb(K_PALE), hint, 0);
         }
     }
 

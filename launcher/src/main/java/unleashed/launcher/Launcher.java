@@ -66,6 +66,8 @@ public final class Launcher {
     public final LauncherBugReport bugReport;
     /** The main menu's STAGE EDITOR drawer (docs/EDITOR.md). */
     public final EditorDrawer editorDrawer;
+    /** The main menu's picture (Android). */
+    final HomePicture homePicture = new HomePicture(this);
     /** The KEYBOARD and CONTROLLER pages (Android's OPTIONS > CONTROLLER, the PC's SETTINGS). */
     public final BindTabs binds;
     /** OPTIONS > TOUCH: the layout shown and edited is the Werehog stages' (true) or the day stages'. */
@@ -939,6 +941,13 @@ public final class Launcher {
         }
     }
 
+    /** The main menu's picture in a box of whole launcher pixels (even units), for a platform's own main menu. */
+    public void homeScene(float x, float y, float w, float h) {
+        ui.clip(x, y, w, h);
+        homePicture.draw(x, y, w, h);
+        ui.noclip();
+    }
+
     /** PLAY, with its own menu sound. */
     public void startGame() {
         ui.sound(Ui.SND_PLAY);
@@ -946,8 +955,7 @@ public final class Launcher {
     }
 
     /**
-     * The main menu's panel: READY TO PLAY and DISCORD, a picture (the logo from the player's own 240x320 jar over the
-     * port's own night city; without that jar the city with the phone), what the game starts with, and whose game it is.
+     * The main menu's panel: READY TO PLAY and DISCORD, a picture (the port's own coast, {@link HomePicture}), what the game starts with, and whose game it is.
      */
     private void homePanel(float px, float py, float pw, float ph, float cw) {
         panel(px, py, pw, ph);
@@ -955,19 +963,14 @@ public final class Launcher {
         heading(x, py + 40, "READY TO PLAY");
         boolean beside = x + ui.textW(F_BOLD, 16, "READY TO PLAY", 0.5f) + 16 <= px + pw - 20 - cw;
         if (beside) communityButton(px + pw - 20 - cw, py + 24, 32);
-        // the logo is 74 launcher pixels high (148 units)
         float y = snap2(py + 64), h = 154, bx = snap2(px + 16), bw = snap2(pw - 32);
         ui.rect(bx - 2, y - 2, bw + 4, h + 4, rgb(K_NAVY));
-        ui.clip(bx, y, bw, h);
-        boolean logo = platform.hasHdJar();
-        editorDrawer.night(bx, y, bw, h, !logo);
-        if (logo) platform.drawTitle(ui.g, bx, y, bw, h);
-        ui.noclip();
+        homeScene(bx, y, bw, h);
         y += h + 10;
         // what PLAY starts with: two by two
         boolean wide = prefs.getInt(PrefKeys.DISPLAY, PrefKeys.WIDTH, PrefKeys.DEFAULT_WIDTH) > PrefKeys.DEFAULT_WIDTH;
         String[][] setup = {
-            {"VERSION", PrefKeys.mobileArt(prefs, logo) ? "MOBILE" : "CLASSIC"},
+            {"VERSION", PrefKeys.mobileArt(prefs, platform.hasHdJar()) ? "MOBILE" : "CLASSIC"},
             {"WIDESCREEN", wide ? "ON" : "OFF"},
             {"GAMEPLAY", PrefKeys.advance(prefs) ? "ADVANCE" : "CLASSIC"},
             {"PORT", platform.version()},
